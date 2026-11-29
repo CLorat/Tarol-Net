@@ -59,6 +59,13 @@ public sealed partial record PriceRecipe(Id<Recipe> Recipe, Pantry.Euro Price, [
     public Result Execute(Recipe recipe, ChangeContext context) => recipe.Scale(2);
 }
 
+/// <summary>A view whose value object no input carries: its schema still has the type and the rules (not <c>{}</c>).</summary>
+[Endpoint("GET /recipes/{recipe}/card")]
+public sealed record RecipeCard(Guid Id, string Title, Pantry.Grade Grade) : IView<Recipe, RecipeCard>
+{
+    public static RecipeCard From(Recipe recipe) => new(recipe.Id.Value, recipe.Title, Pantry.Grade.Create(Math.Clamp(recipe.Servings, 1, 5)).GetValueOrThrow());
+}
+
 /// <summary>More than twelve servings is a warning the cook confirms (TN-37, Tatalu FB-F04.2-2, FB-F06.2-2).</summary>
 [Endpoint("PUT /recipes/{recipe}/feast")]
 public sealed partial record FeastRecipe(Id<Recipe> Recipe, int Servings) : IChange<Recipe>
@@ -119,5 +126,5 @@ public sealed record RecipeSearch(string? Title, int? Servings) : IQuery<RecipeR
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(WriteRecipe)), JsonSerializable(typeof(ScaleRecipe)), JsonSerializable(typeof(RecipeRow)), JsonSerializable(typeof(LabelRecipe)), JsonSerializable(typeof(PlanRecipe)), JsonSerializable(typeof(PriceRecipe)), JsonSerializable(typeof(FeastRecipe)), JsonSerializable(typeof(CookRecipe)), JsonSerializable(typeof(Doneness))]
-[JsonSerializable(typeof(Recipe.Written)), JsonSerializable(typeof(Recipe.Scaled))]
+[JsonSerializable(typeof(Recipe.Written)), JsonSerializable(typeof(Recipe.Scaled)), JsonSerializable(typeof(RecipeCard))]
 public sealed partial class KitchenJson : JsonSerializerContext;

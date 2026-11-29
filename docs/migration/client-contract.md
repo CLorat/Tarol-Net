@@ -506,3 +506,17 @@ packages):
 * **Public API** (generated): see messaging.md §28 and persistence.md §27. **Behaviour**: the document only.
   **Suppressions**: none.
 
+
+## 25. A value object only a view shows (Tarol-Language)
+
+* **Finding**: Tarol-Language generates views that show value objects no input carries (an amount `Euro` set by the
+  behaviour). The endpoint generator described value objects only as it reached them from an entry's input members, so such a
+  value object's component was the empty schema `{}`, and `tarol-codegen` stopped with "#/components/schemas/Euro: a schema
+  without a type" **[verified]** (the Tarol-Language rentals example's document).
+* **Change**: the generator also reaches a view's constructor members (as it reaches an input's: through `Option<T>`, `T?`,
+  lists and records, to a depth of four), so their value objects get their type and rules. Behaviour: the document gains those
+  schemas; requests, answers and every other schema are unchanged. Rows of list queries are not reached (their columns are
+  scalars).
+* **Test**: `ModuleTests.A_value_object_only_a_view_shows_has_its_type_and_rules` (`Pantry.Grade` in the view `RecipeCard`;
+  `integer`, `minimum` 1, `maximum` 5). It fails without the change **[verified]**; the path list of
+  `The_document_has_every_parameter_once_with_two_assemblies` gains `/recipes/{recipe}/card`.

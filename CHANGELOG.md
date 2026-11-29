@@ -13,6 +13,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   `Name.Role.cs`, the safe and unsafe moves with their sources) and the agent skill `tarol-application-layout` in the meta-package
   `Tarol`; `tarol-overview` points to it. Documentation only: no API or behaviour change.
 
+### Fixed
+
+* OpenAPI: a value object that only a view shows (no input carries it) is described with its type and rules instead of the
+  empty schema `{}`, which `tarol-codegen` refused ("a schema without a type"). Found by Tarol-Language's generated views
+  ([docs/migration/client-contract.md](docs/migration/client-contract.md) §25). The document gains schemas; nothing else changes.
+
 ### Changed
 
 * Application layout after moving all ten Tatalu contexts (decisions AL-10 … AL-13 for review,

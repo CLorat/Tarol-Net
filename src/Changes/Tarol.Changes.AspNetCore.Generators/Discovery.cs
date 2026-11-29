@@ -99,8 +99,15 @@ internal static class Discovery
                 members.Add(new Member("Id", $"global::Tarol.StronglyTypedId.Id<{aggregate}>", null, placeholders[0], "id", false, null));
             if (type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public).OrderByDescending(c => c.Parameters.Length).FirstOrDefault() is { } shape)
                 foreach (var p in shape.Parameters)
+                {
                     if (IsOptionWithDefault(p))
                         diagnostics.Add(DiagnosticInfo.Create(Diagnostics.OptionDefault, location, type.Name, p.Name));
+                    // a value object only a view shows (an amount, a code) gets its type and rules too, not the empty schema {}
+                    var name = char.ToUpperInvariant(p.Name[0]) + p.Name.Substring(1);
+                    var property = type.GetMembers(name).OfType<IPropertySymbol>().FirstOrDefault();
+                    var json = JsonName(p.GetAttributes()) ?? (property is null ? null : JsonName(property.GetAttributes()));
+                    Reach(type, p, name, json, valueObjects, memberRules, reached, 0);
+                }
         }
         else
         {

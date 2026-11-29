@@ -120,7 +120,7 @@ public sealed class ModuleTests : IAsyncLifetime
         var paths = JsonElement.Parse(await _client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken)).GetProperty("paths");
 
         var operations = paths.EnumerateObject().SelectMany(p => p.Value.EnumerateObject().Select(o => (Path: p.Name, Verb: o.Name, Operation: o.Value))).ToList();
-        operations.Select(o => o.Path).Distinct().Order(StringComparer.Ordinal).ShouldBe(["/plots", "/plots/{plot}/label", "/plots/{plot}/name", "/recipes", "/recipes/{recipe}/doneness/{doneness}", "/recipes/{recipe}/feast", "/recipes/{recipe}/label", "/recipes/{recipe}/plan", "/recipes/{recipe}/price", "/recipes/{recipe}/servings"]);
+        operations.Select(o => o.Path).Distinct().Order(StringComparer.Ordinal).ShouldBe(["/plots", "/plots/{plot}/label", "/plots/{plot}/name", "/recipes", "/recipes/{recipe}/card", "/recipes/{recipe}/doneness/{doneness}", "/recipes/{recipe}/feast", "/recipes/{recipe}/label", "/recipes/{recipe}/plan", "/recipes/{recipe}/price", "/recipes/{recipe}/servings"]);
         foreach (var (path, verb, operation) in operations)
         {
             var parameters = operation.TryGetProperty("parameters", out var p) ? p.EnumerateArray().Select(x => $"{x.GetProperty("in").GetString()}:{x.GetProperty("name").GetString()}").ToList() : [];
@@ -179,6 +179,19 @@ public sealed class ModuleTests : IAsyncLifetime
         var note = body.GetProperty("note");
         note.GetProperty("oneOf")[0].GetProperty("type").GetString().ShouldBe("null");
         note.GetProperty("oneOf")[1].GetProperty("$ref").GetString().ShouldBe("#/components/schemas/PantryLabel");
+    }
+
+    [Fact]
+    public async Task A_value_object_only_a_view_shows_has_its_type_and_rules()
+    {
+        // Tarol-Language: a generated view shows an amount no input carries; its schema was {} and tarol-codegen refused it
+        var document = JsonElement.Parse(await _client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken));
+        var schemas = document.GetProperty("components").GetProperty("schemas");
+        var card = schemas.GetProperty("RecipeCard").GetProperty("properties").GetProperty("grade");
+        var grade = schemas.GetProperty(card.GetProperty("$ref").GetString()!["#/components/schemas/".Length..]);
+        grade.GetProperty("type").GetString().ShouldBe("integer");
+        grade.GetProperty("minimum").GetDecimal().ShouldBe(1);
+        grade.GetProperty("maximum").GetDecimal().ShouldBe(5);
     }
 
     [Fact]
