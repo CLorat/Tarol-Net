@@ -57,9 +57,18 @@ public sealed class EndpointGenerator : IIncrementalGenerator
         var assembly = context.CompilationProvider.Select(static (c, _) => c.AssemblyName);
         var openApi = context.CompilationProvider.Select(static (c, _) => c.GetTypeByMetadataName("Microsoft.AspNetCore.OpenApi.OpenApiOptions") is not null);
 
-        context.RegisterSourceOutput(models.Combine(hookModels).Combine(assembly), static (spc, all) =>
+        // BC-28: the codes row rules deny with, for the x-tarol-errors of the entries they guard
+        var denies = context.SyntaxProvider
+            .CreateSyntaxProvider(static (node, _) => node is ClassDeclarationSyntax { BaseList: not null },
+                static (ctx, ct) => Discovery.Denies(ctx, ct))
+            .Where(static d => d is not null).Select(static (d, _) => d!)
+            .WithTrackingName("Denies")
+            .Collect();
+
+        context.RegisterSourceOutput(models.Combine(hookModels).Combine(assembly).Combine(denies), static (spc, all) =>
         {
-            var ((entryModels, hookList), name) = all;
+            var (((entryModels, hookList), name), denyList) = all;
+            entryModels = Discovery.WithDenies(entryModels, denyList);
             var duplicates = Discovery.Duplicates(entryModels, hookList).ToArray();
             foreach (var diagnostic in duplicates)
                 spc.ReportDiagnostic(diagnostic.ToDiagnostic());
@@ -70,12 +79,13 @@ public sealed class EndpointGenerator : IIncrementalGenerator
             spc.AddSource("GeneratedEndpoints.g.cs", Emitter.Endpoints(ordered, hookList, name));
         });
 
-        context.RegisterSourceOutput(models.Combine(valueObjects).Combine(memberRules).Combine(openApi).Combine(assembly).Combine(contracts), static (spc, all) =>
+
+        context.RegisterSourceOutput(models.Combine(valueObjects).Combine(memberRules).Combine(openApi).Combine(assembly).Combine(contracts).Combine(denies), static (spc, all) =>
         {
-            var (((((entryModels, objects), rules), available), name), contractList) = all;
+            var ((((((entryModels, objects), rules), available), name), contractList), denyList) = all;
             if (!available || entryModels.IsEmpty)
                 return;
-            spc.AddSource("GeneratedOpenApi.g.cs", OpenApiEmitter.Emit(entryModels, objects, rules, name, contractList));
+            spc.AddSource("GeneratedOpenApi.g.cs", OpenApiEmitter.Emit(Discovery.WithDenies(entryModels, denyList), objects, rules, name, contractList));
         });
     }
 }

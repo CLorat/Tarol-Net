@@ -799,6 +799,15 @@ internal static class Discovery
                     var model = compilation.GetSemanticModel(node.SyntaxTree);
                     foreach (var invocation in node.DescendantNodes().OfType<InvocationExpressionSyntax>())
                     {
+                        // a step the lifecycle forbids is Error.Conflict("<Enum>.NotAllowed"); the <Enum>Lifecycle class comes from
+                        // another generator, invisible here, so the receiver's [Lifecycle] enum says it (state.RequireTransitionTo(to))
+                        if (invocation.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: "RequireTransitionTo" } step
+                            && model.GetTypeInfo(step.Expression, ct).Type is { TypeKind: TypeKind.Enum } lifecycle
+                            && lifecycle.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "Tarol.Primitives.LifecycleAttribute"))
+                        {
+                            codes.Add(lifecycle.Name + ".NotAllowed");
+                            continue;
+                        }
                         if (model.GetSymbolInfo(invocation, ct).Symbol is not IMethodSymbol called)
                             continue;
                         if (called.IsStatic && called.ContainingType?.ToDisplayString() is "Tarol.Results.Error" or "Tarol.Results.Invalid")
@@ -816,6 +825,62 @@ internal static class Discovery
             }
         }
         return new EquatableArray<string>(codes.ToImmutableArray());
+    }
+
+    /// <summary>
+    /// A row rule (<c>ChangeHandler&lt;TChange, TAggregate&gt;</c> or <c>ViewHandler&lt;TView, TAggregate&gt;</c>, skill
+    /// tarol-security) and the constant codes it <c>Deny</c>s with, for the <c>x-tarol-errors</c> of the entries it guards:
+    /// its change, or every view of the aggregate for a <c>Read&lt;T&gt;</c> rule, or its one view.
+    /// </summary>
+    internal static DenyModel? Denies(GeneratorSyntaxContext ctx, CancellationToken ct)
+    {
+        if (ctx.SemanticModel.GetDeclaredSymbol(ctx.Node, ct) is not INamedTypeSymbol { IsAbstract: false } type)
+            return null;
+        string? target = null;
+        string? aggregate = null;
+        for (var b = type.BaseType; b is not null && target is null; b = b.BaseType)
+        {
+            var name = b.OriginalDefinition.ToDisplayString();
+            if (name == "Tarol.Security.ViewHandler<TView, TAggregate>")
+                target = b.TypeArguments[0].ToDisplayString(Fq);
+            else if (name == "Tarol.Security.ChangeHandler<TChange, TAggregate>")
+            {
+                var change = b.TypeArguments[0];
+                if (change is INamedTypeSymbol { IsGenericType: true } read && read.OriginalDefinition.ToDisplayString() == "Tarol.Security.Read<TAggregate>")
+                    aggregate = read.TypeArguments[0].ToDisplayString(Fq);
+                else
+                    target = change.ToDisplayString(Fq);
+                if (aggregate is not null)
+                    break;
+            }
+        }
+        if (target is null && aggregate is null)
+            return null;
+        var codes = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var invocation in ctx.Node.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            ct.ThrowIfCancellationRequested();
+            if (ctx.SemanticModel.GetSymbolInfo(invocation, ct).Symbol is IMethodSymbol { Name: "Deny" } deny
+                && deny.ContainingType?.OriginalDefinition.ToDisplayString() == "Tarol.Security.ChangeHandler<TChange, TAggregate>"
+                && Code(invocation, deny, ctx.SemanticModel, ct) is { } code)
+                codes.Add(code);
+        }
+        return codes.Count == 0 ? null : new DenyModel(target, aggregate, new EquatableArray<string>(codes.ToImmutableArray()));
+    }
+
+    /// <summary>The entries with the codes of the row rules that guard them added.</summary>
+    internal static ImmutableArray<EntryModel> WithDenies(ImmutableArray<EntryModel> entries, ImmutableArray<DenyModel> denies)
+    {
+        if (denies.IsEmpty)
+            return entries;
+        return entries.Select(e =>
+        {
+            var extra = denies.Where(d => d.Target == e.FullName || (d.Aggregate is not null && e.Kind == EntryKind.View && d.Aggregate == e.Aggregate))
+                .SelectMany(static d => d.Codes).ToArray();
+            if (extra.Length == 0)
+                return e;
+            return e with { Errors = new EquatableArray<string>(e.Errors.Concat(extra).Distinct().OrderBy(static c => c, StringComparer.Ordinal).ToImmutableArray()) };
+        }).ToImmutableArray();
     }
 
     private static IEnumerable<ITypeSymbol> IdMembers(INamedTypeSymbol input)

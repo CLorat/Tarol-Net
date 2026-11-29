@@ -114,6 +114,12 @@ public sealed class EdgeTests
             "Idempotency.KeyReused", "Stream.VersionConflict"]);
         Codes(view).ShouldBe(["Auction.NotFound", "Auth.Forbidden"]);
         Codes(search).ShouldContain(SearchEndpoints.BuildingCode);
+        // (c2) BC-28: the lifecycle's NotAllowed (RequireTransitionTo) and the codes the row rules Deny with
+        var close = paths.GetProperty("/auctions/{auction}/close").GetProperty("post");
+        Codes(close).ShouldContain("AuctionStatus.NotAllowed");
+        Codes(close).ShouldContain("Auction.NotSeller");
+        Codes(create).ShouldContain("Auction.ReserveLimit");
+        Codes(bids).ShouldNotContain("Auction.NotSeller");
         // (d) the aggregate of an id path parameter and of an Id<T> schema
         bids.GetProperty("parameters")[0].GetProperty("x-tarol-id").GetString().ShouldBe("Auction");
         // (e) the headers a client reads
