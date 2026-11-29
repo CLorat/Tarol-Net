@@ -21,6 +21,8 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 * OpenAPI: `x-tarol-errors` also lists a change's lifecycle code `<Enum>.NotAllowed` (a `RequireTransitionTo` in its behaviour)
   and the constant codes its row rules `Deny` with (`ChangeHandler<TChange, TAggregate>`; a `Read<T>` rule for every view of
   `T`, a `ViewHandler<TView, T>` for its view). The generated client's code unions and a catalogue test now see them (§26).
+* OpenAPI: a change or creation of a `[PerTenant]` aggregate (and its view without a route value) lists `Tenant.Required`; a
+  load-or-start change (`IOrStart<T>`) no longer lists `<T>.NotFound`, which it can't answer (§28).
 * OpenAPI: `T?` of a value object or enum beside `T` is `T` or `null` (`oneOf [null, $ref T]`) instead of failing the whole
   document with "schema name … belongs to two types" (§27).
 

@@ -158,7 +158,8 @@ internal static class Discovery
         var model = new EntryModel(type.Name, type.ToDisplayString(Fq), kind, aggregate, verb, pattern, policy, anonymous,
             new EquatableArray<Member>(members.ToImmutableArray()), location)
         {
-            Errors = Codes(kind, aggregate, placeholders.Contains("tenant"), type, context.SemanticModel.Compilation, ct, perTenant),
+            Errors = Codes(kind, aggregate, placeholders.Contains("tenant"), type, context.SemanticModel.Compilation, ct, perTenant,
+                tenantRequired: perTenant && (kind != EntryKind.View || placeholders.Count == 0)),
             Restricted = attribute.NamedArguments.Any(static n => n.Key == "Restricted" && n.Value.Value is true),
             Sensitive = attribute.NamedArguments.Any(static n => n.Key == "Sensitive" && n.Value.Value is true),
             Capability = capability,
@@ -729,18 +730,23 @@ internal static class Discovery
     /// or the aggregate that those call (two levels; source only). A code built at run time is not found.
     /// </summary>
     internal static EquatableArray<string> Codes(EntryKind kind, string aggregate, bool tenantRoute, INamedTypeSymbol input, Compilation? compilation,
-        CancellationToken ct, bool perTenant = false)
+        CancellationToken ct, bool perTenant = false, bool tenantRequired = false)
     {
         var name = Short(aggregate);
         var codes = new SortedSet<string>(StringComparer.Ordinal) { "Auth.Forbidden" };
         if (tenantRoute)
             codes.Add("Tenant.NotFound");
+        // BC-31: the caller's tenant's one aggregate needs a tenant (TenantAggregates.TenantRequiredCode)
+        if (tenantRequired)
+            codes.Add("Tenant.Required");
         var loads = input.AllInterfaces.Any(static i => i.OriginalDefinition.ToDisplayString() == "Tarol.Changes.ILoads<T>");
+        // BC-31: a load-or-start change starts a missing target instead of answering NotFound
+        var starts = input.AllInterfaces.Any(static i => i.OriginalDefinition.ToDisplayString() == "Tarol.Changes.IOrStart<T>");
         switch (kind)
         {
             case EntryKind.Change:
                 // TN-30 (Tatalu FB-F04.1-2): an ILoads change loads itself; its NotFound is only what Load returns (scanned below)
-                if (!loads)
+                if (!loads && !starts)
                     codes.Add(name + ".NotFound");
                 codes.UnionWith(["Stream.VersionConflict", "Idempotency.KeyReused", "Idempotency.DuplicateKey"]);
                 break;
