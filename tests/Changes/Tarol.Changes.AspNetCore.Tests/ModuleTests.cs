@@ -192,6 +192,10 @@ public sealed class ModuleTests : IAsyncLifetime
         grade.GetProperty("type").GetString().ShouldBe("integer");
         grade.GetProperty("minimum").GetDecimal().ShouldBe(1);
         grade.GetProperty("maximum").GetDecimal().ShouldBe(5);
+        // BC-29: Grade? beside Grade is Grade or null in place, not a second component of the same name (the document failed)
+        var previous = schemas.GetProperty("RecipeCard").GetProperty("properties").GetProperty("previous").GetProperty("oneOf");
+        previous[0].GetProperty("type").GetString().ShouldBe("null");
+        previous[1].GetProperty("$ref").GetString().ShouldBe(card.GetProperty("$ref").GetString());
     }
 
     [Fact]

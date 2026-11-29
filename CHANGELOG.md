@@ -18,6 +18,11 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 * OpenAPI: a value object that only a view shows (no input carries it) is described with its type and rules instead of the
   empty schema `{}`, which `tarol-codegen` refused ("a schema without a type"). Found by Tarol-Language's generated views
   ([docs/migration/client-contract.md](docs/migration/client-contract.md) §25). The document gains schemas; nothing else changes.
+* OpenAPI: `x-tarol-errors` also lists a change's lifecycle code `<Enum>.NotAllowed` (a `RequireTransitionTo` in its behaviour)
+  and the constant codes its row rules `Deny` with (`ChangeHandler<TChange, TAggregate>`; a `Read<T>` rule for every view of
+  `T`, a `ViewHandler<TView, T>` for its view). The generated client's code unions and a catalogue test now see them (§26).
+* OpenAPI: `T?` of a value object or enum beside `T` is `T` or `null` (`oneOf [null, $ref T]`) instead of failing the whole
+  document with "schema name … belongs to two types" (§27).
 
 ### Changed
 

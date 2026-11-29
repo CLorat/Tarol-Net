@@ -520,3 +520,26 @@ packages):
 * **Test**: `ModuleTests.A_value_object_only_a_view_shows_has_its_type_and_rules` (`Pantry.Grade` in the view `RecipeCard`;
   `integer`, `minimum` 1, `maximum` 5). It fails without the change **[verified]**; the path list of
   `The_document_has_every_parameter_once_with_two_assemblies` gains `/recipes/{recipe}/card`.
+
+## 26. Every code a change answers in `x-tarol-errors` (Tarol-Svelte BC-28)
+
+* **Finding** (Tarol-Language's rentals example): `ReturnBike` can answer `RentalState.NotAllowed` (its behaviour calls
+  `RequireTransitionTo`) and `Rental.NotYourRental` (a row rule `Deny`s with it), and its `x-tarol-errors` listed neither
+  **[verified]**. The client's `ReturnBikeCode` union lacked them, so a catalogue test could not ask for their texts.
+* **Change**: the code scan adds `<Enum>.NotAllowed` for `x.RequireTransitionTo(…)` on a `[Lifecycle]` enum. The lifecycle class
+  comes from the aggregate generator, which another generator can't see, so the receiver's enum decides. A new incremental step
+  collects every `ChangeHandler<TChange, TAggregate>` / `ViewHandler<TView, TAggregate>` and the constant `code` of its `Deny`
+  calls, and adds them to the entries it guards: its change, its view, or every view of `T` for a `Read<T>` rule (row rules don't
+  run on lists). Both the endpoint metadata and the OpenAPI document carry them. Behaviour: the lists grow; nothing else.
+* **Test**: `EdgeTests.The_openapi_document_is_complete_enough_for_a_typed_client` (c2): `POST /auctions/{auction}/close` has
+  `AuctionStatus.NotAllowed` and `Auction.NotSeller`, the creation `Auction.ReserveLimit`, and the bids change not
+  `Auction.NotSeller`. Before the change the close listed neither **[verified]**.
+
+## 27. `T?` of a value object beside `T` (Tarol-Svelte BC-29)
+
+* **Finding**: a view with `Description?` (a nullable value-object struct) where `Description` also appeared failed the document:
+  ASP.NET proposes the same schema name for `T?` and `T`, and the name registry (TN-22) saw two types **[verified]**.
+* **Change**: `OpenApiSchemaNames.Name` registers `Nullable<T>` under `T`: one component; the property is `oneOf [null, $ref T]`
+  as ASP.NET writes a nullable reference. Two different types of one name still fail.
+* **Test**: `ModuleTests.A_value_object_only_a_view_shows_has_its_type_and_rules`: `RecipeCard.Previous` (`Pantry.Grade?`) is
+  `oneOf [{type: null}, {$ref Grade}]`; before the change every test that built the document failed with the clash **[verified]**.

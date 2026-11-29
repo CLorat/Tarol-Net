@@ -61,9 +61,9 @@ public sealed partial record PriceRecipe(Id<Recipe> Recipe, Pantry.Euro Price, [
 
 /// <summary>A view whose value object no input carries: its schema still has the type and the rules (not <c>{}</c>).</summary>
 [Endpoint("GET /recipes/{recipe}/card")]
-public sealed record RecipeCard(Guid Id, string Title, Pantry.Grade Grade) : IView<Recipe, RecipeCard>
+public sealed record RecipeCard(Guid Id, string Title, Pantry.Grade Grade, Pantry.Grade? Previous) : IView<Recipe, RecipeCard>
 {
-    public static RecipeCard From(Recipe recipe) => new(recipe.Id.Value, recipe.Title, Pantry.Grade.Create(Math.Clamp(recipe.Servings, 1, 5)).GetValueOrThrow());
+    public static RecipeCard From(Recipe recipe) => new(recipe.Id.Value, recipe.Title, Pantry.Grade.Create(Math.Clamp(recipe.Servings, 1, 5)).GetValueOrThrow(), null);
 }
 
 /// <summary>More than twelve servings is a warning the cook confirms (TN-37, Tatalu FB-F04.2-2, FB-F06.2-2).</summary>
