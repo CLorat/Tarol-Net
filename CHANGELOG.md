@@ -6,43 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-* Persistence: `[Upcasts<TAggregate>]` on an `IEventUpcaster` lets the generated module (`[assembly: GenerateTarolModule]`) register it
-  with the codec, so a host of modules needs no registration of its own (N-18, [docs/migration/persistence.md](docs/migration/persistence.md)).
-
-* Application layout (owner decisions AL-1 … AL-9, [docs/migration/application-layout.md](docs/migration/application-layout.md)): the
-  convention [docs/architecture/application-layout.md](docs/architecture/application-layout.md) (one folder per aggregate, file names
-  `Name.Role.cs`, the safe and unsafe moves with their sources) and the agent skill `tarol-application-layout` in the meta-package
-  `Tarol`; `tarol-overview` points to it. Documentation only: no API or behaviour change.
-
-### Added
-
-* Validations: an `IValidatable` input may declare `static void Validate(TSelf value, ref ValidationErrors errors)`, a rule across its
-  members; the generated `Validate` calls it after the members' own rules (N-17, [docs/migration/validations.md](docs/migration/validations.md)).
-  Inputs without it are unchanged.
-
-### Fixed
-
-* OpenAPI: a value object that only a view shows (no input carries it) is described with its type and rules instead of the
-  empty schema `{}`, which `tarol-codegen` refused ("a schema without a type"). Found by Tarol-Language's generated views
-  ([docs/migration/client-contract.md](docs/migration/client-contract.md) §25). The document gains schemas; nothing else changes.
-* OpenAPI: `x-tarol-errors` also lists a change's lifecycle code `<Enum>.NotAllowed` (a `RequireTransitionTo` in its behaviour)
-  and the constant codes its row rules `Deny` with (`ChangeHandler<TChange, TAggregate>`; a `Read<T>` rule for every view of
-  `T`, a `ViewHandler<TView, T>` for its view). The generated client's code unions and a catalogue test now see them (§26).
-* OpenAPI: a change or creation of a `[PerTenant]` aggregate (and its view without a route value) lists `Tenant.Required`; a
-  load-or-start change (`IOrStart<T>`) no longer lists `<T>.NotFound`, which it can't answer (§28).
-* OpenAPI: `T?` of a value object or enum beside `T` is `T` or `null` (`oneOf [null, $ref T]`) instead of failing the whole
-  document with "schema name … belongs to two types" (§27).
-
-### Changed
-
-* Application layout after moving all ten Tatalu contexts (decisions AL-10 … AL-13 for review,
-  [docs/migration/application-layout.md](docs/migration/application-layout.md)): large roots split by topic as
-  `X.Aggregate.<Topic>.cs` / `X.Values.<Topic>.cs` (the generated state writer follows the file order of a `partial` root's
-  parts; the schema does not), existing sub-namespaces stay, what `Contracts/` holds, `Projections/`. Convention and skill
-  `tarol-application-layout` updated. Documentation only: no API or behaviour change.
-
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
@@ -56,7 +19,46 @@ adds rows per entity, one topic for several events, and reaction fan-out and ski
 projection's table gets a `stream_id` column when it is created). `0.1.0-preview.8` adds the read endpoints over
 an SQL projection's rows and capability links (upgrade: additive; `0.1.0-preview.7` was tagged but not published, its
 integration job failed on a test fixed here). `0.1.0-preview.9` adds TPRM035 and TPRM036 (95 diagnostics) with
-their code fixes, `Tarol.Primitives.CodeFixes` inside `Tarol.Primitives` (upgrade: an incomplete JSON context now warns).
+their code fixes, `Tarol.Primitives.CodeFixes` inside `Tarol.Primitives` (upgrade: an incomplete JSON context now warns). `0.1.0-preview.10` adds
+`[Upcasts<TAggregate>]` and cross-member `Validate` on inputs, and fixes four OpenAPI gaps found by Tarol-Language (upgrade:
+additive; the OpenAPI document gains schemas and error codes).
+
+### In 0.1.0-preview.10: Tarol-Language fixes
+
+#### Added
+
+* Persistence: `[Upcasts<TAggregate>]` on an `IEventUpcaster` lets the generated module (`[assembly: GenerateTarolModule]`) register it
+  with the codec, so a host of modules needs no registration of its own (N-18, [docs/migration/persistence.md](docs/migration/persistence.md)).
+
+* Application layout (owner decisions AL-1 … AL-9, [docs/migration/application-layout.md](docs/migration/application-layout.md)): the
+  convention [docs/architecture/application-layout.md](docs/architecture/application-layout.md) (one folder per aggregate, file names
+  `Name.Role.cs`, the safe and unsafe moves with their sources) and the agent skill `tarol-application-layout` in the meta-package
+  `Tarol`; `tarol-overview` points to it. Documentation only: no API or behaviour change.
+
+* Validations: an `IValidatable` input may declare `static void Validate(TSelf value, ref ValidationErrors errors)`, a rule across its
+  members; the generated `Validate` calls it after the members' own rules (N-17, [docs/migration/validations.md](docs/migration/validations.md)).
+  Inputs without it are unchanged.
+
+#### Fixed
+
+* OpenAPI: a value object that only a view shows (no input carries it) is described with its type and rules instead of the
+  empty schema `{}`, which `tarol-codegen` refused ("a schema without a type"). Found by Tarol-Language's generated views
+  ([docs/migration/client-contract.md](docs/migration/client-contract.md) §25). The document gains schemas; nothing else changes.
+* OpenAPI: `x-tarol-errors` also lists a change's lifecycle code `<Enum>.NotAllowed` (a `RequireTransitionTo` in its behaviour)
+  and the constant codes its row rules `Deny` with (`ChangeHandler<TChange, TAggregate>`; a `Read<T>` rule for every view of
+  `T`, a `ViewHandler<TView, T>` for its view). The generated client's code unions and a catalogue test now see them (§26).
+* OpenAPI: a change or creation of a `[PerTenant]` aggregate (and its view without a route value) lists `Tenant.Required`; a
+  load-or-start change (`IOrStart<T>`) no longer lists `<T>.NotFound`, which it can't answer (§28).
+* OpenAPI: `T?` of a value object or enum beside `T` is `T` or `null` (`oneOf [null, $ref T]`) instead of failing the whole
+  document with "schema name … belongs to two types" (§27).
+
+#### Changed
+
+* Application layout after moving all ten Tatalu contexts (decisions AL-10 … AL-13 for review,
+  [docs/migration/application-layout.md](docs/migration/application-layout.md)): large roots split by topic as
+  `X.Aggregate.<Topic>.cs` / `X.Values.<Topic>.cs` (the generated state writer follows the file order of a `partial` root's
+  parts; the schema does not), existing sub-namespaces stay, what `Contracts/` holds, `Projections/`. Convention and skill
+  `tarol-application-layout` updated. Documentation only: no API or behaviour change.
 
 ### In 0.1.0-preview.9: JSON context checks
 

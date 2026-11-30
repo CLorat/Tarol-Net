@@ -1,3 +1,1 @@
 #nullable enable
-Tarol.Persistence.UpcastsAttribute<TAggregate>
-Tarol.Persistence.UpcastsAttribute<TAggregate>.UpcastsAttribute() -> void
