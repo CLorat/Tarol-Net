@@ -590,6 +590,8 @@ Tarol.Persistence.TarolModules.All.init -> void
 Tarol.Persistence.TarolModules.Deconstruct(out System.Collections.Generic.IReadOnlyList<Tarol.Persistence.TarolModule!>! All) -> void
 Tarol.Persistence.TarolModules.Equals(Tarol.Persistence.TarolModules? other) -> bool
 Tarol.Persistence.TarolModules.TarolModules(System.Collections.Generic.IReadOnlyList<Tarol.Persistence.TarolModule!>! All) -> void
+Tarol.Persistence.UpcastsAttribute<TAggregate>
+Tarol.Persistence.UpcastsAttribute<TAggregate>.UpcastsAttribute() -> void
 abstract Tarol.Persistence.ErasureParticipant.Forget(System.Guid tenant, System.Guid subject, System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StreamRef>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 abstract Tarol.Persistence.ErasureParticipant.Name.get -> string!
 const Tarol.Persistence.DataProtectionErrors.SubjectErasedCode = "DataProtection.SubjectErased" -> string!
