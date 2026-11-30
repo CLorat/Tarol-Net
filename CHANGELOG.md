@@ -13,6 +13,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   `Name.Role.cs`, the safe and unsafe moves with their sources) and the agent skill `tarol-application-layout` in the meta-package
   `Tarol`; `tarol-overview` points to it. Documentation only: no API or behaviour change.
 
+### Added
+
+* Validations: an `IValidatable` input may declare `static void Validate(TSelf value, ref ValidationErrors errors)`, a rule across its
+  members; the generated `Validate` calls it after the members' own rules (N-17, [docs/migration/validations.md](docs/migration/validations.md)).
+  Inputs without it are unchanged.
+
 ### Fixed
 
 * OpenAPI: a value object that only a view shows (no input carries it) is described with its type and rules instead of the
