@@ -182,6 +182,14 @@ public sealed class ModuleTests : IAsyncLifetime
     }
 
     [Fact]
+    public void An_upcaster_marked_Upcasts_is_registered_by_the_module()
+    {
+        // N-18: [Upcasts<Recipe>] on RecipeTitledToWritten; no host registration
+        var decoded = _tarol.Codec.Decode(Kitchen.Recipe.StreamType, new Tarol.Primitives.EventType("recipe.titled", 1), "{\"name\":\"Soup\"}"u8);
+        decoded.ShouldBe(new Kitchen.Recipe.Written("Soup"));
+    }
+
+    [Fact]
     public async Task A_value_object_only_a_view_shows_has_its_type_and_rules()
     {
         // Tarol-Language: a generated view shows an amount no input carries; its schema was {} and tarol-codegen refused it

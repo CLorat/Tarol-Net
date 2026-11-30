@@ -8,6 +8,9 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ### Added
 
+* Persistence: `[Upcasts<TAggregate>]` on an `IEventUpcaster` lets the generated module (`[assembly: GenerateTarolModule]`) register it
+  with the codec, so a host of modules needs no registration of its own (N-18, [docs/migration/persistence.md](docs/migration/persistence.md)).
+
 * Application layout (owner decisions AL-1 … AL-9, [docs/migration/application-layout.md](docs/migration/application-layout.md)): the
   convention [docs/architecture/application-layout.md](docs/architecture/application-layout.md) (one folder per aggregate, file names
   `Name.Role.cs`, the safe and unsafe moves with their sources) and the agent skill `tarol-application-layout` in the meta-package

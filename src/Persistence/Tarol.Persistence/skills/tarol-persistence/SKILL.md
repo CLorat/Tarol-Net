@@ -77,6 +77,8 @@ store.Recorded[^1].Context.ShouldBe(context);
 11. **Projections** read `IEventFeed.ReadAll(checkpoint, limit, ct)` and store `PositionedEvent.Position`
     (a `GlobalPosition`); never page by a sequence number of your own.
 
+In an application of modules, mark the upcaster `[Upcasts<Subscription>]`: the generated module registers it (N-18).
+
 ```csharp
 public sealed class CancelledV1ToV2 : IEventUpcaster             // v1 had no reason
 {

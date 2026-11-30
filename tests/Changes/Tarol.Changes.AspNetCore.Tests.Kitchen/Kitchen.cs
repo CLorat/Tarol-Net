@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Tarol.Options;
+using Tarol.Persistence;
 using Tarol.Primitives;
 using Tarol.Queries;
 using Tarol.Results;
@@ -57,6 +58,15 @@ public sealed partial record LabelRecipe(Id<Recipe> Recipe, Pantry.Label Label, 
 public sealed partial record PriceRecipe(Id<Recipe> Recipe, Pantry.Euro Price, [Tarol.Validations.Scale(1)] decimal Weight) : IChange<Recipe>, Tarol.Validations.IValidatable
 {
     public Result Execute(Recipe recipe, ChangeContext context) => recipe.Scale(2);
+}
+
+/// <summary>N-18: an upcaster the generated module registers (an old alias of Written: recipes were once "titled").</summary>
+[Upcasts<Recipe>]
+public sealed class RecipeTitledToWritten : Tarol.Persistence.IEventUpcaster
+{
+    public Tarol.Primitives.EventType From => new("recipe.titled", 1);
+    public Tarol.Primitives.EventType Into => new("recipe.written", 1);
+    public void Upcast(System.Text.Json.Nodes.JsonObject payload) => payload["title"] = payload["name"]?.DeepClone();
 }
 
 /// <summary>A view whose value object no input carries: its schema still has the type and the rules (not <c>{}</c>).</summary>

@@ -39,6 +39,12 @@ internal static class ModuleGenerator
             .CreateSyntaxProvider(static (node, _) => node is ClassDeclarationSyntax { BaseList: not null },
                 static (ctx, ct) => Aggregate(ctx.SemanticModel.GetDeclaredSymbol(ctx.Node, ct) as INamedTypeSymbol))
             .Where(static a => a is not null).Select(static (a, _) => a!).Collect();
+        // N-18: upcasters marked [Upcasts<TAggregate>], registered with the codec after the aggregates
+        var upcasters = context.SyntaxProvider
+            .ForAttributeWithMetadataName("Tarol.Persistence.UpcastsAttribute`1", static (node, _) => node is ClassDeclarationSyntax,
+                static (ctx, _) => ctx.TargetSymbol is INamedTypeSymbol { IsAbstract: false } t && ctx.Attributes[0].AttributeClass is { TypeArguments.Length: 1 } a
+                    ? ".Upcast<" + a.TypeArguments[0].ToDisplayString(Fq) + ">(new " + t.ToDisplayString(Fq) + "())" : null)
+            .Where(static u => u is not null).Select(static (u, _) => u!).Collect();
         var json = context.SyntaxProvider
             .ForAttributeWithMetadataName("System.Text.Json.Serialization.JsonSerializableAttribute", static (node, _) => node is ClassDeclarationSyntax,
                 static (ctx, _) => ctx.TargetSymbol is INamedTypeSymbol { IsAbstract: false } t && DerivesFrom(t, "System.Text.Json.Serialization.JsonSerializerContext")
@@ -58,13 +64,15 @@ internal static class ModuleGenerator
             .ForAttributeWithMetadataName("Tarol.Changes.AspNetCore.WebhookAttribute", static (node, _) => node is MethodDeclarationSyntax, static (_, _) => true)
             .Collect().Select(static (all, _) => !all.IsEmpty);
 
-        var all = settings.Combine(aggregates).Combine(json).Combine(projections).Combine(entries).Combine(hooks).Combine(hasReactions).Combine(hasJobs);
+        var all = settings.Combine(aggregates).Combine(json).Combine(projections).Combine(entries).Combine(hooks).Combine(hasReactions).Combine(hasJobs)
+            .Combine(upcasters);
         context.RegisterSourceOutput(all, static (spc, input) =>
         {
-            var (((((((s, aggregateNames), contexts), rows), anyEntries), anyHooks), reactions), jobs) = input;
+            var ((((((((s, aggregateNames), contexts), rows), anyEntries), anyHooks), reactions), jobs), upcasts) = input;
             if (s.Name is null)
                 return;
-            spc.AddSource("GeneratedModule.g.cs", Emit(s, Distinct(aggregateNames), Distinct(contexts), Distinct(rows), anyEntries, anyHooks, reactions, jobs));
+            spc.AddSource("GeneratedModule.g.cs", Emit(s, Distinct(aggregateNames), Distinct(contexts), Distinct(rows), anyEntries, anyHooks, reactions, jobs,
+                Distinct(upcasts)));
         });
     }
 
@@ -89,7 +97,8 @@ internal static class ModuleGenerator
         return false;
     }
 
-    private static string Emit(ModuleSettings s, string[] aggregates, string[] contexts, string[] rows, bool entries, bool hooks, bool reactions, bool jobs)
+    private static string Emit(ModuleSettings s, string[] aggregates, string[] contexts, string[] rows, bool entries, bool hooks, bool reactions, bool jobs,
+        string[] upcasts)
     {
         var ns = s.Assembly ?? "Tarol.Generated";
         var sb = new StringBuilder();
@@ -107,7 +116,8 @@ internal static class ModuleGenerator
             sb.Append("            Json = global::System.Text.Json.Serialization.Metadata.JsonTypeInfoResolver.Combine(")
               .Append(string.Join(", ", contexts.Select(c => c + ".Default"))).Append("),\n");
         if (aggregates.Length > 0)
-            sb.Append("            Aggregates = static codec => codec").Append(string.Concat(aggregates.Select(a => ".Add<" + a + ">()"))).Append(",\n");
+            sb.Append("            Aggregates = static codec => codec").Append(string.Concat(aggregates.Select(a => ".Add<" + a + ">()")))
+              .Append(string.Concat(upcasts)).Append(",\n");
         if (reactions)
             sb.Append("            Reactions = global::").Append(ns).Append(".GeneratedReactions.Set,\n");
         sb.Append("        };\n");

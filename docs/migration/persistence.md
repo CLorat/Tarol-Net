@@ -728,3 +728,13 @@ OpenAPI document (`x-tarol-topics`, [client-contract.md §24](client-contract.md
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).
+
+## Upcasters in a module (Tarol-Language N-18, Nov 30, 2026)
+
+* **Finding**: a host of modules (`AddTarol(module, …)`) has no place for `codec.Upcast<T>(…)`: the generated module adds the
+  aggregates only. Tarol-Language generates upcasters for versioned events and needs them registered.
+* **Change**: a new attribute `Tarol.Persistence.UpcastsAttribute<TAggregate>` on an upcaster class; `ModuleGenerator` appends
+  `.Upcast<TAggregate>(new TUpcaster())` to the module's `Aggregates` after the `.Add<…>()` calls, sorted. Modules without marked
+  upcasters generate the same code as before.
+* **Test**: `ModuleTests.An_upcaster_marked_Upcasts_is_registered_by_the_module` (Kitchen's `RecipeTitledToWritten`); it fails
+  without the change **[verified]**.
