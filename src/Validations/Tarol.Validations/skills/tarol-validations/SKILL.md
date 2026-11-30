@@ -36,6 +36,9 @@ description: >-
    never in the client.
 8. **Custom rule**: `private static void Validate(string value, ref ValidationErrors errors) { if (…) errors.Add("Iban.Checksum"); }`
    inside the value object; it runs after the attribute rules passed. Parameter type: the field (one field) or the value object.
+8b. **A rule across an input's members** (N-17): `private static void Validate(Handover value, ref ValidationErrors errors)` in
+   an `IValidatable` record runs after its members' own rules. Report at a member with `errors.AddAt("Person", ValidationCodes.Required)`;
+   nested in another input the path is `PickedUpBy.Person`.
 9. **Arithmetic** works on the field (implicit conversion): `int sum = a + b;` gives an `int`; back into the domain only
    via `Quantity.Create(sum)`. Comparisons and `Max()`/`OrderBy` work on the value object.
 10. **JSON**: one-field value objects write the bare value. A source-generated `JsonSerializerContext` in the **same**

@@ -46,10 +46,12 @@ public static class OpenApiSchemaNames
         ArgumentNullException.ThrowIfNull(type);
         if (proposed is null || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Option<>)))
             return null;
-        var name = Pinned(type) ?? (type.IsGenericType && type.GetGenericArguments().Any(HasPinnedName) ? Generic(type) : proposed);
+        // BC-29: T? of a value type (a value object, an enum) is the component of T, as ASP.NET proposes: the same schema, not a second one
+        var component = Nullable.GetUnderlyingType(type) ?? type;
+        var name = Pinned(component) ?? (component.IsGenericType && component.GetGenericArguments().Any(HasPinnedName) ? Generic(component) : proposed);
         var names = Documents.GetValue(openApiOptions, static _ => new ConcurrentDictionary<string, Type>(StringComparer.Ordinal));
-        var owner = names.GetOrAdd(name, type);
-        if (owner != type)
+        var owner = names.GetOrAdd(name, component);
+        if (owner != component)
         {
             throw new InvalidOperationException(
                 $"The OpenAPI schema name '{name}' belongs to two types: '{owner.FullName}' and '{type.FullName}'. One schema would overwrite the other "

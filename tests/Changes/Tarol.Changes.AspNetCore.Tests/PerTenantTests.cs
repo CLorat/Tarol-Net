@@ -74,6 +74,14 @@ public sealed class PerTenantTests : IAsyncLifetime
         get.GetProperty("responses").GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema")
             .GetProperty("$ref").GetString().ShouldBe("#/components/schemas/HouseRow");
         get.GetProperty("x-tarol-errors").EnumerateArray().Select(e => e.GetString()).ShouldContain("House.NotFound");
+
+        // BC-31: the tenant's one aggregate needs a tenant; a load-or-start change never answers NotFound
+        static string?[] Codes(JsonElement operation) => [.. operation.GetProperty("x-tarol-errors").EnumerateArray().Select(e => e.GetString())];
+        var paths = document.GetProperty("paths");
+        Codes(paths.GetProperty("/house/name").GetProperty("put")).ShouldContain("Tenant.Required");
+        Codes(paths.GetProperty("/house").GetProperty("get")).ShouldContain("Tenant.Required");
+        Codes(paths.GetProperty("/house-rows/{house}").GetProperty("get")).ShouldNotContain("Tenant.Required");
+        Codes(paths.GetProperty("/shelves/{shelf}/books").GetProperty("put")).ShouldNotContain("Shelf.NotFound");
     }
 
     [Fact]

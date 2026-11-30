@@ -85,7 +85,7 @@ public sealed class ValidationGenerator : IIncrementalGenerator
         if (!emitter.CheckShape(isInput))
             return new TypeModel(hint, null, emitter.Diagnostics);
 
-        var source = isInput ? emitter.EmitInput(constructor) : emitter.EmitValueObject(constructor!, custom);
+        var source = isInput ? emitter.EmitInput(constructor, Symbols.CustomRule(type, null)) : emitter.EmitValueObject(constructor!, custom);
         return new TypeModel(hint, emitter.HasErrors ? null : source, emitter.Diagnostics);
     }
 

@@ -96,6 +96,9 @@ internal sealed record DiagnosticInfo(string Id, LocationInfo? Location, Equatab
     }
 }
 
+/// <summary>A row rule's constant deny codes: for one change or view (<c>Target</c>), or every view of an aggregate (a <c>Read&lt;T&gt;</c> rule).</summary>
+internal sealed record DenyModel(string? Target, string? Aggregate, EquatableArray<string> Codes);
+
 internal sealed record EntryResult(EntryModel? Model, EquatableArray<ValueObjectModel> ValueObjects, EquatableArray<DiagnosticInfo> Diagnostics)
 {
     /// <summary>The member rules of the input and of the types its members reach (BC-4).</summary>

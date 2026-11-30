@@ -8,10 +8,32 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ### Added
 
+* Persistence: `[Upcasts<TAggregate>]` on an `IEventUpcaster` lets the generated module (`[assembly: GenerateTarolModule]`) register it
+  with the codec, so a host of modules needs no registration of its own (N-18, [docs/migration/persistence.md](docs/migration/persistence.md)).
+
 * Application layout (owner decisions AL-1 … AL-9, [docs/migration/application-layout.md](docs/migration/application-layout.md)): the
   convention [docs/architecture/application-layout.md](docs/architecture/application-layout.md) (one folder per aggregate, file names
   `Name.Role.cs`, the safe and unsafe moves with their sources) and the agent skill `tarol-application-layout` in the meta-package
   `Tarol`; `tarol-overview` points to it. Documentation only: no API or behaviour change.
+
+### Added
+
+* Validations: an `IValidatable` input may declare `static void Validate(TSelf value, ref ValidationErrors errors)`, a rule across its
+  members; the generated `Validate` calls it after the members' own rules (N-17, [docs/migration/validations.md](docs/migration/validations.md)).
+  Inputs without it are unchanged.
+
+### Fixed
+
+* OpenAPI: a value object that only a view shows (no input carries it) is described with its type and rules instead of the
+  empty schema `{}`, which `tarol-codegen` refused ("a schema without a type"). Found by Tarol-Language's generated views
+  ([docs/migration/client-contract.md](docs/migration/client-contract.md) §25). The document gains schemas; nothing else changes.
+* OpenAPI: `x-tarol-errors` also lists a change's lifecycle code `<Enum>.NotAllowed` (a `RequireTransitionTo` in its behaviour)
+  and the constant codes its row rules `Deny` with (`ChangeHandler<TChange, TAggregate>`; a `Read<T>` rule for every view of
+  `T`, a `ViewHandler<TView, T>` for its view). The generated client's code unions and a catalogue test now see them (§26).
+* OpenAPI: a change or creation of a `[PerTenant]` aggregate (and its view without a route value) lists `Tenant.Required`; a
+  load-or-start change (`IOrStart<T>`) no longer lists `<T>.NotFound`, which it can't answer (§28).
+* OpenAPI: `T?` of a value object or enum beside `T` is `T` or `null` (`oneOf [null, $ref T]`) instead of failing the whole
+  document with "schema name … belongs to two types" (§27).
 
 ### Changed
 

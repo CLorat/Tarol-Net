@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Tarol.Options;
+using Tarol.Persistence;
 using Tarol.Primitives;
 using Tarol.Queries;
 using Tarol.Results;
@@ -57,6 +58,22 @@ public sealed partial record LabelRecipe(Id<Recipe> Recipe, Pantry.Label Label, 
 public sealed partial record PriceRecipe(Id<Recipe> Recipe, Pantry.Euro Price, [Tarol.Validations.Scale(1)] decimal Weight) : IChange<Recipe>, Tarol.Validations.IValidatable
 {
     public Result Execute(Recipe recipe, ChangeContext context) => recipe.Scale(2);
+}
+
+/// <summary>N-18: an upcaster the generated module registers (an old alias of Written: recipes were once "titled").</summary>
+[Upcasts<Recipe>]
+public sealed class RecipeTitledToWritten : Tarol.Persistence.IEventUpcaster
+{
+    public Tarol.Primitives.EventType From => new("recipe.titled", 1);
+    public Tarol.Primitives.EventType Into => new("recipe.written", 1);
+    public void Upcast(System.Text.Json.Nodes.JsonObject payload) => payload["title"] = payload["name"]?.DeepClone();
+}
+
+/// <summary>A view whose value object no input carries: its schema still has the type and the rules (not <c>{}</c>).</summary>
+[Endpoint("GET /recipes/{recipe}/card")]
+public sealed record RecipeCard(Guid Id, string Title, Pantry.Grade Grade, Pantry.Grade? Previous) : IView<Recipe, RecipeCard>
+{
+    public static RecipeCard From(Recipe recipe) => new(recipe.Id.Value, recipe.Title, Pantry.Grade.Create(Math.Clamp(recipe.Servings, 1, 5)).GetValueOrThrow(), null);
 }
 
 /// <summary>More than twelve servings is a warning the cook confirms (TN-37, Tatalu FB-F04.2-2, FB-F06.2-2).</summary>
@@ -119,5 +136,5 @@ public sealed record RecipeSearch(string? Title, int? Servings) : IQuery<RecipeR
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(WriteRecipe)), JsonSerializable(typeof(ScaleRecipe)), JsonSerializable(typeof(RecipeRow)), JsonSerializable(typeof(LabelRecipe)), JsonSerializable(typeof(PlanRecipe)), JsonSerializable(typeof(PriceRecipe)), JsonSerializable(typeof(FeastRecipe)), JsonSerializable(typeof(CookRecipe)), JsonSerializable(typeof(Doneness))]
-[JsonSerializable(typeof(Recipe.Written)), JsonSerializable(typeof(Recipe.Scaled))]
+[JsonSerializable(typeof(Recipe.Written)), JsonSerializable(typeof(Recipe.Scaled)), JsonSerializable(typeof(RecipeCard))]
 public sealed partial class KitchenJson : JsonSerializerContext;

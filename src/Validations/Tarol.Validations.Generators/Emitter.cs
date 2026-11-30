@@ -80,7 +80,7 @@ internal sealed class Emitter
 
     // ---------------------------------------------------------------- inputs
 
-    public string EmitInput(IMethodSymbol? constructor)
+    public string EmitInput(IMethodSymbol? constructor, IMethodSymbol? custom = null)
     {
         var body = new StringBuilder();
         if (constructor is not null)
@@ -91,6 +91,10 @@ internal sealed class Emitter
                 EmitMember(body, "        ", "this." + SyntaxNames.Identifier(parameter.Name), parameter, enter: true, isInput: true);
             }
         }
+
+        // N-17: a rule across the input's members, after the members' own rules (errors at a member: errors.AddAt("person", …))
+        if (custom is not null)
+            body.Append("        ").Append(SyntaxNames.FullName(_type)).Append(".Validate(this, ref errors);\n");
 
         var members = new StringBuilder();
         members.Append("    /// <inheritdoc cref=\"global::Tarol.Validations.IValidatable.Validate\" />\n");

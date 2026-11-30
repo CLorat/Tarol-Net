@@ -657,3 +657,13 @@ Tests: `DiagnosticTests.TVAL002_Generic_File_Local_And_Derived_Inputs_Are_Unsupp
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).
+
+## A rule across an input's members (Tarol-Language N-17, Nov 30, 2026)
+
+* **Finding**: a value object can declare a custom rule (`static void Validate(T value, ref ValidationErrors errors)`), an input record
+  can't: a rule like "a guardian or pickup person names the person, another person a name" (Tatalu's `HandoverInput.Check`) is
+  written by hand and called from the behaviour, after the pipeline's validation. Tarol-Language generates such rules from a model.
+* **Change**: `ValidationGenerator` finds the same custom rule on an `IValidatable` record (its parameter is the record) and the
+  generated `Validate(ref ValidationErrors)` calls it after every member's rules. Errors at a member go through
+  `ValidationErrors.AddAt`, so a nested input reports `PickedUpBy.Name`. An input without it generates the same code as before.
+* **Test**: `CrossFieldTests` (both fail without the change **[verified]**).

@@ -13,6 +13,9 @@ public readonly partial record struct PostalCode([Pattern(@"^\d{5}$")] string Va
 /// <summary>An amount in euro: cents at most (TN-53, Tatalu E08–E10).</summary>
 public readonly partial record struct Euro([Range(Min = 0), Scale(2)] decimal Value);
 
+/// <summary>A grade from one to five: a value object only a view shows (Tarol-Language's generated views).</summary>
+public readonly partial record struct Grade([Range(1, 5)] int Value);
+
 /// <summary>A shade; the garden has its own <c>Shade</c> with other values (Tatalu FB-INT2-1).</summary>
 [OpenApiSchemaName("PantryShade")]
 public enum Shade
