@@ -196,4 +196,6 @@ public partial class Settlement : AggregateRoot<Settlement>
 [JsonSerializable(typeof(Settlement.Completed))]
 [JsonSerializable(typeof(Settlement.Expired))]
 [JsonSerializable(typeof(AuctionRow))]
+[JsonSerializable(typeof(BidCountRow))]
+[JsonSerializable(typeof(BidCountRowV1))]
 internal sealed partial class AppJson : JsonSerializerContext;

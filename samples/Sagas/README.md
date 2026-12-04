@@ -43,6 +43,10 @@ waits until it is ready, prints what a browser needs and stays up until Ctrl-C:
 * the message hub `/tarol/messages` (the token in `?access_token=`), topic `artflow.bid-placed` (every bid; the worker publishes,
   the API forwards it to the tenant's group);
 * a deterministic 400: `POST /auctions` with `{"reserve":0}` answers `errors.reserve: ["Range"]`;
+* a dead letter (BC-22): `POST /auctions/{id}/notes` with `{"text":"poison"}` (a seller) makes the worker's `AcknowledgeNote` fail
+  until it is dead-lettered; `ARTFLOW_REACTION_ATTEMPTS=2` makes that take seconds instead of about 12 minutes;
+* a superseded projection version (BC-22): `bid-count` v2 is built, v1 is prepared empty at the worker's start, so
+  `GET /tarol/admin/projections` lists v1 as superseded and `DELETE /tarol/admin/projections/bid-count/1` drops it;
 * `ARTFLOW_TOKEN_LIFETIME=30s` makes access tokens short-lived (and the API's clock skew 0), for an "expired token" test: the API
   answers 401 `invalid_token` after expiry and the hub closes the connection.
 

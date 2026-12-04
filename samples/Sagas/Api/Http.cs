@@ -16,6 +16,11 @@ public sealed partial record PlaceBid;
 [Endpoint("POST /auctions/{auction}/settle")]
 public sealed partial record SettleAuction;
 
+/// <summary>BC-22: a note; the worker's <c>AcknowledgeNote</c> reaction fails for the text "poison" until it is dead-lettered,
+/// so a browser e2e can make a dead letter and re-drive or discard it.</summary>
+[Endpoint("POST /auctions/{auction}/notes")]
+public sealed partial record NoteAuction;
+
 public sealed partial record RecordPayment
 {
     /// <summary>The payment provider's webhook: its contract mapped to the change (anti-corruption layer).</summary>
@@ -67,6 +72,6 @@ public sealed class SettleOwnAuction : ChangeHandler<SettleAuction, Auction>
     }
 }
 
-[JsonSerializable(typeof(CreateAuction)), JsonSerializable(typeof(PlaceBid)), JsonSerializable(typeof(SettleAuction))]
+[JsonSerializable(typeof(CreateAuction)), JsonSerializable(typeof(PlaceBid)), JsonSerializable(typeof(SettleAuction)), JsonSerializable(typeof(NoteAuction))]
 [JsonSerializable(typeof(PaymentSucceeded)), JsonSerializable(typeof(AuctionView)), JsonSerializable(typeof(decimal))]
 internal sealed partial class AppJson;

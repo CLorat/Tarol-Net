@@ -591,3 +591,21 @@ packages):
   `SubjectExportDocument` with unmapped members disallowed and required parameters respected: writing `revision` in place of
   `version` fails it **[verified]**. `OpenApiAdminTests.The_admin_entry_is_in_the_document`: the export's 200 is
   `$ref SubjectExportDocument` (before: no content) **[verified by reading]**.
+
+## 32. A dead letter and a superseded projection version in the sample (Tarol-Svelte BC-22)
+
+* **Finding**: the admin UI's e2e could not re-drive, discard or drop for real: the sample had no dead letters and every
+  projection was current **[verified]** (Tarol-Svelte, step 10). The poison reaction (`AcknowledgeNote`) existed, but nothing over
+  HTTP could raise its event, and a dead letter took about 12 minutes of retries.
+* **Change** (sample only, no package change):
+  * `POST /auctions/{auction}/notes` (`NoteAuction`, granted to sellers); the text "poison" makes `AcknowledgeNote` fail;
+  * `ARTFLOW_REACTION_ATTEMPTS` (AppHost) → `ArtFlow:Reactions:MaxAttempts` (worker): that many attempts, the first retry after
+    200 ms;
+  * `bid-count` v2 (`BidCountRow`) is hosted; v1 (`BidCountRowV1`) is only prepared at the worker's start, so it exists below v2
+    and nothing reads it.
+* **Verified** on the AppHost with `ARTFLOW_REACTION_ATTEMPTS=2`: a seller's poison note answers 204 and is in `outbox_dead` after 2
+  attempts (`Conflict Note.Poison`) within seconds; a bidder's note answers 403; `tarol.projections` holds `bid-count` 1 and 2
+  **[verified]**. That the admin entry drops v1 (a newer version exists, the API process does not use it) is
+  **[verified by reading]** (`IReadModelAdmin.DropVersion`); the sample's only admin user is a human login.
+* The same run showed §29 and §30 on the sample: the middleware's 401 (no token) and 403 (`/tarol/admin/dead` as a bidder) carry
+  `Tarol-Request-Id`, and `POST /auctions`' 201 `id` has `x-tarol-id: Auction` **[verified]**.
