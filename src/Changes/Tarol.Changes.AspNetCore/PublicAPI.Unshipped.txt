@@ -1,1 +1,3 @@
 #nullable enable
+Tarol.Changes.AspNetCore.TarolEndpointMetadata.Aggregate.get -> string?
+Tarol.Changes.AspNetCore.TarolEndpointMetadata.Aggregate.init -> void

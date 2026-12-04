@@ -122,6 +122,8 @@ public sealed class EdgeTests
         Codes(bids).ShouldNotContain("Auction.NotSeller");
         // (d) the aggregate of an id path parameter and of an Id<T> schema
         bids.GetProperty("parameters")[0].GetProperty("x-tarol-id").GetString().ShouldBe("Auction");
+        create.GetProperty("responses").GetProperty("201").GetProperty("content").GetProperty("application/json").GetProperty("schema")
+            .GetProperty("properties").GetProperty("id").GetProperty("x-tarol-id").GetString().ShouldBe("Auction");                  // BC-19
         // (e) the headers a client reads
         Headers(bids, "204").ShouldBe(["ETag", "Idempotent-Replayed", "Tarol-Position", "Tarol-Request-Id"], ignoreOrder: true);
         Headers(create, "201").ShouldBe(["ETag", "Idempotent-Replayed", "Location", "Tarol-Position", "Tarol-Request-Id"], ignoreOrder: true);

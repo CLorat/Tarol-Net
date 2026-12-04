@@ -129,6 +129,10 @@ public sealed record TarolEndpointMetadata(string Kind, Type Input, IReadOnlyLis
     /// <summary>A change that may start its stream (load-or-create, <c>IOrStart&lt;T&gt;</c>): 201 with <c>{id, version}</c> then (TN-42).</summary>
     public bool MayCreate { get; init; }
 
+    /// <summary>The aggregate a creation, change or view is about (<c>Id&lt;Auction&gt;</c>: <c>Auction</c>), else <see langword="null"/>;
+    /// the <c>id</c> of a 201 answer carries it as <c>x-tarol-id</c>, like an id route value (BC-19).</summary>
+    public string? Aggregate { get; init; }
+
     /// <summary>
     /// The assembly whose generated <c>MapChanges</c> mapped the entry; its generated OpenAPI transformer completes the operation
     /// (TN-9). <see langword="null"/> for Tarol's own entries (<c>GET /me</c>, search): the first transformer completes them.

@@ -565,3 +565,15 @@ packages):
   after; an app's own handler is kept (then the app stamps it). No public API.
 * **Test**: `EdgeTests.The_middlewares_own_refusals_have_a_request_id`: a policy 403 (`auctions:write` without the scope) and a
   401 (no user) carry the header. Without the registration it fails with "The given header was not found" **[verified]**.
+
+## 30. `x-tarol-id` on a creation's 201 `id` (Tarol-Svelte BC-19)
+
+* **Finding**: the 201 answer of a creation (and of a change that may start its aggregate, TN-42) wrote `id` as a plain
+  `{type: string, format: uuid}`, while id route values carry `x-tarol-id`; the typed client returned `Created<string>` instead of
+  `Created<AuctionId>` **[verified]** (`/openapi/v1.json` of the sample).
+* **Change**: `TarolEndpointMetadata.Aggregate` (new, `string?`): the generator sets the aggregate's short name for creations,
+  changes and views; the OpenAPI transformer puts it on the 201 `id` as `x-tarol-id`. **Public API**: the new init property.
+  Behaviour: the document gains the extension; the answers are unchanged.
+* **Test**: `EdgeTests.The_openapi_document_is_complete_enough_for_a_typed_client`: `POST /auctions`' 201 `id` has
+  `x-tarol-id: Auction`; it fails without the change **[verified]**. The generator snapshots show the new `Aggregate = "…"` lines
+  and the `Id(…)` helper.

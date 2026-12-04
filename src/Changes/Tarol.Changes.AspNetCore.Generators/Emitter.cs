@@ -120,6 +120,8 @@ internal static class Emitter
         sb.Append("                    Owner = typeof(GeneratedEndpoints).Assembly,\n");
         if (e.MayCreate)
             sb.Append("                    MayCreate = true,\n");
+        if (e.Kind is EntryKind.Creation or EntryKind.Change or EntryKind.View)
+            sb.Append("                    Aggregate = ").Append(Literal(IdAggregate(e.Aggregate))).Append(",\n");
         if (e.Query is { } scoped && e.Kind == EntryKind.List)
             sb.Append("                    Scoped = ").Append(Web).Append(".HasScope<").Append(e.FullName).Append(">(app.ServiceProvider, ")
               .Append(scoped.RequiresScope ? "true" : "false").Append("),\n");
