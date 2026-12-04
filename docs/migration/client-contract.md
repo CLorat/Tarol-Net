@@ -554,3 +554,14 @@ packages):
 * **Test**: `PerTenantTests.One_row_of_a_projection_is_read_for_the_tenant_or_by_id_with_ETag_read_after_and_404`: `PUT /house/name`
   and `GET /house` list `Tenant.Required`, `GET /house-rows/{house}` doesn't, `PUT /shelves/{shelf}/books` doesn't list
   `Shelf.NotFound`. It fails without the change **[verified]**.
+
+## 29. `Tarol-Request-Id` on the authorization middleware's own refusals (Tarol-Svelte BC-21)
+
+* **Finding**: a 401 (challenge) and a policy 403 (forbid) are written by ASP.NET's authorization middleware before any Tarol code
+  runs, so they had no `Tarol-Request-Id` (BC-11 stamps only Tarol's answers). The admin UI showed such a 403 without a reference
+  **[verified]** (Tarol-Svelte, `GET /tarol/admin/dead` as a user without the admin role).
+* **Change**: `AddEndpoints` registers an `IAuthorizationMiddlewareResultHandler` that stamps the header on a challenged or
+  forbidden result and then runs ASP.NET's default handler. It replaces the default one whether `AddAuthorization` ran before or
+  after; an app's own handler is kept (then the app stamps it). No public API.
+* **Test**: `EdgeTests.The_middlewares_own_refusals_have_a_request_id`: a policy 403 (`auctions:write` without the scope) and a
+  401 (no user) carry the header. Without the registration it fails with "The given header was not found" **[verified]**.

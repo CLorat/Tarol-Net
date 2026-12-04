@@ -188,6 +188,20 @@ public sealed class EdgeTests
     }
 
     [Fact]
+    public async Task The_middlewares_own_refusals_have_a_request_id()                  // BC-21
+    {
+        await using var app = await Start();
+
+        var forbidden = await app.Post("/auctions", Auction(), Alice with { Scope = "auctions:read" });   // the policy, before Tarol
+        var challenged = await app.Post("/auctions", Auction(), Nobody);
+
+        forbidden.Status.ShouldBe(HttpStatusCode.Forbidden);
+        challenged.Status.ShouldBe(HttpStatusCode.Unauthorized);
+        forbidden.Response.Headers.GetValues(TarolHeaders.RequestId).Single().ShouldNotBeNullOrWhiteSpace();
+        challenged.Response.Headers.GetValues(TarolHeaders.RequestId).Single().ShouldNotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
     public async Task Me_answers_who_the_caller_is_by_the_entries_rules()               // BC-13
     {
         await using var app = await Start();
