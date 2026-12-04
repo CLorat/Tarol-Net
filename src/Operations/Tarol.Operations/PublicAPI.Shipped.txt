@@ -83,8 +83,11 @@ Tarol.Operations.OperationsJson
 ~Tarol.Operations.OperationsJson.IReadOnlyListDeadLetterView.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<Tarol.Operations.DeadLetterView>>
 ~Tarol.Operations.OperationsJson.IReadOnlyListProjectionVersion.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.ProjectionVersion>>
 ~Tarol.Operations.OperationsJson.IReadOnlyListString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<string>>
+~Tarol.Operations.OperationsJson.IReadOnlyListSubjectExportEvent.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SubjectExportEvent>>
+~Tarol.Operations.OperationsJson.IReadOnlyListSubjectExportState.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SubjectExportState>>
 ~Tarol.Operations.OperationsJson.Int32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int>
 ~Tarol.Operations.OperationsJson.Int64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<long>
+~Tarol.Operations.OperationsJson.JsonObject.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Text.Json.Nodes.JsonObject>
 ~Tarol.Operations.OperationsJson.NullableGuid.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Guid?>
 ~Tarol.Operations.OperationsJson.NullableInt64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<long?>
 Tarol.Operations.OperationsJson.OperationsJson() -> void
@@ -92,6 +95,9 @@ Tarol.Operations.OperationsJson.OperationsJson(System.Text.Json.JsonSerializerOp
 ~Tarol.Operations.OperationsJson.ProjectionVersion.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Persistence.ProjectionVersion>
 ~Tarol.Operations.OperationsJson.RedriveView.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Operations.RedriveView>
 ~Tarol.Operations.OperationsJson.String.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<string>
+~Tarol.Operations.OperationsJson.SubjectExportDocument.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Persistence.SubjectExportDocument>
+~Tarol.Operations.OperationsJson.SubjectExportEvent.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Persistence.SubjectExportEvent>
+~Tarol.Operations.OperationsJson.SubjectExportState.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Persistence.SubjectExportState>
 Tarol.Operations.OperationsOptions
 Tarol.Operations.OperationsOptions.AuditRetention.get -> System.TimeSpan?
 Tarol.Operations.OperationsOptions.AuditRetention.set -> void

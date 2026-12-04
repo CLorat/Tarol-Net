@@ -6,40 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Tarol-Language N-16: a grant on related aggregates
-
-#### Added
-
-* Security: `IRelation` (the ids a caller is related to) and `RoleGrants.MayRelated<TChange, TAggregate, TRelation>(key, code)`:
-  grants when the aggregate's key is related to the caller, else (if nothing else grants) a 403 with `code`; listed in
-  `x-tarol-errors`.
-* Changes.AspNetCore: `RelationScope<TQuery, TRelation>` and `services.AddRelationScope<TQuery, TRelation>(column)`: the list
-  restricted to the same related ids.
-
-### Tarol-Language N-5: a grant with a condition
-
-#### Added
-
-* Security: `RoleGrants.May<TChange, TAggregate>(condition, code)`: a row rule as one line of the role map. It grants when the
-  condition holds; otherwise, if nothing else grants, the 403 carries `code`. It never overrides another grant; `Read<T>`
-  conditions grant unrestricted views, not lists. The endpoint generator lists the code in `x-tarol-errors`.
-
-### Client contract: Tarol-Svelte BC-19 … BC-22
-
-#### Added
-
-* Changes.AspNetCore: `TarolEndpointMetadata.Aggregate`; the 201 `id` of a creation (and of a change that may start its
-  aggregate) carries `x-tarol-id`, like id route values (BC-19).
-* Persistence: `SubjectExportDocument`, `SubjectExportEvent`, `SubjectExportState`, the declared shape of a subject export; the
-  admin entry's `GET {prefix}/subjects/{id}/export` documents it as its 200 (BC-20).
-* Samples: `POST /auctions/{auction}/notes` and `ARTFLOW_REACTION_ATTEMPTS` (a dead letter in seconds), `bid-count` v1 below v2 (a
-  superseded projection version) (BC-22).
-
-#### Changed
-
-* Changes.AspNetCore: `AddEndpoints` registers an `IAuthorizationMiddlewareResultHandler` that stamps `Tarol-Request-Id` on the
-  authorization middleware's 401 and 403; an app's own handler is kept (BC-21).
-
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
@@ -55,7 +21,44 @@ an SQL projection's rows and capability links (upgrade: additive; `0.1.0-preview
 integration job failed on a test fixed here). `0.1.0-preview.9` adds TPRM035 and TPRM036 (95 diagnostics) with
 their code fixes, `Tarol.Primitives.CodeFixes` inside `Tarol.Primitives` (upgrade: an incomplete JSON context now warns). `0.1.0-preview.10` adds
 `[Upcasts<TAggregate>]` and cross-member `Validate` on inputs, and fixes four OpenAPI gaps found by Tarol-Language (upgrade:
-additive; the OpenAPI document gains schemas and error codes).
+additive; the OpenAPI document gains schemas and error codes). `0.1.0-preview.11` adds grants with a condition and grants on
+related aggregates in the role map (N-5, N-16), and the client-contract fixes BC-19 … BC-22 for tarol-svelte (upgrade: additive;
+the authorization middleware's 401 and 403 now carry `Tarol-Request-Id`).
+
+### In 0.1.0-preview.11: Tarol-Language N-16, a grant on related aggregates
+
+#### Added
+
+* Security: `IRelation` (the ids a caller is related to) and `RoleGrants.MayRelated<TChange, TAggregate, TRelation>(key, code)`:
+  grants when the aggregate's key is related to the caller, else (if nothing else grants) a 403 with `code`; listed in
+  `x-tarol-errors`.
+* Changes.AspNetCore: `RelationScope<TQuery, TRelation>` and `services.AddRelationScope<TQuery, TRelation>(column)`: the list
+  restricted to the same related ids.
+
+### In 0.1.0-preview.11: Tarol-Language N-5, a grant with a condition
+
+#### Added
+
+* Security: `RoleGrants.May<TChange, TAggregate>(condition, code)`: a row rule as one line of the role map. It grants when the
+  condition holds; otherwise, if nothing else grants, the 403 carries `code`. It never overrides another grant; `Read<T>`
+  conditions grant unrestricted views, not lists. The endpoint generator lists the code in `x-tarol-errors`.
+
+### In 0.1.0-preview.11: client contract, Tarol-Svelte BC-19 … BC-22
+
+#### Added
+
+* Changes.AspNetCore: `TarolEndpointMetadata.Aggregate`; the 201 `id` of a creation (and of a change that may start its
+  aggregate) carries `x-tarol-id`, like id route values (BC-19).
+* Persistence: `SubjectExportDocument`, `SubjectExportEvent`, `SubjectExportState`, the declared shape of a subject export; the
+  admin entry's `GET {prefix}/subjects/{id}/export` documents it as its 200 (BC-20). An event's `data` and a state's `state` are
+  `JsonObject` (`type: object`), so a typed client can generate them.
+* Samples: `POST /auctions/{auction}/notes` and `ARTFLOW_REACTION_ATTEMPTS` (a dead letter in seconds), `bid-count` v1 below v2 (a
+  superseded projection version) (BC-22).
+
+#### Changed
+
+* Changes.AspNetCore: `AddEndpoints` registers an `IAuthorizationMiddlewareResultHandler` that stamps `Tarol-Request-Id` on the
+  authorization middleware's 401 and 403; an app's own handler is kept (BC-21).
 
 ### In 0.1.0-preview.10: Tarol-Language fixes
 

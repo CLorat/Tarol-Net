@@ -329,6 +329,11 @@ is the run of record. The gated runs are faster than one runner because they run
 14. **`PushTests.After_a_reconnect_the_subscriptions_are_replayed`** waits a fixed 300 ms "for the replay on Reconnected". Under
     load the replay takes longer, the message goes out before the server knows the subscription, and `Until` times out. Fix:
     publish a marker every 200 ms until the first one arrives (bounded by the event, 15 s cap), then assert (15-0).
+15. **`PushTests.A_connection_that_closes_again_while_the_client_restarts_is_started_again`** failed once in CI (2026-12-04,
+    `InvalidOperationException: … connection is not active`): it waited only for `Connected`, but the connection the server is
+    about to abort is `Connected` for a moment too, and the marker was published into it. Fix: also wait until a connection
+    after the aborted one arrived (`AbortNext` below 0). With a 500 ms delay before the abort the old wait fails every time and
+    the new one passes (3 of 3) **[verified]**; the client's restart was never at fault.
 
 ## 6. Decided design (sketch for 15-0 and 15A–15D; names final in the PRs)
 

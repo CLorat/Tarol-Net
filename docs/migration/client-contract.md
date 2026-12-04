@@ -591,6 +591,12 @@ packages):
   `SubjectExportDocument` with unmapped members disallowed and required parameters respected: writing `revision` in place of
   `version` fails it **[verified]**. `OpenApiAdminTests.The_admin_entry_is_in_the_document`: the export's 200 is
   `$ref SubjectExportDocument` (before: no content) **[verified by reading]**.
+* **Fix before 0.1.0-preview.11** (found by Tarol-Svelte's e2e against this commit): `data` and `state` were `JsonElement`, whose
+  schema is the untyped `{}`; `tarol-codegen` refuses it ("#/components/schemas/JsonElement: a schema without a type") and the
+  whole generation stopped **[verified]**. They are `JsonObject` now (an event and a stored state are always JSON objects), so the
+  schema is `$ref JsonObject` = `{"type": "object"}`. **Public API**: the two members' type (unreleased);
+  `OperationsJson.JsonElement` became `OperationsJson.JsonObject`. `OpenApiAdminTests` checks both members and the component; with
+  `JsonElement` it fails **[verified]**.
 
 ## 32. A dead letter and a superseded projection version in the sample (Tarol-Svelte BC-22)
 

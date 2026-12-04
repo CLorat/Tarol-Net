@@ -548,6 +548,51 @@ Tarol.Persistence.SubjectExport.Tenant.get -> System.Guid
 Tarol.Persistence.SubjectExport.Tenant.init -> void
 Tarol.Persistence.SubjectExport.Utf8Json.get -> System.ReadOnlyMemory<byte>
 Tarol.Persistence.SubjectExport.Utf8Json.init -> void
+Tarol.Persistence.SubjectExportDocument
+Tarol.Persistence.SubjectExportDocument.<Clone>$() -> Tarol.Persistence.SubjectExportDocument!
+Tarol.Persistence.SubjectExportDocument.Deconstruct(out System.Guid Tenant, out System.Guid Subject, out System.DateTimeOffset ExportedAt, out System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SubjectExportEvent!>! Events, out System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SubjectExportState!>! States) -> void
+Tarol.Persistence.SubjectExportDocument.Equals(Tarol.Persistence.SubjectExportDocument? other) -> bool
+Tarol.Persistence.SubjectExportDocument.Events.get -> System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SubjectExportEvent!>!
+Tarol.Persistence.SubjectExportDocument.Events.init -> void
+Tarol.Persistence.SubjectExportDocument.ExportedAt.get -> System.DateTimeOffset
+Tarol.Persistence.SubjectExportDocument.ExportedAt.init -> void
+Tarol.Persistence.SubjectExportDocument.States.get -> System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SubjectExportState!>!
+Tarol.Persistence.SubjectExportDocument.States.init -> void
+Tarol.Persistence.SubjectExportDocument.Subject.get -> System.Guid
+Tarol.Persistence.SubjectExportDocument.Subject.init -> void
+Tarol.Persistence.SubjectExportDocument.SubjectExportDocument(System.Guid Tenant, System.Guid Subject, System.DateTimeOffset ExportedAt, System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SubjectExportEvent!>! Events, System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SubjectExportState!>! States) -> void
+Tarol.Persistence.SubjectExportDocument.Tenant.get -> System.Guid
+Tarol.Persistence.SubjectExportDocument.Tenant.init -> void
+Tarol.Persistence.SubjectExportEvent
+Tarol.Persistence.SubjectExportEvent.<Clone>$() -> Tarol.Persistence.SubjectExportEvent!
+Tarol.Persistence.SubjectExportEvent.Data.get -> System.Text.Json.Nodes.JsonObject!
+Tarol.Persistence.SubjectExportEvent.Data.init -> void
+Tarol.Persistence.SubjectExportEvent.Deconstruct(out string! StreamType, out System.Guid StreamId, out long Version, out System.Guid EventId, out System.DateTimeOffset RecordedAt, out string! Type, out System.Text.Json.Nodes.JsonObject! Data) -> void
+Tarol.Persistence.SubjectExportEvent.Equals(Tarol.Persistence.SubjectExportEvent? other) -> bool
+Tarol.Persistence.SubjectExportEvent.EventId.get -> System.Guid
+Tarol.Persistence.SubjectExportEvent.EventId.init -> void
+Tarol.Persistence.SubjectExportEvent.RecordedAt.get -> System.DateTimeOffset
+Tarol.Persistence.SubjectExportEvent.RecordedAt.init -> void
+Tarol.Persistence.SubjectExportEvent.StreamId.get -> System.Guid
+Tarol.Persistence.SubjectExportEvent.StreamId.init -> void
+Tarol.Persistence.SubjectExportEvent.StreamType.get -> string!
+Tarol.Persistence.SubjectExportEvent.StreamType.init -> void
+Tarol.Persistence.SubjectExportEvent.SubjectExportEvent(string! StreamType, System.Guid StreamId, long Version, System.Guid EventId, System.DateTimeOffset RecordedAt, string! Type, System.Text.Json.Nodes.JsonObject! Data) -> void
+Tarol.Persistence.SubjectExportEvent.Type.get -> string!
+Tarol.Persistence.SubjectExportEvent.Type.init -> void
+Tarol.Persistence.SubjectExportEvent.Version.get -> long
+Tarol.Persistence.SubjectExportEvent.Version.init -> void
+Tarol.Persistence.SubjectExportState
+Tarol.Persistence.SubjectExportState.<Clone>$() -> Tarol.Persistence.SubjectExportState!
+Tarol.Persistence.SubjectExportState.Deconstruct(out string! StreamType, out System.Guid StreamId, out System.Text.Json.Nodes.JsonObject! State) -> void
+Tarol.Persistence.SubjectExportState.Equals(Tarol.Persistence.SubjectExportState? other) -> bool
+Tarol.Persistence.SubjectExportState.State.get -> System.Text.Json.Nodes.JsonObject!
+Tarol.Persistence.SubjectExportState.State.init -> void
+Tarol.Persistence.SubjectExportState.StreamId.get -> System.Guid
+Tarol.Persistence.SubjectExportState.StreamId.init -> void
+Tarol.Persistence.SubjectExportState.StreamType.get -> string!
+Tarol.Persistence.SubjectExportState.StreamType.init -> void
+Tarol.Persistence.SubjectExportState.SubjectExportState(string! StreamType, System.Guid StreamId, System.Text.Json.Nodes.JsonObject! State) -> void
 Tarol.Persistence.SubjectKey
 Tarol.Persistence.SubjectKey.Dispose() -> void
 Tarol.Persistence.SubjectKey.IsErased.get -> bool
@@ -686,6 +731,15 @@ override Tarol.Persistence.SubjectErasure.ToString() -> string!
 override Tarol.Persistence.SubjectExport.Equals(object? obj) -> bool
 override Tarol.Persistence.SubjectExport.GetHashCode() -> int
 override Tarol.Persistence.SubjectExport.ToString() -> string!
+override Tarol.Persistence.SubjectExportDocument.Equals(object? obj) -> bool
+override Tarol.Persistence.SubjectExportDocument.GetHashCode() -> int
+override Tarol.Persistence.SubjectExportDocument.ToString() -> string!
+override Tarol.Persistence.SubjectExportEvent.Equals(object? obj) -> bool
+override Tarol.Persistence.SubjectExportEvent.GetHashCode() -> int
+override Tarol.Persistence.SubjectExportEvent.ToString() -> string!
+override Tarol.Persistence.SubjectExportState.Equals(object? obj) -> bool
+override Tarol.Persistence.SubjectExportState.GetHashCode() -> int
+override Tarol.Persistence.SubjectExportState.ToString() -> string!
 override Tarol.Persistence.TarolModule.ToString() -> string!
 override Tarol.Persistence.TarolModules.Equals(object? obj) -> bool
 override Tarol.Persistence.TarolModules.GetHashCode() -> int
@@ -765,6 +819,12 @@ static Tarol.Persistence.SubjectErasure.operator !=(Tarol.Persistence.SubjectEra
 static Tarol.Persistence.SubjectErasure.operator ==(Tarol.Persistence.SubjectErasure? left, Tarol.Persistence.SubjectErasure? right) -> bool
 static Tarol.Persistence.SubjectExport.operator !=(Tarol.Persistence.SubjectExport? left, Tarol.Persistence.SubjectExport? right) -> bool
 static Tarol.Persistence.SubjectExport.operator ==(Tarol.Persistence.SubjectExport? left, Tarol.Persistence.SubjectExport? right) -> bool
+static Tarol.Persistence.SubjectExportDocument.operator !=(Tarol.Persistence.SubjectExportDocument? left, Tarol.Persistence.SubjectExportDocument? right) -> bool
+static Tarol.Persistence.SubjectExportDocument.operator ==(Tarol.Persistence.SubjectExportDocument? left, Tarol.Persistence.SubjectExportDocument? right) -> bool
+static Tarol.Persistence.SubjectExportEvent.operator !=(Tarol.Persistence.SubjectExportEvent? left, Tarol.Persistence.SubjectExportEvent? right) -> bool
+static Tarol.Persistence.SubjectExportEvent.operator ==(Tarol.Persistence.SubjectExportEvent? left, Tarol.Persistence.SubjectExportEvent? right) -> bool
+static Tarol.Persistence.SubjectExportState.operator !=(Tarol.Persistence.SubjectExportState? left, Tarol.Persistence.SubjectExportState? right) -> bool
+static Tarol.Persistence.SubjectExportState.operator ==(Tarol.Persistence.SubjectExportState? left, Tarol.Persistence.SubjectExportState? right) -> bool
 static Tarol.Persistence.SubjectKey.Create(System.Guid tenant, System.Guid subject, System.Span<byte> material) -> Tarol.Persistence.SubjectKey!
 static Tarol.Persistence.SubjectKey.Erased(System.Guid tenant, System.Guid subject) -> Tarol.Persistence.SubjectKey!
 static Tarol.Persistence.TarolModules.In(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Collections.Generic.IReadOnlyList<Tarol.Persistence.TarolModule!>!

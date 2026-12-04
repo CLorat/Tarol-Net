@@ -189,8 +189,11 @@ public sealed class PushTests
         host.AbortNext = 1;                                                                           // the restart's start succeeds, then the server closes it
         await host.Restart();
         var waited = System.Diagnostics.Stopwatch.StartNew();
-        while (client.State != HubConnectionState.Connected && waited.Elapsed < ReconnectCap)
+        // Connected alone is not enough: the aborted connection is Connected for a moment too (the handshake completed before
+        // the server closed it), and a publish into it fails. Wait for a connection after it (AbortNext below 0).
+        while ((client.State != HubConnectionState.Connected || host.AbortNext >= 0) && waited.Elapsed < ReconnectCap)
             await Task.Delay(50, Ct);
+        host.AbortNext.ShouldBeLessThan(0);
         client.State.ShouldBe(HubConnectionState.Connected);
         await Replayed(client, inbox, "artflow.chat");
     }
