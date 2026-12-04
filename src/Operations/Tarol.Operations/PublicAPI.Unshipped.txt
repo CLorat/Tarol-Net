@@ -1,1 +1,7 @@
 #nullable enable
+~Tarol.Operations.OperationsJson.IReadOnlyListSubjectExportEvent.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SubjectExportEvent>>
+~Tarol.Operations.OperationsJson.IReadOnlyListSubjectExportState.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SubjectExportState>>
+~Tarol.Operations.OperationsJson.JsonElement.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Text.Json.JsonElement>
+~Tarol.Operations.OperationsJson.SubjectExportDocument.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Persistence.SubjectExportDocument>
+~Tarol.Operations.OperationsJson.SubjectExportEvent.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Persistence.SubjectExportEvent>
+~Tarol.Operations.OperationsJson.SubjectExportState.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Persistence.SubjectExportState>

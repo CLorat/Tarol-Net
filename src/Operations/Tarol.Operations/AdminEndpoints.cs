@@ -56,7 +56,7 @@ public static class TarolAdminEndpoints
         // step 16C (DP-6): a data subject's export and erasure, when data protection is registered
         if (endpoints.ServiceProvider.GetService<IDataSubjects>() is not null)
         {
-            Describe(group.MapGet("/subjects/{id:guid}/export", Stamped(ExportSubject)), "TarolAdminExportSubject", ExportSubject, null);
+            Describe(group.MapGet("/subjects/{id:guid}/export", Stamped(ExportSubject)), "TarolAdminExportSubject", ExportSubject, typeof(SubjectExportDocument));   // BC-20
             Describe(group.MapPost("/subjects/{id:guid}/erase", Stamped(EraseSubject)), "TarolAdminEraseSubject", EraseSubject, typeof(ErasureView));
         }
         return group;

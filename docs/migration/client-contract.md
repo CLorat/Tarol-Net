@@ -577,3 +577,17 @@ packages):
 * **Test**: `EdgeTests.The_openapi_document_is_complete_enough_for_a_typed_client`: `POST /auctions`' 201 `id` has
   `x-tarol-id: Auction`; it fails without the change **[verified]**. The generator snapshots show the new `Aggregate = "…"` lines
   and the `Id(…)` helper.
+
+## 31. A schema for the subject export (Tarol-Svelte BC-20)
+
+* **Finding**: `GET {admin}/subjects/{id}/export` documented a 200 without content, while it always answers
+  `{tenant, subject, exportedAt, events: [{streamType, streamId, version, eventId, recordedAt, type, data}], states: [{streamType,
+  streamId, state}]}`; the admin client typed it as untyped JSON **[verified]** (Tarol-Svelte, against the sample).
+* **Change**: `SubjectExportDocument`, `SubjectExportEvent` and `SubjectExportState` in `Tarol.Persistence`, beside `SubjectExport`:
+  the declared shape of `SubjectExport.Utf8Json` (the export is still written directly; `data` and `state` are the application's
+  JSON). The admin entry declares it as the 200 answer and `OperationsJson` carries it. **Public API**: the three records (and
+  `OperationsJson`'s generated property). Behaviour: the document gains the schema; the answer is unchanged.
+* **Tests**: `DataSubjectsTests.An_Export_Holds_The_Subjects_Events_And_State_And_Not_Other_Subjects_Data` reads a real export into
+  `SubjectExportDocument` with unmapped members disallowed and required parameters respected: writing `revision` in place of
+  `version` fails it **[verified]**. `OpenApiAdminTests.The_admin_entry_is_in_the_document`: the export's 200 is
+  `$ref SubjectExportDocument` (before: no content) **[verified by reading]**.

@@ -26,6 +26,7 @@ public sealed class OpenApiAdminTests
         builder.Services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, TestApp.HeaderScheme>("test", null);
         builder.Services.AddAuthorizationBuilder().AddPolicy("tarol-admin", p => p.RequireRole("admin"));
         builder.Services.AddOpenApi(o => o.AddTarolEndpoints());
+        builder.Services.AddSingleton<Tarol.Persistence.IDataSubjects, NoSubjects>();                  // maps the subject entries
         await using var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -36,6 +37,9 @@ public sealed class OpenApiAdminTests
         var paths = JsonElement.Parse(await app.GetTestClient().GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken)).GetProperty("paths");
 
         var list = paths.GetProperty("/tarol/admin/dead/{kind}").GetProperty("get");
+        paths.GetProperty("/tarol/admin/subjects/{id}/export").GetProperty("get").GetProperty("responses").GetProperty("200").GetProperty("content")
+            .GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString()
+            .ShouldBe("#/components/schemas/SubjectExportDocument");                                                         // BC-20
         list.GetProperty("operationId").GetString().ShouldBe("TarolAdminDeadLetters");
         list.GetProperty("x-tarol-kind").GetString().ShouldBe("admin");
         list.GetProperty("x-tarol-errors").EnumerateArray().Select(c => c.GetString()).ShouldBe([AdminProblems.Query, AdminProblems.Kind, "Auth.Forbidden"]);
@@ -49,5 +53,14 @@ public sealed class OpenApiAdminTests
         drop.GetProperty("x-tarol-errors").EnumerateArray().Select(c => c.GetString()).ShouldContain(AdminProblems.ProjectionDrop);
         drop.GetProperty("responses").EnumerateObject().Select(r => r.Name).ShouldBe(["204", "401", "403", "409"], ignoreOrder: true);
         paths.GetProperty("/tarol/admin/dead").GetProperty("get").GetProperty("operationId").GetString().ShouldBe("TarolAdminKinds");
+    }
+
+    private sealed class NoSubjects : Tarol.Persistence.IDataSubjects
+    {
+        public ValueTask<Tarol.Persistence.SubjectErasure> EraseSubject(Guid tenant, Guid subject, string actor, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public ValueTask<Tarol.Persistence.SubjectErasure> EraseTenant(Guid tenant, string actor, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public ValueTask<Tarol.Persistence.SubjectExport> Export(Guid tenant, Guid subject, string actor, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

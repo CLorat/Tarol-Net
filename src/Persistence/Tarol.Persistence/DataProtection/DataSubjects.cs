@@ -39,6 +39,35 @@ public interface IIncompleteErasure
 public sealed record SubjectExport(Guid Tenant, Guid Subject, ReadOnlyMemory<byte> Utf8Json);
 
 /// <summary>
+/// The shape of <see cref="SubjectExport.Utf8Json"/>, for a typed client and the OpenAPI document (BC-20); the export itself is
+/// written directly, not through this record.
+/// </summary>
+/// <param name="Tenant">The tenant.</param>
+/// <param name="Subject">The subject.</param>
+/// <param name="ExportedAt">When it was exported.</param>
+/// <param name="Events">Every event holding the subject's data, opened with that subject's key only.</param>
+/// <param name="States">The state of the subject's own streams.</param>
+public sealed record SubjectExportDocument(Guid Tenant, Guid Subject, DateTimeOffset ExportedAt,
+    IReadOnlyList<SubjectExportEvent> Events, IReadOnlyList<SubjectExportState> States);
+
+/// <summary>An event of a <see cref="SubjectExportDocument"/>.</summary>
+/// <param name="StreamType">Its stream type.</param>
+/// <param name="StreamId">Its stream.</param>
+/// <param name="Version">Its version in the stream.</param>
+/// <param name="EventId">Its id.</param>
+/// <param name="RecordedAt">When it was recorded.</param>
+/// <param name="Type">The event type's name.</param>
+/// <param name="Data">The event, as the application's JSON writes it.</param>
+public sealed record SubjectExportEvent(string StreamType, Guid StreamId, long Version, Guid EventId, DateTimeOffset RecordedAt, string Type,
+    System.Text.Json.JsonElement Data);
+
+/// <summary>A stream state of a <see cref="SubjectExportDocument"/>.</summary>
+/// <param name="StreamType">The stream type.</param>
+/// <param name="StreamId">The stream.</param>
+/// <param name="State">The aggregate's stored state.</param>
+public sealed record SubjectExportState(string StreamType, Guid StreamId, System.Text.Json.JsonElement State);
+
+/// <summary>
 /// Erasure and export of a data subject (GDPR art. 15, 17, 20; DP-5, DP-6). <c>Tarol.DataProtection</c> implements it: an
 /// erasure writes the tombstone, then every <see cref="ErasureParticipant"/> forgets (projections re-fold, page caches evict,
 /// personal lookups are deleted), and the act is audited.
