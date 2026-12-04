@@ -672,3 +672,37 @@ organisation). With the organisation check it failed two checks; its token now u
   any" → `roles.Role("seller").May<CloseAuction, Auction>(…, "Auction.NotSeller")` and `roles.Role("admin").May<CloseAuction>()`,
   no handler class; mistakes to avoid: `Deny` for a condition that another role should bypass, a conditioned grant expected to
   filter a list, a code built at run time (not listed).
+
+## 18. A grant on related aggregates (Tarol-Language N-16, 2026-12-04)
+
+* **Why**: "a carer may record attendance for the children assigned to them" was a hand-written row rule plus a hand-written
+  list scope reading the same assignments twice. Tarol-Language's `related` needs one relation that both sides use.
+* **API**:
+  * `Tarol.Security.IRelation`: `ValueTask<IReadOnlySet<Guid>> Related(ClaimsPrincipal, OperationContext, CancellationToken)`,
+    a singleton service;
+  * `RoleGrants.MayRelated<TChange, TAggregate, TRelation>(Func<TChange, TAggregate, Guid> key, string code)`;
+  * `Tarol.Changes.AspNetCore.RelationScope<TQuery, TRelation>` (an `IListScope<TQuery>`: `ListScope.In(column, related ids)`,
+    `ListScope.None` for none) and `services.AddRelationScope<TQuery, TRelation>(column)` (adds the relation as a singleton if it
+    is not registered).
+* **Behaviour**: like N-5's conditioned grant (§17): grants when `key(change, aggregate)` is among the caller's related ids;
+  otherwise grants nothing and, if nothing else grants and no rule denies, the 403 has `code`; never overrides another grant;
+  `Read<T>` relations grant unrestricted views, never a restricted view or a list; VA-3 counts it as a grant. The relation is
+  asked only for a caller who has the role, and after the plain grants and conditions. When a condition and a relation both fail,
+  the condition's code is the refusal's. The relation scope does not grant the list: the role map's `Read<T>` must.
+* **Changed (internal)**: the refusal code of a failed condition or relation is recorded on the `ChangeRequirement` by the role
+  map's handler (now asynchronous) and read by `ChangeAuthorization`, in place of evaluating N-5's conditions a second time.
+  No public API or observable behaviour of N-5 changed (its tests pass unchanged).
+* **Generator**: a constant `code` of `MayRelated<TChange, TAggregate, TRelation>(…)` is listed in `x-tarol-errors` like N-5's.
+* **Not done**: the relation is resolved per check, not cached per request; a missing relation registration fails at the first
+  check (`InvalidOperationException`, a 500), not at startup **[verified by reading]**. The relation's cancellation token is
+  `None` (the authorization handler has none).
+* **Tests**: `RelationGrantTests` (8: related, unrelated and related-to-nothing with the code, another grant wins, the condition's
+  code first, no role, `Read<T>` views but not restricted views nor lists, VA-3, argument checks);
+  `EdgeTests.A_relation_grants_the_change_and_scopes_the_list_and_the_document_lists_its_code` over HTTP;
+  `GeneratorTests.The_code_of_a_relation_grant_is_in_the_changes_metadata`. Mutations **[verified]**: the handler never matching the
+  key fails 2 security tests; the scope answering `All` fails the HTTP test; the generator not matching `MayRelated` fails the
+  HTTP and the generator test.
+* **Skill**: tarol-security rule 2b; tarol-list-endpoints names `AddRelationScope`. Evaluation checklist: task "carers record
+  attendance and list only the children assigned to them" → one `IRelation`, `MayRelated<RecordAttendance, Child, Assigned>(…,
+  "Child.NotAssigned")`, `May<Read<Child>>()` and `AddRelationScope<Children, Assigned>("id")`; mistakes to avoid: two hand-written
+  copies of the assignment lookup, expecting the relation to grant the list, a scoped relation (the handlers are singletons).

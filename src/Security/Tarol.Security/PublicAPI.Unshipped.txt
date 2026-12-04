@@ -1,2 +1,5 @@
 #nullable enable
+Tarol.Security.IRelation
+Tarol.Security.IRelation.Related(System.Security.Claims.ClaimsPrincipal! user, Tarol.Kernel.OperationContext! operation, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlySet<System.Guid>!>
 Tarol.Security.RoleGrants.May<TChange, TAggregate>(System.Func<TChange, TAggregate!, System.Security.Claims.ClaimsPrincipal!, bool>! condition, string! code) -> Tarol.Security.RoleGrants
+Tarol.Security.RoleGrants.MayRelated<TChange, TAggregate, TRelation>(System.Func<TChange, TAggregate!, System.Guid>! key, string! code) -> Tarol.Security.RoleGrants

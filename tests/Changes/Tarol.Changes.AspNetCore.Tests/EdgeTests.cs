@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Tarol.Kernel;
 using Tarol.Options;
 using Tarol.StronglyTypedId;
@@ -203,6 +204,32 @@ public sealed class EdgeTests
         other.Status.ShouldBe(HttpStatusCode.Forbidden);
         JsonElement.Parse(other.Body).GetProperty("code").GetString().ShouldBe("Auction.NotCurator");
         Codes(document.GetProperty("paths").GetProperty("/auctions/{auction}/title").GetProperty("put")).ShouldContain("Auction.NotCurator");
+    }
+
+    [Fact]
+    public async Task A_relation_grants_the_change_and_scopes_the_list_and_the_document_lists_its_code()   // N-16
+    {
+        await using var app = await Start(endpoints: o => o.Queries.ReadAfterTimeout = TimeSpan.FromSeconds(10));
+        var assigned = await app.Created(Alice);
+        var other = await app.Created(Alice);
+        app.App.Services.GetRequiredService<Assignments>().Assign("anna", Guid.Parse(assigned));
+        var anna = new Caller("anna", TenantA, "assistant reader", "auctions:read");
+
+        var own = await app.Send(HttpMethod.Put, $"/auctions/{assigned}/title", """{"new_title":"Irises"}""", anna);
+        var foreign = await app.Send(HttpMethod.Put, $"/auctions/{other}/title", """{"new_title":"Irises"}""", anna);
+        var stranger = await app.Send(HttpMethod.Put, $"/auctions/{assigned}/title", """{"new_title":"Irises"}""", new Caller("ann", TenantA, "assistant"));
+        var list = await app.Get("/assigned/auctions", anna, h => h.Add(Positions.ReadAfterHeader, own.Response.Headers.GetValues(Positions.PositionHeader).Single()));
+        var empty = await app.Get("/assigned/auctions", new Caller("ann", TenantA, "reader", "auctions:read"));
+        var document = JsonElement.Parse((await app.Get("/openapi/v1.json", Alice)).Body);
+
+        own.Status.ShouldBe(HttpStatusCode.NoContent, own.Body);
+        foreign.Status.ShouldBe(HttpStatusCode.Forbidden);
+        JsonElement.Parse(foreign.Body).GetProperty("code").GetString().ShouldBe("Auction.NotAssigned");
+        JsonElement.Parse(stranger.Body).GetProperty("code").GetString().ShouldBe("Auction.NotAssigned");
+        list.Status.ShouldBe(HttpStatusCode.OK, list.Body);
+        JsonElement.Parse(list.Body).GetProperty("items").EnumerateArray().Select(static i => i.GetProperty("id").GetGuid()).ShouldBe([Guid.Parse(assigned)]);
+        JsonElement.Parse(empty.Body).GetProperty("items").GetArrayLength().ShouldBe(0);
+        Codes(document.GetProperty("paths").GetProperty("/auctions/{auction}/title").GetProperty("put")).ShouldContain("Auction.NotAssigned");
     }
 
     [Fact]

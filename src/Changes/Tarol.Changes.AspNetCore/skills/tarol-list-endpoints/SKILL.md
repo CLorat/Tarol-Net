@@ -48,7 +48,9 @@ public sealed record MyAuctions([FromClaim("sub")] string Seller) : IQuery<Aucti
   (`ProjectionHosts.Failing`, also in the readiness text).
 * Grant the list with the role map: `roles.Role("bidder").May<Read<Auction>>()`. Row rules do not run on lists.
 * Rows that depend on domain data ("a parent sees only their children's entries"): implement `IListScope<TQuery>` and
-  mark the entry `RequiresScope = true` (startup fails without the registration):
+  mark the entry `RequiresScope = true` (startup fails without the registration). When an `IRelation` already answers "the
+  ids this caller is related to" (the one `MayRelated` grants by), `services.AddRelationScope<TQuery, TRelation>("id")` is the
+  scope (`"id"` = the row id, or an id / id-array column); it does not grant the list: `Read<T>` still must.
 
 ```csharp
 [Endpoint("GET /logs", RequiresScope = true)]

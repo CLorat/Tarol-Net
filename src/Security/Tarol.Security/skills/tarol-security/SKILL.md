@@ -21,6 +21,11 @@ description: >-
    holds for the loaded (or new) aggregate; when it doesn't and nothing else grants, the 403 has its code. It never overrides
    another grant (an admin role still may), unlike `Deny`. With `Read<T>` it grants unrestricted views, never a list. Keep the
    code a constant: the OpenAPI document lists it in `x-tarol-errors`.
+2b. **A grant on related aggregates** ("a carer may record for the children assigned to them"): implement `IRelation`
+   (`Related(user, operation, ct)` → the ids, one singleton service) and grant
+   `roles.Role("carer").MayRelated<RecordAttendance, Child, Assigned>(static (change, child) => child.Id.Value, "Child.NotAssigned")`.
+   Same rules as 2a. The list of those children: grant `Read<Child>` and restrict it with
+   `services.AddRelationScope<Children, Assigned>("id")` (Tarol.Changes.AspNetCore), so view and list agree.
 3. **Only runs with a principal are checked.** HTTP passes `ChangeOptions.Principal` always; jobs, reactions and sagas pass
    none and are not checked. A privileged system action opts in: `new ChangeOptions(Principal: SystemPrincipal.For(actor, "refunds"))`.
 4. A GET is the intent `Read<TAggregate>`: grant it like a change; it grants every view, list and row query of the aggregate

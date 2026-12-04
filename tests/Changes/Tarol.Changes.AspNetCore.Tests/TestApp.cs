@@ -53,6 +53,8 @@ internal sealed class TestApp : IAsyncDisposable
                 roles.Role("bookkeeper").MayRead<House, HouseLedger>();
                 // N-5: a curator renames only the auctions they sell
                 roles.Role("curator").May<RenameAuction, Auction>(static (_, auction, user) => auction.Seller == user.FindFirst("sub")?.Value, "Auction.NotCurator");
+                // N-16: an assistant renames only the auctions assigned to them
+                roles.Role("assistant").MayRelated<RenameAuction, Auction, Assignments>(static (_, auction) => auction.Id.Value, "Auction.NotAssigned");
             })
             .AddEndpoints(endpoints)
             .Projections(projections);
@@ -64,6 +66,7 @@ internal sealed class TestApp : IAsyncDisposable
             }));
         foreach (var rule in new IAuthorizationHandler[] { new CloseAuctionRule(), new CreateAuctionRule(), new ReadOwnAuction() })
             builder.Services.AddSingleton(rule);
+        builder.Services.AddSingleton<Assignments>().AddRelationScope<AssignedAuctions, Assignments>(Tarol.Queries.SetFilter.IdColumn);
         builder.Services.AddSingleton<IDeviceGate, EndedDevices>();
         builder.Services.AddSingleton<ICapabilityCheck, LinkCheck>();
         builder.Services.AddSingleton<AccessRecorder>().AddSingleton<Tarol.Security.IAccessObserver>(s => s.GetRequiredService<AccessRecorder>());

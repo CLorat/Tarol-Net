@@ -31,6 +31,10 @@ public sealed class ChangeRequirement : IAuthorizationRequirement
     /// <summary>The run's context: <c>Context.Read&lt;Artwork&gt;()</c> for a <c>[Read]</c> aggregate, <c>Context.Now</c>,
     /// <c>Context.Operation</c> (actor, tenant).</summary>
     public ChangeContext Context { get; }
+
+    /// <summary>The code of a conditioned or relation grant of the caller's roles that did not hold (N-5, N-16): the refusal's
+    /// code when nothing granted and no rule denied.</summary>
+    internal string? Refusal { get; set; }
 }
 
 /// <summary>The intent "read this aggregate": checked like a change, granted by the role map or a row rule.</summary>
