@@ -147,6 +147,10 @@ Tarol.Changes.AspNetCore.QueryParameter.Name.init -> void
 Tarol.Changes.AspNetCore.QueryParameter.QueryParameter(string! Name, string! Kind, System.Collections.Generic.IReadOnlyList<string!>! Values, string! Description) -> void
 Tarol.Changes.AspNetCore.QueryParameter.Values.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Tarol.Changes.AspNetCore.QueryParameter.Values.init -> void
+Tarol.Changes.AspNetCore.RelationScope<TQuery, TRelation>
+Tarol.Changes.AspNetCore.RelationScope<TQuery, TRelation>.RelationScope(TRelation! relation, string! column) -> void
+Tarol.Changes.AspNetCore.RelationScope<TQuery, TRelation>.Scope(Tarol.Changes.ChangeContext context, System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ListScope!>
+Tarol.Changes.AspNetCore.RelationScopeServiceCollectionExtensions
 Tarol.Changes.AspNetCore.RequiredMember
 Tarol.Changes.AspNetCore.RequiredMember.<Clone>$() -> Tarol.Changes.AspNetCore.RequiredMember!
 Tarol.Changes.AspNetCore.RequiredMember.Deconstruct(out string! Name, out string? Json, out bool Optional, out bool List, out Tarol.Changes.AspNetCore.RequiredMember![]? Members) -> void
@@ -180,6 +184,8 @@ Tarol.Changes.AspNetCore.RouteValue.Values.init -> void
 Tarol.Changes.AspNetCore.SearchEndpoints
 Tarol.Changes.AspNetCore.TarolEndpointMetadata
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.<Clone>$() -> Tarol.Changes.AspNetCore.TarolEndpointMetadata!
+Tarol.Changes.AspNetCore.TarolEndpointMetadata.Aggregate.get -> string?
+Tarol.Changes.AspNetCore.TarolEndpointMetadata.Aggregate.init -> void
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.BodyMembers.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.BodyMembers.init -> void
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Deconstruct(out string! Kind, out System.Type! Input, out System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.RouteValue!>! RouteValues, out System.Collections.Generic.IReadOnlyList<string!>! BodyMembers, out string? Policy, out System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.QueryParameter!>? Query) -> void
@@ -331,6 +337,7 @@ static Tarol.Changes.AspNetCore.Positions.Format(Tarol.Persistence.GlobalPositio
 static Tarol.Changes.AspNetCore.Positions.TryParse(string? text, out Tarol.Persistence.GlobalPosition position) -> bool
 static Tarol.Changes.AspNetCore.QueryParameter.operator !=(Tarol.Changes.AspNetCore.QueryParameter? left, Tarol.Changes.AspNetCore.QueryParameter? right) -> bool
 static Tarol.Changes.AspNetCore.QueryParameter.operator ==(Tarol.Changes.AspNetCore.QueryParameter? left, Tarol.Changes.AspNetCore.QueryParameter? right) -> bool
+static Tarol.Changes.AspNetCore.RelationScopeServiceCollectionExtensions.AddRelationScope<TQuery, TRelation>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! column) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Tarol.Changes.AspNetCore.RequiredMember.operator !=(Tarol.Changes.AspNetCore.RequiredMember? left, Tarol.Changes.AspNetCore.RequiredMember? right) -> bool
 static Tarol.Changes.AspNetCore.RequiredMember.operator ==(Tarol.Changes.AspNetCore.RequiredMember? left, Tarol.Changes.AspNetCore.RequiredMember? right) -> bool
 static Tarol.Changes.AspNetCore.RouteValue.operator !=(Tarol.Changes.AspNetCore.RouteValue? left, Tarol.Changes.AspNetCore.RouteValue? right) -> bool
