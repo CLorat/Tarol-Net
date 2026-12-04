@@ -57,15 +57,16 @@ public sealed record SubjectExportDocument(Guid Tenant, Guid Subject, DateTimeOf
 /// <param name="EventId">Its id.</param>
 /// <param name="RecordedAt">When it was recorded.</param>
 /// <param name="Type">The event type's name.</param>
-/// <param name="Data">The event, as the application's JSON writes it.</param>
+/// <param name="Data">The event, as the application's JSON writes it (a JSON object: the schema says <c>type: object</c>, so a typed
+/// client can generate it; a <see cref="System.Text.Json.JsonElement"/> would be the untyped schema <c>{}</c>).</param>
 public sealed record SubjectExportEvent(string StreamType, Guid StreamId, long Version, Guid EventId, DateTimeOffset RecordedAt, string Type,
-    System.Text.Json.JsonElement Data);
+    System.Text.Json.Nodes.JsonObject Data);
 
 /// <summary>A stream state of a <see cref="SubjectExportDocument"/>.</summary>
 /// <param name="StreamType">The stream type.</param>
 /// <param name="StreamId">The stream.</param>
-/// <param name="State">The aggregate's stored state.</param>
-public sealed record SubjectExportState(string StreamType, Guid StreamId, System.Text.Json.JsonElement State);
+/// <param name="State">The aggregate's stored state (a JSON object).</param>
+public sealed record SubjectExportState(string StreamType, Guid StreamId, System.Text.Json.Nodes.JsonObject State);
 
 /// <summary>
 /// Erasure and export of a data subject (GDPR art. 15, 17, 20; DP-5, DP-6). <c>Tarol.DataProtection</c> implements it: an

@@ -34,7 +34,12 @@ public sealed class OpenApiAdminTests
         app.MapTarolAdmin("/tarol/admin", "tarol-admin");
         await app.StartAsync(TestContext.Current.CancellationToken);
 
-        var paths = JsonElement.Parse(await app.GetTestClient().GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken)).GetProperty("paths");
+        var document = JsonElement.Parse(await app.GetTestClient().GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken));
+        var paths = document.GetProperty("paths");
+        var schemas = document.GetProperty("components").GetProperty("schemas");
+        foreach (var (record, member) in new[] { ("SubjectExportEvent", "data"), ("SubjectExportState", "state") })   // a typed client needs a type, not {}
+            schemas.GetProperty(record).GetProperty("properties").GetProperty(member).GetProperty("$ref").GetString().ShouldBe("#/components/schemas/JsonObject");
+        schemas.GetProperty("JsonObject").GetProperty("type").GetString().ShouldBe("object");
 
         var list = paths.GetProperty("/tarol/admin/dead/{kind}").GetProperty("get");
         paths.GetProperty("/tarol/admin/subjects/{id}/export").GetProperty("get").GetProperty("responses").GetProperty("200").GetProperty("content")

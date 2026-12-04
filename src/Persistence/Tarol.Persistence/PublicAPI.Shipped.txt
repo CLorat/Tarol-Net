@@ -565,9 +565,9 @@ Tarol.Persistence.SubjectExportDocument.Tenant.get -> System.Guid
 Tarol.Persistence.SubjectExportDocument.Tenant.init -> void
 Tarol.Persistence.SubjectExportEvent
 Tarol.Persistence.SubjectExportEvent.<Clone>$() -> Tarol.Persistence.SubjectExportEvent!
-Tarol.Persistence.SubjectExportEvent.Data.get -> System.Text.Json.JsonElement
+Tarol.Persistence.SubjectExportEvent.Data.get -> System.Text.Json.Nodes.JsonObject!
 Tarol.Persistence.SubjectExportEvent.Data.init -> void
-Tarol.Persistence.SubjectExportEvent.Deconstruct(out string! StreamType, out System.Guid StreamId, out long Version, out System.Guid EventId, out System.DateTimeOffset RecordedAt, out string! Type, out System.Text.Json.JsonElement Data) -> void
+Tarol.Persistence.SubjectExportEvent.Deconstruct(out string! StreamType, out System.Guid StreamId, out long Version, out System.Guid EventId, out System.DateTimeOffset RecordedAt, out string! Type, out System.Text.Json.Nodes.JsonObject! Data) -> void
 Tarol.Persistence.SubjectExportEvent.Equals(Tarol.Persistence.SubjectExportEvent? other) -> bool
 Tarol.Persistence.SubjectExportEvent.EventId.get -> System.Guid
 Tarol.Persistence.SubjectExportEvent.EventId.init -> void
@@ -577,22 +577,22 @@ Tarol.Persistence.SubjectExportEvent.StreamId.get -> System.Guid
 Tarol.Persistence.SubjectExportEvent.StreamId.init -> void
 Tarol.Persistence.SubjectExportEvent.StreamType.get -> string!
 Tarol.Persistence.SubjectExportEvent.StreamType.init -> void
-Tarol.Persistence.SubjectExportEvent.SubjectExportEvent(string! StreamType, System.Guid StreamId, long Version, System.Guid EventId, System.DateTimeOffset RecordedAt, string! Type, System.Text.Json.JsonElement Data) -> void
+Tarol.Persistence.SubjectExportEvent.SubjectExportEvent(string! StreamType, System.Guid StreamId, long Version, System.Guid EventId, System.DateTimeOffset RecordedAt, string! Type, System.Text.Json.Nodes.JsonObject! Data) -> void
 Tarol.Persistence.SubjectExportEvent.Type.get -> string!
 Tarol.Persistence.SubjectExportEvent.Type.init -> void
 Tarol.Persistence.SubjectExportEvent.Version.get -> long
 Tarol.Persistence.SubjectExportEvent.Version.init -> void
 Tarol.Persistence.SubjectExportState
 Tarol.Persistence.SubjectExportState.<Clone>$() -> Tarol.Persistence.SubjectExportState!
-Tarol.Persistence.SubjectExportState.Deconstruct(out string! StreamType, out System.Guid StreamId, out System.Text.Json.JsonElement State) -> void
+Tarol.Persistence.SubjectExportState.Deconstruct(out string! StreamType, out System.Guid StreamId, out System.Text.Json.Nodes.JsonObject! State) -> void
 Tarol.Persistence.SubjectExportState.Equals(Tarol.Persistence.SubjectExportState? other) -> bool
-Tarol.Persistence.SubjectExportState.State.get -> System.Text.Json.JsonElement
+Tarol.Persistence.SubjectExportState.State.get -> System.Text.Json.Nodes.JsonObject!
 Tarol.Persistence.SubjectExportState.State.init -> void
 Tarol.Persistence.SubjectExportState.StreamId.get -> System.Guid
 Tarol.Persistence.SubjectExportState.StreamId.init -> void
 Tarol.Persistence.SubjectExportState.StreamType.get -> string!
 Tarol.Persistence.SubjectExportState.StreamType.init -> void
-Tarol.Persistence.SubjectExportState.SubjectExportState(string! StreamType, System.Guid StreamId, System.Text.Json.JsonElement State) -> void
+Tarol.Persistence.SubjectExportState.SubjectExportState(string! StreamType, System.Guid StreamId, System.Text.Json.Nodes.JsonObject! State) -> void
 Tarol.Persistence.SubjectKey
 Tarol.Persistence.SubjectKey.Dispose() -> void
 Tarol.Persistence.SubjectKey.IsErased.get -> bool

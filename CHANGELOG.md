@@ -50,7 +50,8 @@ the authorization middleware's 401 and 403 now carry `Tarol-Request-Id`).
 * Changes.AspNetCore: `TarolEndpointMetadata.Aggregate`; the 201 `id` of a creation (and of a change that may start its
   aggregate) carries `x-tarol-id`, like id route values (BC-19).
 * Persistence: `SubjectExportDocument`, `SubjectExportEvent`, `SubjectExportState`, the declared shape of a subject export; the
-  admin entry's `GET {prefix}/subjects/{id}/export` documents it as its 200 (BC-20).
+  admin entry's `GET {prefix}/subjects/{id}/export` documents it as its 200 (BC-20). An event's `data` and a state's `state` are
+  `JsonObject` (`type: object`), so a typed client can generate them.
 * Samples: `POST /auctions/{auction}/notes` and `ARTFLOW_REACTION_ATTEMPTS` (a dead letter in seconds), `bid-count` v1 below v2 (a
   superseded projection version) (BC-22).
 

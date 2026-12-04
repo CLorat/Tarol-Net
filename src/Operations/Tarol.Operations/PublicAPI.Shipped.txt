@@ -87,7 +87,7 @@ Tarol.Operations.OperationsJson
 ~Tarol.Operations.OperationsJson.IReadOnlyListSubjectExportState.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SubjectExportState>>
 ~Tarol.Operations.OperationsJson.Int32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int>
 ~Tarol.Operations.OperationsJson.Int64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<long>
-~Tarol.Operations.OperationsJson.JsonElement.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Text.Json.JsonElement>
+~Tarol.Operations.OperationsJson.JsonObject.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Text.Json.Nodes.JsonObject>
 ~Tarol.Operations.OperationsJson.NullableGuid.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Guid?>
 ~Tarol.Operations.OperationsJson.NullableInt64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<long?>
 Tarol.Operations.OperationsJson.OperationsJson() -> void
