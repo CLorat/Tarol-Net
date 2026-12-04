@@ -108,14 +108,15 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
         ArgumentNullException.ThrowIfNull(aggregate);
         ArgumentNullException.ThrowIfNull(principal);
         cancellationToken.ThrowIfCancellationRequested();
-        var result = await _authorization.AuthorizeAsync(principal, aggregate, new ChangeRequirement(change, context) { View = scope }).ConfigureAwait(false);
+        var requirement = new ChangeRequirement(change, context) { View = scope };
+        var result = await _authorization.AuthorizeAsync(principal, aggregate, requirement).ConfigureAwait(false);
         if (result.Succeeded)
         {
             if (_observers is not null && scope is { Sensitive: true } sensitive)
                 await _observers.Report(Record(context, Name(change), typeof(T).Name, aggregate.Id.Value, sensitive, AccessDecision.Allowed, null), cancellationToken).ConfigureAwait(false);
             return Result.Success();
         }
-        var reason = result.Failure?.FailureReasons.FirstOrDefault()?.Message ?? _roles?.Refusal(principal, change, aggregate, scope);   // N-5
+        var reason = result.Failure?.FailureReasons.FirstOrDefault()?.Message ?? requirement.Refusal;   // a Deny, else N-5 / N-16
         var anonymous = principal.Identity?.IsAuthenticated != true;
         var code = anonymous ? RequiredCode : reason ?? ForbiddenCode;
         var name = Name(change);

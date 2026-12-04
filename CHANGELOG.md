@@ -6,6 +6,16 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Tarol-Language N-16: a grant on related aggregates
+
+#### Added
+
+* Security: `IRelation` (the ids a caller is related to) and `RoleGrants.MayRelated<TChange, TAggregate, TRelation>(key, code)`:
+  grants when the aggregate's key is related to the caller, else (if nothing else grants) a 403 with `code`; listed in
+  `x-tarol-errors`.
+* Changes.AspNetCore: `RelationScope<TQuery, TRelation>` and `services.AddRelationScope<TQuery, TRelation>(column)`: the list
+  restricted to the same related ids.
+
 ### Tarol-Language N-5: a grant with a condition
 
 #### Added

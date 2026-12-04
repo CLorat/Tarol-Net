@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.DependencyInjection;
 using Tarol.Changes;
+using Tarol.Kernel;
 
 namespace Tarol.Security;
 
@@ -18,6 +20,8 @@ public sealed class ChangeRoles
     private readonly HashSet<(Type Read, Type View)> _authenticatedViews = [];
     private readonly Dictionary<string, List<GrantCondition>> _conditions = new(StringComparer.Ordinal);
     private readonly List<GrantCondition> _authenticatedConditions = [];
+    private readonly Dictionary<string, List<RelationGrant>> _relations = new(StringComparer.Ordinal);
+    private readonly List<RelationGrant> _authenticatedRelations = [];
 
     /// <summary>The changes and reads <paramref name="role"/> may run.</summary>
     /// <param name="role">The application's role name.</param>
@@ -31,12 +35,14 @@ public sealed class ChangeRoles
             _views[role] = views = [];
         if (!_conditions.TryGetValue(role, out var conditions))
             _conditions[role] = conditions = [];
-        return new RoleGrants(set, views, conditions);
+        if (!_relations.TryGetValue(role, out var relations))
+            _relations[role] = relations = [];
+        return new RoleGrants(set, views, conditions, relations);
     }
 
     /// <summary>The changes and reads any authenticated caller may run (row rules still apply).</summary>
     /// <returns>The grants, to add to.</returns>
-    public RoleGrants Authenticated() => new(_authenticated, _authenticatedViews, _authenticatedConditions);
+    public RoleGrants Authenticated() => new(_authenticated, _authenticatedViews, _authenticatedConditions, _authenticatedRelations);
 
     /// <summary>
     /// Whether the role map grants the read <paramref name="read"/> (a <c>Read&lt;T&gt;</c>) of <paramref name="scope"/>'s view (TN-43,
@@ -77,7 +83,41 @@ public sealed class ChangeRoles
                 return false;
         }
         return _authenticated.Contains(intent) || _grants.Values.Any(g => g.Contains(intent))
-               || _authenticatedConditions.Exists(c => c.Intent == intent) || _conditions.Values.Any(l => l.Exists(c => c.Intent == intent));
+               || _authenticatedConditions.Exists(c => c.Intent == intent) || _conditions.Values.Any(l => l.Exists(c => c.Intent == intent))
+               || _authenticatedRelations.Exists(r => r.Intent == intent) || _relations.Values.Any(l => l.Exists(r => r.Intent == intent));
+    }
+
+    /// <summary>
+    /// Whether a relation grant of one of the caller's roles holds (N-16): the aggregate's key is among the ids the relation
+    /// answers for the caller. Not for a <c>Restricted</c> view. The code of the first that does not hold is the refusal's.
+    /// </summary>
+    internal async ValueTask<(bool Granted, string? Refusal)> GrantsRelated(ClaimsPrincipal user, object change, object aggregate, ReadScope? scope,
+        OperationContext operation, IServiceProvider services, CancellationToken cancellationToken)
+    {
+        if (user.Identity?.IsAuthenticated != true || scope is { Restricted: true })
+            return (false, null);
+        var (intent, of) = (change.GetType(), aggregate.GetType());
+        string? refusal = null;
+        foreach (var grant in Relations(user))
+        {
+            if (grant.Intent != intent || grant.Aggregate != of)
+                continue;
+            var related = await grant.Relation(services).Related(user, operation, cancellationToken).ConfigureAwait(false);
+            if (related.Contains(grant.Key(change, aggregate)))
+                return (true, null);
+            refusal ??= grant.Code;
+        }
+        return (false, refusal);
+    }
+
+    private IEnumerable<RelationGrant> Relations(ClaimsPrincipal user)
+    {
+        foreach (var grant in _authenticatedRelations)
+            yield return grant;
+        foreach (var (role, list) in _relations)
+            if (list.Count > 0 && user.IsInRole(role))
+                foreach (var grant in list)
+                    yield return grant;
     }
 
     /// <summary>
@@ -147,11 +187,14 @@ public readonly struct RoleGrants : IEquatable<RoleGrants>
 
     private readonly List<GrantCondition> _conditions;
 
-    internal RoleGrants(HashSet<Type> set, HashSet<(Type Read, Type View)> views, List<GrantCondition> conditions)
+    private readonly List<RelationGrant> _relations;
+
+    internal RoleGrants(HashSet<Type> set, HashSet<(Type Read, Type View)> views, List<GrantCondition> conditions, List<RelationGrant> relations)
     {
         _set = set;
         _views = views;
         _conditions = conditions;
+        _relations = relations;
     }
 
     /// <summary>
@@ -200,6 +243,32 @@ public readonly struct RoleGrants : IEquatable<RoleGrants>
         return this;
     }
 
+    /// <summary>
+    /// The role may run <typeparamref name="TChange"/> on an aggregate the caller is related to (N-16): <paramref name="key"/>
+    /// of the change and the aggregate (the aggregate's id, a member such as the child) is among the ids
+    /// <typeparamref name="TRelation"/> answers for the caller (<see cref="IRelation"/>, e.g. "the children assigned to this
+    /// carer"). Otherwise it grants nothing; if nothing else grants, the 403 has <paramref name="code"/>. Like
+    /// <see cref="May{TChange, TAggregate}"/> it never overrides another grant, grants unrestricted views with
+    /// <c>Read&lt;TAggregate&gt;</c>, and no list: restrict the list by the same relation with <c>AddRelationScope</c>.
+    /// </summary>
+    /// <typeparam name="TChange">The change, or <c>Read&lt;TAggregate&gt;</c>.</typeparam>
+    /// <typeparam name="TAggregate">The aggregate the change runs on.</typeparam>
+    /// <typeparam name="TRelation">The relation, registered as a singleton service.</typeparam>
+    /// <param name="key">The id the relation must contain.</param>
+    /// <param name="code">The refusal's code, a constant (listed in <c>x-tarol-errors</c>).</param>
+    /// <returns>The same grants, to chain.</returns>
+    public RoleGrants MayRelated<TChange, TAggregate, TRelation>(Func<TChange, TAggregate, Guid> key, string code)
+        where TAggregate : Tarol.Primitives.AggregateRoot<TAggregate>, Tarol.Primitives.IAggregateRoot<TAggregate>
+        where TRelation : class, IRelation
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        _relations.Add(new RelationGrant(typeof(TChange), typeof(TAggregate),
+            static services => services.GetRequiredService<TRelation>(),
+            (change, aggregate) => key((TChange)change, (TAggregate)aggregate), code));
+        return this;
+    }
+
     /// <inheritdoc />
     public bool Equals(RoleGrants other) => ReferenceEquals(_set, other._set);
 
@@ -222,19 +291,36 @@ public readonly struct RoleGrants : IEquatable<RoleGrants>
     public static bool operator !=(RoleGrants left, RoleGrants right) => !left.Equals(right);
 }
 
-/// <summary>The role map as a handler: it grants, it never denies.</summary>
-internal sealed class RoleGrantHandler(ChangeRoles roles) : AuthorizationHandler<ChangeRequirement>
+/// <summary>The role map as a handler: it grants, it never denies (a condition or relation that does not hold leaves its code
+/// on the requirement for the refusal).</summary>
+internal sealed class RoleGrantHandler(ChangeRoles roles, IServiceProvider services) : AuthorizationHandler<ChangeRequirement>
 {
-    protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, ChangeRequirement requirement)
+    protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, ChangeRequirement requirement)
     {
         if (requirement.View is { } scope ? roles.Grants(context.User, requirement.Change, scope) : roles.Grants(context.User, requirement.Change))
+        {
             context.Succeed(requirement);
-        else if (context.Resource is { } aggregate && roles.GrantsWhen(context.User, requirement.Change, aggregate, requirement.View))
-            context.Succeed(requirement);                                                   // N-5: a conditioned grant
-
-        return Task.CompletedTask;
+            return;
+        }
+        if (context.Resource is not { } aggregate)
+            return;
+        if (roles.GrantsWhen(context.User, requirement.Change, aggregate, requirement.View))      // N-5: a conditioned grant
+        {
+            context.Succeed(requirement);
+            return;
+        }
+        requirement.Refusal ??= roles.Refusal(context.User, requirement.Change, aggregate, requirement.View);
+        var (related, refusal) = await roles.GrantsRelated(context.User, requirement.Change, aggregate, requirement.View,
+            requirement.Context.Operation, services, CancellationToken.None).ConfigureAwait(false);   // N-16: a relation grant
+        if (related)
+            context.Succeed(requirement);
+        else
+            requirement.Refusal ??= refusal;
     }
 }
 
 /// <summary>A conditioned grant (N-5): the intent, its aggregate, the test and the refusal's code.</summary>
 internal sealed record GrantCondition(Type Intent, Type Aggregate, Func<object, object, ClaimsPrincipal, bool> Test, string Code);
+
+/// <summary>A relation grant (N-16): the intent, its aggregate, the relation's resolver, the key and the refusal's code.</summary>
+internal sealed record RelationGrant(Type Intent, Type Aggregate, Func<IServiceProvider, IRelation> Relation, Func<object, object, Guid> Key, string Code);

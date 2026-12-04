@@ -874,14 +874,16 @@ internal static class Discovery
         return codes.Count == 0 ? null : new DenyModel(target, aggregate, new EquatableArray<string>(codes.ToImmutableArray()));
     }
 
-    /// <summary>A conditioned grant <c>roles.Role(…).May&lt;TChange, TAggregate&gt;(condition, "code")</c> (N-5) and its constant code.</summary>
+    /// <summary>A conditioned grant <c>roles.Role(…).May&lt;TChange, TAggregate&gt;(condition, "code")</c> (N-5) or a relation grant
+    /// <c>MayRelated&lt;TChange, TAggregate, TRelation&gt;(key, "code")</c> (N-16) and its constant code.</summary>
     internal static DenyModel? GrantDenies(GeneratorSyntaxContext ctx, CancellationToken ct)
     {
         var invocation = (InvocationExpressionSyntax)ctx.Node;
         // the aggregate's IAggregateRoot<T> comes from another generator, which this one can't see: the call then fails its
         // constraint and Roslyn offers the method as the only candidate
         var info = ctx.SemanticModel.GetSymbolInfo(invocation, ct);
-        if ((info.Symbol ?? (info.CandidateSymbols.Length == 1 ? info.CandidateSymbols[0] : null)) is not IMethodSymbol { Name: "May", TypeArguments.Length: 2 } may
+        if ((info.Symbol ?? (info.CandidateSymbols.Length == 1 ? info.CandidateSymbols[0] : null)) is not IMethodSymbol may
+            || (may.Name, may.TypeArguments.Length) is not (("May", 2) or ("MayRelated", 3))
             || may.ContainingType?.ToDisplayString() != "Tarol.Security.RoleGrants"
             || Code(invocation, may, ctx.SemanticModel, ct) is not { } code)
             return null;

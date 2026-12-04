@@ -66,7 +66,7 @@ public sealed class EndpointGenerator : IIncrementalGenerator
             .Collect();
         // N-5: the codes of conditioned grants, May<TChange, TAggregate>(condition, "code")
         var grantDenies = context.SyntaxProvider
-            .CreateSyntaxProvider(static (node, _) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: GenericNameSyntax { Identifier.ValueText: "May", TypeArgumentList.Arguments.Count: 2 } } },
+            .CreateSyntaxProvider(static (node, _) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: GenericNameSyntax { Identifier.ValueText: "May", TypeArgumentList.Arguments.Count: 2 } or GenericNameSyntax { Identifier.ValueText: "MayRelated", TypeArgumentList.Arguments.Count: 3 } } },
                 static (ctx, ct) => Discovery.GrantDenies(ctx, ct))
             .Where(static d => d is not null).Select(static (d, _) => d!)
             .WithTrackingName("GrantDenies")

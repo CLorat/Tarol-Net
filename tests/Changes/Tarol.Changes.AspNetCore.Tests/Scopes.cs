@@ -33,3 +33,27 @@ public sealed class FamilyScope : IListScope<FamilyAuctions>
         return ValueTask.FromResult(ListScope.In(nameof(AuctionRow.Seller), access.Sellers));
     }
 }
+
+/// <summary>The auctions assigned to the caller (N-16): the list side of the <see cref="Assignments"/> relation.</summary>
+[Endpoint("GET /assigned/auctions")]
+public sealed record AssignedAuctions(AuctionStatus? Status = null) : IQuery<AuctionRow>;
+
+/// <summary>
+/// Which auctions an assistant is assigned to (N-16): one relation grants the rename on those auctions
+/// (<c>MayRelated</c>) and restricts <see cref="AssignedAuctions"/> to them (<c>AddRelationScope</c>).
+/// </summary>
+public sealed class Assignments : Tarol.Security.IRelation
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, HashSet<Guid>> _assigned = new(StringComparer.Ordinal);
+
+    public int Calls { get; private set; }
+
+    public void Assign(string subject, Guid auction) => _assigned.GetOrAdd(subject, static _ => []).Add(auction);
+
+    public ValueTask<IReadOnlySet<Guid>> Related(System.Security.Claims.ClaimsPrincipal user, Tarol.Kernel.OperationContext operation, CancellationToken cancellationToken)
+    {
+        Calls++;
+        IReadOnlySet<Guid> related = user.FindFirst("sub")?.Value is { } subject && _assigned.TryGetValue(subject, out var set) ? set : new HashSet<Guid>();
+        return ValueTask.FromResult(related);
+    }
+}
