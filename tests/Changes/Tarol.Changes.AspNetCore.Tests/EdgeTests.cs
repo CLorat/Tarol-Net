@@ -190,6 +190,22 @@ public sealed class EdgeTests
     }
 
     [Fact]
+    public async Task A_conditioned_grant_answers_its_code_and_the_document_lists_it()   // N-5
+    {
+        await using var app = await Start();
+        var id = await app.Created(Alice);
+
+        var own = await app.Send(HttpMethod.Put, $"/auctions/{id}/title", """{"new_title":"Irises"}""", new Caller("alice", TenantA, "curator"));
+        var other = await app.Send(HttpMethod.Put, $"/auctions/{id}/title", """{"new_title":"Irises"}""", new Caller("cora", TenantA, "curator"));
+        var document = JsonElement.Parse((await app.Get("/openapi/v1.json", Alice)).Body);
+
+        own.Status.ShouldBe(HttpStatusCode.NoContent, own.Body);
+        other.Status.ShouldBe(HttpStatusCode.Forbidden);
+        JsonElement.Parse(other.Body).GetProperty("code").GetString().ShouldBe("Auction.NotCurator");
+        Codes(document.GetProperty("paths").GetProperty("/auctions/{auction}/title").GetProperty("put")).ShouldContain("Auction.NotCurator");
+    }
+
+    [Fact]
     public async Task The_middlewares_own_refusals_have_a_request_id()                  // BC-21
     {
         await using var app = await Start();

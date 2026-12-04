@@ -6,6 +6,14 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Tarol-Language N-5: a grant with a condition
+
+#### Added
+
+* Security: `RoleGrants.May<TChange, TAggregate>(condition, code)`: a row rule as one line of the role map. It grants when the
+  condition holds; otherwise, if nothing else grants, the 403 carries `code`. It never overrides another grant; `Read<T>`
+  conditions grant unrestricted views, not lists. The endpoint generator lists the code in `x-tarol-errors`.
+
 ### Client contract: Tarol-Svelte BC-19 … BC-22
 
 #### Added

@@ -99,6 +99,30 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void The_code_of_a_conditioned_grant_is_in_the_changes_metadata()          // N-5
+    {
+        const string source = GeneratorTestHost.Usings + """
+            namespace Shop;
+
+            [Endpoint("POST /orders/{order}/ship")]
+            public sealed record ShipOrder(Id<Order> Order, int Items) : IChange<Order>
+            {
+                public Result Execute(Order order, ChangeContext context) => order.Add(Items);
+            }
+
+            public static class Roles
+            {
+                public static void Map(Tarol.Security.ChangeRoles roles)
+                    => roles.Role("clerk").May<ShipOrder, Order>(static (change, order, user) => order.Items < 10, "Order.TooBig");
+            }
+            """;
+        var generated = string.Join("\n", GeneratorTestHost.Run(GeneratorTestHost.Compile(false, GeneratorTestHost.Domain, source)).GetRunResult()
+            .GeneratedTrees.Select(t => t.GetText(TestContext.Current.CancellationToken).ToString()));
+
+        generated.ShouldContain("\"Order.TooBig\"");
+    }
+
+    [Fact]
     public void An_assembly_without_entries_gets_nothing()
         => GeneratorTestHost.Run(GeneratorTestHost.Compile(true, GeneratorTestHost.Domain)).GetRunResult().GeneratedTrees.ShouldBeEmpty();
 

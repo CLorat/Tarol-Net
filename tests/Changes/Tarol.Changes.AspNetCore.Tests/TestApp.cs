@@ -51,6 +51,8 @@ internal sealed class TestApp : IAsyncDisposable
                 roles.Authenticated().May<WatchAuction>();
                 roles.Role("seller").May<OpenHouse>().May<RenameHouse>().May<Read<House>>().May<ShelveBook>().May<Read<Shelf>>();
                 roles.Role("bookkeeper").MayRead<House, HouseLedger>();
+                // N-5: a curator renames only the auctions they sell
+                roles.Role("curator").May<RenameAuction, Auction>(static (_, auction, user) => auction.Seller == user.FindFirst("sub")?.Value, "Auction.NotCurator");
             })
             .AddEndpoints(endpoints)
             .Projections(projections);

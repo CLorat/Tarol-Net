@@ -14,8 +14,9 @@ namespace Tarol.Security;
 /// <see cref="IChangeAuthorization"/> over ASP.NET Core's <see cref="IAuthorizationService"/>: the change is the
 /// <see cref="ChangeRequirement"/>, the aggregate the resource. Allowed when a handler (the role map, a row rule) succeeded
 /// and none failed; otherwise <c>Error.Unauthorized("Auth.Required")</c> for an anonymous caller, else
-/// <c>Error.Forbidden</c> with the first denial's code (<see cref="ChangeHandler{TChange, TAggregate}.Deny"/>), or
-/// <c>"Auth.Forbidden"</c> when nothing granted it. Every denial is logged (event 1001, a warning) and counted
+/// <c>Error.Forbidden</c> with the first denial's code (<see cref="ChangeHandler{TChange, TAggregate}.Deny"/>), else the code of
+/// a conditioned grant that did not hold (<see cref="RoleGrants.May{TChange, TAggregate}"/>), or <c>"Auth.Forbidden"</c> when
+/// nothing granted it. Every denial is logged (event 1001, a warning) and counted
 /// (<c>tarol.authorization.denied</c> on the meter <see cref="MeterName"/>); neither carries personal data.
 /// </summary>
 /// <remarks>The pipeline asks only for runs that carry a principal (jobs and reactions are not checked). It is a singleton
@@ -114,7 +115,7 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
                 await _observers.Report(Record(context, Name(change), typeof(T).Name, aggregate.Id.Value, sensitive, AccessDecision.Allowed, null), cancellationToken).ConfigureAwait(false);
             return Result.Success();
         }
-        var reason = result.Failure?.FailureReasons.FirstOrDefault()?.Message;
+        var reason = result.Failure?.FailureReasons.FirstOrDefault()?.Message ?? _roles?.Refusal(principal, change, aggregate, scope);   // N-5
         var anonymous = principal.Identity?.IsAuthenticated != true;
         var code = anonymous ? RequiredCode : reason ?? ForbiddenCode;
         var name = Name(change);
