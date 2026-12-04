@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Tarol.Persistence;
@@ -12,6 +14,8 @@ public static class EndpointsTarolBuilderExtensions
     /// The runtime of the generated entries (<see cref="ChangeEndpoints"/>), the webhook edge (<see cref="Webhooks"/>,
     /// configured with <c>services.Configure&lt;WebhookOptions&gt;(…)</c>), and the application's JSON context in ASP.NET
     /// Core's own options (<c>ValueObjectJson.Resolver</c> first). Map the entries with the generated <c>app.MapChanges()</c>.
+    /// The authorization middleware's own 401 and 403 answers get <see cref="TarolHeaders.RequestId"/> as well (BC-21), unless
+    /// the app registered its own <see cref="IAuthorizationMiddlewareResultHandler"/>.
     /// Needs <c>AddSecurity</c> (the entries fail closed without an authorization).
     /// </summary>
     /// <param name="builder">The builder.</param>
@@ -31,6 +35,15 @@ public static class EndpointsTarolBuilderExtensions
         services.AddSingleton(static provider => new ChangeEndpoints(provider.GetRequiredService<ChangeEndpointOptions>(),
             provider.GetRequiredService<ChangePipeline>(), provider.GetRequiredService<IAggregateReader>(),
             provider.GetRequiredService<TimeProvider>(), provider.GetService<IChangeAuthorization>()));
+        // BC-21: the middleware's own 401 and 403 carry Tarol-Request-Id. ASP.NET's default handler is replaced (AddAuthorization
+        // may already have added it, or adds it later with TryAdd); an app's own handler is kept.
+        var result = services.FirstOrDefault(static d => d.ServiceType == typeof(IAuthorizationMiddlewareResultHandler));
+        if (result is null || result.ImplementationType == typeof(AuthorizationMiddlewareResultHandler))
+        {
+            if (result is not null)
+                services.Remove(result);
+            services.AddSingleton<IAuthorizationMiddlewareResultHandler, RequestIdResultHandler>();
+        }
         services.AddOptions<WebhookOptions>();
         services.AddSingleton<Webhooks>();
         services.Configure<JsonOptions>(o =>

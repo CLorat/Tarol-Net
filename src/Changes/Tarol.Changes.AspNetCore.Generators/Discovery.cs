@@ -874,6 +874,23 @@ internal static class Discovery
         return codes.Count == 0 ? null : new DenyModel(target, aggregate, new EquatableArray<string>(codes.ToImmutableArray()));
     }
 
+    /// <summary>A conditioned grant <c>roles.Role(…).May&lt;TChange, TAggregate&gt;(condition, "code")</c> (N-5) and its constant code.</summary>
+    internal static DenyModel? GrantDenies(GeneratorSyntaxContext ctx, CancellationToken ct)
+    {
+        var invocation = (InvocationExpressionSyntax)ctx.Node;
+        // the aggregate's IAggregateRoot<T> comes from another generator, which this one can't see: the call then fails its
+        // constraint and Roslyn offers the method as the only candidate
+        var info = ctx.SemanticModel.GetSymbolInfo(invocation, ct);
+        if ((info.Symbol ?? (info.CandidateSymbols.Length == 1 ? info.CandidateSymbols[0] : null)) is not IMethodSymbol { Name: "May", TypeArguments.Length: 2 } may
+            || may.ContainingType?.ToDisplayString() != "Tarol.Security.RoleGrants"
+            || Code(invocation, may, ctx.SemanticModel, ct) is not { } code)
+            return null;
+        var change = may.TypeArguments[0];
+        return change is INamedTypeSymbol { IsGenericType: true } read && read.OriginalDefinition.ToDisplayString() == "Tarol.Security.Read<TAggregate>"
+            ? new DenyModel(null, read.TypeArguments[0].ToDisplayString(Fq), new EquatableArray<string>(ImmutableArray.Create(code)))
+            : new DenyModel(change.ToDisplayString(Fq), null, new EquatableArray<string>(ImmutableArray.Create(code)));
+    }
+
     /// <summary>The entries with the codes of the row rules that guard them added.</summary>
     internal static ImmutableArray<EntryModel> WithDenies(ImmutableArray<EntryModel> entries, ImmutableArray<DenyModel> denies)
     {

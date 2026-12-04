@@ -1,1 +1,2 @@
 #nullable enable
+Tarol.Security.RoleGrants.May<TChange, TAggregate>(System.Func<TChange, TAggregate!, System.Security.Claims.ClaimsPrincipal!, bool>! condition, string! code) -> Tarol.Security.RoleGrants

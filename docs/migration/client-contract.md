@@ -554,3 +554,58 @@ packages):
 * **Test**: `PerTenantTests.One_row_of_a_projection_is_read_for_the_tenant_or_by_id_with_ETag_read_after_and_404`: `PUT /house/name`
   and `GET /house` list `Tenant.Required`, `GET /house-rows/{house}` doesn't, `PUT /shelves/{shelf}/books` doesn't list
   `Shelf.NotFound`. It fails without the change **[verified]**.
+
+## 29. `Tarol-Request-Id` on the authorization middleware's own refusals (Tarol-Svelte BC-21)
+
+* **Finding**: a 401 (challenge) and a policy 403 (forbid) are written by ASP.NET's authorization middleware before any Tarol code
+  runs, so they had no `Tarol-Request-Id` (BC-11 stamps only Tarol's answers). The admin UI showed such a 403 without a reference
+  **[verified]** (Tarol-Svelte, `GET /tarol/admin/dead` as a user without the admin role).
+* **Change**: `AddEndpoints` registers an `IAuthorizationMiddlewareResultHandler` that stamps the header on a challenged or
+  forbidden result and then runs ASP.NET's default handler. It replaces the default one whether `AddAuthorization` ran before or
+  after; an app's own handler is kept (then the app stamps it). No public API.
+* **Test**: `EdgeTests.The_middlewares_own_refusals_have_a_request_id`: a policy 403 (`auctions:write` without the scope) and a
+  401 (no user) carry the header. Without the registration it fails with "The given header was not found" **[verified]**.
+
+## 30. `x-tarol-id` on a creation's 201 `id` (Tarol-Svelte BC-19)
+
+* **Finding**: the 201 answer of a creation (and of a change that may start its aggregate, TN-42) wrote `id` as a plain
+  `{type: string, format: uuid}`, while id route values carry `x-tarol-id`; the typed client returned `Created<string>` instead of
+  `Created<AuctionId>` **[verified]** (`/openapi/v1.json` of the sample).
+* **Change**: `TarolEndpointMetadata.Aggregate` (new, `string?`): the generator sets the aggregate's short name for creations,
+  changes and views; the OpenAPI transformer puts it on the 201 `id` as `x-tarol-id`. **Public API**: the new init property.
+  Behaviour: the document gains the extension; the answers are unchanged.
+* **Test**: `EdgeTests.The_openapi_document_is_complete_enough_for_a_typed_client`: `POST /auctions`' 201 `id` has
+  `x-tarol-id: Auction`; it fails without the change **[verified]**. The generator snapshots show the new `Aggregate = "…"` lines
+  and the `Id(…)` helper.
+
+## 31. A schema for the subject export (Tarol-Svelte BC-20)
+
+* **Finding**: `GET {admin}/subjects/{id}/export` documented a 200 without content, while it always answers
+  `{tenant, subject, exportedAt, events: [{streamType, streamId, version, eventId, recordedAt, type, data}], states: [{streamType,
+  streamId, state}]}`; the admin client typed it as untyped JSON **[verified]** (Tarol-Svelte, against the sample).
+* **Change**: `SubjectExportDocument`, `SubjectExportEvent` and `SubjectExportState` in `Tarol.Persistence`, beside `SubjectExport`:
+  the declared shape of `SubjectExport.Utf8Json` (the export is still written directly; `data` and `state` are the application's
+  JSON). The admin entry declares it as the 200 answer and `OperationsJson` carries it. **Public API**: the three records (and
+  `OperationsJson`'s generated property). Behaviour: the document gains the schema; the answer is unchanged.
+* **Tests**: `DataSubjectsTests.An_Export_Holds_The_Subjects_Events_And_State_And_Not_Other_Subjects_Data` reads a real export into
+  `SubjectExportDocument` with unmapped members disallowed and required parameters respected: writing `revision` in place of
+  `version` fails it **[verified]**. `OpenApiAdminTests.The_admin_entry_is_in_the_document`: the export's 200 is
+  `$ref SubjectExportDocument` (before: no content) **[verified by reading]**.
+
+## 32. A dead letter and a superseded projection version in the sample (Tarol-Svelte BC-22)
+
+* **Finding**: the admin UI's e2e could not re-drive, discard or drop for real: the sample had no dead letters and every
+  projection was current **[verified]** (Tarol-Svelte, step 10). The poison reaction (`AcknowledgeNote`) existed, but nothing over
+  HTTP could raise its event, and a dead letter took about 12 minutes of retries.
+* **Change** (sample only, no package change):
+  * `POST /auctions/{auction}/notes` (`NoteAuction`, granted to sellers); the text "poison" makes `AcknowledgeNote` fail;
+  * `ARTFLOW_REACTION_ATTEMPTS` (AppHost) → `ArtFlow:Reactions:MaxAttempts` (worker): that many attempts, the first retry after
+    200 ms;
+  * `bid-count` v2 (`BidCountRow`) is hosted; v1 (`BidCountRowV1`) is only prepared at the worker's start, so it exists below v2
+    and nothing reads it.
+* **Verified** on the AppHost with `ARTFLOW_REACTION_ATTEMPTS=2`: a seller's poison note answers 204 and is in `outbox_dead` after 2
+  attempts (`Conflict Note.Poison`) within seconds; a bidder's note answers 403; `tarol.projections` holds `bid-count` 1 and 2
+  **[verified]**. That the admin entry drops v1 (a newer version exists, the API process does not use it) is
+  **[verified by reading]** (`IReadModelAdmin.DropVersion`); the sample's only admin user is a human login.
+* The same run showed §29 and §30 on the sample: the middleware's 401 (no token) and 403 (`/tarol/admin/dead` as a bidder) carry
+  `Tarol-Request-Id`, and `POST /auctions`' 201 `id` has `x-tarol-id: Auction` **[verified]**.

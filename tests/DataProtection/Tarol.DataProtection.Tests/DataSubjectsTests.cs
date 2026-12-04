@@ -79,6 +79,14 @@ public sealed class DataSubjectsTests
         refused.ShouldBeOfType<Error>().Code.ShouldBe(DataProtectionErrors.SubjectErasedCode);
     }
 
+    private static readonly JsonSerializerOptions Strict = new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true,
+        RespectNullableAnnotations = true,
+        TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
+    };
+
     [Fact]
     public async Task An_Export_Holds_The_Subjects_Events_And_State_And_Not_Other_Subjects_Data()
     {
@@ -100,6 +108,10 @@ public sealed class DataSubjectsTests
         var text = System.Text.Encoding.UTF8.GetString(export.Utf8Json.Span);
         text.ShouldNotContain("Bob");
         app.Memory.AuditRows.ShouldHaveSingleItem().Action.ShouldBe("export");
+        // BC-20: the document is exactly its declared shape (no member more or less)
+        var typed = JsonSerializer.Deserialize<SubjectExportDocument>(export.Utf8Json.Span, Strict)!;
+        typed.Events.Select(static e => e.StreamType).ShouldBe(["customer", "order"]);
+        typed.States.ShouldHaveSingleItem().StreamId.ShouldBe(ada.Id.Value);
     }
 
     [Fact]

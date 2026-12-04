@@ -58,12 +58,20 @@ public sealed class EndpointGenerator : IIncrementalGenerator
         var openApi = context.CompilationProvider.Select(static (c, _) => c.GetTypeByMetadataName("Microsoft.AspNetCore.OpenApi.OpenApiOptions") is not null);
 
         // BC-28: the codes row rules deny with, for the x-tarol-errors of the entries they guard
-        var denies = context.SyntaxProvider
+        IncrementalValueProvider<ImmutableArray<DenyModel>> denies = context.SyntaxProvider
             .CreateSyntaxProvider(static (node, _) => node is ClassDeclarationSyntax { BaseList: not null },
                 static (ctx, ct) => Discovery.Denies(ctx, ct))
             .Where(static d => d is not null).Select(static (d, _) => d!)
             .WithTrackingName("Denies")
             .Collect();
+        // N-5: the codes of conditioned grants, May<TChange, TAggregate>(condition, "code")
+        var grantDenies = context.SyntaxProvider
+            .CreateSyntaxProvider(static (node, _) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: GenericNameSyntax { Identifier.ValueText: "May", TypeArgumentList.Arguments.Count: 2 } } },
+                static (ctx, ct) => Discovery.GrantDenies(ctx, ct))
+            .Where(static d => d is not null).Select(static (d, _) => d!)
+            .WithTrackingName("GrantDenies")
+            .Collect();
+        denies = denies.Combine(grantDenies).Select(static (pair, _) => pair.Left.AddRange(pair.Right));
 
         context.RegisterSourceOutput(models.Combine(hookModels).Combine(assembly).Combine(denies), static (spc, all) =>
         {

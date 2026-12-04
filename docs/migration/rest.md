@@ -645,3 +645,30 @@ Follow-up (same day): `Tarol.Security.Zitadel.AotSmoke` granted its roles in org
 `399724476671000579`, a shape Zitadel does not issue (the probe token and the Zitadel integration test key the roles by the user's
 organisation). With the organisation check it failed two checks; its token now uses the user's organisation, as real tokens do.
 `eng/aot-smoke.sh` caught it; the unit tests did not.
+
+## 17. A grant with a condition (Tarol-Language N-5, 2026-12-04)
+
+* **Why**: a row rule that only says "this role, when this holds of the aggregate" took a `ChangeHandler` class and a DI line
+  (about 30 lines generated per condition by Tarol-Language); its review item N3 asked for the condition in the role map.
+* **API** (`Tarol.Security`): `RoleGrants.May<TChange, TAggregate>(Func<TChange, TAggregate, ClaimsPrincipal, bool> condition,
+  string code)`. **Behaviour**:
+  * the role map's handler grants when one of the caller's roles has a holding condition for the change on the loaded (or new)
+    aggregate;
+  * a condition that does not hold grants nothing; it is not a `Deny`, so another role's grant (or a row rule's `Succeed`) still
+    allows the change. When nothing granted and no rule denied, the refusal is `403` with the code of the first condition of the
+    caller's roles that did not hold, else `Auth.Forbidden` as before;
+  * `Read<T>` conditions grant unrestricted views of `T`, never a `Restricted` view and never a list (no aggregate: QR-6 stands);
+  * VA-3's startup check counts a conditioned grant as a grant.
+* **Generator** (`Tarol.Changes.AspNetCore`): a constant `code` of a `May<TChange, TAggregate>(…)` call anywhere in the assembly is
+  added to the change's `x-tarol-errors` (for `Read<T>`: every view of `T`), like a row rule's `Deny` codes (BC-28). The aggregate's
+  `IAggregateRoot<T>` comes from the Primitives generator, which the endpoint generator can't see, so the call is resolved from its
+  single candidate.
+* **Tests**: `ConditionedGrantTests` (7: holds, does not hold with its code, another role's grant wins, no role, `Read<T>` on views
+  but not restricted views nor lists, VA-3, argument checks); without the handler's conditioned branch or the refusal code, 3 fail
+  **[verified]**. `EdgeTests.A_conditioned_grant_answers_its_code_and_the_document_lists_it` over HTTP and
+  `GeneratorTests.The_code_of_a_conditioned_grant_is_in_the_changes_metadata`; before the candidate fallback both failed to list
+  the code **[verified]**.
+* **Skill**: tarol-security rule 2a and two mistakes. Evaluation checklist: task "only the seller may close their auction, admins
+  any" → `roles.Role("seller").May<CloseAuction, Auction>(…, "Auction.NotSeller")` and `roles.Role("admin").May<CloseAuction>()`,
+  no handler class; mistakes to avoid: `Deny` for a condition that another role should bypass, a conditioned grant expected to
+  filter a list, a code built at run time (not listed).

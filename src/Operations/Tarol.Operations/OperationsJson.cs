@@ -41,6 +41,7 @@ public sealed record AdminError(string Error);
 [JsonSerializable(typeof(RedriveView))]
 [JsonSerializable(typeof(AdminError))]
 [JsonSerializable(typeof(ErasureView))]
+[JsonSerializable(typeof(SubjectExportDocument))]
 [JsonSerializable(typeof(IReadOnlyList<ProjectionVersion>))]
 [JsonSerializable(typeof(IReadOnlyList<string>))]
 public sealed partial class OperationsJson : JsonSerializerContext;

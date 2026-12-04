@@ -62,6 +62,9 @@ var worker = workerNative is null
 ((IResourceBuilder<IResourceWithEndpoints>)worker).WithHttpHealthCheck("/health/ready");
 worker.WithReference(db).WithReference(broker)
     .WithEnvironment("Tarol__Jobs__SettlementReport__Cron", "* * * * *");   // the nightly report every minute, so a run shows it (J-2)
+// BC-22: ARTFLOW_REACTION_ATTEMPTS=2 dead-letters a failing reaction (a "poison" note) within seconds instead of ~12 minutes
+if (Environment.GetEnvironmentVariable("ARTFLOW_REACTION_ATTEMPTS") is { Length: > 0 } attempts)
+    worker.WithEnvironment("ArtFlow__Reactions__MaxAttempts", attempts);
 // step 16: the master key of data protection, one for api and worker; a real deployment reads it from a secret store
 var masterKey = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 api.WithEnvironment("Tarol__DataProtection__MasterKey", masterKey);

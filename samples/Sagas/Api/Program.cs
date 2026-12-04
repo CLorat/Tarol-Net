@@ -37,7 +37,7 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>().Add<Pay
     .UseNpgsqlSearch()
     .AddSecurity(roles =>
     {
-        roles.Role("seller").May<CreateAuction>().May<SettleAuction>().May<Read<Auction>>();
+        roles.Role("seller").May<CreateAuction>().May<SettleAuction>().May<NoteAuction>().May<Read<Auction>>();
         roles.Role("bidder").May<PlaceBid>().May<Read<Auction>>();
         roles.Role("tarol-admin").May<Read<BidderProfile>>();     // only operators find bidder profiles
     })

@@ -135,6 +135,15 @@ public static class GeneratedOpenApi
     private static global::Microsoft.OpenApi.OpenApiSchema Text(string? description = null, string? format = null)
         => new() { Type = global::Microsoft.OpenApi.JsonSchemaType.String, Format = format, Description = description };
 
+    /// <summary>BC-19: an id with its aggregate as <c>x-tarol-id</c>, as an id route value has it.</summary>
+    private static global::Microsoft.OpenApi.OpenApiSchema Id(global::Microsoft.OpenApi.OpenApiSchema schema, string? aggregate)
+    {
+        if (aggregate is not null)
+            Extension(schema.Extensions ??= new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiExtension>(), "x-tarol-id",
+                global::System.Text.Json.Nodes.JsonValue.Create(aggregate));
+        return schema;
+    }
+
     /// <summary>The RFC 9457 problem every Tarol endpoint answers (BC-3): <c>code</c> for an error, <c>errors</c> (codes per JSON path) for invalid input.</summary>
     private static global::Microsoft.OpenApi.OpenApiSchema ProblemSchema() => new()
     {
@@ -471,7 +480,7 @@ public static class GeneratedOpenApi
                                 Required = new global::System.Collections.Generic.HashSet<string> { "id", "version" },
                                 Properties = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiSchema>
                                 {
-                                    ["id"] = Text(format: "uuid"),
+                                    ["id"] = Id(Text(format: "uuid"), metadata.Aggregate),
                                     ["version"] = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Integer, Format = "int64" },
                                 },
                             },

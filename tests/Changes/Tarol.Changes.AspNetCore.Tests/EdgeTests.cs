@@ -122,6 +122,8 @@ public sealed class EdgeTests
         Codes(bids).ShouldNotContain("Auction.NotSeller");
         // (d) the aggregate of an id path parameter and of an Id<T> schema
         bids.GetProperty("parameters")[0].GetProperty("x-tarol-id").GetString().ShouldBe("Auction");
+        create.GetProperty("responses").GetProperty("201").GetProperty("content").GetProperty("application/json").GetProperty("schema")
+            .GetProperty("properties").GetProperty("id").GetProperty("x-tarol-id").GetString().ShouldBe("Auction");                  // BC-19
         // (e) the headers a client reads
         Headers(bids, "204").ShouldBe(["ETag", "Idempotent-Replayed", "Tarol-Position", "Tarol-Request-Id"], ignoreOrder: true);
         Headers(create, "201").ShouldBe(["ETag", "Idempotent-Replayed", "Location", "Tarol-Position", "Tarol-Request-Id"], ignoreOrder: true);
@@ -185,6 +187,36 @@ public sealed class EdgeTests
             answer.Response.Headers.GetValues(TarolHeaders.RequestId).Single().ShouldNotBeNullOrWhiteSpace();
         JsonElement.Parse(problem.Body).GetProperty("traceId").GetString().ShouldBe(problem.Response.Headers.GetValues(TarolHeaders.RequestId).Single());
         view.Response.Headers.GetValues(TarolHeaders.RequestId).Single().ShouldNotBe(problem.Response.Headers.GetValues(TarolHeaders.RequestId).Single());
+    }
+
+    [Fact]
+    public async Task A_conditioned_grant_answers_its_code_and_the_document_lists_it()   // N-5
+    {
+        await using var app = await Start();
+        var id = await app.Created(Alice);
+
+        var own = await app.Send(HttpMethod.Put, $"/auctions/{id}/title", """{"new_title":"Irises"}""", new Caller("alice", TenantA, "curator"));
+        var other = await app.Send(HttpMethod.Put, $"/auctions/{id}/title", """{"new_title":"Irises"}""", new Caller("cora", TenantA, "curator"));
+        var document = JsonElement.Parse((await app.Get("/openapi/v1.json", Alice)).Body);
+
+        own.Status.ShouldBe(HttpStatusCode.NoContent, own.Body);
+        other.Status.ShouldBe(HttpStatusCode.Forbidden);
+        JsonElement.Parse(other.Body).GetProperty("code").GetString().ShouldBe("Auction.NotCurator");
+        Codes(document.GetProperty("paths").GetProperty("/auctions/{auction}/title").GetProperty("put")).ShouldContain("Auction.NotCurator");
+    }
+
+    [Fact]
+    public async Task The_middlewares_own_refusals_have_a_request_id()                  // BC-21
+    {
+        await using var app = await Start();
+
+        var forbidden = await app.Post("/auctions", Auction(), Alice with { Scope = "auctions:read" });   // the policy, before Tarol
+        var challenged = await app.Post("/auctions", Auction(), Nobody);
+
+        forbidden.Status.ShouldBe(HttpStatusCode.Forbidden);
+        challenged.Status.ShouldBe(HttpStatusCode.Unauthorized);
+        forbidden.Response.Headers.GetValues(TarolHeaders.RequestId).Single().ShouldNotBeNullOrWhiteSpace();
+        challenged.Response.Headers.GetValues(TarolHeaders.RequestId).Single().ShouldNotBeNullOrWhiteSpace();
     }
 
     [Fact]

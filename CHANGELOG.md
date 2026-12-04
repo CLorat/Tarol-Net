@@ -6,6 +6,30 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Tarol-Language N-5: a grant with a condition
+
+#### Added
+
+* Security: `RoleGrants.May<TChange, TAggregate>(condition, code)`: a row rule as one line of the role map. It grants when the
+  condition holds; otherwise, if nothing else grants, the 403 carries `code`. It never overrides another grant; `Read<T>`
+  conditions grant unrestricted views, not lists. The endpoint generator lists the code in `x-tarol-errors`.
+
+### Client contract: Tarol-Svelte BC-19 … BC-22
+
+#### Added
+
+* Changes.AspNetCore: `TarolEndpointMetadata.Aggregate`; the 201 `id` of a creation (and of a change that may start its
+  aggregate) carries `x-tarol-id`, like id route values (BC-19).
+* Persistence: `SubjectExportDocument`, `SubjectExportEvent`, `SubjectExportState`, the declared shape of a subject export; the
+  admin entry's `GET {prefix}/subjects/{id}/export` documents it as its 200 (BC-20).
+* Samples: `POST /auctions/{auction}/notes` and `ARTFLOW_REACTION_ATTEMPTS` (a dead letter in seconds), `bid-count` v1 below v2 (a
+  superseded projection version) (BC-22).
+
+#### Changed
+
+* Changes.AspNetCore: `AddEndpoints` registers an `IAuthorizationMiddlewareResultHandler` that stamps `Tarol-Request-Id` on the
+  authorization middleware's 401 and 403; an app's own handler is kept (BC-21).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline

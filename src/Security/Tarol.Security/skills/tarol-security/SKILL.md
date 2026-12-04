@@ -2,7 +2,8 @@
 name: tarol-security
 description: >-
   Use when deciding who may run a Tarol change or read an aggregate: mapping the app's roles onto changes and reads
-  (AddSecurity, ChangeRoles, Read<T>), row rules on the loaded or new aggregate (ChangeHandler<TChange, TAggregate>, Deny),
+  (AddSecurity, ChangeRoles, Read<T>), conditioned grants (May<TChange, TAggregate>(condition, code)), row rules on the
+  loaded or new aggregate (ChangeHandler<TChange, TAggregate>, Deny),
   which runs are checked (ChangeOptions.Principal, SystemPrincipal), and the results (Auth.Forbidden, Auth.Required).
   Do not write a policy engine, check permissions inside aggregates, or decompile ASP.NET Core authorization.
 ---
@@ -15,6 +16,11 @@ description: >-
 2. **Allowed = a grant and no deny.** The role map grants; a row rule `ChangeHandler<TChange, TAggregate>` grants
    (`context.Succeed(requirement)`, an ownership grant) or denies (`Deny(context, "Auction.NotSeller")`, wins over every
    grant). Nothing granted = `Error.Forbidden("Auth.Forbidden")`; an anonymous caller gets `Error.Unauthorized("Auth.Required")`.
+2a. **A grant with a condition** is one line, no class: `roles.Role("seller").May<CloseAuction, Auction>(static (change,
+   auction, user) => auction.Seller == user.FindFirst("sub")?.Value, "Auction.NotSeller")`. It grants when the condition
+   holds for the loaded (or new) aggregate; when it doesn't and nothing else grants, the 403 has its code. It never overrides
+   another grant (an admin role still may), unlike `Deny`. With `Read<T>` it grants unrestricted views, never a list. Keep the
+   code a constant: the OpenAPI document lists it in `x-tarol-errors`.
 3. **Only runs with a principal are checked.** HTTP passes `ChangeOptions.Principal` always; jobs, reactions and sagas pass
    none and are not checked. A privileged system action opts in: `new ChangeOptions(Principal: SystemPrincipal.For(actor, "refunds"))`.
 4. A GET is the intent `Read<TAggregate>`: grant it like a change; it grants every view, list and row query of the aggregate
@@ -71,6 +77,8 @@ public sealed class CloseAuctionRule : ChangeHandler<CloseAuction, Auction>
 | a change no role grants (and no rule succeeds) | 403 `Auth.Forbidden`: fail closed |
 | an `[Endpoint]` that no role and no `ChangeHandler`/`ViewHandler` covers | `MapChanges` throws `InvalidOperationException` "The change X needs X; no role and no row rule grants it" in Development, warning 1003 elsewhere (VA-3) |
 | a rule that only calls `Succeed` for the seller, expecting it to restrict | the seller role still grants others; use `Deny` to restrict |
+| `May<C>()` and `May<C, A>(…)` on the same role | the plain grant wins, the condition never restricts; grant one of them |
+| a conditioned `Read<T>` grant for a list | 403 `Auth.Forbidden`: conditions see one aggregate; scope lists with an `IListScope` |
 | `context.Fail()` without a reason | 403 `Auth.Forbidden` (no code); use `Deny(context, code)` |
 | a principal on a pipeline without `AddSecurity` | 403 `Auth.NotConfigured` |
 | passing a user principal from a job or reaction | the job is checked as that user; pass none (or `SystemPrincipal`) |

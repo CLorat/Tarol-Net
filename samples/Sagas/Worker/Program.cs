@@ -33,10 +33,15 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>().Add<Pay
     .WithReactions(GeneratedReactions.Set)
     .UseNpgsqlStore(connectionString, new NpgsqlStoreOptions { NotifyFeed = true })   // EnsureSchema when the host starts; NOTIFY per commit
     .UseNpgsqlReadModels(new NpgsqlReadModelOptions { PushCheckpoints = true })   // the read tables (LISTEN on the feed); NOTIFY per batch
-    .AddProjections(p => p.Add<AuctionRow>())                      // the auction list the API serves (GET /auctions)
+    .AddProjections(p => p.Add<AuctionRow>().Add<BidCountRow>())   // the auction list the API serves (GET /auctions); bid counts v2
     .AddSearch(s => s.Add<Auction>().Add<BidderProfile>())         // step 18: the search index, fed here (one runner per version)
     .UseNpgsqlSearch()
-    .AddReactionWorker()                                           // reactions and publications; the store's key purge is used
+    .AddReactionWorker(o =>                                        // reactions and publications; the store's key purge is used
+    {
+        // BC-22: ARTFLOW_REACTION_ATTEMPTS (the AppHost) dead-letters a failing reaction after that many quick attempts
+        if (int.TryParse(builder.Configuration["ArtFlow:Reactions:MaxAttempts"], System.Globalization.CultureInfo.InvariantCulture, out var attempts))
+            o.Policy = new DeliveryPolicy { MaxAttempts = attempts, FirstDelay = TimeSpan.FromMilliseconds(200) };
+    })
     .AddMessaging("artflow", m => m
         .Publish(GeneratedPublications.Set)                        // artflow.auction-settled, artflow.bid-placed
         .Consume(GeneratedConsumers.Set)                           // billing.invoice-paid → RecordPayment
@@ -49,6 +54,7 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>().Add<Pay
     .UseNpgsqlKeyStore()                                           // step 16: keys in tarol.tenant_keys / subject_keys
     .AddDataProtection();                                          // master key: Tarol:DataProtection:MasterKey (the AppHost sets it)
 builder.Services.AddSingleton<ITenantDirectory, AuctionTenants>();
+builder.Services.AddHostedService<SupersededBidCounts>();          // BC-22: bid-count v1 exists, superseded by v2
 if (builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] is not null)
     builder.Services.AddOpenTelemetry().ConfigureResource(r => r.AddService("worker"))
         // step 15: "Tarol.*" (with Tarol.Sagas and Tarol.Changes) and "Npgsql": the store's data source traces commands only inside
