@@ -37,6 +37,22 @@ the audit, which reads the feed (design §5); it is not built.
 * Reads and denials carry the aggregate's CLR name in `StreamType` (`Child`), feed rows the stream type (`child`).
 * Row ids are UUIDv8 derived from the event id and the field (`Id<T>.Derive`): a replayed batch or a rebuild writes the same rows.
 
+## Changes after the first release
+
+### Events without members (Tarol-Net 04, part 1)
+
+* **Behaviour:** an event of an audited aggregate with no audited member (no members, or only `[NotAudited]`/`[AuditTime]`
+  ones) now writes **one row**: `Field`, `Before`, `After` null, `Event` the alias, kind `Created` on the object's first event,
+  else `Changed`, id derived from the event id and `""` (like a `Removed` row), so a rebuild writes the same row. Before, such
+  an event wrote nothing, so lifecycle steps (`WentLive`, `Retired`) were missing from the history. A whole event marked
+  `[NotAudited]` still writes nothing. A rebuild (`a.Version`) adds these rows for past events.
+* **Not built:** a `state` field with before/after for a declared lifecycle step: the step is set in the `On` handler, the
+  codec does not know it; the alias names the step.
+* **Public API:** none (doc comments of `AuditKind.Created`/`Changed` and `AuditEntry.Field` name the new row).
+* **Tests:** `ChangeLogTests.An_event_without_members_is_one_row_with_its_alias_and_a_rebuild_writes_it_again`,
+  `NpgsqlAuditTests.An_event_without_members_is_one_row_and_a_rebuild_writes_it_again` (both failed without the change:
+  no row). Test domain: `Child.FellAsleep`.
+
 ### `MapAudit` in the OpenAPI document (Tarol-Net 04, part 2)
 
 * **Behaviour (document):** `MapAudit` describes itself as the generated list entries do: `x-tarol-kind: list`, operation

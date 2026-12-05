@@ -12,7 +12,7 @@ namespace Tarol.Audit;
 
 /// <summary>
 /// Feeds the change log from the event feed (TN-64, AU-1 option B): one row per event and changed field, the "before" from the last
-/// value of the field, both written with the checkpoint (exactly once). Every member of every event of the audited aggregates is a
+/// value of the field, both written with the checkpoint (exactly once); an event without an audited member is one row without a field. Every member of every event of the audited aggregates is a
 /// field (its JSON name) unless <c>[NotAudited]</c>; a <c>[PersonalData]</c> value is kept sealed under its subject's key, so it reads as
 /// <c>null</c> once the subject is erased (crypto-shredding, AU-3). A new version rebuilds the rows from the feed.
 /// </summary>
@@ -135,10 +135,12 @@ public sealed class AuditHost : ProjectionHost
         if (entry.Audit?.Time is { } time && plainDocument.RootElement.TryGetProperty(JsonName(time), out var device)
             && device.ValueKind == JsonValueKind.String && device.TryGetDateTimeOffset(out var at))
             row = row with { CapturedAt = at };
+        var members = 0;
         foreach (var property in plainDocument.RootElement.EnumerateObject())
         {
             if (skip.Contains(property.Name))
                 continue;
+            members++;
             var plainAfter = Text(property.Value);
             var after = storedDocument is not null && storedDocument.RootElement.TryGetProperty(property.Name, out var sealedValue)
                 ? Text(sealedValue)
@@ -161,6 +163,9 @@ public sealed class AuditHost : ProjectionHost
                 After = after,
             });
         }
+        // an event without an audited member (a lifecycle step such as Retired) is a fact of its own: one row with its alias
+        if (members == 0)
+            entries.Add(row with { Id = RowId(recorded.EventId, ""), Kind = isNew ? AuditKind.Created : AuditKind.Changed });
     }
 
     // a value as the log keeps it: JSON, a string without escaping of non-ASCII letters (a person reads the log), null as null

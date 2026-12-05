@@ -7,10 +7,10 @@ namespace Tarol.Audit;
 [JsonConverter(typeof(JsonStringEnumConverter<AuditKind>))]
 public enum AuditKind
 {
-    /// <summary>The first value of a field of a new object (the first event of a stream or entity that names it).</summary>
+    /// <summary>The first value of a field of a new object (the first event of a stream or entity that names it), or a new object's first event without an audited member (no field).</summary>
     Created,
 
-    /// <summary>A field took another value.</summary>
+    /// <summary>A field took another value, or an event without an audited member happened (no field).</summary>
     Changed,
 
     /// <summary>An <c>[AuditRemoved]</c> event removed the object.</summary>
@@ -34,7 +34,7 @@ public enum AuditKind
 /// <param name="Actor">Who.</param>
 /// <param name="StreamType">The aggregate's stream type.</param>
 /// <param name="Target">The object: the entity of an entity event, else the stream.</param>
-/// <param name="Field">The field (the member's JSON name); <see langword="null"/> for <see cref="AuditKind.Removed"/>, reads and denials.</param>
+/// <param name="Field">The field (the member's JSON name); <see langword="null"/> for <see cref="AuditKind.Removed"/>, reads, denials and an event without an audited member.</param>
 /// <param name="Before">The field's value before (JSON), or <see langword="null"/>.</param>
 /// <param name="After">The field's value after (JSON), or <see langword="null"/>.</param>
 public sealed record AuditEntry(Guid Id, Guid Tenant, DateTimeOffset At, AuditKind Kind, Actor Actor, string StreamType, Guid Target, string? Field,
