@@ -64,8 +64,10 @@ store.Recorded[^1].Context.ShouldBe(context);
 7. **Stored names are generated**: `T.StreamType` (snake case of the aggregate name, or `[StreamType("…")]`) and
    `T.EventTypes` (alias + version + type per event). Pin `[EventType("alias", version)]` before renaming an event and
    `[StreamType]` before renaming an aggregate; two aggregates with one stream type are TPRM028.
-8. **`EventCodec`** writes payloads through your `JsonSerializerContext`: list every event with `[JsonSerializable]`,
-   use `ValueObjectJson.Options(context)` when events hold value objects. `Add<T>()` throws at once for a missing event.
+8. **`EventCodec`** writes payloads through your `JsonSerializerContext`: list every event with `[JsonSerializable]`.
+   When events hold value objects of the context's assembly, make the context metadata-only
+   (`[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]`, TVAL011) and use
+   `ValueObjectJson.Options(context)`. `Add<T>()` throws at once for a missing event.
 9. **Change a stored event** by raising its version and registering an `IEventUpcaster` from the old (alias, version);
    upcasters chain, also across a renamed alias. An unknown alias or version throws on load: never catch it.
    **No new version** for an added member with a default (`record Requested(…, bool AlwaysEmail = false)`, or a nullable
@@ -117,6 +119,7 @@ await foreach (var e in store.ReadAll(GlobalPosition.Start, 100, ct))
 | an event missing from the context given to `EventCodec` | `InvalidOperationException` from `Add<T>()` listing the events |
 | a renamed event without `[EventType]` pin or upcaster | `InvalidOperationException` on load: "no upcaster moves it" |
 | `AppJson.Default.Options` with value objects in events | TVAL009; use `ValueObjectJson.Options(AppJson.Default)` |
+| a context with value objects in the default `GenerationMode` | TVAL011; the event is stored as `{"owner":{"value":…}}` and loading throws `JsonException` |
 
 ## Personal data (step 16)
 
@@ -164,4 +167,4 @@ var loaded = (await store.Load(customer.Id, context, ct)).GetValueOrThrow();   /
 
 No reflection: the store calls the aggregate's generated static members and writes JSON through the options you pass;
 the codec maps aliases with the generated `T.EventTypes` and source-generated metadata.
-Put the state's member types in your `JsonSerializerContext` (with `ValueObjectJson.Options(context)` for value objects).
+Put the state's member types in your `JsonSerializerContext` (metadata-only, with `ValueObjectJson.Options(context)`, for value objects).

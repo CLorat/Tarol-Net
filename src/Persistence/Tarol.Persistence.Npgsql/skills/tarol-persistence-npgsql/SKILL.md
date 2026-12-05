@@ -15,7 +15,8 @@ description: >-
 ## Rules
 
 1. **Data source**: `new NpgsqlSlimDataSourceBuilder(cs).EnableArrays().Build()` (AOT-safe; arrays are required).
-2. **Codec first**: `new EventCodec(ValueObjectJson.Options(AppJson.Default)).Add<T>()` for every aggregate; every event
+2. **Codec first**: `new EventCodec(ValueObjectJson.Options(AppJson.Default)).Add<T>()` for every aggregate (`AppJson`
+   metadata-only when events hold value objects, TVAL011); every event
    needs `[JsonSerializable]` in the context. The stored state uses the codec's options unless
    `NpgsqlStoreOptions.StateOptions` says otherwise.
 3. **One `StoreLookups`** for production and the in-memory store of your tests (`InMemoryStoreOptions.Lookups`).

@@ -9,9 +9,9 @@ namespace Tarol.Validations.Generators.Tests;
 internal static class GeneratorTestHost
 {
     // Roslyn 5.9 treats unions (Tarol.Results, Tarol.Options) as preview (results.md §8).
-    private static readonly CSharpParseOptions Parse = new(LanguageVersion.Preview);
+    internal static readonly CSharpParseOptions Parse = new(LanguageVersion.Preview);
 
-    private static readonly IReadOnlyList<MetadataReference> References =
+    internal static readonly IReadOnlyList<MetadataReference> References =
     [
         .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
@@ -47,7 +47,7 @@ internal static class GeneratorTestHost
         var compilation = Compile(sources);
         var driver = Run(compilation).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
         _ = driver;
-        var analyzed = output.WithAnalyzers([new ValidationAnalyzer()]);
+        var analyzed = output.WithAnalyzers([new ValidationAnalyzer(), new JsonContextModeAnalyzer()]);
         var analyzer = analyzed.GetAnalyzerDiagnosticsAsync().GetAwaiter().GetResult();
         var compiler = output.GetDiagnostics().Where(static d => d.Severity == DiagnosticSeverity.Error);
         return [.. generatorDiagnostics, .. analyzer, .. compiler];

@@ -337,4 +337,51 @@ public class DiagnosticTests
         found.Select(Message).Count(m => m.Contains("ValueObjectJson.Options(PlacedJson.Default)", StringComparison.Ordinal)).ShouldBe(2);
         found.Select(Message).Count(m => m.Contains("ValueObjectJson.Options(BothJson.Default)", StringComparison.Ordinal)).ShouldBe(1);
     }
+
+    // A stand-in for what the System.Text.Json generator adds (it does not run in this test compilation).
+    private const string ContextBody = """
+        {
+            public NAME() : this(null) { }
+            public NAME(JsonSerializerOptions? options) : base(options) { }
+            protected override JsonSerializerOptions? GeneratedSerializerOptions => null;
+            public override System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(System.Type type) => null;
+        }
+        """;
+
+    private static string Context(string name, string attributes) => "using System.Text.Json; using System.Text.Json.Serialization;\n" + attributes + "\npublic partial class " + name + " : JsonSerializerContext\n" + ContextBody.Replace("NAME", name, StringComparison.Ordinal);
+
+    [Fact]
+    public void TVAL011_A_Context_Of_The_Value_Objects_Assembly_Keeps_The_Fast_Path()
+    {
+        var found = Of("TVAL011", """
+            using System.Text.Json;
+            using System.Text.Json.Serialization;
+            public readonly partial record struct Owner([Length(1, 100)] string Value);
+            public sealed record OwnerChanged(Option<Owner> Owner);
+            public sealed record Unrelated(int Count);
+            """,
+            // Tarol-Atlas upstream request 02: the default mode, written or not
+            Context("DefaultJson", "[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]\n[JsonSerializable(typeof(OwnerChanged))]"),
+            Context("NoOptionsJson", "[JsonSerializable(typeof(System.Collections.Generic.List<Owner>))]"),
+            Context("SerializationJson", "[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Serialization)]\n[JsonSerializable(typeof(OwnerChanged))]"),
+            // an entry's own mode wins over the context's
+            Context("EntryJson", "[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]\n[JsonSerializable(typeof(OwnerChanged), GenerationMode = JsonSourceGenerationMode.Default)]"),
+            // not reported: metadata-only, no value object, or an entry made metadata-only
+            Context("MetadataJson", "[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, GenerationMode = JsonSourceGenerationMode.Metadata)]\n[JsonSerializable(typeof(OwnerChanged))]"),
+            Context("UnrelatedJson", "[JsonSerializable(typeof(Unrelated))]"),
+            Context("MetadataEntryJson", "[JsonSerializable(typeof(OwnerChanged), GenerationMode = JsonSourceGenerationMode.Metadata)]\n[JsonSerializable(typeof(Unrelated))]"));
+
+        found.Select(Message).Select(m => m[..m.IndexOf('\'', 1)].Trim('\'')).Order(StringComparer.Ordinal)
+            .ShouldBe(["DefaultJson", "EntryJson", "NoOptionsJson", "SerializationJson"]);
+        found.ShouldAllBe(d => d.Severity == DiagnosticSeverity.Warning);
+        found.Select(Message).ShouldAllBe(m => m.Contains("'Owner'", StringComparison.Ordinal) && m.Contains("GenerationMode = JsonSourceGenerationMode.Metadata", StringComparison.Ordinal));
+        found.Single(d => Message(d).StartsWith("'EntryJson'", StringComparison.Ordinal)).AdditionalLocations.Count.ShouldBe(1);
+        found.Single(d => Message(d).StartsWith("'NoOptionsJson'", StringComparison.Ordinal)).Properties[JsonContextModeAnalyzer.HasOptionsKey].ShouldBe("false");
+    }
+
+    [Fact]
+    public void TVAL011_A_Context_In_Another_Assembly_Than_The_Value_Object_Is_Not_Reported()
+        // Tarol.Options' Option<T> and the BCL's types are not this assembly's value objects
+        => Of("TVAL011", Context("ForeignJson", "[JsonSerializable(typeof(Option<string>))]\n[JsonSerializable(typeof(System.Guid))]"))
+            .ShouldBeEmpty();
 }

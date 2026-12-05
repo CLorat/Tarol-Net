@@ -46,7 +46,8 @@ description: >-
    never fill one in `On` (TPRM027; `_cache = null;` is fine). Rename a stored member safely with
    `[StateName("oldName")]`. Shape changes need nothing: `StateSchema` changes, old rows load by replay and are
    rewritten on the next commit. `[LoadByReplay]` on the root turns the state off. Member types other than primitives,
-   `Id<T>`, enums, `T?`/`Option<T>` of them go through the JSON options: list them in your `JsonSerializerContext`.
+   `Id<T>`, enums, `T?`/`Option<T>` of them go through the JSON options: list them in your `JsonSerializerContext`
+   (with value objects of the same assembly: metadata-only and `ValueObjectJson.Options(context)`, see AOT).
 9. **Lifecycles.** `[Lifecycle]` on a state enum, `[To(...)]` on each state with outgoing edges (initial = member 0
    or `[Lifecycle(Initial = nameof(X))]`). Generated `<Enum>Lifecycle` (nested `Auction.Status` → `AuctionStatusLifecycle`):
    `Initial`, `Diagram`, `IsEdge`, `IsTerminal`, `Edges`, and `state.CanTransitionTo(to)` / `state.RequireTransitionTo(to)`
@@ -191,6 +192,7 @@ in your `JsonSerializerContext` with a unique name each, or System.Text.Json's g
 | `[PersonalData]` inside a value object, on a `[Transient]`/static/computed member, in a `[LoadByReplay]` state | TPRM032: mark the member that holds the value |
 | `[Retention]` on an entity or with `Days = 0` | TPRM033 |
 | an event, a JSON state member or an endpoint input missing from the `JsonSerializerContext` | TPRM035 (code fix adds it); an entry reached anyway: TPRM036 |
+| a context with value objects of its assembly in the default `GenerationMode` | TVAL011 (code fix): an `Option<T>` of a value object is stored as `{"value":…}` and does not load |
 | a computed public property (`=> …`) on an event or projection row with `[PersonalData]` members | TPRM034: it would be stored unsealed; a method or `[JsonIgnore]` |
 | the order's own id as the subject of the customer's address | erasing the customer misses it: `Subject = nameof(Placed.Customer)` |
 
@@ -198,5 +200,7 @@ in your `JsonSerializerContext` with a unique name each, or System.Text.Json's g
 
 No reflection: dispatch is a generated `switch`, private constructors, container mutators and stored fields are reached
 through `[UnsafeAccessor]`, and the state JSON is generated `Utf8JsonWriter`/`Utf8JsonReader` code. Events and the
-state's member types (`List<string>`, records, value objects…) go in your own `JsonSerializerContext`; with value
-objects use `ValueObjectJson.Options(context)` from Tarol.Validations.
+state's member types (`List<string>`, records, value objects…) go in your own `JsonSerializerContext`. With value
+objects of the context's own assembly, make it metadata-only
+(`[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]`, TVAL011; the default mode's fast
+path writes `{"value":…}`) and use `ValueObjectJson.Options(context)` from Tarol.Validations.

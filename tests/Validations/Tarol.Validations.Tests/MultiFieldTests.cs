@@ -22,7 +22,7 @@ public sealed partial record Book(Period Stay, Shipment Shipment) : IValidatable
 
 public sealed record Booked(Period Stay, Shipment Shipment);
 
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(Booked))]
 public partial class MultiJson : JsonSerializerContext;
 

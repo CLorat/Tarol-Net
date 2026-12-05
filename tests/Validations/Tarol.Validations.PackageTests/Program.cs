@@ -35,7 +35,7 @@ namespace Tarol.Validations.PackageTests
 
     public sealed record Renamed(Title Title);
 
-    [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+    [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, GenerationMode = JsonSourceGenerationMode.Metadata)]
     [JsonSerializable(typeof(Renamed))]
     internal sealed partial class ConsumerJson : JsonSerializerContext;
 }
