@@ -620,3 +620,14 @@ packages):
   **[verified by reading]** (`IReadModelAdmin.DropVersion`); the sample's only admin user is a human login.
 * The same run showed §29 and §30 on the sample: the middleware's 401 (no token) and 403 (`/tarol/admin/dead` as a bidder) carry
   `Tarol-Request-Id`, and `POST /auctions`' 201 `id` has `x-tarol-id: Auction` **[verified]**.
+
+## 33. A `JsonNode` member is any JSON value (Tarol-Atlas upstream 04)
+
+* **Finding**: ASP.NET describes a `JsonNode` member as the untyped `{}` component, which `tarol-codegen` refuses ("a schema without
+  a type", as §31); the audit row's `before` and `after` are such values (a string, a number, an object, …) **[verified]**.
+* **Change**: the generated schema transformer (`GeneratedOpenApi.AddTarolEndpoints`) writes the `JsonNode` component as
+  `anyOf: [string, number, boolean, object, {type: array, items: $ref JsonNode}]`, description "Any JSON value". **Public API**: none;
+  the generated `GeneratedOpenApi` gains a private `AnyValue`. Behaviour: a document with a `JsonNode` member gains the typed
+  component (before: `{}`); `JsonElement` and `JsonObject` are unchanged. Generator snapshots `lists`, `openapi`, `topics` accepted.
+* **Tests**: `OpenApiAuditTests.The_change_log_is_a_list_entry_with_a_typed_row` checks the component and that every component has
+  a `type`, `anyOf` or `oneOf`; without the change it fails **[verified]**.

@@ -20,7 +20,9 @@ description: >-
 6. `[PersonalData]` values are stored sealed; after `EraseSubject` they read as `null` and the row stays. Tenant erasure deletes rows.
 7. Sensitive reads (`[Endpoint(…, Sensitive = true)]`) and every denial of a signed-in caller become `Read`/`Denied` rows; nothing
    to register (AddAudit adds the `IAccessObserver`).
-8. Read with `IAuditLog.Query(query, context, ct)` (tenant = the caller's) or `app.MapAudit("/protokoll", policy)`. Name a policy:
+8. Read with `IAuditLog.Query(query, context, ct)` (tenant = the caller's) or `app.MapAudit("/protokoll", policy)`: a list entry
+   (`Tarol-Read-After`, `Tarol-Position`, `ETag`/304, 503 while building) whose OpenAPI operation `Tarol.Audit` answers
+   `{ items: AuditRow[], next }`, so a generated client types it; do not type the rows by hand. Name a policy:
    the log holds personal data.
 9. Raise `a.Version` after changing marks to rebuild from the feed; the rows keep their ids. Retention: `Tarol:Audit:RetentionDays`.
 

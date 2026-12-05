@@ -1,8 +1,10 @@
+using System.Text.Json.Serialization;
 using Tarol.Kernel;
 
 namespace Tarol.Audit;
 
-/// <summary>What a row of the change log records (TN-64).</summary>
+/// <summary>What a row of the change log records (TN-64); written as its name in JSON.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<AuditKind>))]
 public enum AuditKind
 {
     /// <summary>The first value of a field of a new object (the first event of a stream or entity that names it).</summary>

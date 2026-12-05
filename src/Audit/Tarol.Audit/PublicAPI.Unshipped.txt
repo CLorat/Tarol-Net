@@ -1,1 +1,70 @@
 #nullable enable
+Tarol.Audit.AuditActorView
+Tarol.Audit.AuditActorView.<Clone>$() -> Tarol.Audit.AuditActorView!
+Tarol.Audit.AuditActorView.AuditActorView(string! Kind, string! Id) -> void
+Tarol.Audit.AuditActorView.Deconstruct(out string! Kind, out string! Id) -> void
+Tarol.Audit.AuditActorView.Equals(Tarol.Audit.AuditActorView? other) -> bool
+Tarol.Audit.AuditActorView.Id.get -> string!
+Tarol.Audit.AuditActorView.Id.init -> void
+Tarol.Audit.AuditActorView.Kind.get -> string!
+Tarol.Audit.AuditActorView.Kind.init -> void
+Tarol.Audit.AuditActorView.OnBehalfOf.get -> string?
+Tarol.Audit.AuditActorView.OnBehalfOf.init -> void
+Tarol.Audit.AuditJsonContext
+~Tarol.Audit.AuditJsonContext.AuditActorView.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Audit.AuditActorView>
+Tarol.Audit.AuditJsonContext.AuditJsonContext() -> void
+Tarol.Audit.AuditJsonContext.AuditJsonContext(System.Text.Json.JsonSerializerOptions! options) -> void
+~Tarol.Audit.AuditJsonContext.AuditKind.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Audit.AuditKind>
+~Tarol.Audit.AuditJsonContext.AuditRow.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Audit.AuditRow>
+~Tarol.Audit.AuditJsonContext.DateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.DateTimeOffset>
+~Tarol.Audit.AuditJsonContext.Guid.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Guid>
+~Tarol.Audit.AuditJsonContext.JsonNode.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Text.Json.Nodes.JsonNode>
+~Tarol.Audit.AuditJsonContext.NullableDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.DateTimeOffset?>
+~Tarol.Audit.AuditJsonContext.String.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<string>
+Tarol.Audit.AuditRow
+Tarol.Audit.AuditRow.<Clone>$() -> Tarol.Audit.AuditRow!
+Tarol.Audit.AuditRow.Actor.get -> Tarol.Audit.AuditActorView!
+Tarol.Audit.AuditRow.Actor.init -> void
+Tarol.Audit.AuditRow.After.get -> System.Text.Json.Nodes.JsonNode?
+Tarol.Audit.AuditRow.After.init -> void
+Tarol.Audit.AuditRow.At.get -> System.DateTimeOffset
+Tarol.Audit.AuditRow.At.init -> void
+Tarol.Audit.AuditRow.AuditRow(System.Guid Id, System.DateTimeOffset At, Tarol.Audit.AuditKind Kind, Tarol.Audit.AuditActorView! Actor, string! StreamType, System.Guid Target, System.Guid Stream, System.Text.Json.Nodes.JsonNode? Before, System.Text.Json.Nodes.JsonNode? After) -> void
+Tarol.Audit.AuditRow.Before.get -> System.Text.Json.Nodes.JsonNode?
+Tarol.Audit.AuditRow.Before.init -> void
+Tarol.Audit.AuditRow.CapturedAt.get -> System.DateTimeOffset?
+Tarol.Audit.AuditRow.CapturedAt.init -> void
+Tarol.Audit.AuditRow.Code.get -> string?
+Tarol.Audit.AuditRow.Code.init -> void
+Tarol.Audit.AuditRow.Deconstruct(out System.Guid Id, out System.DateTimeOffset At, out Tarol.Audit.AuditKind Kind, out Tarol.Audit.AuditActorView! Actor, out string! StreamType, out System.Guid Target, out System.Guid Stream, out System.Text.Json.Nodes.JsonNode? Before, out System.Text.Json.Nodes.JsonNode? After) -> void
+Tarol.Audit.AuditRow.Device.get -> string?
+Tarol.Audit.AuditRow.Device.init -> void
+Tarol.Audit.AuditRow.Equals(Tarol.Audit.AuditRow? other) -> bool
+Tarol.Audit.AuditRow.Event.get -> string?
+Tarol.Audit.AuditRow.Event.init -> void
+Tarol.Audit.AuditRow.Field.get -> string?
+Tarol.Audit.AuditRow.Field.init -> void
+Tarol.Audit.AuditRow.Id.get -> System.Guid
+Tarol.Audit.AuditRow.Id.init -> void
+Tarol.Audit.AuditRow.Kind.get -> Tarol.Audit.AuditKind
+Tarol.Audit.AuditRow.Kind.init -> void
+Tarol.Audit.AuditRow.Stream.get -> System.Guid
+Tarol.Audit.AuditRow.Stream.init -> void
+Tarol.Audit.AuditRow.StreamType.get -> string!
+Tarol.Audit.AuditRow.StreamType.init -> void
+Tarol.Audit.AuditRow.Target.get -> System.Guid
+Tarol.Audit.AuditRow.Target.init -> void
+Tarol.Audit.AuditRow.View.get -> string?
+Tarol.Audit.AuditRow.View.init -> void
+override Tarol.Audit.AuditActorView.Equals(object? obj) -> bool
+override Tarol.Audit.AuditActorView.GetHashCode() -> int
+override Tarol.Audit.AuditActorView.ToString() -> string!
+override Tarol.Audit.AuditJsonContext.GetTypeInfo(System.Type! type) -> System.Text.Json.Serialization.Metadata.JsonTypeInfo?
+override Tarol.Audit.AuditRow.Equals(object? obj) -> bool
+override Tarol.Audit.AuditRow.GetHashCode() -> int
+override Tarol.Audit.AuditRow.ToString() -> string!
+static Tarol.Audit.AuditActorView.operator !=(Tarol.Audit.AuditActorView? left, Tarol.Audit.AuditActorView? right) -> bool
+static Tarol.Audit.AuditActorView.operator ==(Tarol.Audit.AuditActorView? left, Tarol.Audit.AuditActorView? right) -> bool
+static Tarol.Audit.AuditJsonContext.Default.get -> Tarol.Audit.AuditJsonContext!
+static Tarol.Audit.AuditRow.operator !=(Tarol.Audit.AuditRow? left, Tarol.Audit.AuditRow? right) -> bool
+static Tarol.Audit.AuditRow.operator ==(Tarol.Audit.AuditRow? left, Tarol.Audit.AuditRow? right) -> bool

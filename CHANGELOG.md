@@ -32,6 +32,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ### Changed
 
+* `Tarol.Audit`: `MapAudit` is in the OpenAPI document as a list entry (`x-tarol-kind: list`, operation `Tarol.Audit`, its query
+  parameters, `{ items: AuditRow[], next }`, `x-tarol-errors`), and answers like one: `Tarol-Read-After`/`Tarol-Stale`,
+  `Tarol-Position`, a weak `ETag` with 304, cache headers, 503 `Projection.Building` while the log's version builds. New
+  `AuditRow`, `AuditActorView`, `AuditJsonContext`; `AuditKind` is written by name by System.Text.Json. The generated OpenAPI
+  transformer describes a `JsonNode` member as any JSON value instead of `{}` (Tarol-Atlas upstream request 04;
+  docs/migration/audit.md, client-contract.md §33). Upgrade: a client that reads the log before its version is current gets 503.
+
 * The remarks of `ValueObjectJson` and `EventCodec`, the READMEs and the `tarol-validations`, `tarol-persistence`,
   `tarol-persistence-npgsql` and `tarol-primitives` skills: a same-assembly context with value objects needs metadata-only mode as well as
   `ValueObjectJson.Options(context)`. Upgrade: such a context now warns; apply the code fix.

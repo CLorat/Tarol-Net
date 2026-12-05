@@ -303,6 +303,30 @@ public static class GeneratedOpenApi
         schema.Enum = names;
     }
 
+    /// <summary>
+    /// A <c>JsonNode</c> member is any JSON value (an audit row's before and after); ASP.NET describes it as <c>{}</c>, which a typed
+    /// client cannot type. Its component becomes <c>anyOf</c> string, number, boolean, object and an array of itself.
+    /// </summary>
+    private static void AnyValue(global::Microsoft.OpenApi.OpenApiSchema schema, global::Microsoft.AspNetCore.OpenApi.OpenApiSchemaTransformerContext context)
+    {
+        if (schema.Type is not null || schema.AnyOf is { Count: > 0 } || schema.OneOf is { Count: > 0 })
+            return;
+        var options = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+            .GetRequiredService<global::Microsoft.Extensions.Options.IOptionsMonitor<global::Microsoft.AspNetCore.OpenApi.OpenApiOptions>>(context.ApplicationServices).Get(context.DocumentName);
+        var id = options.CreateSchemaReferenceId(context.JsonTypeInfo) ?? "JsonNode";
+        schema.Description ??= "Any JSON value";
+        // an array of itself: a schema with the component's id, which ASP.NET writes as the $ref when it resolves the references
+        var itself = new global::Microsoft.OpenApi.OpenApiSchema { Metadata = new global::System.Collections.Generic.Dictionary<string, object> { ["x-schema-id"] = id } };
+        schema.AnyOf = new global::System.Collections.Generic.List<global::Microsoft.OpenApi.IOpenApiSchema>
+        {
+            new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.String },
+            new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Number },
+            new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Boolean },
+            new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Object },
+            new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Array, Items = itself },
+        };
+    }
+
     /// <summary>A computed member (get-only, no setter) that is not nullable is always written: required (TN-27, Tatalu FB-F04.6-2).</summary>
     private static void Computed(global::Microsoft.OpenApi.OpenApiSchema schema, global::Microsoft.AspNetCore.OpenApi.OpenApiSchemaTransformerContext context)
     {
@@ -750,6 +774,11 @@ public static class GeneratedOpenApi
         Numbers(schema);
         Enums(schema, context);
         Computed(schema, context);
+        if (type == typeof(global::System.Text.Json.Nodes.JsonNode))
+        {
+            AnyValue(schema, context);
+            return;
+        }
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(global::Tarol.StronglyTypedId.Id<>))
         {
             (schema.Type, schema.Format) = (global::Microsoft.OpenApi.JsonSchemaType.String, "uuid");

@@ -37,6 +37,31 @@ the audit, which reads the feed (design §5); it is not built.
 * Reads and denials carry the aggregate's CLR name in `StreamType` (`Child`), feed rows the stream type (`child`).
 * Row ids are UUIDv8 derived from the event id and the field (`Id<T>.Derive`): a replayed batch or a rebuild writes the same rows.
 
+### `MapAudit` in the OpenAPI document (Tarol-Net 04, part 2)
+
+* **Behaviour (document):** `MapAudit` describes itself as the generated list entries do: `x-tarol-kind: list`, operation
+  `Tarol.Audit`, its query parameters (`target`, `actor`, `streamType`, `field`, `kind` with its names, `from`, `to`, `after`,
+  `limit`), the answer `{ items: AuditRow[], next }`, `x-tarol-errors` (`Auth.Forbidden`, `Auth.Tenant`) and the list's problems,
+  so `tarol-codegen` writes a typed `tarolAudit` read (a `Page<AuditRow>`). Before, the endpoint was a bare `RequestDelegate` and
+  had no operation. The document needs the application's `AddOpenApi(o => o.AddTarolEndpoints())` (an application with entries).
+* **Behaviour (answer):** as a list it now waits for `Tarol-Read-After` (then `Tarol-Stale: true`; a malformed value is 400), answers
+  the log's stored checkpoint as `Tarol-Position`, a weak `ETag` of the body (304 for a matching `If-None-Match`), the list's cache
+  headers (`Cache-Control: private, no-cache`, `Vary: Authorization`), and **503 `Projection.Building` with `Retry-After`** while the
+  log's version has not reached the head of the feed (a new `Version` rebuilding, or a process whose log never ran). The rows are
+  unchanged.
+* **JSON:** `AuditKind` carries `[JsonConverter(typeof(JsonStringEnumConverter<AuditKind>))]`: serialized with System.Text.Json it
+  is its name (as `ActorKind`), which the endpoint always wrote.
+* **Public API (Tarol.Audit):** `AuditRow` (the declared row: `before`/`after` are `JsonNode?`), `AuditActorView`,
+  `AuditJsonContext` (added to the HTTP JSON options' resolver chain by `AddAudit`, for the document under Native AOT).
+* **Tarol.Changes.AspNetCore:** a `JsonNode` member is described as any JSON value ([client-contract §33](client-contract.md)).
+* **Tests:** `EndpointTests.Every_row_is_the_declared_AuditRow` (strict: unmapped members and missing required members fail),
+  `Like_a_list_it_answers_its_position_and_a_weak_etag_and_waits_for_read_after`, `While_the_log_is_being_built_it_answers_503_with_retry_after`
+  (the last two fail without the change); `Tarol.Changes.AspNetCore.Tests.OpenApiAuditTests` (the operation, parameters, page,
+  `AuditRow`, `AuditKind` names, `JsonNode`; fails without the change: no `/history` operation).
+* **Not verified by running:** `tarol-codegen` itself (Tarol-Svelte) was not run against the document; the test checks what its
+  `generate.ts` requires of a list (a known `x-tarol-kind`, an `operationId`, `items` in the 200 schema, typed query parameters,
+  no schema without a type) **[verified by reading]**.
+
 ## Tests and verification
 
 * `Tarol.Audit.Tests` (13): `ChangeLogTests` (7: before/after, device time, entities and removal, sealing and erasure, same name
@@ -62,4 +87,5 @@ Full verification 2026-11-26 **[verified]**: `dotnet format --verify-no-changes`
 | a checksum member that is no fact | `[property: NotAudited(Reason = …)]` | filtering rows after the fact |
 | the time of an offline capture | `[property: AuditTime] DateTimeOffset At` or `Tarol-Captured-At` | a string member |
 | erase a child but keep "who changed what when" | `EraseSubject`; values read `null`, rows stay | deleting rows |
+| a typed history in the UI client | `MapAudit` + `AddOpenApi(o => o.AddTarolEndpoints())`; the generated `tarolAudit` read, `AuditRow` | typing the rows by hand from the JSON |
 | log sensitive reads | `[Endpoint(…, Sensitive = true)]` with `AddAudit` | a path-matching middleware |
