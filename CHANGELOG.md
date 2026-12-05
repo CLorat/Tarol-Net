@@ -15,8 +15,8 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ### Changed
 
-* The remarks of `ValueObjectJson` and `EventCodec`, the READMEs and the `tarol-validations`, `tarol-persistence` and
-  `tarol-persistence-npgsql` skills: a same-assembly context with value objects needs metadata-only mode as well as
+* The remarks of `ValueObjectJson` and `EventCodec`, the READMEs and the `tarol-validations`, `tarol-persistence`,
+  `tarol-persistence-npgsql` and `tarol-primitives` skills: a same-assembly context with value objects needs metadata-only mode as well as
   `ValueObjectJson.Options(context)`. Upgrade: such a context now warns; apply the code fix.
 
 ## [0.1.0]

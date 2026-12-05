@@ -692,7 +692,7 @@ Public API and behaviour changes of this family in round 3 are listed item by it
     `Tarol.Primitives.CodeFixes`; RS1038): sets `GenerationMode = JsonSourceGenerationMode.Metadata` in the options (adds the
     attribute when there is none) and in every entry that set its own mode; fix all through the batch fixer.
   * Remarks of `ValueObjectJson` (and `Options(JsonSerializerContext)`), `EventCodec` (and its constructor), the READMEs of
-    Tarol.Validations and Tarol.Persistence, the skills `tarol-validations`, `tarol-persistence`, `tarol-persistence-npgsql` and
+    Tarol.Validations and Tarol.Persistence, the skills `tarol-validations`, `tarol-persistence`, `tarol-persistence-npgsql`, `tarol-primitives` and
     docs/validations/README.md say that such a context must be metadata-only.
 * **Behaviour change (upgrade)**: no runtime change. A same-assembly context with value objects in the default mode now warns
   (an error with warnings as errors); apply the code fix. Events already stored as `{"value":…}` do not load either way; they
