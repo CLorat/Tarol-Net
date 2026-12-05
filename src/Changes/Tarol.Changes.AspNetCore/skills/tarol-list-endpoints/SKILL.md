@@ -3,7 +3,7 @@ name: tarol-list-endpoints
 description: >-
   Use when a Tarol projection is read over HTTP: [Endpoint("GET …")] on an IQuery<TRow> record (filters, a Sort enum,
   [FromClaim], paging with after/limit/offset/count, Tarol-Read-After, 503 while building), one row with IRowQuery<TRow>, rows
-  scoped by domain data with IListScope<TQuery> and RequiresScope, and fixing TQRY005, TQRY006 and TWEB002 for queries. The
+  scoped by domain data with IListScope<TQuery> and RequiresScope, set filters from repeated query keys (string[]? Tags), and fixing TQRY005, TQRY006 and TWEB002 for queries. The
   projection itself is skill tarol-queries. Do not add a request parameter for "my" rows, and do not write a Minimal API
   endpoint that reads IReadModels.
 ---
@@ -74,6 +74,11 @@ public sealed class ChildScope(IChildren children) : IListScope<Logs>
   the row id. The scope binds the cursor (another scope's cursor is a 400) and the page cache key.
 * Array members (`Guid[]`, `string[]`, `int[]`, `long[]`, `short[]`, an int enum's array, or `IReadOnlyList<T>` of them)
   are array columns: set filters only, never a sort or an equality filter.
+* Set filters from the request (N-19): a nullable array query member (`string[]? Tags` or `IReadOnlyList<T>?`) reads the
+  repeated key, `?tags=a&tags=b`. On an array column of the same element type the row shares a value with the set
+  (overlap); on a scalar column the row's value is one of them (IN, e.g. `AuctionStatus[]? Status`). Absent: no filter.
+  A value that does not parse is a `Format` field error (400). Not with `[FromClaim]`, a route value or a range bound.
+  OpenAPI: an array schema of the element (`style: form`, `explode: true`: the defaults).
 * Only the row goes in your `JsonSerializerContext`; the query record is bound by generated code. An `ISqlProjection`'s
   tables are not served by list endpoints: read them behind your own port.
 * Register the read models in the API process too (`UseNpgsqlReadModels()` / `UseInMemoryReadModels()`).
@@ -85,6 +90,7 @@ public sealed class ChildScope(IChildren children) : IListScope<Logs>
 | a scope that returns `ListScope.All` when the caller's set is empty | the caller sees every row: return the empty set (or `ListScope.None`) |
 | `RequiresScope = true` without the registration, or on a change | `InvalidOperationException` at `MapChanges`; TWEB002 |
 | a non-nullable filter, a member naming no column, a sort naming a non-`[Sort]` member | TQRY005 |
+| `string? Tags` on an array column; `int[]? Tags` on a `string[]` column; `?tags=a,b` | TQRY005 "is an array: filter it with an array member"; TQRY005 "holds string, not int"; one value `a,b` |
 | `[FromClaim]` on a member the route also names | TQRY006 (warning: the claim wins) |
 | `IQuery<TRow>` with POST | TWEB002 |
 | a list answer 403 for a caller who may read single auctions by a row rule | lists need the role map's `Read<T>` |

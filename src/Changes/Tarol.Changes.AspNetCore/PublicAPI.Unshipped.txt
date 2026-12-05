@@ -1,1 +1,3 @@
 #nullable enable
+Tarol.Changes.AspNetCore.QueryParameter.Multiple.get -> bool
+Tarol.Changes.AspNetCore.QueryParameter.Multiple.init -> void
