@@ -40,6 +40,9 @@ namespace Museum
         /// <summary>The stored stream type of this aggregate.</summary>
         public static string StreamType => "gallery";
 
+        /// <summary>The keys declared with [Unique]: the store claims each in the commit.</summary>
+        public static global::System.Collections.Generic.IReadOnlyList<global::Tarol.Primitives.UniqueKey<global::Museum.Gallery>> UniqueKeys { get; } = [];
+
         /// <summary>The stream type and every concrete event with its stored alias, version and CLR type.</summary>
         public static global::Tarol.Primitives.EventCatalog EventTypes { get; } = new("gallery",
             new global::Tarol.Primitives.EventCatalogEntry(new("gallery.artwork.hung", 1), typeof(global::Museum.Artwork.Hung)),

@@ -23,6 +23,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   set filter from the repeated key (`?tags=a&tags=b`): overlap on an array column, IN on a scalar column; a value that does not
   parse is a `Format` field error. `QueryParameter.Multiple`; the OpenAPI parameter is an array of the element's schema. New
   TQRY005 messages for array members (Tarol-Language framework change N-19; docs/migration/queries.md §22).
+* `Tarol.Primitives`: `[Unique(members…)]` on an aggregate root (`Name`, `Error`, `ReleasedIn`, `Comparison`), `UniqueComparison`,
+  `UniqueKey<T>` and `UniqueKey` (`Compose`), `IAggregateRoot<T>.UniqueKeys` (static abstract, generated for every root);
+  diagnostic TPRM037.
+  `Tarol.Persistence`: `IUniqueClaims` (`RebuildUniqueClaims<T>`, `DeleteUniqueClaims`), `UniqueClaimsRebuild` (`Choose`),
+  `UniqueDuplicate`, `UniqueClaim`, `UniqueClaimsEraser`, `StoreLookups.Stored<T>` and `Taken<T>`; both stores implement
+  `IUniqueClaims`: unique keys claimed in the commit (Tarol-Atlas upstream request 01; docs/migration/persistence.md §28).
 
 ### Changed
 
@@ -31,6 +37,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   `ValueObjectJson.Options(context)`. Upgrade: such a context now warns; apply the code fix.
 * A projection with `[From]` copies never reads the feed past the projections it copies from; host both. An erasure or
   retention of a referenced stream clears the copy. Upgrade: additive; adding a `[From]` member needs a new `Version`.
+* Both stores claim an aggregate's `[Unique]` keys in the commit (lookups named `unique:<Name>`); a taken key fails the
+  commit with the declared `Error.Conflict` (409). `StoreLookups.KeysOf<T>` returns them after the defined lookups,
+  `IsDefined<T>` and `Find<T>` accept a key's `Name`, `Define` refuses names starting with `unique:`. `UseStore` registers
+  `IUniqueClaims` and an `ErasureParticipant` (`unique-claims`) for a store that implements it: `DataSubjects.Participants`
+  lists it before the participants of `AddDataProtection`. The generated `x-tarol-errors` of a change or creation lists the
+  conflicts of the aggregate's `[Unique]` keys. Upgrade: additive, no schema change; run `RebuildUniqueClaims<T>` once for an
+  aggregate whose streams exist before its `[Unique]`.
 
 ## [0.1.0]
 

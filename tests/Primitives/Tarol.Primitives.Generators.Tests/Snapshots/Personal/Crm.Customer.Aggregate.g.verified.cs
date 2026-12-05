@@ -41,6 +41,9 @@ namespace Crm
         /// <summary>The stored stream type of this aggregate.</summary>
         public static string StreamType => "customer";
 
+        /// <summary>The keys declared with [Unique]: the store claims each in the commit.</summary>
+        public static global::System.Collections.Generic.IReadOnlyList<global::Tarol.Primitives.UniqueKey<global::Crm.Customer>> UniqueKeys { get; } = [];
+
         /// <summary>The stream type and every concrete event with its stored alias, version and CLR type.</summary>
         public static global::Tarol.Primitives.EventCatalog EventTypes { get; } = new("customer",
             new global::Tarol.Primitives.EventCatalogEntry(new("customer.card.issued", 1), typeof(global::Crm.Card.Issued)) { Personal = new global::Tarol.Primitives.PersonalShape([new("Number", null, null, null)]) },

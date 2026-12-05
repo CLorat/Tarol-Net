@@ -72,6 +72,43 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void The_conflicts_of_the_aggregates_unique_keys_are_listed()           // C-16: a taken key fails the commit
+    {
+        const string source = GeneratorTestHost.Usings + """
+            namespace Shop;
+
+            [Unique(nameof(Name), Error = "Shelf.NameTaken")]
+            [Unique(nameof(_code))]
+            public partial class Shelf : AggregateRoot<Shelf>
+            {
+                private string? _code;
+                public string Name { get; private set; } = "";
+                public static Shelf Put(string name) { var s = new Shelf(Id<Shelf>.New()); s.Raise(new Placed(name)); return s; }
+                public Success Rename(string name) => Raise(new Placed(name));
+                public sealed record Placed(string Name) : Event;
+                private void On(Placed e) { Name = e.Name; _code = e.Name; }
+            }
+
+            [Endpoint("POST /shelves")]
+            public sealed partial record PutShelf(string Name) : ICreation<Shelf>
+            {
+                public Result<Shelf> Execute(ChangeContext context) => Shelf.Put(Name);
+            }
+
+            [Endpoint("PUT /shelves/{shelf}/name")]
+            public sealed partial record RenameShelf(Id<Shelf> Shelf, string Name) : IChange<Shelf>
+            {
+                public Result Execute(Shelf shelf, ChangeContext context) => shelf.Rename(Name);
+            }
+            """;
+        var generated = string.Join("\n", GeneratorTestHost.Run(GeneratorTestHost.Compile(false, GeneratorTestHost.Domain, source)).GetRunResult()
+            .GeneratedTrees.Select(t => t.GetText(TestContext.Current.CancellationToken).ToString()));
+
+        generated.ShouldContain("""Errors = new string[] { "Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Shelf.CodeTaken", "Shelf.NameTaken", "Stream.VersionConflict" },""");
+        generated.ShouldContain("""Errors = new string[] { "Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Shelf.CodeTaken", "Shelf.NameTaken", "Shelf.NotFound", "Stream.VersionConflict" },""");
+    }
+
+    [Fact]
     public void The_static_problem_codes_of_a_change_are_its_metadata()            // BC-3: x-tarol-errors
     {
         const string source = GeneratorTestHost.Usings + """

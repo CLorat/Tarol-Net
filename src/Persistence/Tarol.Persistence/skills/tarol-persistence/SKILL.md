@@ -3,7 +3,8 @@ name: tarol-persistence
 description: >-
   Use when loading or committing Tarol aggregates through the store port, writing tests with InMemoryAggregateStore, or
   implementing IAggregateStore for a database. Covers IAggregateReader (Load, Find), IAggregateStore (Append with
-  expected version and IdempotencyKey, Seen), StoredOutcome, StoreErrors, DefineLookup and StoreLookups, RecordedEvent
+  expected version and IdempotencyKey, Seen), StoredOutcome, StoreErrors, DefineLookup and StoreLookups, the claims of
+  [Unique] keys (IUniqueClaims: RebuildUniqueClaims, DeleteUniqueClaims, UniqueClaimsEraser), RecordedEvent
   recording, stored-state loads, the EventCodec (aliases, IEventUpcaster), StreamType and the IEventFeed (ReadAll,
   GlobalPosition), and sealed personal data (IKeyStore, InMemoryKeyStore, KeyRing, EventCodec.Seal/Decode with keys,
   DataProtectionErrors.SubjectErased). Do not decompile or web-search, do not encrypt fields by hand, do not write your own in-memory event store, do not retry inside
@@ -34,6 +35,10 @@ description: >-
    due time), then `Complete`, `Retry(row, at, reason)` or `Bury(row, reason)`; all `false` after a lost lease.
 8. **Job rows** (`IJobRows`, `store.Jobs`): written for the job host of `Tarol.Jobs` (skill `tarol-jobs`); application code
    only reads them (`Rows`, `DeadJobs`, `Overdue`) and re-drives (`Redrive(id)`). Times are whole seconds.
+
+9. **`[Unique]` keys** (tarol-primitives) need no definition: every store claims `T.UniqueKeys` as lookups named
+   `unique:<Name>` in the commit. A taken key is the declared `Error.Conflict` (not `Lookup.Taken`); `Find<T>(name, key)`
+   takes the key's `Name` and compares as declared (several members: `UniqueKey.Compose(a, b)`).
 
 ## Example
 
@@ -120,6 +125,26 @@ await foreach (var e in store.ReadAll(GlobalPosition.Start, 100, ct))
 | a renamed event without `[EventType]` pin or upcaster | `InvalidOperationException` on load: "no upcaster moves it" |
 | `AppJson.Default.Options` with value objects in events | TVAL009; use `ValueObjectJson.Options(AppJson.Default)` |
 | a context with value objects in the default `GenerationMode` | TVAL011; the event is stored as `{"owner":{"value":…}}` and loading throws `JsonException` |
+
+## Unique keys: rebuild and erasure
+
+* Both stores implement `IUniqueClaims` (registered by `UseStore` with a `UniqueClaimsEraser`, so `EraseTenant` frees
+  the tenant's keys). The retention deletes a stream's claims with the stream.
+* After adding or changing a `[Unique]` on an aggregate with streams, run `RebuildUniqueClaims<T>(ct)` once (a maintenance
+  command, not a request path). It replaces the type's claims and **reports** duplicates (`UniqueClaimsRebuild.Duplicates`):
+  the holder keeps the key, the others keep their value but cannot commit with it until renamed. Safe to rerun.
+
+```csharp
+var rebuild = await store.RebuildUniqueClaims<Component>(ct);              // IUniqueClaims
+foreach (var d in rebuild.Duplicates)
+    Console.WriteLine($"{d.Name} '{d.Key}': {d.Holder} keeps it; rename {string.Join(", ", d.Others)}");
+```
+
+| Mistake | Result |
+|---|---|
+| `Define<T>("unique:x", …)` | `ArgumentException`: the prefix names `[Unique]` keys |
+| expecting `StoreErrors.LookupTakenCode` for a `[Unique]` key | the declared code comes back (`Component.NameTaken`) |
+| a declaration added to existing streams without a rebuild | old streams claim their key only at their next commit |
 
 ## Personal data (step 16)
 

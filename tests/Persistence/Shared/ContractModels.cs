@@ -70,6 +70,44 @@ public partial class Tally : AggregateRoot<Tally>
     private void On(Bumped e) => Count++;
 }
 
+/// <summary>The lifecycle of a <see cref="Component"/>: a decommissioned one releases its name in its system.</summary>
+[Lifecycle]
+public enum ComponentState { [To(Decommissioned)] Active, Decommissioned }
+
+/// <summary>
+/// Unique keys (C-16): a code unique in the tenant ignoring case, and a name unique within its system until the component is
+/// decommissioned.
+/// </summary>
+[Unique(nameof(Code), Error = "Component.CodeTaken", Comparison = UniqueComparison.OrdinalIgnoreCase)]
+[Unique(nameof(System), nameof(Name), Error = "Component.NameTakenInSystem", ReleasedIn = [nameof(ComponentState.Decommissioned)])]
+public partial class Component : AggregateRoot<Component>
+{
+    public Guid System { get; private set; }
+    public string Name { get; private set; } = "";
+    public string? Code { get; private set; }
+    public ComponentState State { get; private set; }
+
+    public static Component Add(Id<Component> id, Guid system, string name, string? code = null)
+    {
+        var component = new Component(id);
+        component.Raise(new Added(system, name, code));
+        return component;
+    }
+
+    public Success Rename(string name) => Raise(new Renamed(name));
+
+    public Success Decommission() => Raise(new Decommissioned());
+
+    public sealed record Added(Guid System, string Name, string? Code) : Event;
+    public sealed record Renamed(string Name) : Event;
+    [Transition<ComponentState>(ComponentState.Active, ComponentState.Decommissioned)]
+    public sealed record Decommissioned : Event;
+
+    private void On(Added e) { System = e.System; Name = e.Name; Code = e.Code; }
+    private void On(Renamed e) => Name = e.Name;
+    private void On(Decommissioned e) { _ = e; State = ComponentState.Decommissioned; }
+}
+
 /// <summary>JSON metadata of the contract models' events and state.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Member.Joined))]
@@ -79,4 +117,7 @@ public partial class Tally : AggregateRoot<Tally>
 [JsonSerializable(typeof(Badge.Awarded))]
 [JsonSerializable(typeof(Tally.Started))]
 [JsonSerializable(typeof(Tally.Bumped))]
+[JsonSerializable(typeof(Component.Added))]
+[JsonSerializable(typeof(Component.Renamed))]
+[JsonSerializable(typeof(Component.Decommissioned))]
 public partial class ContractJson : JsonSerializerContext;

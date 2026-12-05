@@ -127,6 +127,11 @@ internal static class Discovery
         if (kind == TypeKind.Entity && Symbols.HasAttribute(type, "LoadByReplayAttribute"))
             diagnostics.Add(DiagnosticInfo.Create(Diagnostics.StateAttributeIgnored, location, "[LoadByReplay]", type.Name, "it belongs on the aggregate root; an entity is stored or replayed with its root"));
 
+        // C-16: a root's [Unique] keys; on an entity they mean nothing (the store claims per stream)
+        var uniques = kind == TypeKind.Root ? UniqueDiscovery.Of(type, lifecycle, diagnostics, ct) : default;
+        if (kind == TypeKind.Entity && Symbols.HasAttribute(type, UniqueDiscovery.Attribute))
+            diagnostics.Add(DiagnosticInfo.Create(Diagnostics.UniqueInvalid, location, type.Name, "is on an entity; a key is unique across the streams of an aggregate root, so [Unique] belongs on the root"));
+
         // A root's Alias slot carries its stream type ([StreamType] or the snake-cased name, P-13).
         var streamType = kind == TypeKind.Root ? StreamTypeOf(type, location, diagnostics) : "";
         if (stored)
@@ -139,7 +144,8 @@ internal static class Discovery
             Array(state), !stored, Array(lifecycle.Select(static f => f.Model).ToList()),
             EventKind.None, null, null, type.IsAbstract, default, streamType, 0, location, Array(diagnostics),
             RetentionDays: kind == TypeKind.Root ? PersonalDiscovery.RetentionDays(type) : 0,
-            PerTenant: kind == TypeKind.Root && Symbols.HasAttribute(type, "PerTenantAttribute"));
+            PerTenant: kind == TypeKind.Root && Symbols.HasAttribute(type, "PerTenantAttribute"),
+            Uniques: uniques);
     }
 
     /// <summary>Marks the stored fields of <paramref name="type"/> whose member is <c>[PersonalData]</c> (valid marks only; TPRM030/031 report the rest).</summary>

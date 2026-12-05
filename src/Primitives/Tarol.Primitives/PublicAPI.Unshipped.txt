@@ -1,1 +1,30 @@
 #nullable enable
+Tarol.Primitives.IAggregateRoot<TSelf>.UniqueKeys.get -> System.Collections.Generic.IReadOnlyList<Tarol.Primitives.UniqueKey<TSelf!>!>!
+Tarol.Primitives.UniqueAttribute
+Tarol.Primitives.UniqueAttribute.Comparison.get -> Tarol.Primitives.UniqueComparison
+Tarol.Primitives.UniqueAttribute.Comparison.init -> void
+Tarol.Primitives.UniqueAttribute.Error.get -> string?
+Tarol.Primitives.UniqueAttribute.Error.init -> void
+Tarol.Primitives.UniqueAttribute.Members.get -> string![]!
+Tarol.Primitives.UniqueAttribute.Name.get -> string?
+Tarol.Primitives.UniqueAttribute.Name.init -> void
+Tarol.Primitives.UniqueAttribute.ReleasedIn.get -> string![]!
+Tarol.Primitives.UniqueAttribute.ReleasedIn.init -> void
+Tarol.Primitives.UniqueAttribute.UniqueAttribute(params string![]! members) -> void
+Tarol.Primitives.UniqueComparison
+Tarol.Primitives.UniqueComparison.Ordinal = 0 -> Tarol.Primitives.UniqueComparison
+Tarol.Primitives.UniqueComparison.OrdinalIgnoreCase = 1 -> Tarol.Primitives.UniqueComparison
+Tarol.Primitives.UniqueKey
+Tarol.Primitives.UniqueKey<T>
+Tarol.Primitives.UniqueKey<T>.Comparison.get -> Tarol.Primitives.UniqueComparison
+Tarol.Primitives.UniqueKey<T>.Error.get -> string!
+Tarol.Primitives.UniqueKey<T>.KeyOf(T! aggregate) -> string?
+Tarol.Primitives.UniqueKey<T>.Lookup.get -> string!
+Tarol.Primitives.UniqueKey<T>.Name.get -> string!
+Tarol.Primitives.UniqueKey<T>.Normalize(string! key) -> string!
+Tarol.Primitives.UniqueKey<T>.Taken(string! key) -> Tarol.Results.Error!
+Tarol.Primitives.UniqueKey<T>.UniqueKey(string! name, string! error, Tarol.Primitives.UniqueComparison comparison, System.Func<T!, string?>! key) -> void
+const Tarol.Primitives.UniqueKey.LookupPrefix = "unique:" -> string!
+const Tarol.Primitives.UniqueKey.Separator = '\u001f' -> char
+static Tarol.Primitives.UniqueKey.Compose(params System.ReadOnlySpan<string?> parts) -> string?
+static Tarol.Primitives.UniqueKey.Part<TValue>(TValue value) -> string?

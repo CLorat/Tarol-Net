@@ -44,6 +44,9 @@ namespace Shop
         /// <summary>The stored stream type of this aggregate.</summary>
         public static string StreamType => "order";
 
+        /// <summary>The keys declared with [Unique]: the store claims each in the commit.</summary>
+        public static global::System.Collections.Generic.IReadOnlyList<global::Tarol.Primitives.UniqueKey<global::Shop.Order>> UniqueKeys { get; } = [];
+
         /// <summary>The stream type and every concrete event with its stored alias, version and CLR type.</summary>
         public static global::Tarol.Primitives.EventCatalog EventTypes { get; } = new("order",
             new global::Tarol.Primitives.EventCatalogEntry(new("order.line.added", 1), typeof(global::Shop.Line.Added)),

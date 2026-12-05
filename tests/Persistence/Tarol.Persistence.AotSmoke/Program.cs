@@ -89,6 +89,25 @@ Check("new data for the erased subject is refused",
     (await sealing.Append(erased, erased.Version - 1, context, Option.None, default)).TryGetValue(out Tarol.Results.Violation? v)
     && v is Tarol.Results.Error { Code: DataProtectionErrors.SubjectErasedCode });
 
+// C-16: unique keys claimed in the commit, released by a state, rebuilt, freed with the tenant, natively
+var shelves = new InMemoryAggregateStore(TimeProvider.System, new InMemoryStoreOptions
+{
+    Codec = new EventCodec(new System.Text.Json.JsonSerializerOptions(ShelfJson.Default.Options)).Add<Shelf>(),
+});
+var tools = Shelf.Put(3, "Tools");
+Check("unique key claimed", (await shelves.Append(tools, 0, context, Option.None, default)).IsSuccess);
+AggregateChanges.Committed(tools);
+Check("a taken key is the declared conflict",
+    (await shelves.Append(Shelf.Put(3, "TOOLS"), 0, context, Option.None, default)).TryGetValue(out Tarol.Results.Violation? taken)
+    && taken is Tarol.Results.Error { Code: "Shelf.NameTaken" });
+Check("find by the key's name", (await shelves.Find<Shelf>("Aisle+Name", UniqueKey.Compose("3", "tools")!, context, default)).GetValueOrThrow() == tools.Id);
+Check("rebuild", (await shelves.RebuildUniqueClaims<Shelf>(default)) is { Streams: 1, Claims: 1, Duplicates.Count: 0 });
+_ = tools.Retire();
+Check("a release state frees the key", (await shelves.Append(tools, 1, context, Option.None, default)).IsSuccess
+                                       && (await shelves.Append(Shelf.Put(3, "Tools"), 0, context, Option.None, default)).IsSuccess);
+Check("erasing the tenant frees its keys", await shelves.DeleteUniqueClaims(tenantId, default) == 1
+                                           && (await shelves.Append(Shelf.Put(3, "Tools"), 0, context, Option.None, default)).IsSuccess);
+
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
 return failures == 0 ? 0 : 1;
 
