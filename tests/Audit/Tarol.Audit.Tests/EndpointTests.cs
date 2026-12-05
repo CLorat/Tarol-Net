@@ -211,4 +211,30 @@ public sealed class EndpointTests : IAsyncLifetime
 
         public ValueTask<IProjectionGateLease?> TryEnter(string name, int version, CancellationToken cancellationToken) => ValueTask.FromResult<IProjectionGateLease?>(null);
     }
+
+    [Fact]
+    public async Task A_repeated_target_lists_several_objects_and_too_many_are_a_field_error()
+    {
+        var all = JsonElement.Parse((await Get("/protokoll")).Body).GetProperty("items").EnumerateArray()
+            .Select(i => i.GetProperty("target").GetString()!).Distinct().ToList();
+
+        var both = await Get($"/protokoll?target={all[0]}&target={all[1]}&limit=1");
+        var many = await Get("/protokoll?" + string.Join("&", Enumerable.Range(0, AuditQuery.MaxTargets + 1).Select(_ => $"target={Guid.NewGuid()}")));
+        var bad = await Get($"/protokoll?target={all[0]}&target=x");
+
+        both.Status.ShouldBe(HttpStatusCode.OK, both.Body);
+        var page = JsonElement.Parse(both.Body);
+        var rows = page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("target").GetString()).ToList();
+        for (var next = page.GetProperty("next").GetString(); next is not null;)
+        {
+            var more = JsonElement.Parse((await Get($"/protokoll?target={all[0]}&target={all[1]}&limit=1&after={next}")).Body);
+            rows.AddRange(more.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("target").GetString()));
+            next = more.GetProperty("next").GetString();
+        }
+        rows.Count.ShouldBe(4);                                                                 // two fields of each of the two children
+        rows.Distinct().ShouldBe([all[0], all[1]], ignoreOrder: true);
+        many.Status.ShouldBe(HttpStatusCode.BadRequest);
+        many.Body.ShouldContain("\"target\"");
+        bad.Status.ShouldBe(HttpStatusCode.BadRequest);
+    }
 }

@@ -202,6 +202,34 @@ public sealed class ChangeLogTests
     }
 
     [Fact]
+    public async Task Several_targets_paged_give_the_rows_of_the_separate_queries_merged()
+    {
+        var f = new Fixture(sealing: false);
+        var children = new List<Child>();
+        for (var i = 0; i < 3; i++)
+        {
+            var child = Child.Register(NewChild(f.Time), $"K{i}", "Bären");
+            await f.Commit(child);
+            children.Add(child);
+        }
+        children[0].Rename("Kim").ShouldBe(Result.Success());
+        await f.Commit(children[0]);
+        children[2].Move("Füchse", Start).ShouldBe(Result.Success());
+        await f.Commit(children[2]);
+        Guid[] wanted = [children[0].Id.Value, children[2].Id.Value];
+
+        var together = await f.All(new AuditQuery { Targets = wanted, Limit = 2 });
+        var separate = (await f.All(new AuditQuery { Target = wanted[0] })).Concat(await f.All(new AuditQuery { Target = wanted[1] }))
+            .OrderByDescending(r => r.At).ThenByDescending(r => r.Id).ToList();
+
+        together.Count.ShouldBe(6);
+        together.Select(r => r.Id).ShouldBe(separate.Select(r => r.Id));
+        (await f.All(new AuditQuery { Targets = [wanted[0]], Target = wanted[1] })).ShouldBeEmpty();      // both must hold
+        (await f.Log.Query(new AuditQuery { Targets = [.. Enumerable.Range(0, AuditQuery.MaxTargets + 1).Select(_ => Guid.NewGuid())] }, f.As("r"), Ct))
+            .IsFailure.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task A_rebuild_with_a_new_version_writes_the_same_rows()
     {
         var f = new Fixture();
