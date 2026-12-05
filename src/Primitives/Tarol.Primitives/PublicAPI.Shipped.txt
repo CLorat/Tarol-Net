@@ -142,6 +142,7 @@ Tarol.Primitives.IAggregateRoot<TSelf>.ReadState(Tarol.StronglyTypedId.Id<TSelf!
 Tarol.Primitives.IAggregateRoot<TSelf>.Rehydrate(Tarol.StronglyTypedId.Id<TSelf!> id, System.ReadOnlySpan<Tarol.Primitives.StreamEvent> history) -> TSelf!
 Tarol.Primitives.IAggregateRoot<TSelf>.StateSchema.get -> int
 Tarol.Primitives.IAggregateRoot<TSelf>.StreamType.get -> string!
+Tarol.Primitives.IAggregateRoot<TSelf>.UniqueKeys.get -> System.Collections.Generic.IReadOnlyList<Tarol.Primitives.UniqueKey<TSelf!>!>!
 Tarol.Primitives.IAggregateRoot<TSelf>.WriteState(System.Text.Json.Utf8JsonWriter! writer, TSelf! aggregate, System.Text.Json.JsonSerializerOptions! options) -> void
 Tarol.Primitives.IEntity<TSelf>
 Tarol.Primitives.IEntity<TSelf>.Id.get -> Tarol.StronglyTypedId.Id<TSelf>
@@ -255,10 +256,36 @@ Tarol.Primitives.TransitionAttribute<TEnum>
 Tarol.Primitives.TransitionAttribute<TEnum>.From.get -> TEnum
 Tarol.Primitives.TransitionAttribute<TEnum>.To.get -> TEnum
 Tarol.Primitives.TransitionAttribute<TEnum>.TransitionAttribute(TEnum from, TEnum to) -> void
+Tarol.Primitives.UniqueAttribute
+Tarol.Primitives.UniqueAttribute.Comparison.get -> Tarol.Primitives.UniqueComparison
+Tarol.Primitives.UniqueAttribute.Comparison.init -> void
+Tarol.Primitives.UniqueAttribute.Error.get -> string?
+Tarol.Primitives.UniqueAttribute.Error.init -> void
+Tarol.Primitives.UniqueAttribute.Members.get -> string![]!
+Tarol.Primitives.UniqueAttribute.Name.get -> string?
+Tarol.Primitives.UniqueAttribute.Name.init -> void
+Tarol.Primitives.UniqueAttribute.ReleasedIn.get -> string![]!
+Tarol.Primitives.UniqueAttribute.ReleasedIn.init -> void
+Tarol.Primitives.UniqueAttribute.UniqueAttribute(params string![]! members) -> void
+Tarol.Primitives.UniqueComparison
+Tarol.Primitives.UniqueComparison.Ordinal = 0 -> Tarol.Primitives.UniqueComparison
+Tarol.Primitives.UniqueComparison.OrdinalIgnoreCase = 1 -> Tarol.Primitives.UniqueComparison
+Tarol.Primitives.UniqueKey
+Tarol.Primitives.UniqueKey<T>
+Tarol.Primitives.UniqueKey<T>.Comparison.get -> Tarol.Primitives.UniqueComparison
+Tarol.Primitives.UniqueKey<T>.Error.get -> string!
+Tarol.Primitives.UniqueKey<T>.KeyOf(T! aggregate) -> string?
+Tarol.Primitives.UniqueKey<T>.Lookup.get -> string!
+Tarol.Primitives.UniqueKey<T>.Name.get -> string!
+Tarol.Primitives.UniqueKey<T>.Normalize(string! key) -> string!
+Tarol.Primitives.UniqueKey<T>.Taken(string! key) -> Tarol.Results.Error!
+Tarol.Primitives.UniqueKey<T>.UniqueKey(string! name, string! error, Tarol.Primitives.UniqueComparison comparison, System.Func<T!, string?>! key) -> void
 abstract Tarol.Primitives.AggregateRoot<TSelf>.Dispatch(in Tarol.Primitives.StreamEvent stream) -> void
 abstract Tarol.Primitives.DomainEvent.<Clone>$() -> Tarol.Primitives.DomainEvent!
 const Tarol.Primitives.LifecycleViolation.Code = "Lifecycle.ForbiddenStep" -> string!
 const Tarol.Primitives.LifecycleViolation.New = "(new)" -> string!
+const Tarol.Primitives.UniqueKey.LookupPrefix = "unique:" -> string!
+const Tarol.Primitives.UniqueKey.Separator = '\u001f' -> char
 override Tarol.Primitives.AggregateOutcome<TSelf>.Equals(object? obj) -> bool
 override Tarol.Primitives.AggregateOutcome<TSelf>.GetHashCode() -> int
 override Tarol.Primitives.AggregateOutcome<TSelf>.ToString() -> string!
@@ -397,6 +424,8 @@ static Tarol.Primitives.ThrowHelper.SlotOccupied(string! entityType, string! own
 static Tarol.Primitives.ThrowHelper.UnknownEntity(string! entityType, System.Guid id) -> void
 static Tarol.Primitives.ThrowHelper.UnknownEvent(string! eventType, string! aggregateType) -> void
 static Tarol.Primitives.ThrowHelper.UnknownEvent<T>(string! eventType, string! aggregateType) -> T
+static Tarol.Primitives.UniqueKey.Compose(params System.ReadOnlySpan<string?> parts) -> string?
+static Tarol.Primitives.UniqueKey.Part<TValue>(TValue value) -> string?
 virtual Tarol.Primitives.AggregateRoot<TSelf>.ApplyLive(in Tarol.Primitives.StreamEvent stream) -> void
 virtual Tarol.Primitives.AggregateRoot<TSelf>.CheckInvariants() -> Tarol.Results.Result
 ~virtual Tarol.Primitives.AggregateRoot<TSelf>.Event.Equals(Tarol.Primitives.AggregateRoot<TSelf>.Event? other) -> bool
