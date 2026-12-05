@@ -71,7 +71,7 @@ public sealed class ValidationAnalyzer : DiagnosticAnalyzer
         context.ReportDiagnostic(Diagnostic.Create(Diagnostics.ContextWithoutResolver, reference.Syntax.GetLocation(), jsonContext.Name, valueObject.Name));
     }
 
-    private static bool DerivesFromJsonContext(INamedTypeSymbol type)
+    internal static bool DerivesFromJsonContext(INamedTypeSymbol type)
     {
         for (var b = type.BaseType; b is not null; b = b.BaseType)
         {
@@ -98,7 +98,7 @@ public sealed class ValidationAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
-    private static INamedTypeSymbol? Walk(ITypeSymbol type, IAssemblySymbol assembly, System.Collections.Generic.HashSet<ITypeSymbol> visited, int depth)
+    internal static INamedTypeSymbol? Walk(ITypeSymbol type, IAssemblySymbol assembly, System.Collections.Generic.HashSet<ITypeSymbol> visited, int depth)
     {
         if (depth > 8 || !visited.Add(type))
             return null;

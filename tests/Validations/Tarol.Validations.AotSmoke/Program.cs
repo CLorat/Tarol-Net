@@ -45,6 +45,11 @@ var json = JsonSerializer.Serialize(placed, options.GetTypeInfo<OrderPlaced>());
 Check("JSON: bare values through the resolver", json == """{"name":"Lamp","total":40,"bonus":null}""");
 var old = JsonSerializer.Deserialize("""{"name":"A title that is far too long","total":500,"bonus":7}""", options.GetTypeInfo<OrderPlaced>())!;
 Check("JSON: old data under stricter rules loads", old.Total.Value == 500 && old.Name.Value.Length > 10 && old.Bonus == Option.Some(Quantity.Create(7).GetValueOrThrow()));
+// Tarol-Atlas upstream request 02 (TVAL011): a value object only inside an Option<T> took the default mode's fast path
+var changed = new BonusChanged(Quantity.Create(7).GetValueOrThrow());
+var changedJson = JsonSerializer.Serialize(changed, options.GetTypeInfo<BonusChanged>());
+Check("JSON: a value object in an Option round-trips through a metadata-only context",
+    changedJson == """{"bonus":7}""" && JsonSerializer.Deserialize(changedJson, options.GetTypeInfo<BonusChanged>()) == changed);
 
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
 return failures == 0 ? 0 : 1;
@@ -67,7 +72,10 @@ namespace Tarol.Validations.AotSmoke
 
     public sealed record OrderPlaced(Title Name, Quantity Total, Option<Quantity> Bonus);
 
-    [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+    public sealed record BonusChanged(Option<Quantity> Bonus);
+
+    [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, GenerationMode = JsonSourceGenerationMode.Metadata)]
     [JsonSerializable(typeof(OrderPlaced))]
+    [JsonSerializable(typeof(BonusChanged))]
     internal sealed partial class SmokeJson : JsonSerializerContext;
 }

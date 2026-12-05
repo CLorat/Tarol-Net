@@ -77,7 +77,7 @@ public readonly partial record struct Opening(TimeOnly Value)
 
 public sealed record ChildBorn(BirthDate On, Opening Opens);
 
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(ChildBorn))]
 [JsonSerializable(typeof(OrderPlaced))]
 [JsonSerializable(typeof(PlaceOrder))]

@@ -71,7 +71,7 @@ public partial class Faulty : AggregateRoot<Faulty>
 #pragma warning restore TPRM014
 }
 
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(Board.Renamed))]
 [JsonSerializable(typeof(List<string>))]
 [JsonSerializable(typeof(Showrooms.Address))]

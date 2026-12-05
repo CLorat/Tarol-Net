@@ -6,22 +6,27 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Tarol Atlas 03: columns copied from a referenced row (docs/migration/queries.md §21)
+### Added
 
-#### Added
-
+* TVAL011 (warning) and its code fix (`Tarol.Validations.CodeFixes`, packed into `Tarol.Validations`): a `JsonSerializerContext`
+  that reaches a value object of its own assembly must set `GenerationMode = JsonSourceGenerationMode.Metadata`; its default
+  fast path writes `{"value":…}` past `ValueObjectJson.Resolver`, and the event codec cannot read it back (Tarol-Atlas
+  upstream request 02; docs/migration/validations.md).
 * `Tarol.Queries`: `[From<TRow>(reference, member)]` on a row member copies a member of another projection's row, found through
   a `Guid` reference column, and keeps it in step (a rename re-copies into every referencing row in the same batch; chains
   included). The copy is a column (filters, sorts). `IProjection<TRow>.Copies`, `ProjectionCopy<TRow>`,
   `ProjectionCopy<TRow, TFrom, TValue>`, `ProjectionCopies<TRow>`, `ProjectionBatch<TRow>.Referenced`,
-  `IReadModelStore<TRow>.ReadModels` / `ClearCopies` / `Referencing` (default members), `ProjectionTest<TRow>.Models` / `Referenced`.
-* TQRY007: a `[From]` the store cannot keep in step.
-* `Tarol.Queries.Npgsql`: the re-copy in the batch transaction, an index `(tenant, reference)` per reference column.
+  `IReadModelStore<TRow>.ReadModels` / `ClearCopies` / `Referencing` (default members), `ProjectionTest<TRow>.Models` / `Referenced`;
+  TQRY007, a `[From]` the store cannot keep in step; `Tarol.Queries.Npgsql`: the re-copy in the batch transaction, an index
+  `(tenant, reference)` per reference column (Tarol-Atlas upstream request 03; docs/migration/queries.md §21).
 
-#### Changed
+### Changed
 
-* A projection with copies never reads the feed past the projections it copies from; host both. An erasure or retention of a
-  referenced stream clears the copy. Upgrade: additive; adding a `[From]` member needs a new `Version`.
+* The remarks of `ValueObjectJson` and `EventCodec`, the READMEs and the `tarol-validations`, `tarol-persistence`,
+  `tarol-persistence-npgsql` and `tarol-primitives` skills: a same-assembly context with value objects needs metadata-only mode as well as
+  `ValueObjectJson.Options(context)`. Upgrade: such a context now warns; apply the code fix.
+* A projection with `[From]` copies never reads the feed past the projections it copies from; host both. An erasure or
+  retention of a referenced stream clears the copy. Upgrade: additive; adding a `[From]` member needs a new `Version`.
 
 ## [0.1.0]
 

@@ -59,8 +59,20 @@ What the generator writes for a value object: `Create(…) : Result<T>`, `Check(
 
 The generated converter is on the type, which reflection and source-generated contexts **in other assemblies** see. A
 source-generated context **in the same assembly** cannot see it (generators do not see each other's output) and would
-write `{"value":40}`: use `ValueObjectJson.Options(MyJson.Default)` (TVAL009 points at the direct use), or
-`options.AddValueObjects()` on options you own.
+write `{"value":40}`. Give such a context two things:
+
+```csharp
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, GenerationMode = JsonSourceGenerationMode.Metadata)]   // TVAL011
+[JsonSerializable(typeof(OrderPlaced))]
+public partial class ShopJson : JsonSerializerContext;
+
+var options = ValueObjectJson.Options(ShopJson.Default);                                                        // TVAL009
+```
+
+The default `GenerationMode` also generates a serialization fast path, which System.Text.Json takes even with these
+options when a value object is reached through a type the context resolves itself (`Option<T>`, a list); it writes that
+member with the context's own options as `{"value":40}`, and the event cannot be read back. On options you own:
+`options.AddValueObjects()`.
 
 ## Diagnostics
 
@@ -76,6 +88,7 @@ write `{"value":40}`: use `ValueObjectJson.Options(MyJson.Default)` (TVAL009 poi
 | TVAL008 | Warning | input member type that cannot be validated (only `null` is checked) |
 | TVAL009 | Warning | same-assembly source-generated context used directly: use `ValueObjectJson.Options` |
 | TVAL010 | Warning | a `[Pattern]` a JavaScript `RegExp` reads differently (`\A`, `\z`, `(?>…)`, `(?i)`, …): browser clients check the same rule from OpenAPI's `x-tarol-rules` |
+| TVAL011 | Warning | same-assembly context with value objects not metadata-only: its fast path writes `{"value":…}`; the code fix sets `GenerationMode = JsonSourceGenerationMode.Metadata` |
 
 ## Not here
 

@@ -65,6 +65,7 @@ type of every event; `[EventType]` pins an alias). `EventCodec` turns events int
 `JsonSerializerContext`, and upcasts old payloads:
 
 ```csharp
+// AppJson: [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)] when events hold value objects (TVAL011)
 var codec = new EventCodec(ValueObjectJson.Options(AppJson.Default))   // every event listed with [JsonSerializable]
     .Add<Auction>()                                                     // throws now if an event has no metadata
     .Upcast<Auction>(new OpenedV1ToV2());                               // IEventUpcaster: (alias, v1) → (alias, v2)
