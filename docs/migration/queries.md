@@ -1067,16 +1067,15 @@ message).
 
 None.
 
-### 22.6 Verification (SDK 11.0.100, 2026-12-05)
+### 22.6 Verification (SDK 11.0.100, 2026-12-05) **[verified]**
 
-**[verified]** `dotnet build Tarol.slnx`: 0 warnings, 0 errors; `dotnet format Tarol.slnx --verify-no-changes`: exit 0;
-`dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"`: **1980 of 1980**; `dotnet pack` +
-`eng/verify-packages.sh`: OK.
-
-**Not run:** the integration tests (`Tarol.Queries.Npgsql.IntegrationTests`, `Tarol.Changes.AspNetCore.IntegrationTests`):
-Docker started, but the PostgreSQL image pull from Docker Hub was refused with `429 Too Many Requests`, so every test failed at
-container start (not at an assertion). The change adds no SQL: set filters over Npgsql (overlap and `= ANY`) are TN-6's, tested
-there (§19). `eng/aot-smoke.sh` was not run; the generated set binder uses only the parse helpers the existing binder uses.
+On `main` 1496a6a plus this change: `dotnet build Tarol.slnx` 0 warnings, 0 errors; `dotnet format Tarol.slnx
+--verify-no-changes` exit 0; `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"`: **2009 of
+2009**; with Docker (Docker Hub answered 429, so `postgres:17` was pulled from `mirror.gcr.io` and tagged):
+`Tarol.Queries.Npgsql.IntegrationTests` **56 of 56**, `Tarol.Changes.AspNetCore.IntegrationTests` **3 of 3** (the other
+integration suites were not run: the change touches neither); `dotnet pack -c Release` + `eng/verify-packages.sh`: OK (before
+the rebase); `eng/aot-smoke.sh` without `TAROL_PG`: 24 apps, 0 IL warnings, all checks passed (the Npgsql database checks
+were not run).
 
 ## Tatalu round 3
 
