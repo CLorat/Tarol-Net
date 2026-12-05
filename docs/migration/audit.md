@@ -87,6 +87,8 @@ the audit, which reads the feed (design §5); it is not built.
   `Targets`. Before, a repeated `target` used the last value. A malformed value is 400 `target`/`Format`. The cursor is unchanged:
   the order is the log's (recorded time, then id) over all targets, so paging works across them. PostgreSQL: `target = ANY($n)`,
   served by the existing `(tenant, target, at DESC)` index; no schema change.
+* **Document:** the `target` parameter's description says it repeats; its schema stays one `uuid` (the generated list parameters
+  are scalars), so a generated client passes one target, and several through its query values by hand.
 * **Not built:** "the streams whose rows reference this id": the log does not know references; the caller lists the ids.
 * **Tests:** `ChangeLogTests.Several_targets_paged_give_the_rows_of_the_separate_queries_merged`,
   `NpgsqlAuditTests.Several_targets_paged_give_the_rows_of_the_separate_queries_merged`,
