@@ -55,6 +55,22 @@ internal static class Emitter
         sb.Append(b).Append("static global::System.Collections.Generic.IReadOnlyList<").Append(column).Append(">> ").Append(face)
             .Append(".Columns => __TarolColumns;\n\n");
 
+        if (!model.Copies.IsEmpty)
+        {
+            var copy = "global::Tarol.Queries.ProjectionCopy<" + row;
+            sb.Append(b).Append("private static readonly ").Append(copy).Append(">[] __TarolCopies =\n").Append(b).Append("[\n");
+            foreach (var c in model.Copies)
+                sb.Append(b).Append("    new ").Append(copy).Append(", ").Append(c.From).Append(", ").Append(c.ValueType).Append(">(")
+                    .Append(Literal(c.Member)).Append(", ").Append(Literal(c.Reference))
+                    .Append(", static r => r.").Append(c.Reference)
+                    .Append(", static s => s.").Append(c.FromMember)
+                    .Append(", static r => r.").Append(c.Member)
+                    .Append(", static (r, v) => r with { ").Append(c.Member).Append(" = v }, ").Append(c.Empty).Append("),\n");
+            sb.Append(b).Append("];\n\n");
+            sb.Append(b).Append("static global::System.Collections.Generic.IReadOnlyList<").Append(copy).Append(">> ").Append(face)
+                .Append(".Copies => __TarolCopies;\n\n");
+        }
+
         sb.Append(b).Append("static ").Append(row).Append("? ").Append(face).Append(".Apply(").Append(row)
             .Append("? row, global::Tarol.Primitives.RecordedEvent recorded) => (row, recorded.Event.Event) switch\n");
         sb.Append(b).Append("{\n");
