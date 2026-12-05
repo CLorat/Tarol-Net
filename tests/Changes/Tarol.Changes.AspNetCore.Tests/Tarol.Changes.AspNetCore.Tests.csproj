@@ -19,6 +19,7 @@
     <!-- the page cache under the list entries (13C) -->
     <ProjectReference Include="../../../src/Caching/Tarol.Caching/Tarol.Caching.csproj" />
     <ProjectReference Include="../../../src/Operations/Tarol.Operations/Tarol.Operations.csproj" />
+    <ProjectReference Include="../../../src/Audit/Tarol.Audit/Tarol.Audit.csproj" />
     <!-- BC-25: the UI push's topics in the document (x-tarol-topics) -->
     <ProjectReference Include="../../../src/Messaging/Tarol.Messaging.SignalR/Tarol.Messaging.SignalR.csproj" />
     <ProjectReference Include="../../../src/Messaging/Tarol.Messaging.Generators/Tarol.Messaging.Generators.csproj"

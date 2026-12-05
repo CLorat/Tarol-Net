@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -13,6 +14,7 @@ using Tarol.Changes.AspNetCore;
 using Tarol.Kernel;
 using Tarol.Options;
 using Tarol.Persistence;
+using Tarol.Queries;
 using Tarol.Security;
 using Tarol.StronglyTypedId;
 
@@ -44,8 +46,8 @@ public sealed class EndpointTests : IAsyncLifetime
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
-        builder.Services.AddTarol(AuditJson.Default, codec => codec.Add<Child>()).UseInMemoryStore().AddSecurity(_ => { }).AddEndpoints()
-            .AddAudit(a => a.Add<Child>()).UseInMemoryAudit();
+        builder.Services.AddTarol(AuditJson.Default, codec => codec.Add<Child>()).UseInMemoryStore().AddSecurity(_ => { })
+            .AddEndpoints(o => o.Queries.ReadAfterTimeout = TimeSpan.FromMilliseconds(100)).AddAudit(a => a.Add<Child>()).UseInMemoryAudit();
         builder.Services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, Scheme>("test", null);
         builder.Services.AddAuthorizationBuilder().AddPolicy("audit:read", p => p.RequireRole("dpo"));
         _app = builder.Build();
@@ -72,13 +74,25 @@ public sealed class EndpointTests : IAsyncLifetime
 
     private async Task<(HttpStatusCode Status, string Body)> Get(string path, string roles = "dpo", Guid? tenant = null)
     {
+        var (status, body, _) = await Send(_client, path, roles, tenant);
+        return (status, body);
+    }
+
+    private static async Task<(HttpStatusCode Status, string Body, HttpResponseMessage Response)> Send(HttpClient client, string path, string roles = "dpo",
+        Guid? tenant = null, params (string Name, string Value)[] headers)
+    {
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Add("X-User", "dora");
         request.Headers.Add("X-Roles", roles);
         request.Headers.Add("X-Tenant", (tenant ?? TenantA).ToString());
-        using var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
-        return (response.StatusCode, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        foreach (var (name, value) in headers)
+            request.Headers.TryAddWithoutValidation(name, value);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), response);
     }
+
+    private static string Header(HttpResponseMessage response, string name)
+        => response.Headers.TryGetValues(name, out var values) ? string.Join(",", values) : "";
 
     [Fact]
     public async Task The_log_lists_the_callers_tenant_newest_first_with_filters_and_a_cursor()
@@ -112,5 +126,89 @@ public sealed class EndpointTests : IAsyncLifetime
             bad.Body.ShouldContain($"\"{field}\"");
         cursor.Status.ShouldBe(HttpStatusCode.BadRequest);
         denied.Status.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Every_row_is_the_declared_AuditRow()
+    {
+        var (status, body, response) = await Send(_client, "/protokoll");
+        response.Dispose();
+        var strict = new JsonSerializerOptions(AuditJsonContext.Default.Options)
+        {
+            TypeInfoResolver = AuditJsonContext.Default,
+            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+            RespectRequiredConstructorParameters = true,
+            RespectNullableAnnotations = true,
+        };
+
+        status.ShouldBe(HttpStatusCode.OK, body);
+        var items = JsonElement.Parse(body).GetProperty("items");
+        var rows = items.EnumerateArray().Select(i => i.Deserialize(strict.GetTypeInfo<AuditRow>())!).ToList();
+        rows.Count.ShouldBe(4);
+        rows.ShouldAllBe(r => r.Kind == AuditKind.Created && r.Actor.Id == "anna" && r.Event == "child.registered" && r.Before == null);
+        rows.Select(r => r.After!.ToJsonString()).ShouldContain("\"Leo\"");
+    }
+
+    [Fact]
+    public async Task Like_a_list_it_answers_its_position_and_a_weak_etag_and_waits_for_read_after()
+    {
+        var (_, first, answered) = await Send(_client, "/protokoll");
+        var position = Header(answered, "Tarol-Position");
+        var etag = answered.Headers.ETag?.ToString() ?? "";
+        answered.Headers.CacheControl?.ToString().ShouldBe("no-cache, private");
+        answered.Dispose();
+        var (same, _, notModified) = await Send(_client, "/protokoll", headers: ("If-None-Match", etag));
+        notModified.Dispose();
+        var (afterStatus, afterBody, after) = await Send(_client, "/protokoll", headers: ("Tarol-Read-After", position));
+        var stale = Header(after, "Tarol-Stale");
+        after.Dispose();
+        var (_, _, ahead) = await Send(_client, "/protokoll", headers: ("Tarol-Read-After", "18446744073709551615.1"));
+        var waited = Header(ahead, "Tarol-Stale");
+        ahead.Dispose();
+        var (bad, badBody, malformed) = await Send(_client, "/protokoll", headers: ("Tarol-Read-After", "soon"));
+        malformed.Dispose();
+
+        Changes.AspNetCore.Positions.TryParse(position, out _).ShouldBeTrue(position);
+        etag.ShouldStartWith("W/\"");
+        same.ShouldBe(HttpStatusCode.NotModified);
+        afterStatus.ShouldBe(HttpStatusCode.OK);
+        afterBody.ShouldBe(first);
+        stale.ShouldBe("");                                                                     // passed: no wait, not stale
+        waited.ShouldBe("true");                                                                // never passed: stale after the timeout
+        bad.ShouldBe(HttpStatusCode.BadRequest);
+        badBody.ShouldContain("Tarol-Read-After");
+    }
+
+    [Fact]
+    public async Task While_the_log_is_being_built_it_answers_503_with_retry_after()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddTarol(AuditJson.Default, codec => codec.Add<Child>()).UseInMemoryStore().AddSecurity(_ => { }).AddEndpoints()
+            .AddAudit(a => a.Add<Child>()).UseInMemoryAudit();
+        builder.Services.AddSingleton<IProjectionGate, ClosedGate>();                           // another process runs the log, and has not caught up
+        builder.Services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, Scheme>("test", null);
+        builder.Services.AddAuthorizationBuilder().AddPolicy("audit:read", p => p.RequireRole("dpo"));
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapAudit("/protokoll", "audit:read");
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.GetTestClient();
+
+        var (status, body, response) = await Send(client, "/protokoll");
+
+        status.ShouldBe(HttpStatusCode.ServiceUnavailable, body);
+        body.ShouldContain(ChangeEndpoints.BuildingCode);
+        response.Headers.RetryAfter.ShouldNotBeNull();
+        response.Dispose();
+    }
+
+    private sealed class ClosedGate : IProjectionGate
+    {
+        public TimeSpan RetryEvery => TimeSpan.FromHours(1);
+
+        public ValueTask<IProjectionGateLease?> TryEnter(string name, int version, CancellationToken cancellationToken) => ValueTask.FromResult<IProjectionGateLease?>(null);
     }
 }
