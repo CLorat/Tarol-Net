@@ -105,8 +105,10 @@ internal static class Emitter
             sb.Append(",\n                    new global::Tarol.Changes.AspNetCore.QueryParameter[]\n                    {\n");
             foreach (var f in q.Filters.Where(f => f.Source == "query"))
                 sb.Append("                        new(web.Names((\"").Append(f.Member).Append("\", null))[0], \"").Append(f.OpenApiKind).Append("\", new string[] { ")
-                  .Append(string.Join(", ", f.Values.Select(Literal))).Append(" }, \"").Append(f.Bound switch { "AtLeast" => "At least", "AtMost" => "At most", _ => "Equal to" }).Append(" the row's ").Append(f.Column)
-                  .Append(f.Bound is null ? "; absent: any" : " (inclusive; a null never matches); absent: no bound").Append("\"),\n");
+                  .Append(string.Join(", ", f.Values.Select(Literal))).Append(" }, \"")
+                  .Append(f.Set switch { "in" => "One of the values (repeat the key) equal to", "overlap" => "A value (repeat the key for more) in", _ => f.Bound switch { "AtLeast" => "At least", "AtMost" => "At most", _ => "Equal to" } })
+                  .Append(" the row's ").Append(f.Column)
+                  .Append(f.Bound is null ? "; absent: any" : " (inclusive; a null never matches); absent: no bound").Append("\")").Append(f.Set is null ? "" : " { Multiple = true }").Append(",\n");
             if (q.SortMember is not null)
                 sb.Append("                        new(\"sort\", \"enum\", new string[] { ").Append(string.Join(", ", q.Sorts.Select(o => Literal(o.EnumMember))))
                   .Append(" }, \"The order (default ").Append(q.DefaultSort).Append("); the id breaks ties\"),\n");
@@ -228,6 +230,9 @@ internal static class Emitter
         var ranged = q.Filters.Any(f => f.Bound is not null);
         if (ranged)
             sb.Append("        var ranges = new global::System.Collections.Generic.List<global::Tarol.Queries.RangeFilter>(2);\n");
+        var setted = q.Filters.Any(f => f.Set is not null);
+        if (setted)
+            sb.Append("        var sets = new global::System.Collections.Generic.List<global::Tarol.Queries.SetFilter>(").Append(q.Filters.Count(f => f.Set is not null)).Append(");\n");
         foreach (var f in q.Filters.Where(f => f.Source == "claim"))
         {
             sb.Append("        var claim_").Append(f.Member).Append(" = ").Append(Web).Append(".Claim(http, ").Append(Literal(f.Claim!)).Append(");\n");
@@ -243,6 +248,11 @@ internal static class Emitter
         for (var i = 0; i < query.Length; i++)
         {
             var f = query[i];
+            if (f.Set is not null)
+            {
+                SetFilter(sb, f, i);
+                continue;
+            }
             sb.Append("        if (!").Append(Web).Append(".One(http, names[").Append(i).Append("], out var q_").Append(f.Member).Append("))\n");
             sb.Append("            (errors ??= new()).Add(new(\"").Append(f.Member).Append("\", \"Multiple\"));\n");
             sb.Append("        else if (q_").Append(f.Member).Append(" is not null)\n        {\n");
@@ -282,12 +292,37 @@ internal static class Emitter
             sb.Append(q.Sorts.Count > 0 ? "            else\n    " : "").Append("            (errors ??= new()).Add(new(\"sort\", \"Format\"));\n");
             sb.Append("        }\n");
         }
-        sb.Append("        var query = web.Paging(http, new global::Tarol.Queries.ListQuery(tenant.Value) { Filters = filters").Append(ranged ? ", Ranges = ranges" : "")
+        sb.Append("        var query = web.Paging(http, new global::Tarol.Queries.ListQuery(tenant.Value) { Filters = filters").Append(ranged ? ", Ranges = ranges" : "").Append(setted ? ", Sets = sets" : "")
           .Append(", Sort = sort, Descending = descending }, ref errors);\n");
         sb.Append("        if (errors is not null)\n        {\n            await web.Problem(http, new global::Tarol.Results.Invalid(errors));\n            return;\n        }\n");
         sb.Append("        query = await web.Scope<").Append(e.FullName).Append(">(http, query").Append(q.RequiresScope ? ", required: true" : "")
           .Append(");          // the caller's rows (IListScope, TN-6)\n");
         sb.Append("        await web.List<").Append(q.Row).Append(">(http, query);\n    }\n");
+    }
+
+    // N-19: a set filter from the repeated key (?tags=a&tags=b); every value must parse, an absent key filters nothing
+    private static void SetFilter(StringBuilder sb, FilterModel f, int index)
+    {
+        sb.Append("        var t_").Append(f.Member).Append(" = http.Request.Query[names[").Append(index).Append("]];\n");
+        sb.Append("        if (t_").Append(f.Member).Append(".Count > 0)\n        {\n");
+        sb.Append("            var set_").Append(f.Member).Append(" = new global::System.Collections.Generic.List<object>(t_").Append(f.Member).Append(".Count);\n");
+        sb.Append("            foreach (var text in t_").Append(f.Member).Append(")\n            {\n");
+        var parse = f.Parse switch
+        {
+            "string" => null,
+            "enum" => $"{Web}.TryEnum<{f.Type}>(text, out var value)",
+            "date" => $"{Web}.TryDate(text, out var value)",
+            "time" => $"{Web}.TryTime(text, out var value)",
+            _ => $"{Web}.TryFilter<{f.Type}>(text, out var value)",
+        };
+        sb.Append("                if (text is not null").Append(parse is null ? ")\n" : " && " + parse + ")\n");
+        sb.Append("                    set_").Append(f.Member).Append(".Add(").Append(parse is null ? "text" : "value").Append(");\n");
+        sb.Append("                else\n                {\n");
+        sb.Append("                    (errors ??= new()).Add(new(\"").Append(f.Member).Append("\", \"Format\"));\n                    break;\n                }\n");
+        sb.Append("            }\n");
+        sb.Append("            sets.Add(new(").Append(Literal(f.Column)).Append(", set_").Append(f.Member).Append("));   // ")
+          .Append(f.Set == "overlap" ? "the array shares a value with the set" : "one of the values").Append('\n');
+        sb.Append("        }\n");
     }
 
     private static void Change(StringBuilder sb, EntryModel e)

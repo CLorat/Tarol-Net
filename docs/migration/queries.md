@@ -1007,6 +1007,76 @@ answered the image pulls with 429; with the images pulled from a mirror those fo
 `dotnet pack -c Release` + `eng/verify-packages.sh`: OK; `eng/aot-smoke.sh` with `TAROL_PG`: **30 apps**, 0 IL warnings each,
 all checks passed (the `[From]` checks of `Tarol.Queries.AotSmoke` and `Tarol.Queries.Npgsql.AotSmoke` among them).
 
+## 22. N-19: set filters from the request (2026-12-05)
+
+Asked by Tarol-Language (`docs/framework-changes.md` there, N-19): its `filter` on a list column (D-29; Tarol-Atlas's "the
+components that use .NET 6") had no request parameter, because a list endpoint bound only scalar equality filters and ranges.
+TN-6 (§19) added `SetFilter` and array columns, but only a scope (`IListScope<TQuery>`) could use them. Now a query member
+can too.
+
+### 22.1 Public API
+
+| Package | API | Role |
+|---|---|---|
+| `Tarol.Changes.AspNetCore` | `QueryParameter.Multiple` (`init`, default `false`) | the parameter repeats its key: the OpenAPI document describes an array of the element's schema |
+
+### 22.2 Behaviour
+
+* A nullable array member of an `IQuery<TRow>` record (`T[]?` or `IReadOnlyList<T>?`, `T` a non-nullable scalar the list
+  binder parses: string, Guid, a number, an enum, `DateOnly`, `TimeOnly`, …) is a set filter read from the repeated query key
+  (`?tags=a&tags=b`), added to `ListQuery.Sets`:
+  * on an array column whose element type is `T`: the row's array shares a value with the set (overlap, `&&`);
+  * on a scalar column of type `T`: the row's value is one of them (IN, `= ANY`).
+* Absent key: no filter. A value that does not parse: 400 with a `Format` field error, as for a scalar filter. The set binds
+  the cursor (another set's cursor is a 400) through `Cursor.Hash(filters, sets)` (§19). The number of values is not capped
+  beyond what the request line allows.
+* Repeated keys, not commas: `?tags=a,b` is one value `a,b`. This is OpenAPI's default for an array in the query
+  (`style: form`, `explode: true`), so a client generated from the document sends what the endpoint reads.
+* OpenAPI: the parameter's schema is `{ type: array, items: <the element's schema> }` (enum names, `format: date`, …); the
+  description says "A value (repeat the key for more) in the row's tags" (array column) or "One of the values (repeat the key)
+  equal to the row's status" (scalar column).
+* New TQRY005 messages: an array member with `[FromClaim]`, a route value or `[AtLeast]` / `[AtMost]`; an array member naming no
+  column; a different element type (`int[]? Tags` on `string[] Tags`: "the array column 'tags' holds string, not int"); a
+  non-nullable array member. A scalar member on an array column now says "the column 'tags' is an array: filter it with an array
+  member (string[]? Tags), a set filter" (before: "has no typed column").
+* Unchanged: a query without array members binds and documents exactly as before (the generated code is the same, the
+  `lists`, `openapi` and `topics` snapshots change only by the new fixture query).
+
+### 22.3 Tests **[verified]**
+
+| Project | Tests | What |
+|---|---|---|
+| `Tarol.Changes.AspNetCore.Generators.Tests` | +6 TQRY005 cases; `lists` / `openapi` / `topics` snapshots | `TaggedOrders(string[]? Tags, OrderState[]? State, IReadOnlyList<DateOnly>? Day)`: the binder with `TryEnum` / `TryDate` per value, `Sets = sets`, and the array parameters in the document |
+| `Tarol.Changes.AspNetCore.Tests` | +6 (`SetFilterEndpointTests`) | `AuctionWordsRow.Words` (`string[]`): overlap with one and two words, duplicates, no match, case; IN on `Status` combined with the words and a scalar filter; two wrong enum values are 400 `Format`; the set binds the cursor; the document's array schema, enum items and form/explode defaults |
+
+Red before the fix **[verified]**: with `src/` as on `main` (f5bd8f7) the test app fails to build with `TQRY005:
+'AuctionsByWords.Words': AuctionWordsRow has no typed column 'Words'` and `TQRY005: 'AuctionsByWords.Status': the column
+'status' holds …AuctionStatus, not …IReadOnlyList<…AuctionStatus>`, and 9 of the 43 generator tests fail (the four snapshot
+tests and five of the six new TQRY005 cases; the sixth, a non-nullable `string[] Tags`, was refused before too, with another
+message).
+
+### 22.4 Skill evaluation checklist (`tarol-list-endpoints`)
+
+| Task | Expected API | Mistakes to avoid |
+|---|---|---|
+| the components that use one of several frameworks | `string[]? Frameworks` on a `string[] Frameworks` column; `?frameworks=a&frameworks=b` | a comma-separated `string?`; filtering the page in memory |
+| auctions in one of two states | `AuctionStatus[]? Status` on the scalar `Status` column | two endpoints; a `[FromClaim]` set |
+| a set of ids from domain data the caller may see | `IListScope<TQuery>` (§19), not a request parameter | trusting a client-sent set for authorization |
+
+### 22.5 Suppressions
+
+None.
+
+### 22.6 Verification (SDK 11.0.100, 2026-12-05) **[verified]**
+
+On `main` 1496a6a plus this change: `dotnet build Tarol.slnx` 0 warnings, 0 errors; `dotnet format Tarol.slnx
+--verify-no-changes` exit 0; `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"`: **2009 of
+2009**; with Docker (Docker Hub answered 429, so `postgres:17` was pulled from `mirror.gcr.io` and tagged):
+`Tarol.Queries.Npgsql.IntegrationTests` **56 of 56**, `Tarol.Changes.AspNetCore.IntegrationTests` **3 of 3** (the other
+integration suites were not run: the change touches neither); `dotnet pack -c Release` + `eng/verify-packages.sh`: OK (before
+the rebase); `eng/aot-smoke.sh` without `TAROL_PG`: 24 apps, 0 IL warnings, all checks passed (the Npgsql database checks
+were not run).
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

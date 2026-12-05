@@ -491,14 +491,19 @@ public static class GeneratedOpenApi
         else if (metadata.Kind is "list" or "search" && operation.Responses.TryGetValue("200", out var listed) && listed is global::Microsoft.OpenApi.OpenApiResponse page)
         {
             foreach (var parameter in metadata.Query ?? global::System.Array.Empty<global::Tarol.Changes.AspNetCore.QueryParameter>())
-                operation.Parameters.Add(new global::Microsoft.OpenApi.OpenApiParameter
+            {
+                var added = new global::Microsoft.OpenApi.OpenApiParameter
                 {
                     Name = parameter.Name,
                     In = global::Microsoft.OpenApi.ParameterLocation.Query,
                     Required = parameter.Name == "q" && metadata.Kind == "search",
                     Description = parameter.Description,
                     Schema = QuerySchema(parameter),
-                });
+                };
+                if (parameter.Multiple)                         // N-19: a set filter; an array in the query is form, exploded by default (?tags=a&tags=b)
+                    added.Schema = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Array, Items = added.Schema };
+                operation.Parameters.Add(added);
+            }
             operation.Parameters.Add(new global::Microsoft.OpenApi.OpenApiParameter
             {
                 Name = "Tarol-Read-After",

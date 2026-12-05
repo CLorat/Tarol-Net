@@ -41,7 +41,8 @@ app.MapChanges();
   (RFC 9110 weak comparison, a list of tags or `*`: the same matcher for views, lists and search).
 * **Lists** (step 12): `[Endpoint("GET /auctions", Policy = "auctions:read")]` on a record implementing `IQuery<TRow>`
   over a `[Projection]` row (`Tarol.Queries`): nullable members named like a row column are equality filters from the query
-  string (`?status=Open`), a `Sort` enum member names `[Sort]` columns (`[Descending]`; the id breaks ties), route members
+  string (`?status=Open`), nullable array members are set filters from the repeated key (`string[]? Tags`, `?tags=a&tags=b`:
+  overlap on an array column, one of the values on a scalar column), a `Sort` enum member names `[Sort]` columns (`[Descending]`; the id breaks ties), route members
   filter too, `[FromClaim("sub")]` members come from the caller only, and an `IListScope<TQuery>` adds the rows the
   caller may see from domain data (`RequiresScope = true`: startup fails without one; an empty set is an empty page). Paging: `limit` (≤ 200), `after` (the opaque cursor of
   the previous page's `next`), `offset` (≤ 1,000), `count=true`. Any other key is 400 with the field code `Unknown` (a typo

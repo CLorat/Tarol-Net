@@ -393,11 +393,14 @@ internal static class Discovery
         // the row's typed columns: scalar public members except the key, in snake case
         var ctorParameters = row.InstanceConstructors.SelectMany(c => c.Parameters).ToList();
         var columns = new Dictionary<string, (ITypeSymbol Type, string Column, bool Sortable)>(StringComparer.Ordinal);
+        var arrays = new Dictionary<string, (ITypeSymbol Element, string Column)>(StringComparer.Ordinal);    // N-19: array columns (TN-6)
         foreach (var property in row.GetMembers().OfType<IPropertySymbol>())
         {
             if (property.IsStatic || property.IsIndexer || property.DeclaredAccessibility != Accessibility.Public || property.Name == "EqualityContract")
                 continue;
             var column = Snake(property.Name);
+            if (!Reserved.Contains(column) && ArrayColumnElement(property.Type) is { } element)
+                arrays[property.Name] = (element, column);
             if (Reserved.Contains(column) || !IsScalar(Underlying(property.Type)))
                 continue;
             var sortable = HasAttribute(property, "Tarol.Queries.SortAttribute")
@@ -444,6 +447,58 @@ internal static class Discovery
                 continue;
             }
             var (bound, bounded) = BoundOf(p) ?? (property is null ? null : BoundOf(property)) ?? (null, name);
+            if (SetElement(p.Type) is { } element)
+            {
+                // N-19: an array member is a set filter from the repeated key (?tags=a&tags=b): one of the values on a scalar column,
+                // a value shared with the array on an array column
+                if (bound is not null || claim is not null || placeholder is not null)
+                {
+                    Bad("an array member is a set filter read from the query string (?key=a&key=b), not a claim, the route or a bound");
+                    continue;
+                }
+                string setColumn;
+                bool overlap;
+                if (arrays.TryGetValue(name, out var array))
+                {
+                    if (!SymbolEqualityComparer.Default.Equals(element, array.Element))
+                    {
+                        Bad($"the array column '{array.Column}' holds {array.Element.ToDisplayString()}, not {element.ToDisplayString()}");
+                        continue;
+                    }
+                    (setColumn, overlap) = (array.Column, true);
+                }
+                else if (columns.TryGetValue(name, out var scalar))
+                {
+                    if (!SymbolEqualityComparer.Default.Equals(element, Underlying(scalar.Type)))
+                    {
+                        Bad($"the column '{scalar.Column}' holds {Underlying(scalar.Type).ToDisplayString()}, not {element.ToDisplayString()}");
+                        continue;
+                    }
+                    (setColumn, overlap) = (scalar.Column, false);
+                }
+                else
+                {
+                    Bad($"{row.Name} has no column '{name}' for the set filter (a scalar or an array member of the row)");
+                    continue;
+                }
+                if (!IsNullable(p.Type))
+                {
+                    Bad("a filter member is nullable: absent means no filter");
+                    continue;
+                }
+                var (setParse, setOpenApi) = ParseKind(element);
+                if (setParse is null)
+                {
+                    Bad($"{element.ToDisplayString()} cannot be read from the query string");
+                    continue;
+                }
+                var setValues = element.TypeKind == TypeKind.Enum
+                    ? element.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue).Select(f => f.Name).ToImmutableArray()
+                    : ImmutableArray<string>.Empty;
+                filters.Add(new FilterModel(name, element.ToDisplayString(Fq), setColumn, setParse, "query", null, setOpenApi,
+                    new EquatableArray<string>(setValues), null, overlap ? "overlap" : "in"));
+                continue;
+            }
             if (bound is not null && (claim is not null || placeholder is not null))
             {
                 Bad("an [AtLeast]/[AtMost] member is read from the query string, not a claim or the route");
@@ -451,7 +506,9 @@ internal static class Discovery
             }
             if (!columns.TryGetValue(bounded, out var target))
             {
-                Bad(bound is null
+                Bad(bound is null && arrays.TryGetValue(name, out var arrayColumn)
+                    ? $"the column '{arrayColumn.Column}' is an array: filter it with an array member ({arrayColumn.Element.ToDisplayString()}[]? {name}), a set filter"
+                    : bound is null
                     ? $"{row.Name} has no typed column '{name}' (filters compare equal to a scalar member of the row)"
                     : $"{row.Name} has no typed column '{bounded}' for the [{bound}] bound");
                 continue;
@@ -546,6 +603,43 @@ internal static class Discovery
 
     private static ITypeSymbol Underlying(ITypeSymbol type)
         => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n ? n.TypeArguments[0] : type.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+
+    /// <summary>The element of an array column (Tarol.Queries' rule, TN-6): T[] or IReadOnlyList&lt;T&gt; of a non-nullable Guid, string,
+    /// short, int, long or int enum; null otherwise.</summary>
+    private static ITypeSymbol? ArrayColumnElement(ITypeSymbol type)
+    {
+        var element = type switch
+        {
+            IArrayTypeSymbol { Rank: 1 } a => a.ElementType,
+            INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: 1 } list
+                when list.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IReadOnlyList<T>" => list.TypeArguments[0],
+            _ => null,
+        };
+        if (element is null || element.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            || (element.IsReferenceType && element.NullableAnnotation == NullableAnnotation.Annotated))
+            return null;
+        var ok = element.TypeKind == TypeKind.Enum
+            ? element is INamedTypeSymbol { EnumUnderlyingType.SpecialType: SpecialType.System_Int32 }
+            : element.SpecialType is SpecialType.System_String or SpecialType.System_Int16 or SpecialType.System_Int32 or SpecialType.System_Int64
+              || element.ToDisplayString() == "System.Guid";
+        return ok ? element : null;
+    }
+
+    /// <summary>The element of a set filter member (N-19): T[] or IReadOnlyList&lt;T&gt; (nullable or not) of a non-nullable scalar.</summary>
+    private static ITypeSymbol? SetElement(ITypeSymbol type)
+    {
+        var element = type switch
+        {
+            IArrayTypeSymbol { Rank: 1 } a => a.ElementType,
+            INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: 1 } list
+                when list.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IReadOnlyList<T>" => list.TypeArguments[0],
+            _ => null,
+        };
+        if (element is null || element.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            || (element.IsReferenceType && element.NullableAnnotation == NullableAnnotation.Annotated) || !IsScalar(element))
+            return null;
+        return element.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+    }
 
     private static bool IsScalar(ITypeSymbol type)
         => type.TypeKind == TypeKind.Enum ? ((INamedTypeSymbol)type).EnumUnderlyingType?.SpecialType != SpecialType.System_UInt64

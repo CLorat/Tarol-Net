@@ -333,6 +333,12 @@ public sealed class DiagnosticTests
     [InlineData("public sealed record Q([AtLeast(\"Nope\")] int? From) : IQuery<OrderRow>;", "has no typed column 'Nope' for the [AtLeast] bound")]  // TN-44
     [InlineData("public sealed record Q([AtMost(nameof(OrderRow.Items))] long? Until) : IQuery<OrderRow>;", "holds int, not long")]
     [InlineData("public sealed record Q([AtMost(nameof(OrderRow.Items))] int Until) : IQuery<OrderRow>;", "a filter member is nullable")]
+    [InlineData("public sealed record Q(string? Tags) : IQuery<OrderRow>;", "the column 'tags' is an array: filter it with an array member (string[]? Tags)")]  // N-19
+    [InlineData("public sealed record Q(int[]? Tags) : IQuery<OrderRow>;", "the array column 'tags' holds string, not int")]
+    [InlineData("public sealed record Q(long[]? Items) : IQuery<OrderRow>;", "the column 'items' holds int, not long")]
+    [InlineData("public sealed record Q(string[]? Nope) : IQuery<OrderRow>;", "has no column 'Nope' for the set filter")]
+    [InlineData("public sealed record Q(string[] Tags) : IQuery<OrderRow>;", "a filter member is nullable")]
+    [InlineData("public sealed record Q([FromClaim(\"sub\")] string[]? Tags) : IQuery<OrderRow>;", "an array member is a set filter read from the query string")]
     public void TQRY005_query_members_name_columns(string record, string message)
         => Message("[Endpoint(\"GET /q\")] " + record, "TQRY005").ShouldContain(message);
 

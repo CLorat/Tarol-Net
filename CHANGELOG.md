@@ -19,6 +19,10 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   `IReadModelStore<TRow>.ReadModels` / `ClearCopies` / `Referencing` (default members), `ProjectionTest<TRow>.Models` / `Referenced`;
   TQRY007, a `[From]` the store cannot keep in step; `Tarol.Queries.Npgsql`: the re-copy in the batch transaction, an index
   `(tenant, reference)` per reference column (Tarol-Atlas upstream request 03; docs/migration/queries.md §21).
+* `Tarol.Changes.AspNetCore`: a list endpoint binds a nullable array query member (`string[]? Tags`, `IReadOnlyList<T>?`) as a
+  set filter from the repeated key (`?tags=a&tags=b`): overlap on an array column, IN on a scalar column; a value that does not
+  parse is a `Format` field error. `QueryParameter.Multiple`; the OpenAPI parameter is an array of the element's schema. New
+  TQRY005 messages for array members (Tarol-Language framework change N-19; docs/migration/queries.md §22).
 * `Tarol.Primitives`: `[Unique(members…)]` on an aggregate root (`Name`, `Error`, `ReleasedIn`, `Comparison`), `UniqueComparison`,
   `UniqueKey<T>` and `UniqueKey` (`Compose`), `IAggregateRoot<T>.UniqueKeys` (static abstract, generated for every root);
   diagnostic TPRM037.

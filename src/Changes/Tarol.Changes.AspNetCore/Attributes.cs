@@ -148,7 +148,12 @@ public sealed record TarolEndpointMetadata(string Kind, Type Input, IReadOnlyLis
 /// <param name="Kind"><c>"string"</c>, <c>"uuid"</c>, <c>"boolean"</c>, <c>"int32"</c>, <c>"int64"</c>, <c>"number"</c>, <c>"date-time"</c>, <c>"date"</c>, <c>"time"</c> or <c>"enum"</c>.</param>
 /// <param name="Values">The allowed values of an enum (its member names).</param>
 /// <param name="Description">What it does.</param>
-public sealed record QueryParameter(string Name, string Kind, IReadOnlyList<string> Values, string Description);
+public sealed record QueryParameter(string Name, string Kind, IReadOnlyList<string> Values, string Description)
+{
+    /// <summary>A set filter (N-19): the key is repeated for several values (<c>?tags=a&amp;tags=b</c>; OpenAPI <c>type: array</c>,
+    /// <c>style: form</c>, <c>explode: true</c>).</summary>
+    public bool Multiple { get; init; }
+}
 
 /// <summary>A route value of an entry.</summary>
 /// <param name="Name">Its name in the pattern (<c>auction</c>).</param>

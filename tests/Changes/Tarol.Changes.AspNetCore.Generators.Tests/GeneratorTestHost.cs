@@ -80,9 +80,9 @@ internal static class GeneratorTestHost
 
         [Tarol.Queries.Projection("order-list")]
         public sealed partial record OrderRow(System.Guid Id, string Customer, [Tarol.Queries.Sort] int Items, OrderState State, System.Guid Owner,
-            System.DateOnly Day, System.TimeOnly Slot)
+            System.DateOnly Day, System.TimeOnly Slot, string[] Tags)
         {
-            public static OrderRow When(Order.Opened e, RecordedEvent r) => new(r.StreamId, "", 0, OrderState.Open, System.Guid.Empty, default, default);
+            public static OrderRow When(Order.Opened e, RecordedEvent r) => new(r.StreamId, "", 0, OrderState.Open, System.Guid.Empty, default, default, []);
             public OrderRow When(Order.Added e) => this with { Items = Items + e.Items };
         }
         """;
@@ -137,6 +137,9 @@ internal static class Sources
 
         [Endpoint("GET /customers/{customer}/orders")]
         public sealed record CustomerOrders(string Customer, [FromClaim("owner")] Guid Owner) : IQuery<OrderRow>;
+
+        [Endpoint("GET /orders/tagged")]
+        public sealed record TaggedOrders(string[]? Tags, OrderState[]? State, System.Collections.Generic.IReadOnlyList<System.DateOnly>? Day) : IQuery<OrderRow>;
         """;
     public const string Entries = GeneratorTestHost.Usings + """
         namespace Shop;

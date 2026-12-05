@@ -100,6 +100,34 @@ public static class GeneratedEndpoints
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.OrderSearch), false), "list OrderSearch");   // nobody granted: an error in Development (VA-3)
             global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint, "orders:read");
         }
+        {
+            var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(app, "/orders/tagged", VerbGet, (global::Microsoft.AspNetCore.Http.RequestDelegate)List_Shop_TaggedOrders);
+            global::Microsoft.AspNetCore.Builder.RoutingEndpointConventionBuilderExtensions.WithName(endpoint, names + "TaggedOrders");
+            global::Microsoft.AspNetCore.Builder.RoutingEndpointConventionBuilderExtensions.WithMetadata(endpoint,
+                new global::Microsoft.AspNetCore.Http.ProducesResponseTypeMetadata(200, typeof(global::Shop.OrderRow), new[] { "application/json" }),
+                ((global::Microsoft.AspNetCore.Http.RequestDelegate)List_Shop_TaggedOrders).Method,                // OpenAPI describes endpoints that carry a MethodInfo
+                new global::Tarol.Changes.AspNetCore.TarolEndpointMetadata("list", typeof(global::Shop.TaggedOrders),
+                    new global::Tarol.Changes.AspNetCore.RouteValue[] {  },
+                    new string[] {  },
+                    null,
+                    new global::Tarol.Changes.AspNetCore.QueryParameter[]
+                    {
+                        new(web.Names(("Tags", null))[0], "string", new string[] {  }, "A value (repeat the key for more) in the row's tags; absent: any") { Multiple = true },
+                        new(web.Names(("State", null))[0], "enum", new string[] { "Open", "Paid" }, "One of the values (repeat the key) equal to the row's state; absent: any") { Multiple = true },
+                        new(web.Names(("Day", null))[0], "date", new string[] {  }, "One of the values (repeat the key) equal to the row's day; absent: any") { Multiple = true },
+                        new("after", "string", global::System.Array.Empty<string>(), "The cursor of the previous page (its next)"),
+                        new("limit", "int32", global::System.Array.Empty<string>(), "The page size (default and maximum: the endpoint options)"),
+                        new("offset", "int32", global::System.Array.Empty<string>(), "Rows to skip, bounded; page deeper with after"),
+                        new("count", "boolean", global::System.Array.Empty<string>(), "Also count every row of the filters (total)"),
+                    })
+                {
+                    Errors = new string[] { "Auth.Forbidden", "Projection.Building" },
+                    Owner = typeof(GeneratedEndpoints).Assembly,
+                    Scoped = global::Tarol.Changes.AspNetCore.ChangeEndpoints.HasScope<global::Shop.TaggedOrders>(app.ServiceProvider, false),
+                });
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.TaggedOrders), false), "list TaggedOrders");   // nobody granted: an error in Development (VA-3)
+            global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint);                   // no Policy: the default policy (fail closed, C-11)
+        }
         return app;
     }
 
@@ -228,6 +256,78 @@ public static class GeneratedEndpoints
             return;
         }
         query = await web.Scope<global::Shop.OrderSearch>(http, query);          // the caller's rows (IListScope, TN-6)
+        await web.List<global::Shop.OrderRow>(http, query);
+    }
+
+    private static string[]? names_Shop_TaggedOrders;
+
+    private static async global::System.Threading.Tasks.Task List_Shop_TaggedOrders(global::Microsoft.AspNetCore.Http.HttpContext http)
+    {
+        var web = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Of(http);
+        var tenant = await web.ListAccess<global::Shop.Order>(http, new global::Tarol.Changes.ReadScope(typeof(global::Shop.TaggedOrders), false));
+        if (tenant is null)
+            return;                                                     // 401, 403 or 404 written
+        global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
+        var filters = new global::System.Collections.Generic.List<global::Tarol.Queries.ColumnFilter>(3);
+        var sets = new global::System.Collections.Generic.List<global::Tarol.Queries.SetFilter>(3);
+        var names = names_Shop_TaggedOrders ??= web.Names(("Tags", null), ("State", null), ("Day", null));
+        var t_Tags = http.Request.Query[names[0]];
+        if (t_Tags.Count > 0)
+        {
+            var set_Tags = new global::System.Collections.Generic.List<object>(t_Tags.Count);
+            foreach (var text in t_Tags)
+            {
+                if (text is not null)
+                    set_Tags.Add(text);
+                else
+                {
+                    (errors ??= new()).Add(new("Tags", "Format"));
+                    break;
+                }
+            }
+            sets.Add(new("tags", set_Tags));   // the array shares a value with the set
+        }
+        var t_State = http.Request.Query[names[1]];
+        if (t_State.Count > 0)
+        {
+            var set_State = new global::System.Collections.Generic.List<object>(t_State.Count);
+            foreach (var text in t_State)
+            {
+                if (text is not null && global::Tarol.Changes.AspNetCore.ChangeEndpoints.TryEnum<global::Shop.OrderState>(text, out var value))
+                    set_State.Add(value);
+                else
+                {
+                    (errors ??= new()).Add(new("State", "Format"));
+                    break;
+                }
+            }
+            sets.Add(new("state", set_State));   // one of the values
+        }
+        var t_Day = http.Request.Query[names[2]];
+        if (t_Day.Count > 0)
+        {
+            var set_Day = new global::System.Collections.Generic.List<object>(t_Day.Count);
+            foreach (var text in t_Day)
+            {
+                if (text is not null && global::Tarol.Changes.AspNetCore.ChangeEndpoints.TryDate(text, out var value))
+                    set_Day.Add(value);
+                else
+                {
+                    (errors ??= new()).Add(new("Day", "Format"));
+                    break;
+                }
+            }
+            sets.Add(new("day", set_Day));   // one of the values
+        }
+        string? sort = null;
+        var descending = false;
+        var query = web.Paging(http, new global::Tarol.Queries.ListQuery(tenant.Value) { Filters = filters, Sets = sets, Sort = sort, Descending = descending }, ref errors);
+        if (errors is not null)
+        {
+            await web.Problem(http, new global::Tarol.Results.Invalid(errors));
+            return;
+        }
+        query = await web.Scope<global::Shop.TaggedOrders>(http, query);          // the caller's rows (IListScope, TN-6)
         await web.List<global::Shop.OrderRow>(http, query);
     }
 }
