@@ -4,6 +4,7 @@ Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Append<T>(T! aggregate, long expec
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Audit(string! actor, string! action, string! target, string? detail, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.DeletePersonalLookups(System.Guid tenant, System.Collections.Generic.IReadOnlyCollection<Tarol.Persistence.StreamRef>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.DeleteStreams(string! streamType, System.DateTimeOffset olderThan, int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StreamRef>!>!
+Tarol.Persistence.Npgsql.NpgsqlAggregateStore.DeleteUniqueClaims(System.Guid tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.EnsureSchema(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.EnsureSchema(Tarol.Persistence.Npgsql.SchemaMode mode, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Tarol.Persistence.Npgsql.SchemaState>!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Ensured.get -> Tarol.Persistence.Npgsql.SchemaState?
@@ -20,6 +21,7 @@ Tarol.Persistence.Npgsql.NpgsqlAggregateStore.PurgeKeys(System.DateTimeOffset ol
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.ReadAll(Tarol.Persistence.GlobalPosition after, int limit, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Tarol.Persistence.PositionedEvent!>!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.ReadStream(Tarol.Persistence.StreamRef stream, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.PositionedEvent!>!>!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.RebuildStates<T>(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
+Tarol.Persistence.Npgsql.NpgsqlAggregateStore.RebuildUniqueClaims<T>(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Persistence.UniqueClaimsRebuild!>
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Schema.get -> string!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.SealHistory<T>(int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<(long Events, long States)>!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Seen(Tarol.Persistence.IdempotencyKey key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<Tarol.Persistence.StoredOutcome>>

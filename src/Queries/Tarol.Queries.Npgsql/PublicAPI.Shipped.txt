@@ -43,11 +43,15 @@ Tarol.Queries.Npgsql.NpgsqlReadModelOptions.SingleRunner.init -> void
 Tarol.Queries.Npgsql.NpgsqlReadModelSchema
 Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>
 Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.Checkpoint(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ProjectionCheckpoint>
+Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.ClearCopies(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! referenced, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.Find(Tarol.Queries.RowKey key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.Versioned<TRow!>?>
 Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.Load(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! keys, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<Tarol.Queries.RowKey, Tarol.Queries.Versioned<TRow!>!>!>
 Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.NpgsqlReadModelStore(Npgsql.NpgsqlDataSource! dataSource, System.Text.Json.JsonSerializerOptions! json, string! schema = "tarol", bool pushCheckpoints = false) -> void
 Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.Prepare(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.PushesCheckpoints.get -> bool
+Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.ReadModels.get -> Tarol.Queries.IReadModels?
+Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.ReadModels.init -> void
+Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.Referencing(Tarol.Queries.ProjectionColumn<TRow!>! reference, System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! referenced, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>!>
 Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.Remove(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! keys, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.RemoveStreams(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.Replace(System.Collections.Generic.IReadOnlyList<Tarol.Queries.Versioned<TRow!>!>! rows, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask

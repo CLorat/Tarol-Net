@@ -6,7 +6,34 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
+## [0.1.0]
+
+The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
+(`PublicAPI.Shipped.txt`) and 90 diagnostics (below). `0.1.0-preview.1` shipped 25 packages and 83 diagnostics; the
+"in 0.1.0-preview.2" sections list what came after it. `0.1.0-preview.3` (2026-11-21) is the same commit as
+`0.1.0-preview.2`, cut so that tarol-svelte's `0.1.0-preview.3` has a Tarol-Net release of the same version. `0.1.0-preview.6`
+ships 31 packages (30 and the meta-package) and 93 diagnostics: it adds `Tarol.Audit` and `Tarol.Audit.Npgsql` and the rounds 2
+and 3 of the Tatalu feedback (upgrade: PostgreSQL store schema
+version 5, additive; see [docs/migration/tatalu-round-3.md](docs/migration/tatalu-round-3.md#release-notes-010-preview6-round-3-for-tatalu)). `0.1.0-preview.7`
+adds rows per entity, one topic for several events, and reaction fan-out and skip (upgrade: additive; a per-entity
+projection's table gets a `stream_id` column when it is created). `0.1.0-preview.8` adds the read endpoints over
+an SQL projection's rows and capability links (upgrade: additive; `0.1.0-preview.7` was tagged but not published, its
+integration job failed on a test fixed here). `0.1.0-preview.9` adds TPRM035 and TPRM036 (95 diagnostics) with
+their code fixes, `Tarol.Primitives.CodeFixes` inside `Tarol.Primitives` (upgrade: an incomplete JSON context now warns). `0.1.0-preview.10` adds
+`[Upcasts<TAggregate>]` and cross-member `Validate` on inputs, and fixes four OpenAPI gaps found by Tarol-Language (upgrade:
+additive; the OpenAPI document gains schemas and error codes). `0.1.0-preview.11` adds grants with a condition and grants on
+related aggregates in the role map (N-5, N-16), and the client-contract fixes BC-19 … BC-22 for tarol-svelte (upgrade: additive;
+the authorization middleware's 401 and 403 now carry `Tarol-Request-Id`). `0.1.0-preview.12` adds application events to the UI without an
+event store, keyed topics and presence for Tarol Atlas (upgrade: additive; `PushedMessage` and `MessageHub` constructors gained a
+parameter, a binary break for code that calls them; the wire of existing messages is unchanged). `0.1.0-preview.13` adds unique keys (`[Unique]`, TPRM037), copied
+reference columns (`[From<TRow>]`, TQRY007), set filters from repeated query keys, TVAL011 for JSON contexts with value objects
+(98 diagnostics), and the change log's lifecycle rows, OpenAPI description and several targets per query (upgrade: additive, no
+schema change; a same-assembly JSON context with value objects now warns, a `MapAudit` read answers 503 while the log's version
+builds, a repeated `target` now lists every value).
+
+### In 0.1.0-preview.13: Tarol Atlas upstream requests 01 … 04, Tarol-Language N-19
+
+#### Added
 
 * TVAL011 (warning) and its code fix (`Tarol.Validations.CodeFixes`, packed into `Tarol.Validations`): a `JsonSerializerContext`
   that reaches a value object of its own assembly must set `GenerationMode = JsonSourceGenerationMode.Metadata`; its default
@@ -30,7 +57,7 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   `UniqueDuplicate`, `UniqueClaim`, `UniqueClaimsEraser`, `StoreLookups.Stored<T>` and `Taken<T>`; both stores implement
   `IUniqueClaims`: unique keys claimed in the commit (Tarol-Atlas upstream request 01; docs/migration/persistence.md §28).
 
-### Changed
+#### Changed
 
 * `Tarol.Audit`: `MapAudit` is in the OpenAPI document as a list entry (`x-tarol-kind: list`, operation `Tarol.Audit`, its query
   parameters, `{ items: AuditRow[], next }`, `x-tarol-errors`), and answers like one: `Tarol-Read-After`/`Tarol-Stale`,
@@ -44,7 +71,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 * `Tarol.Audit`: `AuditQuery.Targets` (at most `AuditQuery.MaxTargets`, 100) lists several objects' rows in one page with one cursor;
   `MapAudit` reads a repeated `target` (before: the last value won). Both stores (Tarol-Atlas upstream request 04;
   docs/migration/audit.md).
-
 * The remarks of `ValueObjectJson` and `EventCodec`, the READMEs and the `tarol-validations`, `tarol-persistence`,
   `tarol-persistence-npgsql` and `tarol-primitives` skills: a same-assembly context with value objects needs metadata-only mode as well as
   `ValueObjectJson.Options(context)`. Upgrade: such a context now warns; apply the code fix.
@@ -57,27 +83,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   lists it before the participants of `AddDataProtection`. The generated `x-tarol-errors` of a change or creation lists the
   conflicts of the aggregate's `[Unique]` keys. Upgrade: additive, no schema change; run `RebuildUniqueClaims<T>` once for an
   aggregate whose streams exist before its `[Unique]`.
-
-## [0.1.0]
-
-The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
-(`PublicAPI.Shipped.txt`) and 90 diagnostics (below). `0.1.0-preview.1` shipped 25 packages and 83 diagnostics; the
-"in 0.1.0-preview.2" sections list what came after it. `0.1.0-preview.3` (2026-11-21) is the same commit as
-`0.1.0-preview.2`, cut so that tarol-svelte's `0.1.0-preview.3` has a Tarol-Net release of the same version. `0.1.0-preview.6`
-ships 31 packages (30 and the meta-package) and 93 diagnostics: it adds `Tarol.Audit` and `Tarol.Audit.Npgsql` and the rounds 2
-and 3 of the Tatalu feedback (upgrade: PostgreSQL store schema
-version 5, additive; see [docs/migration/tatalu-round-3.md](docs/migration/tatalu-round-3.md#release-notes-010-preview6-round-3-for-tatalu)). `0.1.0-preview.7`
-adds rows per entity, one topic for several events, and reaction fan-out and skip (upgrade: additive; a per-entity
-projection's table gets a `stream_id` column when it is created). `0.1.0-preview.8` adds the read endpoints over
-an SQL projection's rows and capability links (upgrade: additive; `0.1.0-preview.7` was tagged but not published, its
-integration job failed on a test fixed here). `0.1.0-preview.9` adds TPRM035 and TPRM036 (95 diagnostics) with
-their code fixes, `Tarol.Primitives.CodeFixes` inside `Tarol.Primitives` (upgrade: an incomplete JSON context now warns). `0.1.0-preview.10` adds
-`[Upcasts<TAggregate>]` and cross-member `Validate` on inputs, and fixes four OpenAPI gaps found by Tarol-Language (upgrade:
-additive; the OpenAPI document gains schemas and error codes). `0.1.0-preview.11` adds grants with a condition and grants on
-related aggregates in the role map (N-5, N-16), and the client-contract fixes BC-19 … BC-22 for tarol-svelte (upgrade: additive;
-the authorization middleware's 401 and 403 now carry `Tarol-Request-Id`). `0.1.0-preview.12` adds application events to the UI without an
-event store, keyed topics and presence for Tarol Atlas (upgrade: additive; `PushedMessage` and `MessageHub` constructors gained a
-parameter, a binary break for code that calls them; the wire of existing messages is unchanged).
 
 ### In 0.1.0-preview.12: Tarol Atlas, application events to the UI without an event store (docs/migration/messaging.md §29, §30)
 

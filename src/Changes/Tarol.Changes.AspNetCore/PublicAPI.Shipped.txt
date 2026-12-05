@@ -142,6 +142,8 @@ Tarol.Changes.AspNetCore.QueryParameter.Description.init -> void
 Tarol.Changes.AspNetCore.QueryParameter.Equals(Tarol.Changes.AspNetCore.QueryParameter? other) -> bool
 Tarol.Changes.AspNetCore.QueryParameter.Kind.get -> string!
 Tarol.Changes.AspNetCore.QueryParameter.Kind.init -> void
+Tarol.Changes.AspNetCore.QueryParameter.Multiple.get -> bool
+Tarol.Changes.AspNetCore.QueryParameter.Multiple.init -> void
 Tarol.Changes.AspNetCore.QueryParameter.Name.get -> string!
 Tarol.Changes.AspNetCore.QueryParameter.Name.init -> void
 Tarol.Changes.AspNetCore.QueryParameter.QueryParameter(string! Name, string! Kind, System.Collections.Generic.IReadOnlyList<string!>! Values, string! Description) -> void
