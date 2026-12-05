@@ -30,6 +30,9 @@ namespace Catalogue
         /// <summary>The stored stream type of this aggregate.</summary>
         public static string StreamType => "software_system";
 
+        /// <summary>The keys declared with [Unique]: the store claims each in the commit.</summary>
+        public static global::System.Collections.Generic.IReadOnlyList<global::Tarol.Primitives.UniqueKey<global::Catalogue.SoftwareSystem>> UniqueKeys { get; } = [];
+
         /// <summary>The stream type and every concrete event with its stored alias, version and CLR type.</summary>
         public static global::Tarol.Primitives.EventCatalog EventTypes { get; } = new("software_system",
             new global::Tarol.Primitives.EventCatalogEntry(new("software_system.registered", 1), typeof(global::Catalogue.SoftwareSystem.Registered)));

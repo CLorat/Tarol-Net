@@ -44,9 +44,10 @@ public interface IAggregateRoot<TSelf> : IAggregateRoot
 
     /// <summary>
     /// The keys declared with <see cref="UniqueAttribute"/>, in declaration order: the store claims each in the commit
-    /// (C-16). Generated for a root with <c>[Unique]</c>; empty otherwise.
+    /// (C-16). Generated for every root; empty without <c>[Unique]</c>.
     /// </summary>
-    static virtual IReadOnlyList<UniqueKey<TSelf>> UniqueKeys => [];
+    /// <remarks>Abstract, not a virtual with a default body: Native AOT cannot run a default static body over a shared generic.</remarks>
+    static abstract IReadOnlyList<UniqueKey<TSelf>> UniqueKeys { get; }
 
     /// <summary>The stream type and every concrete event with its stored alias, version and CLR type, for an event codec.</summary>
     static abstract EventCatalog EventTypes { get; }

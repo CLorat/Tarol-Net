@@ -20,7 +20,8 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   TQRY007, a `[From]` the store cannot keep in step; `Tarol.Queries.Npgsql`: the re-copy in the batch transaction, an index
   `(tenant, reference)` per reference column (Tarol-Atlas upstream request 03; docs/migration/queries.md §21).
 * `Tarol.Primitives`: `[Unique(members…)]` on an aggregate root (`Name`, `Error`, `ReleasedIn`, `Comparison`), `UniqueComparison`,
-  `UniqueKey<T>` and `UniqueKey` (`Compose`), `IAggregateRoot<T>.UniqueKeys` (static virtual, generated); diagnostic TPRM037.
+  `UniqueKey<T>` and `UniqueKey` (`Compose`), `IAggregateRoot<T>.UniqueKeys` (static abstract, generated for every root);
+  diagnostic TPRM037.
   `Tarol.Persistence`: `IUniqueClaims` (`RebuildUniqueClaims<T>`, `DeleteUniqueClaims`), `UniqueClaimsRebuild` (`Choose`),
   `UniqueDuplicate`, `UniqueClaim`, `UniqueClaimsEraser`, `StoreLookups.Stored<T>` and `Taken<T>`; both stores implement
   `IUniqueClaims`: unique keys claimed in the commit (Tarol-Atlas upstream request 01; docs/migration/persistence.md §28).

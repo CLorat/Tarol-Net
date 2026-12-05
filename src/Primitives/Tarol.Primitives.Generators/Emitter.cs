@@ -257,10 +257,13 @@ internal sealed partial class Emitter
     /// </summary>
     private void EmitUniqueKeys()
     {
-        if (_root.Uniques.Count == 0)
-            return;
         Line();
         Line($"/// <summary>The keys declared with [Unique]: the store claims each in the commit.</summary>");
+        if (_root.Uniques.Count == 0)
+        {
+            Line($"public static global::System.Collections.Generic.IReadOnlyList<{P}UniqueKey<{RootName}>> UniqueKeys {{ get; }} = [];");
+            return;
+        }
         Line($"public static global::System.Collections.Generic.IReadOnlyList<{P}UniqueKey<{RootName}>> UniqueKeys {{ get; }} =");
         Line("[");
         _indent++;

@@ -765,7 +765,7 @@ var rebuild = await store.RebuildUniqueClaims<Component>(ct);   // once, for str
 
 | Proposal (request) | Decision | Why |
 |---|---|---|
-| a declaration on the aggregate, the generator emits the extraction | `[Unique(params string[] members)]` with `Name`, `Error`, `ReleasedIn`, `Comparison`; the aggregate generator writes `public static IReadOnlyList<UniqueKey<T>> UniqueKeys` inside the partial class (members read directly, private ones too); `IAggregateRoot<T>.UniqueKeys` is a static virtual returning `[]`, so hand-written or older generated aggregates still compile | no reflection; a generic store calls `T.UniqueKeys` like `T.StreamType` |
+| a declaration on the aggregate, the generator emits the extraction | `[Unique(params string[] members)]` with `Name`, `Error`, `ReleasedIn`, `Comparison`; the aggregate generator writes `public static IReadOnlyList<UniqueKey<T>> UniqueKeys` inside the partial class (members read directly, private ones too), `= []` for a root without `[Unique]`; `IAggregateRoot<T>.UniqueKeys` is **static abstract** like `StreamType` | no reflection; a generic store calls `T.UniqueKeys`. A first version had a static virtual with the default body `=> []`: under Native AOT that body, run as shared generic code, threw `NullReferenceException` (`IAggregateRoot<T>.get_UniqueKeys` in `StoreLookups.KeysOf`) in `Tarol.Changes.AotSmoke`, `Tarol.DataProtection.AotSmoke` and `Tarol.Security.AotSmoke`, and failed checks behind the same failing commit in `Tarol.Changes.AspNetCore`, `Tarol.Jobs`, `Tarol.Messaging` and `Tarol.Messaging.Npgsql` smoke apps; all JIT tests passed, and all eight apps pass with the abstract member **[verified]**. Every aggregate is generated (`partial`, TPRM002), so the abstract member breaks no source; each generated root gains one line (the five existing snapshots) |
 | a table `unique_claims (tenant, aggregate_type, scope, key_hash, key_text, stream_id)` | **rows of the existing `lookups` table**, `lookup = 'unique:<Name>'`, `key` the normalized key (a key over 128 characters as `sha256:<hex>`) | the lookups already have exactly the guarantee asked for (C-16, P-8): claimed by an `INSERT … ON CONFLICT` guarded by the commit's first event, in its transaction; moved when the key changes; released for `null`; deleted with the stream by the retention; a dictionary under the commit lock in memory. A second mechanism would duplicate all of it, and needs a schema version; this needs none |
 | the claim is written in the same transaction as the events, both stores behave the same | unchanged lookup paths in both stores; one contract (`UniqueClaimsContract`, 12 tests) runs on the in-memory store, the Npgsql store and the sealing Npgsql store | — |
 | a violated claim fails the commit with `Error.Conflict(code)` | `UniqueKey<T>.Taken(key)`: `Error.Conflict(Error, "<Name>: <parts joined by ' / '>")`; default code `<Root>.<Members>Taken` (a field `_code` counts as `Code`) | a code per key, as the request's examples; the detail names the key (as `Lookup.Taken` does) |
@@ -787,8 +787,8 @@ The change pipeline needed no change: `Append`'s violation is returned as it is,
 * **New**: `UniqueAttribute` (`Members`, `Name`, `Error`, `ReleasedIn`, `Comparison`), `UniqueComparison` (`Ordinal`,
   `OrdinalIgnoreCase`), `UniqueKey<T>` (constructor, `Name`, `Error`, `Comparison`, `Lookup`, `KeyOf`, `Normalize`, `Taken`),
   `UniqueKey` (`Separator`, `LookupPrefix`, `Compose`, `Part<TValue>` hidden for generated code),
-  `IAggregateRoot<TSelf>.UniqueKeys` (static virtual, default empty).
-* **Generator**: `UniqueKeys` on a root with a valid `[Unique]`; nothing new otherwise (every existing snapshot unchanged).
+  `IAggregateRoot<TSelf>.UniqueKeys` (static abstract: an implementation of the interface outside the generator must add it).
+* **Generator**: `UniqueKeys` on every root (`= []` without `[Unique]`; one more line in each existing aggregate snapshot).
   **TPRM037** (error) for an invalid declaration, which generates nothing.
 
 `Tarol.Persistence`:
@@ -863,3 +863,10 @@ None.
   be a new `UniqueComparison` value.
 * **Rebuild of a large type** loads every stream into memory once; paging it (with the lock held) is possible if a type grows
   beyond what one process loads comfortably.
+
+### 28.8 Verification (SDK 11.0.100, 2026-12-05) **[verified]**
+
+`dotnet build Tarol.slnx` (0 warnings, warnings as errors), `dotnet format Tarol.slnx --verify-no-changes`, `dotnet test
+--solution Tarol.slnx` with Docker (PostgreSQL 17 by Testcontainers), on main after #153: **2533 passed, 0 failed**; `eng/aot-smoke.sh` with
+`TAROL_PG`: 30 apps, 0 IL warnings each, all checks pass (broker and search-engine checks skip without their services);
+`eng/verify-packages.sh`: OK (27 package consumers).
