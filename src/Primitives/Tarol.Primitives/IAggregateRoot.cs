@@ -42,6 +42,12 @@ public interface IAggregateRoot<TSelf> : IAggregateRoot
     /// </summary>
     static virtual bool PerTenant => false;
 
+    /// <summary>
+    /// The keys declared with <see cref="UniqueAttribute"/>, in declaration order: the store claims each in the commit
+    /// (C-16). Generated for a root with <c>[Unique]</c>; empty otherwise.
+    /// </summary>
+    static virtual IReadOnlyList<UniqueKey<TSelf>> UniqueKeys => [];
+
     /// <summary>The stream type and every concrete event with its stored alias, version and CLR type, for an event codec.</summary>
     static abstract EventCatalog EventTypes { get; }
 

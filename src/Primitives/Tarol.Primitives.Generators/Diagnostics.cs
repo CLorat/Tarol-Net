@@ -263,6 +263,12 @@ internal static class Diagnostics
         description: "The System.Text.Json generator also generates every type reached through the members of a listed type (properties, elements, derived types). The code fix removes the entry; one with a TypeInfoPropertyName is never reported.",
         customTags: WellKnownDiagnosticTags.CompilationEnd);
 
+    public static readonly DiagnosticDescriptor UniqueInvalid = new(
+        "TPRM037", "Unique key is invalid",
+        "[Unique] on '{0}' {1}",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
+        description: "[Unique(nameof(Member), …)] declares a key unique across the streams of an aggregate root in a tenant; the store claims it in the commit. It belongs on a root and names instance fields or properties of it that hold values (not [PersonalData], Option<T> or entity containers); ReleasedIn names states of one [Lifecycle] member; Name is unique per root. An invalid declaration generates nothing.");
+
     public static DiagnosticDescriptor ById(string id) => id switch
     {
         "TPRM001" => GeneratorFailure,
@@ -295,6 +301,7 @@ internal static class Diagnostics
         "TPRM034" => PersonalComputed,
         "TPRM035" => JsonContextMissing,
         "TPRM036" => JsonContextRedundant,
+        "TPRM037" => UniqueInvalid,
         _ => GeneratorFailure,
     };
 }

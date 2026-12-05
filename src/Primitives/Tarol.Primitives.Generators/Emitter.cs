@@ -212,6 +212,7 @@ internal sealed partial class Emitter
             Line($"/// <summary>One instance per tenant ([PerTenant]): its id is the tenant's (TN-2).</summary>");
             Line($"public static bool PerTenant => true;");
         }
+        EmitUniqueKeys();
         Line();
         Line($"/// <summary>The stream type and every concrete event with its stored alias, version and CLR type.</summary>");
         var events = _model.Events.Where(static e => !e.IsAbstract).OrderBy(static e => e.FullName, System.StringComparer.Ordinal).ToList();
@@ -248,6 +249,32 @@ internal sealed partial class Emitter
         }
 
         Line();
+    }
+
+    /// <summary>
+    /// C-16: <c>UniqueKeys</c>, one <c>UniqueKey&lt;T&gt;</c> per valid <c>[Unique]</c>, its key read from the members after the
+    /// events (inside the class, so private members are fine) and <see langword="null"/> in a release state.
+    /// </summary>
+    private void EmitUniqueKeys()
+    {
+        if (_root.Uniques.Count == 0)
+            return;
+        Line();
+        Line($"/// <summary>The keys declared with [Unique]: the store claims each in the commit.</summary>");
+        Line($"public static global::System.Collections.Generic.IReadOnlyList<{P}UniqueKey<{RootName}>> UniqueKeys {{ get; }} =");
+        Line("[");
+        _indent++;
+        foreach (var unique in _root.Uniques)
+        {
+            var parts = string.Join(", ", unique.Members.Select(static m => $"{P}UniqueKey.Part(aggregate.{m})"));
+            var key = $"{P}UniqueKey.Compose({parts})";
+            if (unique.Released.Count > 0)
+                key = $"{string.Join(" || ", unique.Released.Select(static c => "aggregate." + c))} ? null : {key}";
+            var comparison = unique.Comparison == 1 ? "OrdinalIgnoreCase" : "Ordinal";
+            Line($"new({Literal(unique.Name)}, {Literal(unique.Error)}, {P}UniqueComparison.{comparison}, static aggregate => {key}),");
+        }
+        _indent--;
+        Line("];");
     }
 
     /// <summary>A <c>PersonalShape</c> expression over <paramref name="members"/> and the <paramref name="children"/> expressions.</summary>

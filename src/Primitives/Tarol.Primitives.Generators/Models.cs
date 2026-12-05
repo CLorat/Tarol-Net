@@ -124,7 +124,9 @@ internal sealed record TypeModel(
     int RetentionDays = 0,
     bool PerTenant = false,
     // event: its audit marks (TN-64); null = every member audited
-    AuditModel? Audit = null)
+    AuditModel? Audit = null,
+    // root: its [Unique] keys (C-16)
+    EquatableArray<UniqueModel> Uniques = default)
 {
     public TypeModel WithoutLocations() => this with
     {
