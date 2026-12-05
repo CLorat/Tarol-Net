@@ -903,7 +903,7 @@ it stays `Building` (lists answer 503). A projection whose referenced projection
 host both (in one process, or in the workers that run projections).
 
 **Cycles.** `A` copying from `B` while `B` copies from `A` (or a row copying from itself) would wait on each other forever:
-the generator refuses a self-reference (TQRY005) and `ProjectionsBuilder.Add<TRow>()` throws on a cycle through several rows.
+the generator refuses a self-reference (TQRY007) and `ProjectionsBuilder.Add<TRow>()` throws on a cycle through several rows.
 
 **Erasure and retention.** A copy may hold personal data of the referenced subject, and an erasure's re-fold or a retention
 delete changes the referenced rows **without** a feed event. The referencing projection's erasure participant therefore clears
@@ -917,6 +917,87 @@ the same position, but a hidden second read model per pair, the referenced `When
 event of another stream type without changing `IProjection`. (b) A SQL join at query time: no stored column, so no index for
 the sort, and the in-memory store would need a second query engine. (c) Waiting in the store's write until the referenced
 checkpoint passes: the batch would hold its transaction open; capping the read is the same rule without the wait.
+
+### 21.2 Deliberate differences from the request
+
+* **The attribute names the referenced row, not the aggregate**: `[From<SystemRow>(nameof(System), nameof(SystemRow.Name))]`
+  instead of `[From<SoftwareSystem>(nameof(System))]`. An aggregate can have several projections and versions; the row type
+  fixes both, gives the generator the member's type at compile time (TQRY007 compares it), and lets `nameof` check the member.
+  The copied member is named explicitly (`SystemName` copies `Name`); there is no naming rule that would find it.
+* **The lookup reads the referenced table at the same position or later**, not exactly at it (§21.1).
+* **Chains of copies** (a link copying its component's copy of the system's name) are kept in step, which the request did not
+  ask for but its "link: Webshop/shop-api → CRM/crm-api" needs: found while testing, a system rename left the link stale,
+  because the component rows changed on a system event and the link projection saw no component event. The host now expands
+  the referenced streams through the chain (`IReadModelStore.Referencing` finds the intermediate rows by their reference
+  column). A reference that is itself a copy is refused (TQRY007): the order in which the two copies apply would decide the
+  value.
+* **Npgsql re-copies in C#, not with one `UPDATE … SET col = (SELECT …)`**: the row is also stored as `jsonb`, whose property
+  names come from the application's `JsonSerializerOptions` (naming policy, `[JsonPropertyName]`), so a SQL `jsonb_set` could
+  write the wrong key. The batch reads the referencing rows `FOR UPDATE` through a `(tenant, reference)` index and rewrites
+  only those whose value differs (one `SELECT`, one upsert per batch), in the batch transaction.
+
+### 21.3 Public API (all additions)
+
+| Package | API | Role |
+|---|---|---|
+| `Tarol.Queries` | `FromAttribute<TFrom>(reference, member)` (`Reference`, `Member`) | declares a copy on a property or positional parameter |
+| | `IProjection<TRow>.Copies` (static virtual, default empty; generated) | the copies of a row |
+| | `ProjectionCopy<TRow>` (`Member`, `Reference`, `Column`, `ReferenceColumn`, `FromName`, `FromVersion`, `FromStreamType`, `ReferenceOf`), `ProjectionCopy<TRow, TFrom, TValue>` (constructor for generated code) | the descriptor of one copy; delegates, no reflection |
+| | `ProjectionCopies<TRow>` (`Any`, `Load`, `Apply`, `References`, `Clear`, `Cap`, `ThrowOnCycle`) | what the stores, the host and the eraser call |
+| | `ProjectionBatch<TRow>.Referenced` (init, default empty) | the referenced rows a batch's events may have changed |
+| | `IReadModelStore<TRow>.ReadModels` (default `null`), `.ClearCopies(referenced, ct)` (default: 0 without copies, else `NotSupportedException`), `.Referencing(column, referenced, ct)` (default `NotSupportedException`) | default interface members, so other stores still compile |
+| | `InMemoryReadModelStore<TRow>.ReadModels` (init), `.ClearCopies`, `.Referencing` | |
+| | `ProjectionTest<TRow>.Models`, `.Referenced` | the test's `InMemoryReadModels`; the hosts of the referenced projections |
+| `Tarol.Queries.Npgsql` | `NpgsqlReadModelStore<TRow>.ReadModels` (init), `.ClearCopies`, `.Referencing` | |
+| generator | TQRY007 | a `[From]` the store cannot keep in step (TQRY005 and TQRY006 are the list endpoints' diagnostics, in `Tarol.Changes.AspNetCore`) |
+
+### 21.4 Behaviour changes
+
+* A row with `[From]` members: its host reads the feed no further than the lowest checkpoint of the projections it copies
+  from; a batch cut there is `Current` when they all are. Without such members nothing changes (the cap is `null`).
+* `ProjectionHost<TRow>.Prepare` throws `InvalidOperationException` for a row with copies over a store whose `ReadModels` is
+  `null` (`new InMemoryReadModelStore<TRow>()`), and on a cycle; `ProjectionsBuilder.Add<TRow>()` throws on a cycle.
+* `InMemoryReadModels` and `NpgsqlReadModels` set `ReadModels` on the stores they create.
+* `ProjectionTest<TRow>` creates its store through an `InMemoryReadModels` (`ReadModels` is still the
+  `InMemoryReadModelStore<TRow>`), hosts the referenced projections and catches them up first.
+* `ProjectionEraser<TRow>` of a row with copies fills the copies of re-folded rows before `Replace`, and clears the copies of
+  erased (`Forget`, `ForgetTenant`) or deleted (`Deleted`) streams of the referenced aggregates.
+* The Npgsql read table of a row with copies gets an index `rm_<name>_v<n>_r<i> (tenant, <reference>)`.
+
+### 21.5 Tests **[verified]**
+
+| Project | Tests | Covers |
+|---|---:|---|
+| `Tarol.Queries.Tests` | +13 (`CopyTests`) | the descriptor; a rename reaches every component; a component created before its system is filled later; a move copies the other name; the tenant; the cap; a rebuild gives the same rows; sort and filter by the copy; a chain (links); retention and erasure clear; a store that cannot copy; a cycle |
+| `Tarol.Queries.Generators.Tests` | +16 | the snapshot (`copies`: a positional and a body member, a nullable copy, two references), it compiles without warnings; two valid copies; TQRY007: 12 cases |
+| `Tarol.Queries.Npgsql.IntegrationTests` | +5 (`CopyTests`) | a rename rewrites column and `doc` in the batch, the index; a component before its system; sort, filter and set on the copy answer like the in-memory store; a rebuild (another schema, batch 2, two tenants) gives the same rows; a chain and `ClearCopies` |
+| AOT smoke | +1 each | `Tarol.Queries.AotSmoke` (in memory) and `Tarol.Queries.Npgsql.AotSmoke` (PostgreSQL): a copy follows a rename |
+
+Red without the change **[verified]**, each mechanism switched off on its own:
+
+| Switched off | Failing |
+|---|---|
+| the re-copy of referencing rows (in-memory store) | `Renaming_a_system_renames_it_in_every_component_row`, `A_component_created_before_its_system_…`, `Rebuilding_the_projection_gives_the_same_rows`, `A_link_copies_through_a_chain_…` |
+| the re-copy in the Npgsql batch | the Npgsql `Renaming_a_system_updates_the_components_rows_in_the_batch`, `A_component_created_before_its_system_…`, `Rebuilding_…`, `A_chain_reaches_the_links_…` |
+| filling the batch's rows (Npgsql) | the Npgsql `Rebuilding_the_projection_gives_the_same_rows` |
+| the cap | `The_host_never_reads_past_the_projection_it_copies_from` |
+| the chain expansion | `A_link_copies_through_a_chain_of_two_projections` (found this way, §21.2) |
+| clearing on erasure and retention | `Retention_of_a_referenced_stream_clears_the_copy`, `Erasing_a_referenced_stream_clears_the_copy_…` |
+
+### 21.6 Skill evaluation checklist (`tarol-queries`, copies)
+
+| Task | Expected API | Mistakes to avoid |
+|---|---|---|
+| a component list showing its system's name, sortable | `[From<SystemRow>(nameof(System), nameof(SystemRow.Name))] [Sort] public string SystemName { get; init; } = "";`, a new `Version`, `p.Add<SystemRow>().Add<ComponentRow>()` | a `When(SoftwareSystem.Renamed)` on the component row (TQRY003); joining two lists in the client; hosting only the component projection (it stays at the start) |
+| a link list "Webshop/shop-api → CRM/crm-api" | `[From<ComponentRow>(nameof(From), nameof(ComponentRow.SystemName))]` and `… nameof(ComponentRow.Name)` | copying the system id into the link and then a second copy through it (TQRY007) |
+| test it without a database | `ProjectionTest<ComponentRow>.Create()`: the systems host comes with it | `new InMemoryReadModelStore<ComponentRow>()` with a hand-made host (`InvalidOperationException`) |
+
+`tarol-queries` grows to 9.7 KB (over the 8 KB guide, as `tarol-queries-npgsql` at 8.4 KB): the copies need their rules
+next to the projection rules they change.
+
+### 21.7 Suppressions and analyzer configuration
+
+None.
 
 ## Tatalu round 3
 

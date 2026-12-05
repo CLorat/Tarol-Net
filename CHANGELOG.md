@@ -6,6 +6,23 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Tarol Atlas 03: columns copied from a referenced row (docs/migration/queries.md §21)
+
+#### Added
+
+* `Tarol.Queries`: `[From<TRow>(reference, member)]` on a row member copies a member of another projection's row, found through
+  a `Guid` reference column, and keeps it in step (a rename re-copies into every referencing row in the same batch; chains
+  included). The copy is a column (filters, sorts). `IProjection<TRow>.Copies`, `ProjectionCopy<TRow>`,
+  `ProjectionCopy<TRow, TFrom, TValue>`, `ProjectionCopies<TRow>`, `ProjectionBatch<TRow>.Referenced`,
+  `IReadModelStore<TRow>.ReadModels` / `ClearCopies` / `Referencing` (default members), `ProjectionTest<TRow>.Models` / `Referenced`.
+* TQRY007: a `[From]` the store cannot keep in step.
+* `Tarol.Queries.Npgsql`: the re-copy in the batch transaction, an index `(tenant, reference)` per reference column.
+
+#### Changed
+
+* A projection with copies never reads the feed past the projections it copies from; host both. An erasure or retention of a
+  referenced stream clears the copy. Upgrade: additive; adding a `[From]` member needs a new `Version`.
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
