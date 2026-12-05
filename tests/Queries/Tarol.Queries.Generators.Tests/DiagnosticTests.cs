@@ -167,4 +167,45 @@ public sealed class DiagnosticTests
             [Projection("rows")] public sealed partial record Row(Guid Id, int[] Tags, long Version, System.Collections.Generic.List<string> Names)
             { public static Row When(Order.Opened e, RecordedEvent r) => new(r.StreamId, [], 0, []); }
             """).ShouldBeEmpty();
+
+    // Tarol Atlas 03: [From<TFrom>] (TQRY005)
+    private const string Referenced = """
+        [Projection("customers")] public sealed partial record CustomerRow(Guid Id, string Name, int Visits)
+        { public static CustomerRow When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, "", 0); }
+        [Projection("customer-entities", PerEntity = true)] public sealed partial record LineRow(Guid Id, string Name)
+        { public static LineRow When(Line.Added e, RecordedEvent r) => new(r.Event.EntityId, ""); }
+        [Projection("customer-sums", Sql = true)] public sealed partial record SumRow(Guid Id, string Name);
+
+        """;
+
+    private static string Copy(string member, string reference = "Guid Customer")
+        => Referenced + "[Projection(\"rows\")] public sealed partial record Row(Guid Id, " + reference + ")\n{ " + member
+           + "\n public static Row When(Order.Opened e, RecordedEvent r) => new(r.StreamId, default); }";
+
+    [Fact]
+    public void A_copy_has_no_diagnostics()
+        => Diagnose(Copy("[From<CustomerRow>(nameof(Customer), nameof(CustomerRow.Name))] [Sort] public string CustomerName { get; init; } = \"\";")).ShouldBeEmpty();
+
+    [Fact]
+    public void A_copy_through_a_nullable_reference_has_no_diagnostics()
+        => Diagnose(Copy("[From<CustomerRow>(nameof(Customer), nameof(CustomerRow.Visits))] public int Visits { get; init; }", "Guid? Customer")).ShouldBeEmpty();
+
+    [Theory]
+    [InlineData("[From<CustomerRow>(nameof(Customer), nameof(CustomerRow.Visits))] public string Visits { get; init; } = \"\";", "is int, the member string; the types must be the same")]
+    [InlineData("[From<CustomerRow>(nameof(Customer), \"Missing\")] public string Name { get; init; } = \"\";", "'Missing' is no public member of CustomerRow")]
+    [InlineData("[From<CustomerRow>(\"Owner\", nameof(CustomerRow.Name))] public string Name { get; init; } = \"\";", "'Owner' is no member of Row")]
+    [InlineData("[From<CustomerRow>(nameof(Id), nameof(CustomerRow.Name))] public string Name { get; init; } = \"\";", "must be a Guid or Guid? column of Row")]
+    [InlineData("[From<CustomerRow>(nameof(Customer), nameof(CustomerRow.Name))] public string Name { get; } = \"\";", "needs a public init or set accessor")]
+    [InlineData("[From<CustomerRow>(nameof(Customer), nameof(CustomerRow.Name))] public string Name => \"\";", "needs a public init or set accessor")]
+    [InlineData("[From<LineRow>(nameof(Customer), nameof(LineRow.Name))] public string Name { get; init; } = \"\";", "has a row per entity (PerEntity = true)")]
+    [InlineData("[From<SumRow>(nameof(Customer), nameof(SumRow.Name))] public string Name { get; init; } = \"\";", "is an SQL projection's row (Sql = true)")]
+    [InlineData("[From<Order>(nameof(Customer), \"Closed\")] public bool Closed { get; init; }", "Order is not a [Projection] row")]
+    [InlineData("[From<Row>(nameof(Customer), nameof(Customer))] public Guid Other { get; init; }", "a row cannot copy from its own projection")]
+    public void TQRY005_a_copy_the_store_cannot_keep(string member, string message)
+        => Message(Copy(member), "TQRY005").ShouldContain(message);
+
+    [Fact]
+    public void TQRY005_a_reference_that_is_not_a_guid()
+        => Message(Copy("[From<CustomerRow>(nameof(Customer), nameof(CustomerRow.Name))] public string Name { get; init; } = \"\";", "string Customer"), "TQRY005")
+            .ShouldContain("the reference 'Customer' must be a Guid or Guid? column of Row");
 }

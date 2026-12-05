@@ -13,6 +13,14 @@ public sealed class SnapshotTests
         => string.Join("\n", GeneratorTestHost.Diagnose(Sources.Projections).Select(d => d.ToString())).ShouldBeEmpty();
 
     [Fact]
+    public void Copies_get_their_descriptors()
+        => Snapshot.Match("copies", GeneratorTestHost.Run(GeneratorTestHost.Compile(GeneratorTestHost.Domain, Sources.Copies)));
+
+    [Fact]
+    public void The_generated_copies_compile_without_warnings()
+        => string.Join("\n", GeneratorTestHost.Diagnose(Sources.Copies).Select(d => d.ToString())).ShouldBeEmpty();
+
+    [Fact]
     public void An_assembly_without_projections_gets_nothing()
         => GeneratorTestHost.Run(GeneratorTestHost.Compile(GeneratorTestHost.Domain)).GetRunResult().GeneratedTrees.ShouldBeEmpty();
 }
