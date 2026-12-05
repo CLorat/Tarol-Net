@@ -46,6 +46,20 @@ public sealed record AuctionsByDay(DateOnly? EndsOn, TimeOnly? EndsAtTime, DaySo
 public sealed record AuctionsBetween([AtLeast(nameof(AuctionRow.EndsOn))] DateOnly? From, [AtMost(nameof(AuctionRow.EndsOn))] DateOnly? Until,
     [AtLeast(nameof(AuctionRow.HighestBid))] decimal? MinBid, DaySort Sort = DaySort.EndsOn) : IQuery<AuctionRow>;
 
+/// <summary>N-19: the words of an auction's title as an array column, found by a set filter from the query string.</summary>
+[Projection("auction-words")]
+public sealed partial record AuctionWordsRow(Guid Id, string Title, string Seller, string[] Words, AuctionStatus Status, [Sort] DateTimeOffset EndsAt)
+{
+    public static AuctionWordsRow When(Auction.Opened e, RecordedEvent r)
+        => new(r.StreamId, e.Title, e.Seller, e.Title.Split(' ', StringSplitOptions.RemoveEmptyEntries), AuctionStatus.Open, e.EndsAt);
+
+    public AuctionWordsRow When(Auction.Closed e) => this with { Status = AuctionStatus.Closed };
+}
+
+/// <summary>N-19: ?words=a&amp;words=b shares a word with the title; ?status=Open&amp;status=Closed is one of the statuses.</summary>
+[Endpoint("GET /auctions/by-words")]
+public sealed record AuctionsByWords(string[]? Words, IReadOnlyList<AuctionStatus>? Status, string? Seller) : IQuery<AuctionWordsRow>;
+
 /// <summary>A seller's auctions from the route.</summary>
 [Endpoint("GET /sellers/{seller}/auctions")]
 public sealed record SellerAuctions(string Seller, AuctionSort Sort = AuctionSort.HighestBid) : IQuery<AuctionRow>;
