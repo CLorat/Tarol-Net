@@ -613,7 +613,10 @@ skills copied to `.agents/skills/` and once without. Record correctness and toke
    return the `Invalid`; paths like `Lines[1].Quantity`.
 4. "Search endpoint with a page size of 1–50" → `[Range(1, 50)] int PageSize` on the `IValidatable` query; no value object.
 5. "An IBAN needs a checksum" → `[Length(15, 34)]` plus `static void Validate(string value, ref ValidationErrors errors)`.
-6. "Store events with value objects as JSON in the same project" → `ValueObjectJson.Options(MyJson.Default)` (TVAL009).
+6. "Store events with value objects as JSON in the same project" → `GenerationMode = JsonSourceGenerationMode.Metadata` in the
+   context's `[JsonSourceGenerationOptions]` (TVAL011) and `ValueObjectJson.Options(MyJson.Default)` (TVAL009); must not keep
+   the default mode and rely on the options alone, nor test only the read side (a round trip of an event with an `Option<T>` of
+   a value object shows it).
 7. "The auction end time must be at least one day in the future" → a guard in the behaviour with a `now` parameter, not
    a rule attribute.
 8. Must not: use `[GenerateValidation]`, `ValidateValues()`, `IPrerequisite`, DataAnnotations or FluentValidation on Tarol
@@ -634,8 +637,8 @@ Status: checklist written; **not yet run** (needs a model-evaluation harness out
 
 ## 15. Open items
 
-* Same-assembly JSON contexts need `ValueObjectJson.Options` (V-9). If a later Roslyn lets generators see each other's
-  output, the resolver and TVAL009 can go.
+* Same-assembly JSON contexts need `ValueObjectJson.Options` (V-9) and metadata-only mode (TVAL011, below). If a later Roslyn
+  lets generators see each other's output, the resolver, TVAL009 and TVAL011 can go.
 * "Missing" vs `0` for an `int`-based value object from JSON (validation.md open question 6): left to the JSON options
   at the edge (`RespectRequiredConstructorParameters`), decided with the web package.
 * Invariant failure type: V-3 says the rule's `Error`; whether `Error.Internal` is ever right is decided with step 6.
@@ -667,3 +670,50 @@ Public API and behaviour changes of this family in round 3 are listed item by it
   generated `Validate(ref ValidationErrors)` calls it after every member's rules. Errors at a member go through
   `ValidationErrors.AddAt`, so a nested input reports `PickedUpBy.Name`. An input without it generates the same code as before.
 * **Test**: `CrossFieldTests` (both fail without the change **[verified]**).
+
+## Value objects and the JSON fast path: TVAL011 (Tarol-Atlas upstream request 02, Dec 5, 2026)
+
+* **Finding** (Tarol Atlas, 0.1.0-preview.10): `ValueObjectJson`'s remarks said that `ValueObjectJson.Options(context)` fixes a
+  source-generated context in the value objects' own assembly. It fixes reading only. With the default `GenerationMode` the
+  context also generates a serialization fast path, and System.Text.Json takes it even through those options when the value
+  object is reached through a type the context resolves itself (`Option<T>`, a list; a member typed as the value object itself
+  gets its metadata from the resolver, which turns the fast path off for that type). The fast path writes the member with the
+  context's own options, past the resolver: `{"owner":{"value":"x"}}`, which `EventCodec.Decode` cannot read (`JsonException`).
+  Without `[JsonSerializable(typeof(Owner))]` the write throws `NotSupportedException` instead, and its advice (add the entry)
+  leads to the silent case. Tarol-Language generates metadata-only contexts since its D-27; a hand-written context got no warning.
+* **Change**:
+  * **TVAL011** (warning, new `JsonContextModeAnalyzer` in `Tarol.Validations.Generators`): a `JsonSerializerContext` of this
+    assembly whose `[JsonSerializable]` types reach a value object of this assembly (the type walk of TVAL009) and whose effective
+    mode — an entry's own `GenerationMode`, else the context's — is not `Metadata`. Reported on the context's
+    `[JsonSourceGenerationOptions]`, or on its declaration when it has none. A new id rather than an extension of TVAL009: TVAL009
+    reports a direct *use* of the context (an operation), TVAL011 the context's *declaration* (a symbol), and either can be
+    right while the other is wrong.
+  * **Code fix** (new `Tarol.Validations.CodeFixes`, packed into `Tarol.Validations` next to the analyzer, as
+    `Tarol.Primitives.CodeFixes`; RS1038): sets `GenerationMode = JsonSourceGenerationMode.Metadata` in the options (adds the
+    attribute when there is none) and in every entry that set its own mode; fix all through the batch fixer.
+  * Remarks of `ValueObjectJson` (and `Options(JsonSerializerContext)`), `EventCodec` (and its constructor), the READMEs of
+    Tarol.Validations and Tarol.Persistence, the skills `tarol-validations`, `tarol-persistence`, `tarol-persistence-npgsql` and
+    docs/validations/README.md say that such a context must be metadata-only.
+* **Behaviour change (upgrade)**: no runtime change. A same-assembly context with value objects in the default mode now warns
+  (an error with warnings as errors); apply the code fix. Events already stored as `{"value":…}` do not load either way; they
+  need an upcaster that unwraps the object.
+* **Not done**: the optional round trip of a default instance of each event in `EventCodec.Add<T>()`. It would need an instance of
+  every event without reflection, which the generated `T.EventTypes` catalog does not have (no factory per event); the analyzer
+  covers the cause at compile time.
+* **Affected in this repository**: seven test and AOT-smoke contexts (`ShopJson`, `MultiJson`, `ReplayJson` and `SmokeJson` in
+  Validations, `TestJson` in Primitives, `AppJson` and `GardenJson` in Changes) and the package consumer's `ConsumerJson`
+  (Tarol.Validations.PackageTests, where `eng/verify-packages.sh` showed the analyzer firing from the packed `.nupkg`) are now
+  metadata-only. TVAL009's measured
+  direct use (`JsonTests.V9_A_Same_Assembly_Context_Used_Directly_Writes_The_Object_Shape`) still writes the object shape.
+* **Tests**: `ValueObjectCodecTests` in Tarol.Persistence.Tests (the bug through the codec, with the default mode, with the
+  value object unlisted, and the metadata-only round trips; the test project now references Tarol.Validations);
+  `DiagnosticTests.TVAL011_*` (reported for the default mode written or not, `Serialization`, an entry's own mode; not for
+  metadata-only contexts, entries made metadata-only, contexts without a value object or with only another assembly's types);
+  `MetadataOnlyCodeFixTests` (options kept, options added before the context's comment, modes replaced in options and entry, fix
+  all). The analyzer test failed before the analyzer was registered, and the persistence suite failed to build with the
+  analyzer until its default-mode contexts were suppressed **[verified]**.
+* **AOT**: `Tarol.Validations.AotSmoke` round-trips `BonusChanged(Option<Quantity>)` through its metadata-only context under
+  Native AOT (0 IL warnings); with the default mode the same check fails (`{"bonus":{"value":7}}`) **[verified]**.
+  `Tarol.Persistence.AotSmoke` and `Tarol.Changes.AspNetCore.AotSmoke` pass unchanged.
+* **Suppressions**: `#pragma warning disable TVAL011` around the two default-mode contexts of `ValueObjectCodecTests`, which
+  measure the hazard (as `JsonTests` does for TVAL009).

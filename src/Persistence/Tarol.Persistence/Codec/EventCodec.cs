@@ -9,8 +9,11 @@ namespace Tarol.Persistence;
 /// <summary>
 /// Turns an aggregate's events into stored (alias, version, JSON payload) and back, from the generated
 /// <c>T.EventTypes</c> catalog and the JSON options of your <c>JsonSerializerContext</c>. No reflection: payloads go
-/// through the options' source-generated metadata, so list every event with <c>[JsonSerializable]</c> and put
-/// <c>ValueObjectJson.Resolver</c> first (<c>ValueObjectJson.Options(AppJson.Default)</c>).
+/// through the options' source-generated metadata, so list every event with <c>[JsonSerializable]</c>. When events hold value
+/// objects of the context's own assembly, make the context metadata-only
+/// (<c>[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]</c>, TVAL011) and put
+/// <c>ValueObjectJson.Resolver</c> first (<c>ValueObjectJson.Options(AppJson.Default)</c>). With the default mode the context's
+/// serialization fast path writes such a value object as <c>{"value":…}</c> past the resolver, and the codec cannot read it back.
 /// <code>
 /// var codec = new EventCodec(ValueObjectJson.Options(AppJson.Default))
 ///     .Add&lt;Auction&gt;()                      // throws now if an event has no JSON metadata
@@ -28,7 +31,10 @@ public sealed class EventCodec
     private volatile Tables _tables = new([], [], [], [], [], [], [], []);
 
     /// <summary>Creates a codec over <paramref name="options"/> (made read-only).</summary>
-    /// <param name="options">The JSON options of the payloads, with <c>ValueObjectJson.Resolver</c> first when events hold value objects.</param>
+    /// <param name="options">
+    /// The JSON options of the payloads, with <c>ValueObjectJson.Resolver</c> first and a metadata-only context when events hold value
+    /// objects of the context's assembly.
+    /// </param>
     public EventCodec(JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

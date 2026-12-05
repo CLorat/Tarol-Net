@@ -15,9 +15,29 @@ namespace Tarol.Validations;
 ///         <c>ValueJsonConverter</c> that reads <b>without validation</b>, so old events always load. The type carries a
 ///         <c>[JsonConverter]</c> attribute, which reflection and source-generated contexts in <b>other</b> assemblies see.
 ///         A source-generated <see cref="JsonSerializerContext" /> in the <b>same</b> assembly does not (source generators
-///         do not see each other's output) and would write <c>{"value":40}</c>; put <see cref="Resolver" /> first in its
-///         options with <see cref="Options(JsonSerializerContext)" /> (TVAL009 points at the direct use).
+///         do not see each other's output) and would write <c>{"value":40}</c>. Such a context needs two things:
 ///     </para>
+///     <list type="number">
+///         <item>
+///             <c>GenerationMode = JsonSourceGenerationMode.Metadata</c> in its <c>[JsonSourceGenerationOptions]</c> (TVAL011).
+///             The default mode also generates a serialization fast path, which System.Text.Json takes even with the options
+///             below when a value object is reached through a type the context resolves itself (an <c>Option&lt;T&gt;</c>, a
+///             list): it writes that member with the context's own options, past <see cref="Resolver" />, as
+///             <c>{"value":40}</c>, and the event cannot be read back.
+///         </item>
+///         <item>
+///             <see cref="Resolver" /> first in its options, with <see cref="Options(JsonSerializerContext)" /> (TVAL009 points
+///             at a direct use of the context), for reading and for metadata-based writing.
+///         </item>
+///     </list>
+///     <code>
+///     [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, GenerationMode = JsonSourceGenerationMode.Metadata)]
+///     [JsonSerializable(typeof(OrderPlaced))]
+///     public partial class ShopJson : JsonSerializerContext;
+///
+///     var options = ValueObjectJson.Options(ShopJson.Default);
+///     </code>
+///     <para>A context in another assembly than its value objects sees their converters and needs neither.</para>
 ///     <para>Generated code registers each converter from a module initializer; registration is AOT-safe.</para>
 /// </remarks>
 public static class ValueObjectJson
@@ -28,7 +48,10 @@ public static class ValueObjectJson
     public static IJsonTypeInfoResolver Resolver { get; } = new ValueObjectResolver();
 
     /// <summary>A copy of <paramref name="context" />'s options with <see cref="Resolver" /> first in the resolver chain.</summary>
-    /// <param name="context">A source-generated context.</param>
+    /// <param name="context">
+    ///     A source-generated context. In the value objects' own assembly it must be metadata-only
+    ///     (<c>GenerationMode = JsonSourceGenerationMode.Metadata</c>, TVAL011): these options do not stop its fast path.
+    /// </param>
     /// <returns>New options; cache them, as with any <see cref="JsonSerializerOptions" />.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="context" /> is <see langword="null" />.</exception>
     public static JsonSerializerOptions Options(JsonSerializerContext context)

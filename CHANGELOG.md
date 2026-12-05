@@ -6,6 +6,19 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* TVAL011 (warning) and its code fix (`Tarol.Validations.CodeFixes`, packed into `Tarol.Validations`): a `JsonSerializerContext`
+  that reaches a value object of its own assembly must set `GenerationMode = JsonSourceGenerationMode.Metadata`; its default
+  fast path writes `{"value":…}` past `ValueObjectJson.Resolver`, and the event codec cannot read it back (Tarol-Atlas
+  upstream request 02; docs/migration/validations.md).
+
+### Changed
+
+* The remarks of `ValueObjectJson` and `EventCodec`, the READMEs and the `tarol-validations`, `tarol-persistence` and
+  `tarol-persistence-npgsql` skills: a same-assembly context with value objects needs metadata-only mode as well as
+  `ValueObjectJson.Options(context)`. Upgrade: such a context now warns; apply the code fix.
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline

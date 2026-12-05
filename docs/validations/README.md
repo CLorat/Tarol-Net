@@ -21,6 +21,6 @@ Concept: [docs/architecture/validation.md](../architecture/validation.md). Revie
 4. **The type says what is required; the path says where.** `Option<T>` is optional, every other member is required.
    Errors carry the input path (`Lines[1].Quantity`), a rule code (`Range`) and the limits (`1..100`).
 5. **Generated, allocation-free, AOT-ready.** The bundled generator writes the factories, checks, conversions,
-   comparisons and JSON converters; the valid path allocates nothing; nine diagnostics (TVAL001–TVAL009) catch misuse
-   at compile time, including the one JSON trap of source generators (a same-assembly context needs
-   `ValueObjectJson.Options`).
+   comparisons and JSON converters; the valid path allocates nothing; eleven diagnostics (TVAL001–TVAL011) catch misuse
+   at compile time, including the JSON trap of source generators (a same-assembly context needs
+   `GenerationMode = JsonSourceGenerationMode.Metadata` and `ValueObjectJson.Options`).
