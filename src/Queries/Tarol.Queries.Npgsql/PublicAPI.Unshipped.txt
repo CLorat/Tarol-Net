@@ -2,3 +2,4 @@
 Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.ClearCopies(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! referenced, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.ReadModels.get -> Tarol.Queries.IReadModels?
 Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.ReadModels.init -> void
+Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.Referencing(Tarol.Queries.ProjectionColumn<TRow!>! reference, System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! referenced, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>!>

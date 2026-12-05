@@ -287,6 +287,8 @@ internal static class Discovery
         var target = row.GetMembers(reference).OfType<IPropertySymbol>().FirstOrDefault(static p => !p.IsStatic);
         if (target is null)
             return (null, $"'{reference}' is no member of {row.Name}; name the member holding the referenced row's id (nameof(System))");
+        if (FromOf(target) is not null || row.InstanceConstructors.SelectMany(c => c.Parameters).Any(p => p.Name == reference && FromOf(p) is not null))
+            return (null, $"the reference '{reference}' is itself a copy; copy the referenced row's copy instead (a chain of copies is kept in step)");
         var referenceType = target.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n ? n.TypeArguments[0] : target.Type;
         if (referenceType.ToDisplayString() != "System.Guid" || columns.All(c => c.Member != reference))
             return (null, $"the reference '{reference}' must be a Guid or Guid? column of {row.Name} (the referenced row's id)");

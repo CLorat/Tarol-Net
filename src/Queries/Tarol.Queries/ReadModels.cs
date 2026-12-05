@@ -133,6 +133,19 @@ public interface IReadModelStore<TRow>
     IReadModels? ReadModels => null;
 
     /// <summary>
+    /// The keys of the rows whose <paramref name="reference"/> column (a <see cref="ColumnType.Uuid"/>) holds one of
+    /// <paramref name="referenced"/>'s ids in the same tenant: a chain of copies (a link copying its component's copy of the
+    /// system's name) finds the rows a referenced change reached (docs/migration/queries.md §21). The default throws.
+    /// </summary>
+    /// <param name="reference">The reference column.</param>
+    /// <param name="referenced">The referenced rows, as (tenant, id).</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The keys.</returns>
+    /// <exception cref="NotSupportedException">The store does not implement this.</exception>
+    ValueTask<IReadOnlyCollection<RowKey>> Referencing(ProjectionColumn<TRow> reference, IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
+        => throw new NotSupportedException($"{GetType().Name} cannot find the rows of {typeof(TRow).Name} by a reference column.");
+
+    /// <summary>
     /// Clears the copied members whose reference is one of <paramref name="referenced"/> (erased or deleted streams of a
     /// referenced aggregate, as (tenant, stream id)): an erasure or retention changes the referenced rows without a feed event
     /// (docs/migration/queries.md §21). The checkpoint does not move. The default answers 0 for a row without copies and throws

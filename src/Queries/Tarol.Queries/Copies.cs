@@ -55,6 +55,13 @@ public abstract class ProjectionCopy<TRow>
     // the projections this one copies from, transitively: a cycle would wait on itself forever
     internal abstract void Visit(List<(string Name, int Version)> path);
 
+    // the stream types whose events may change a referenced row: the referenced projection's own and, through a chain, those it copies from
+    internal abstract void StreamTypes(HashSet<string> types, HashSet<(string, int)> seen);
+
+    // the referenced rows the touched streams (by stream type) may have changed: their own streams, and through a chain the
+    // referenced rows whose own copies reference a changed row
+    internal abstract ValueTask<HashSet<RowKey>> Changed(IReadModels models, IReadOnlyDictionary<string, HashSet<RowKey>> touched, CancellationToken cancellationToken);
+
     // ProjectionTest: the referenced projection's host, and the hosts it needs in turn
     internal abstract IEnumerable<ProjectionHost> Hosts(Persistence.IEventFeed feed, IReadModels models, ProjectionOptions? options, HashSet<(string, int)> seen);
 
@@ -155,6 +162,27 @@ public sealed class ProjectionCopy<TRow, TFrom, TValue> : ProjectionCopy<TRow>
         path.RemoveAt(path.Count - 1);
     }
 
+    internal override void StreamTypes(HashSet<string> types, HashSet<(string, int)> seen)
+    {
+        if (!seen.Add((TFrom.Name, TFrom.Version)))
+            return;
+        types.Add(TFrom.StreamType);
+        foreach (var copy in TFrom.Copies)
+            copy.StreamTypes(types, seen);
+    }
+
+    internal override async ValueTask<HashSet<RowKey>> Changed(IReadModels models, IReadOnlyDictionary<string, HashSet<RowKey>> touched, CancellationToken cancellationToken)
+    {
+        var changed = touched.TryGetValue(TFrom.StreamType, out var own) ? new HashSet<RowKey>(own) : [];
+        foreach (var copy in TFrom.Copies)
+        {
+            var reached = await copy.Changed(models, touched, cancellationToken).ConfigureAwait(false);
+            if (reached.Count > 0)
+                changed.UnionWith(await models.Store<TFrom>().Referencing(copy.ReferenceColumn, reached, cancellationToken).ConfigureAwait(false));
+        }
+        return changed;
+    }
+
     internal override IEnumerable<ProjectionHost> Hosts(Persistence.IEventFeed feed, IReadModels models, ProjectionOptions? options, HashSet<(string, int)> seen)
     {
         if (!seen.Add((TFrom.Name, TFrom.Version)))
@@ -198,6 +226,30 @@ public sealed class ProjectionCopies<TRow>
 
     /// <summary>Whether <typeparamref name="TRow"/> has copies.</summary>
     public static bool Any => TRow.Copies.Count > 0;
+
+    // the stream types whose events may change a referenced row (transitively)
+    internal static readonly IReadOnlySet<string> StreamTypes = TypesOf();
+
+    private static HashSet<string> TypesOf()
+    {
+        var types = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<(string, int)> { (TRow.Name, TRow.Version) };
+        foreach (var copy in TRow.Copies)
+            copy.StreamTypes(types, seen);
+        return types;
+    }
+
+    /// <summary>The referenced rows a batch's events may have changed (<see cref="ProjectionBatch{TRow}.Referenced"/>), chains included.</summary>
+    internal static async ValueTask<IReadOnlyCollection<RowKey>> Referenced(IReadModels models, IReadOnlyDictionary<string, HashSet<RowKey>> touched,
+        CancellationToken cancellationToken)
+    {
+        var referenced = new HashSet<RowKey>();
+        if (touched.Count == 0)
+            return referenced;
+        foreach (var copy in TRow.Copies)
+            referenced.UnionWith(await copy.Changed(models, touched, cancellationToken).ConfigureAwait(false));
+        return referenced;
+    }
 
     /// <summary>
     /// Loads the referenced values of <paramref name="rows"/> and of the <paramref name="referenced"/> streams (a batch's

@@ -107,6 +107,18 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>
         return ValueTask.FromResult(changed);
     }
 
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyCollection<RowKey>> Referencing(ProjectionColumn<TRow> reference, IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(referenced);
+        cancellationToken.ThrowIfCancellationRequested();
+        var set = referenced as IReadOnlySet<RowKey> ?? referenced.ToHashSet();
+        lock (_gate)
+            return ValueTask.FromResult<IReadOnlyCollection<RowKey>>(
+                [.. _rows.Values.Where(r => reference.Value(r.Row) is Guid id && set.Contains(new RowKey(r.Key.Tenant, id))).Select(static r => r.Key)]);
+    }
+
     private IReadModels Models() => ReadModels ?? throw new InvalidOperationException(
         $"{typeof(TRow).Name} copies members of other projections' rows ([From]); create its store through InMemoryReadModels, which reads the referenced rows.");
 

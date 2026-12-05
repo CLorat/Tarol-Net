@@ -43,6 +43,7 @@ public sealed class ProjectionHost<TRow> : ProjectionHost
     /// <inheritdoc />
     protected override ValueTask Prepare(CancellationToken cancellationToken)
     {
+        ProjectionCopies<TRow>.ThrowOnCycle();
         if (ProjectionCopies<TRow>.Any && _store.ReadModels is null)
             throw new InvalidOperationException($"{typeof(TRow).Name} copies members of other projections' rows ([From]); its store must come from IReadModels "
                 + "(UseInMemoryReadModels, UseNpgsqlReadModels), which reads the referenced rows.");
@@ -63,16 +64,22 @@ public sealed class ProjectionHost<TRow> : ProjectionHost
     {
         var streamType = TRow.StreamType;
         var keys = new HashSet<RowKey>();
-        var referenced = new HashSet<RowKey>();
-        var copies = TRow.Copies;
+        var touched = new Dictionary<string, HashSet<RowKey>>(StringComparer.Ordinal);
+        var types = ProjectionCopies<TRow>.StreamTypes;
         foreach (var e in events)
         {
             if (e.StreamType == streamType && Applies(e))
                 keys.Add(KeyOf(e));
-            foreach (var copy in copies)
-                if (e.StreamType == copy.FromStreamType)
-                    referenced.Add(new RowKey(TenantOf(e), e.Event.StreamId));     // §21: the store re-copies into the rows referencing it
+            if (types.Contains(e.StreamType))                                          // §21: a referenced row may have changed
+            {
+                if (!touched.TryGetValue(e.StreamType, out var streams))
+                    touched[e.StreamType] = streams = [];
+                streams.Add(new RowKey(TenantOf(e), e.Event.StreamId));
+            }
         }
+        var referenced = touched.Count == 0 || _store.ReadModels is not { } models
+            ? []
+            : await ProjectionCopies<TRow>.Referenced(models, touched, cancellationToken).ConfigureAwait(false);
         var stored = keys.Count == 0
             ? (IReadOnlyDictionary<RowKey, Versioned<TRow>>)new Dictionary<RowKey, Versioned<TRow>>()
             : await _store.Load(keys, cancellationToken).ConfigureAwait(false);

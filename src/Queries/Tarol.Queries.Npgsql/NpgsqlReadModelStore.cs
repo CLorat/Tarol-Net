@@ -412,6 +412,33 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
         return rows;
     }
 
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyCollection<RowKey>> Referencing(ProjectionColumn<TRow> reference, IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(referenced);
+        if (referenced.Count == 0)
+            return [];
+        if (!_columns.Contains(reference) || reference.Type != ColumnType.Uuid || reference.IsArray)
+            throw new ArgumentException($"'{reference.Name}' is no uuid column of {Table}.", nameof(reference));
+        await using var command = Db.CreateCommand(
+            $"SELECT tenant, id FROM {Table} WHERE (tenant, {NpgsqlReadModelSchema.Quote(reference.Name)}) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[]))");
+        command.Parameters.Add(new NpgsqlParameter { Value = referenced.Select(static k => k.Tenant).ToArray() });
+        command.Parameters.Add(new NpgsqlParameter { Value = referenced.Select(static k => k.Id).ToArray() });
+        var keys = new List<RowKey>();
+        try
+        {
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                keys.Add(new RowKey(reader.GetGuid(0), reader.GetGuid(1)));
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UndefinedTable)
+        {
+            return [];                                                                // TN-25: no table, no rows
+        }
+        return keys;
+    }
+
     private async ValueTask ReplaceIn(List<Versioned<TRow>> rows, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
         if (rows.Count == 0)
