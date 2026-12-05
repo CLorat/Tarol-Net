@@ -21,6 +21,8 @@ description: >-
 4. The tables are generated from the row record: `NpgsqlReadModelSchema.Script<TRow>(schema)` gives the script for a
    migration tool. To change a table, raise `Version`; drop the old one later from a process that no longer uses it,
    on the registered instance: `provider.GetRequiredService<NpgsqlReadModels>().DropVersion("auction-list", 1, ct)`.
+   A `[From]` copy (skill `tarol-queries`) is kept in the batch transaction: the rows referencing a changed row are read
+   `FOR UPDATE` through a `(tenant, reference)` index and rewritten where the value differs.
 5. A list answers `Error.Unavailable` (`NpgsqlReadModelStore<TRow>.NotPreparedCode`) until a host prepared the table,
    and the checkpoint reports `ProjectionState.Building` until the projection reached the head of the feed.
 6. `UseNpgsqlReadModels(new NpgsqlReadModelOptions { PushCheckpoints = true })` in **both** the worker and the API

@@ -35,6 +35,10 @@ CREATE TABLE tarol.rm_auction_list_v1 (tenant uuid, id uuid, version bigint, tit
 CREATE INDEX rm_auction_list_v1_s3 ON tarol.rm_auction_list_v1 (tenant, ends_at, id);       -- one per [Sort]
 ```
 
+A row with a `[From]` copy also gets `CREATE INDEX rm_<name>_v<n>_r<i> ON … (tenant, <reference>)`: the batch that saw an event
+of a referenced stream reads the rows referencing it `FOR UPDATE` and rewrites the copy column and `doc` where the value differs,
+in the batch transaction.
+
 `NpgsqlReadModelSchema.Script<TRow>(schema)` returns the script (idempotent) for a migration tool; the host runs it under an
 advisory lock when it starts. Text columns are `COLLATE "C"` so pages sort as in memory.
 
