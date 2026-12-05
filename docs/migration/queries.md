@@ -999,6 +999,14 @@ next to the projection rules they change.
 
 None.
 
+### 21.8 Verification (SDK 11.0.100, 2026-12-05) **[verified]**
+
+`dotnet build Tarol.slnx` 0 warnings, 0 errors; `dotnet format --verify-no-changes` clean; `dotnet test --solution Tarol.slnx`
+with Docker: **2452 of 2452** (the first full run failed the OpenSearch, Typesense, NATS and RabbitMQ suites at 0 ms: Docker Hub
+answered the image pulls with 429; with the images pulled from a mirror those four projects passed, 21 + 21 + 19 + 30);
+`dotnet pack -c Release` + `eng/verify-packages.sh`: OK; `eng/aot-smoke.sh` with `TAROL_PG`: **30 apps**, 0 IL warnings each,
+all checks passed (the `[From]` checks of `Tarol.Queries.AotSmoke` and `Tarol.Queries.Npgsql.AotSmoke` among them).
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).
