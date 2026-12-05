@@ -86,10 +86,11 @@ public sealed partial class MessageHub : Hub
     }
 
     /// <inheritdoc />
-    public override Task OnDisconnectedAsync(Exception? exception)
+    public override async Task OnDisconnectedAsync(Exception? exception)
     {
         _connections.Remove(Context);
-        return base.OnDisconnectedAsync(exception);
+        await _connections.Presence.LeaveAll(Context.ConnectionId, ToGroup).ConfigureAwait(false);
+        await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
     }
 
     /// <summary>Receives <paramref name="topic"/>'s messages of the caller's tenant.</summary>
@@ -118,10 +119,16 @@ public sealed partial class MessageHub : Hub
     /// <returns>A task.</returns>
     /// <exception cref="HubException">The topic or key is not valid (<c>Hub.Topic</c>, <c>Hub.Key</c>), the topic is not keyed
     /// (<c>Hub.Key</c>), the tenant claim does not parse, or an authorizer refused (<c>Hub.Forbidden</c>).</exception>
+    /// <remarks>A topic with presence (<see cref="UiEventsBuilder.Presence"/>) lists the caller's user in the key's presence;
+    /// subscribing to the presence topic itself sends the caller the current list.</remarks>
     public async Task SubscribeKey(string topic, string key)
     {
         var group = await Authorized(TopicOperation.Subscribe, topic, key ?? "").ConfigureAwait(false);
         await Groups.AddToGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted).ConfigureAwait(false);
+        if (_options.PresenceFor(topic) is { } presence && User() is { } user)
+            await _connections.Presence.Join(Context.ConnectionId, new(Tenant(), presence.Topic, key!), user.Id, user.Name, ToGroup).ConfigureAwait(false);
+        if (_options.EventOf(topic) is { PresenceOf: not null })
+            await _connections.Presence.Current(new(Tenant(), topic, key!), ToCaller).ConfigureAwait(false);
     }
 
     /// <summary>Stops receiving <paramref name="key"/> of <paramref name="topic"/> (no authorization: it only narrows).</summary>
@@ -129,11 +136,14 @@ public sealed partial class MessageHub : Hub
     /// <param name="key">The key.</param>
     /// <returns>A task.</returns>
     /// <exception cref="HubException">The topic or key is not valid, or the tenant claim does not parse.</exception>
-    public Task UnsubscribeKey(string topic, string key)
+    public async Task UnsubscribeKey(string topic, string key)
     {
         Valid(topic);
         ValidKey(key);
-        return Groups.RemoveFromGroupAsync(Context.ConnectionId, Group(Tenant(), topic, key), Context.ConnectionAborted);
+        var tenant = Tenant();
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, Group(tenant, topic, key), Context.ConnectionAborted).ConfigureAwait(false);
+        if (_options.PresenceFor(topic) is { } presence)
+            await _connections.Presence.Leave(Context.ConnectionId, new(tenant, presence.Topic, key), ToGroup).ConfigureAwait(false);
     }
 
     /// <summary>Sends <paramref name="data"/> to the subscribers of <paramref name="topic"/> in the caller's tenant, the caller included.</summary>
@@ -181,6 +191,25 @@ public sealed partial class MessageHub : Hub
             throw HubErrors.Exception(HubErrors.Forbidden, $"{operation} {topic} {key}");
         }
         return Group(tenant, topic, key);
+    }
+
+    private UiPresenceUser? User()
+    {
+        var id = Context.User?.FindFirst(_options.SubjectClaim)?.Value ?? Context.UserIdentifier;
+        return string.IsNullOrEmpty(id) ? null : new UiPresenceUser(id, Context.User?.Identity?.Name);
+    }
+
+    private Task ToGroup(PresencePlace place, UiPresence presence, long revision)
+        => Clients.Group(Group(place.Tenant, place.Topic, place.Key)).SendAsync(MessageMethod, PresenceMessage(place, presence, revision), CancellationToken.None);
+
+    private Task ToCaller(PresencePlace place, UiPresence presence, long revision)
+        => Clients.Caller.SendAsync(MessageMethod, PresenceMessage(place, presence, revision), Context.ConnectionAborted);
+
+    private PushedMessage PresenceMessage(PresencePlace place, UiPresence presence, long revision)
+    {
+        var now = _time.GetUtcNow();
+        return new PushedMessage(place.Topic, Guid.CreateVersion7(now), 1, Subject: null, now, Message.SystemOf(place.Topic),
+            JsonSerializer.SerializeToElement(presence, SignalRJson.Default.UiPresence), revision, Position: null, Key: place.Key);
     }
 
     private Option<Id<ITenant>> Tenant()
@@ -233,8 +262,15 @@ public sealed class HubConnections : IDisposable
     /// <summary>How many connections are open.</summary>
     public int Count => _open.Count;
 
+    /// <summary>Who is subscribed to the keys of topics with presence (on this node).</summary>
+    internal UiPresenceTracker Presence { get; } = new();
+
     /// <inheritdoc />
-    public void Dispose() => _stopping.Dispose();
+    public void Dispose()
+    {
+        _stopping.Dispose();
+        Presence.Dispose();
+    }
 
     internal void Add(HubCallerContext context)
     {

@@ -92,7 +92,11 @@ await events.Publish(new SessionChanged(sessionId, revision, author, changed), k
 * **Tenants**: `Publish(…, tenant: id)` reaches `<tenant>/…`; without a tenant (a single-tenant app) the callers without a
   `tenant` claim. `o.TenantClaim = null` (`e.Hub.TenantClaim`) ignores a `tenant` claim that is not a Tarol tenant.
 * **With `PushToUi`** in the same app (any order): one hub, one `UiPushOptions`, one set of rules, one `x-tarol-topics`.
-* **Not here**: presence (who is subscribed), durable delivery or replay of missed events (re-read over HTTP after a
+* **Presence** (who is in a session): `e.Presence("session-presence", of: "session-changed")`. A user is in a key while
+  subscribed to the keyed topic for it; a subscriber of the presence topic gets the current list (`UiPresence { users: [{ id,
+  name }] }`, id from `sub`, name from `Identity.Name`), then the whole list again when a user's first connection joins or its
+  last leaves. Authorized as any keyed topic; published by the hub only; per process.
+* **Not here**: durable delivery or replay of missed events (re-read over HTTP after a
   reconnect), a backplane for several processes.
 
 ## Topics in the OpenAPI document (`x-tarol-topics`)
@@ -117,7 +121,8 @@ call: `PushToUi` registers `UiPushTopics`, the generated transformer writes it.
   registration has no `version`/`schema`; an event the generator cannot place in a stream has no `stream`.
 * **`subscribe` / `publish`**: whether a rule lets someone (any user, or a role) do it. With your own `ITopicAuthorizer`
   both are absent: the authorizer decides at run time.
-* Application events are topics too: their version, schema and `"keyed": true` for a keyed topic; `publish` is `false`.
+* Application events are topics too: their version, schema and `"keyed": true` for a keyed topic; `publish` is `false`. A
+  presence topic has `"presence": "<tracked topic>"` and the schema `UiPresence`.
 * Needs at least one generated HTTP entry (`AddTarolEndpoints` is generated with the entries). An app without them (only
   `AddUiEvents`) calls the generated `AddOpenApi(o => o.AddUiTopics())` instead: the messaging generator writes
   `GeneratedUiTopics` into an app that references this package and `Microsoft.AspNetCore.OpenApi`. The schemas come from the

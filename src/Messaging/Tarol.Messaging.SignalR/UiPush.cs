@@ -24,6 +24,7 @@ public sealed class UiPushOptions
     private readonly List<UiEvent> _events = [];
     private readonly Dictionary<string, UiEvent> _eventsByTopic = new(StringComparer.Ordinal);
     private readonly Dictionary<Type, UiEvent> _eventsByType = [];
+    private readonly Dictionary<string, UiEvent> _presenceByTracked = new(StringComparer.Ordinal);
 
     /// <summary>The contracts forwarded to UI clients (from this or a trusted system).</summary>
     public IReadOnlyList<string> Topics => _topics;
@@ -71,10 +72,20 @@ public sealed class UiPushOptions
 
     internal UiEvent? EventOf(Type type) => _eventsByType.GetValueOrDefault(type);
 
+    /// <summary>The presence topic of the keyed topic <paramref name="tracked"/>, if it has one.</summary>
+    internal UiEvent? PresenceFor(string tracked) => _presenceByTracked.GetValueOrDefault(tracked);
+
     internal void Add(UiEvent uiEvent)
     {
         if (_eventsByTopic.ContainsKey(uiEvent.Topic))
             throw new InvalidOperationException($"The application event topic '{uiEvent.Topic}' is registered twice.");
+        if (uiEvent.PresenceOf is { } tracked)
+        {
+            _events.Add(uiEvent);                                                        // UiPresence: the hub's record, not published with IUiEvents
+            _eventsByTopic.Add(uiEvent.Topic, uiEvent);
+            _presenceByTracked.Add(tracked, uiEvent);
+            return;
+        }
         if (_eventsByType.TryGetValue(uiEvent.Type, out var known))
             throw new InvalidOperationException($"'{uiEvent.Type.FullName}' is the event of '{known.Topic}' already; one record per topic, so IUiEvents.Publish knows the topic.");
         _events.Add(uiEvent);

@@ -14,7 +14,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Tarol.Messaging.SignalR.Tests;
 
-/// <summary>Tarol Atlas's events (ADR-003 §2): an edit session changed, who is in it, its pull request.</summary>
+/// <summary>Tarol Atlas's events (ADR-003 §2): an edit session changed, its pull request (who is in it: presence).</summary>
 public sealed record SessionChanged(string SessionId, int Revision, string Author, IReadOnlyList<string> Changed);
 
 public sealed record PullRequestStatus(string SessionId, string Status, Uri Url);
@@ -35,13 +35,14 @@ public sealed partial class AtlasJson : JsonSerializerContext;
 /// </summary>
 public sealed class SessionAccess : ITopicKeyAuthorizer
 {
-    private static int _calls;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> CallsByUser = new(StringComparer.Ordinal);
 
-    public static int Calls => Volatile.Read(ref _calls);
+    /// <summary>How often <paramref name="user"/> was asked about (per user: the tests run in parallel).</summary>
+    public static int CallsOf(string user) => CallsByUser.GetValueOrDefault(user);
 
     public ValueTask<bool> Authorize(ClaimsPrincipal principal, TopicOperation operation, string topic, string key, CancellationToken cancellationToken)
     {
-        Interlocked.Increment(ref _calls);
+        CallsByUser.AddOrUpdate(principal.FindFirst("sub")?.Value ?? "", 1, static (_, n) => n + 1);
         return ValueTask.FromResult(principal.IsInRole("admin") || principal.FindAll("session").Any(c => c.Value == key));
     }
 }
@@ -115,7 +116,8 @@ public sealed class UiEventsHost : IAsyncDisposable
         {
             e.Keyed<SessionChanged>("session-changed")
                 .Keyed<PullRequestStatus>("pull-request-status", version: 2)
-                .Event<LandscapeReloaded>("landscape-reloaded");
+                .Event<LandscapeReloaded>("landscape-reloaded")
+                .Presence("session-presence", of: "session-changed");
             e.Rules.Subscribe("atlas.*", "viewer", "editor");
             _events?.Invoke(e);
         });

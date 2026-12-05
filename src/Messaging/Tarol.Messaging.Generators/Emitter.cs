@@ -149,7 +149,7 @@ internal static class Emitter
         {
             /// <summary>
             /// Writes the UI push's topics (<c>Tarol.Messaging.SignalR.UiPushTopics</c>) as <c>x-tarol-topics</c>: per topic
-            /// <c>{version?, stream?, schema?, subscribe?, publish?, keyed?}</c>, the record's schema as a component from the
+            /// <c>{version?, stream?, schema?, subscribe?, publish?, keyed?, presence?}</c>, the record's schema as a component from the
             /// application's HTTP JSON options (add the event records' JSON context there). Not needed with the generated
             /// <c>AddTarolEndpoints</c>, which writes the same.
             /// </summary>
@@ -195,6 +195,8 @@ internal static class Emitter
                         item["publish"] = publish;
                     if (topic.Keyed)
                         item["keyed"] = true;
+                    if (topic.PresenceOf is { } presence)
+                        item["presence"] = presence;
                     all[topic.Name] = item;
                 }
                 (document.Extensions ??= new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiExtension>())["x-tarol-topics"]

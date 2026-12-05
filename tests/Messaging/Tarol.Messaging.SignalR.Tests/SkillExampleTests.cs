@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -69,6 +70,8 @@ public sealed class SkillExampleTests
         var sessionId = "s-1";
         var shown = new ConcurrentQueue<System.Text.Json.JsonElement>();
         void Show(System.Text.Json.JsonElement data) => shown.Enqueue(data);
+        var users = new ConcurrentQueue<IReadOnlyList<UiPresenceUser>>();
+        void ShowUsers(IReadOnlyList<UiPresenceUser> list) => users.Enqueue(list);
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, HeaderAuthentication>("Test", null);
@@ -76,7 +79,8 @@ public sealed class SkillExampleTests
 
         builder.Services.AddUiEvents("atlas", AtlasJson.Default, e =>
         {
-            e.Keyed<SessionChanged>("session-changed").Event<LandscapeReloaded>("landscape-reloaded");
+            e.Keyed<SessionChanged>("session-changed").Event<LandscapeReloaded>("landscape-reloaded")
+             .Presence("session-presence", of: "session-changed");
             e.Rules.Subscribe("atlas.*", "viewer", "editor");
         });
         builder.Services.AddScoped<ITopicKeyAuthorizer, SessionAccess>();
@@ -97,11 +101,16 @@ public sealed class SkillExampleTests
         var events = app.Services.GetRequiredService<IUiEvents>();
 
         await using var session = await push.Subscribe("atlas.session-changed", sessionId, (m, ct) => { Show(m.Data); return ValueTask.CompletedTask; }, cancellationToken);
+        await using var who = await push.Subscribe("atlas.session-presence", sessionId,
+            (m, ct) => { ShowUsers(m.Data.Deserialize(SignalRJson.Default.UiPresence)!.Users); return ValueTask.CompletedTask; }, cancellationToken);
         await events.Publish(new SessionChanged(sessionId, 8, "alice", ["web-01"]), key: sessionId, cancellationToken: cancellationToken);
 
         var waited = System.Diagnostics.Stopwatch.StartNew();
         while (shown.IsEmpty && waited.Elapsed < TimeSpan.FromSeconds(15))
             await Task.Delay(20, cancellationToken);
         shown.ShouldHaveSingleItem().GetProperty("revision").GetInt32().ShouldBe(8);
+        while (!users.Any(static l => l.Count == 1) && waited.Elapsed < TimeSpan.FromSeconds(15))
+            await Task.Delay(20, cancellationToken);
+        users.Last().Select(static u => u.Id).ShouldBe(["alice"]);
     }
 }

@@ -16,8 +16,9 @@ namespace Tarol.Messaging.SignalR;
 /// </summary>
 public sealed class UiEvent
 {
-    internal UiEvent(string topic, int version, bool keyed, Type type, Func<object, JsonElement> serialize)
+    internal UiEvent(string topic, int version, bool keyed, Type type, Func<object, JsonElement> serialize, string? presenceOf = null)
     {
+        PresenceOf = presenceOf;
         Topic = topic;
         Version = version;
         Keyed = keyed;
@@ -34,8 +35,12 @@ public sealed class UiEvent
     /// <summary>Whether every message is about one key (a resource id): clients subscribe per key, the server publishes with a key.</summary>
     public bool Keyed { get; }
 
-    /// <summary>The event record (<see cref="PushedMessage.Data"/>).</summary>
+    /// <summary>The event record (<see cref="PushedMessage.Data"/>); <see cref="UiPresence"/> for a presence topic.</summary>
     public Type Type { get; }
+
+    /// <summary>For a presence topic (<see cref="UiEventsBuilder.Presence"/>): the keyed topic whose subscribers it lists, e.g.
+    /// <c>atlas.session-changed</c>; <see langword="null"/> for every other event.</summary>
+    public string? PresenceOf { get; }
 
     /// <summary>Serializes the record with the application's source-generated JSON.</summary>
     internal Func<object, JsonElement> Serialize { get; }
@@ -85,16 +90,50 @@ public sealed class UiEventsBuilder
     public UiEventsBuilder Keyed<T>(string name, int version = 1)
         where T : notnull => Add<T>(name, version, keyed: true);
 
-    private UiEventsBuilder Add<T>(string name, int version, bool keyed)
-        where T : notnull
+    /// <summary>
+    /// Registers the presence topic <c>&lt;application&gt;.<paramref name="name"/></c> of the keyed topic
+    /// <c>&lt;application&gt;.<paramref name="of"/></c>: who is subscribed to which key. The hub publishes it, not the application:
+    /// a <see cref="UiPresence"/> with every user subscribed to the key (once, however many connections it has) when a user's
+    /// first connection subscribes and when its last one unsubscribes or disconnects, and the current one to a client right after
+    /// it subscribes. The presence topic is keyed with the same keys and authorized as any keyed topic (the rules and the
+    /// <see cref="ITopicKeyAuthorizer"/>), so a user sees who is there only where it may see the topic.
+    /// </summary>
+    /// <param name="name">The presence topic's name, e.g. <c>session-presence</c>.</param>
+    /// <param name="of">The name of a keyed topic registered before, e.g. <c>session-changed</c>.</param>
+    /// <returns>This.</returns>
+    /// <exception cref="ArgumentException">The name is not valid.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="of"/> is not a keyed topic registered before, it has a presence
+    /// topic already, or the topic is registered already.</exception>
+    public UiEventsBuilder Presence(string name, string of)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(of);
+        var topic = TopicOf(name);
+        var tracked = Application + "." + of;
+        if (Hub.EventOf(tracked) is not { Keyed: true, PresenceOf: null })
+            throw new InvalidOperationException($"Presence(\"{name}\", of: \"{of}\"): register '{tracked}' with Keyed<T>(\"{of}\") first; presence lists the subscribers of a keyed topic.");
+        if (Hub.PresenceFor(tracked) is { } known)
+            throw new InvalidOperationException($"'{tracked}' has the presence topic '{known.Topic}' already.");
+        Hub.Add(new UiEvent(topic, 1, keyed: true, typeof(UiPresence),
+            static data => JsonSerializer.SerializeToElement((UiPresence)data, UiPresenceJson.Default.UiPresence), tracked));
+        return this;
+    }
+
+    private string TopicOf(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentOutOfRangeException.ThrowIfLessThan(version, 1);
         if (name.Any(static c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')) || name[0] == '.' || name[^1] == '.')
             throw new ArgumentException($"The event name '{name}' is letters, digits, '-', '_' and '.' (not first or last).", nameof(name));
         var topic = Application + "." + name;
         if (topic.Length > UiKeys.MaxLength)
             throw new ArgumentException($"The topic '{topic}' is longer than {UiKeys.MaxLength} characters.", nameof(name));
+        return topic;
+    }
+
+    private UiEventsBuilder Add<T>(string name, int version, bool keyed)
+        where T : notnull
+    {
+        var topic = TopicOf(name);
+        ArgumentOutOfRangeException.ThrowIfLessThan(version, 1);
         if (_json.GetTypeInfo(typeof(T)) is not JsonTypeInfo<T> info)
             throw new InvalidOperationException($"The JSON context {_json.GetType().Name} has no metadata for {typeof(T).Name}: add [JsonSerializable(typeof({typeof(T).Name}))].");
         Hub.Add(new UiEvent(topic, version, keyed, typeof(T), data => JsonSerializer.SerializeToElement((T)data, info)));
@@ -179,9 +218,132 @@ public static class UiEventsExtensions
         if (application.Any(static c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_')))
             throw new ArgumentException($"The application '{application}' is letters, digits, '-' and '_' (the topics' prefix before the first '.').", nameof(application));
         var options = UiPushOptions.Of(services);
+        var presence = options.Events.Any(static e => e.PresenceOf is not null);
         configure(new UiEventsBuilder(application, json, options));
         options.Validate();
+        if (!presence && options.Events.Any(static e => e.PresenceOf is not null))       // x-tarol-topics' schema of UiPresence (the HTTP JSON is the OpenAPI document's)
+            services.ConfigureHttpJsonOptions(static o => o.SerializerOptions.TypeInfoResolverChain.Add(UiPresenceJson.Default));
         return services;
+    }
+}
+
+/// <summary>Who is subscribed to one key of a keyed topic: the data of a presence topic's message
+/// (<see cref="UiEventsBuilder.Presence"/>), whose <see cref="PushedMessage.Key"/> is the key.</summary>
+/// <param name="Users">Every user subscribed to the key, once each, sorted by <see cref="UiPresenceUser.Id"/> (ordinal).</param>
+/// <remarks>Each message is the whole list, not a change: a client shows the last one. Its <see cref="PushedMessage.Revision"/>
+/// grows with every change; the hub sends them in that order.</remarks>
+public sealed record UiPresence(IReadOnlyList<UiPresenceUser> Users);
+
+/// <summary>A user in a <see cref="UiPresence"/>.</summary>
+/// <param name="Id">The user's id: the claim <see cref="UiPushOptions.SubjectClaim"/> (default <c>sub</c>), else the SignalR
+/// user identifier (the <c>NameIdentifier</c> claim). A connection whose user has neither is not listed.</param>
+/// <param name="Name">The user's name (<c>Identity.Name</c>, the authentication scheme's name claim) when the user joined;
+/// <see langword="null"/> without one.</param>
+public sealed record UiPresenceUser(string Id, string? Name);
+
+/// <summary>The source-generated JSON of <see cref="UiPresence"/> alone, for the HTTP JSON options (the OpenAPI schema); the hub
+/// and clients use <see cref="SignalRJson"/>.</summary>
+[JsonSerializable(typeof(UiPresence))]
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+internal sealed partial class UiPresenceJson : JsonSerializerContext;
+
+/// <summary>Where a user is present: one key of a presence topic in a tenant.</summary>
+internal readonly record struct PresencePlace(Option<Id<ITenant>> Tenant, string Topic, string Key);
+
+/// <summary>
+/// Who is subscribed to which key of a topic with presence, per node (no backplane). One gate orders every change and its
+/// message, so the hub sends the lists of a key in the order of their revisions, and a client's first list never overtakes a
+/// later change.
+/// </summary>
+internal sealed class UiPresenceTracker : IDisposable
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Dictionary<PresencePlace, SortedDictionary<string, Member>> _places = [];
+    private readonly Dictionary<string, Dictionary<PresencePlace, string>> _connections = new(StringComparer.Ordinal);
+    private long _revision;
+
+    public void Dispose() => _gate.Dispose();
+
+    /// <summary>Sends the list of a place with its revision.</summary>
+    internal delegate Task Send(PresencePlace place, UiPresence presence, long revision);
+
+    internal async Task Join(string connection, PresencePlace place, string user, string? name, Send send)
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!_connections.TryGetValue(connection, out var mine))
+                _connections[connection] = mine = [];
+            if (!mine.TryAdd(place, user))
+                return;                                                                      // the same connection subscribed again
+            if (!_places.TryGetValue(place, out var members))
+                _places[place] = members = new(StringComparer.Ordinal);
+            if (members.TryGetValue(user, out var member))
+            {
+                member.Connections++;                                                        // another tab of the same user
+                return;
+            }
+            members[user] = new Member(name);
+            await send(place, Of(members), ++_revision).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    internal Task Leave(string connection, PresencePlace place, Send send) => Leave(connection, mine => mine.ContainsKey(place) ? [place] : [], send);
+
+    internal Task LeaveAll(string connection, Send send) => Leave(connection, static mine => [.. mine.Keys], send);
+
+    internal async Task Current(PresencePlace place, Send send)
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await send(place, _places.TryGetValue(place, out var members) ? Of(members) : new UiPresence([]), _revision).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task Leave(string connection, Func<Dictionary<PresencePlace, string>, PresencePlace[]> which, Send send)
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!_connections.TryGetValue(connection, out var mine))
+                return;
+            foreach (var place in which(mine))
+            {
+                mine.Remove(place, out var user);
+                var members = _places[place];
+                var member = members[user!];
+                if (--member.Connections > 0)
+                    continue;
+                members.Remove(user!);
+                if (members.Count == 0)
+                    _places.Remove(place);
+                await send(place, Of(members), ++_revision).ConfigureAwait(false);
+            }
+            if (mine.Count == 0)
+                _connections.Remove(connection);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static UiPresence Of(SortedDictionary<string, Member> members) => new([.. members.Select(static m => new UiPresenceUser(m.Key, m.Value.Name))]);
+
+    private sealed class Member(string? name)
+    {
+        public string? Name { get; } = name;
+
+        public int Connections { get; set; } = 1;
     }
 }
 
@@ -200,6 +362,8 @@ internal sealed class UiEventPublisher(IHubContext<MessageHub> hub, UiPushOption
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(data);
+        if (data is UiPresence)
+            throw new InvalidOperationException("The hub publishes presence (UiEventsBuilder.Presence) itself; an application does not.");
         var uiEvent = options.EventOf(typeof(T))
             ?? throw new InvalidOperationException($"{typeof(T).Name} is no application event: register it with AddUiEvents(…, e => e.Event<{typeof(T).Name}>(…)).");
         string group;

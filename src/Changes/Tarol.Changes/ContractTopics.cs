@@ -16,6 +16,10 @@ public sealed record ContractTopic(string Name, int? Version, string? Stream, Ty
     /// <summary>Whether clients subscribe per key (an application event of <c>Tarol.Messaging.SignalR</c> registered with
     /// <c>Keyed&lt;T&gt;</c>); written as <c>"keyed": true</c>.</summary>
     public bool Keyed { get; init; }
+
+    /// <summary>For a presence topic of <c>Tarol.Messaging.SignalR</c> (<c>Presence(…)</c>): the keyed topic whose subscribers it
+    /// lists; written as <c>"presence": "&lt;topic&gt;"</c>. <see langword="null"/> for every other topic.</summary>
+    public string? Presence { get; init; }
 }
 
 /// <summary>The push topics of the application, for the OpenAPI document (TN-24).</summary>

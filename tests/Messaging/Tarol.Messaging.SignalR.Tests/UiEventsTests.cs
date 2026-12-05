@@ -113,12 +113,12 @@ public sealed class UiEventsTests
         await using var host = await UiEventsHost.Start();
         await using var guest = host.Client(UiEventsHost.Token("guest", ["guest"], ["s-1"]));       // may see s-1, but no viewer or editor
         await guest.Start(Ct);
-        var calls = SessionAccess.Calls;
+        var calls = SessionAccess.CallsOf("guest");
 
         var refused = await Should.ThrowAsync<HubException>(() => guest.Subscribe("atlas.session-changed", "s-1", (_, _) => ValueTask.CompletedTask, Ct));
 
         HubErrors.CodeOf(refused.Message).ShouldBe(HubErrors.Forbidden);
-        SessionAccess.Calls.ShouldBe(calls);
+        SessionAccess.CallsOf("guest").ShouldBe(calls);
     }
 
     [Fact]

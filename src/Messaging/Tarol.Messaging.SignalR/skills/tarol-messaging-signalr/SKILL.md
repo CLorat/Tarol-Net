@@ -5,8 +5,8 @@ description: >-
   (UiPushOptions: Forward, Rules, Name, HubPath, TenantClaim, Tenant, SubjectClaim), MapMessageHub, MessageHub
   (Subscribe, Unsubscribe, Publish, Group), ITopicAuthorizer, TopicRules, PushedMessage, SignalRJson, HubConnections,
   UiPushTopics (x-tarol-topics in the OpenAPI document), MessagePushClient (Connect, Start, Subscribe, Publish, Stop), and
-  application events without an event store: AddUiEvents (Event, Keyed), IUiEvents.Publish, ITopicKeyAuthorizer,
-  SubscribeKey, AddUiTopics. Do not write your own hub, a typed hub, a backplane relay, or a client reconnect loop; do not
+  application events without an event store: AddUiEvents (Event, Keyed, Presence), IUiEvents.Publish,
+  ITopicKeyAuthorizer, SubscribeKey, UiPresence, AddUiTopics. Do not write your own hub, a typed hub, a backplane relay, or a client reconnect loop; do not
   decompile or web-search.
 ---
 # Tarol.Messaging.SignalR
@@ -25,11 +25,9 @@ description: >-
    for a forwarded message.
 6. **Revision and position of a forwarded message**: `PushedMessage.Version` is the *contract* version. `Revision` is the
    stream version after the event (a view's `ETag` `"n"` of `Subject`): skip a message with `Revision <=` the one you hold.
-   `Position` (`<tx>.<pos>`) goes into `Tarol-Read-After` when a list is re-read after the push. Both are `null` for a
-   client's `Publish` (and from an older publisher): treat `null` as "unknown", never as 0.
+   `Position` (`<tx>.<pos>`) goes into `Tarol-Read-After` when a list is re-read after the push. `null` = unknown, never 0.
 7. **The .NET client**: `MessagePushClient.Connect(hubUri, accessToken)`, `Subscribe` (any time, before or after `Start`),
-   dispose the returned handle to stop one handler, `Start`. It reconnects forever (0, 1, 2, 5 s, then every 10 s) and
-   replays the subscriptions; only `Stop` or disposing ends it.
+   dispose the returned handle to stop one handler, `Start`. It reconnects forever and replays the subscriptions.
 8. **Topics in the OpenAPI document**: with `AddOpenApi(o => o.AddTarolEndpoints())`, `x-tarol-topics` lists every
    forwarded topic and every exact rule topic as `{version?, stream?, schema?, subscribe?, publish?}`; version, schema
    (`$ref` to the contract record) and stream come from `[Publishes<T>]` (`GeneratedPublications.Set` given to
@@ -40,6 +38,8 @@ description: >-
 10. **Keyed topics** (one resource each, e.g. an edit session): clients subscribe per key (`MessagePushClient.Subscribe(topic,
    key, handler)`, hub `SubscribeKey`); the topic's rules decide first, then every `ITopicKeyAuthorizer` registered in DI must
    allow. Register one, or `MapMessageHub` throws. `PushedMessage.Key` carries the key; `Subject` stays `null`.
+   **Presence** `e.Presence("session-presence", of: "session-changed")`: subscribed to the keyed topic's key = present;
+   a presence subscriber gets the whole `UiPresence` list now and on each join/leave (show the last; tabs count once).
 11. **Single-tenant apps** need nothing: no `tenant` claim → group `-/…`, `Publish` without `tenant`. Set
    `TenantClaim = null` when the identity provider sends a `tenant` claim of its own meaning.
 12. **x-tarol-topics without generated entries**: `AddOpenApi(o => o.AddUiTopics())` (generated into the app when it references
@@ -82,14 +82,17 @@ Application events (no store):
 ```csharp
 builder.Services.AddUiEvents("atlas", AtlasJson.Default, e =>
 {
-    e.Keyed<SessionChanged>("session-changed").Event<LandscapeReloaded>("landscape-reloaded");
+    e.Keyed<SessionChanged>("session-changed").Event<LandscapeReloaded>("landscape-reloaded")
+     .Presence("session-presence", of: "session-changed");
     e.Rules.Subscribe("atlas.*", "viewer", "editor");
 });
 builder.Services.AddScoped<ITopicKeyAuthorizer, SessionAccess>();
 // later, in the app:
 await events.Publish(new SessionChanged(sessionId, 8, "alice", ["web-01"]), key: sessionId, cancellationToken: cancellationToken);
-// a client of the session:
+// a client of the session (it is present), and who else is:
 await using var session = await push.Subscribe("atlas.session-changed", sessionId, (m, ct) => { Show(m.Data); return ValueTask.CompletedTask; }, cancellationToken);
+await using var who = await push.Subscribe("atlas.session-presence", sessionId,
+    (m, ct) => { ShowUsers(m.Data.Deserialize(SignalRJson.Default.UiPresence)!.Users); return ValueTask.CompletedTask; }, cancellationToken);
 ```
 
 ## Common mistakes
@@ -100,8 +103,6 @@ await using var session = await push.Subscribe("atlas.session-changed", sessionI
 | a topic without a system prefix | `HubException("Hub.Topic: …")` |
 | matching the free text of a refusal | read the code: `HubErrors.CodeOf(e.Message)` is `HubErrors.Forbidden`, `Topic` or `Tenant` |
 | `MapMessageHub()` without `PushToUi` | `InvalidOperationException` at startup |
-| an unauthenticated connection | 401 at `Start` |
-| a typed hub or `Hub<T>` of your own under AOT | Reflection.Emit: not AOT-compatible |
 | forgetting the AOT feature switch | IL2026/IL3050 at publish (`DefaultHubDispatcher`) |
 | a forwarded topic without `version`/`schema` in `x-tarol-topics` | its `[Publishes<T>]` set is not given to `WithOutboxRows`/`Publish` in this app |
 | one forwarder name on several web nodes | each message reaches the clients of one node only |
@@ -112,6 +113,8 @@ await using var session = await push.Subscribe("atlas.session-changed", sessionI
 | `Publish` of a keyed event without a key, or of an unregistered record | `ArgumentException` / `InvalidOperationException` |
 | a client publishing an application event | `Hub.Forbidden`, whatever the rules: the server owns its events |
 | the session id in the topic name (`atlas.session.<id>`) | no rule, no schema per id: use a keyed topic |
+| `Presence(…, of:)` before its `Keyed<T>`, or of an unkeyed topic | `InvalidOperationException` |
+| expecting a presence watcher to be listed | it is not: subscribe to the tracked topic's key too |
 
 ## AOT
 

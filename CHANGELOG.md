@@ -16,6 +16,9 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   `MessagePushClient.Subscribe(topic, key, handler)`. One hub with `PushToUi`.
 * `x-tarol-topics` marks keyed topics (`"keyed": true`; `ContractTopic.Keyed`), and the messaging generator writes
   `GeneratedUiTopics.AddUiTopics(OpenApiOptions)` into an app without generated HTTP entries.
+* Presence (messaging.md §30): `UiEventsBuilder.Presence(name, of)` lists who is subscribed to each key of a keyed topic
+  (`UiPresence`, `UiPresenceUser`, `SignalRJson.UiPresence`, `UiEvent.PresenceOf`, `UiPushTopic.PresenceOf`); `x-tarol-topics`
+  writes `"presence"` (`ContractTopic.Presence`).
 
 #### Changed
 

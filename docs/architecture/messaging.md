@@ -207,7 +207,9 @@ HTTP after a reconnect. A **keyed** topic is subscribed per key (`SubscribeKey`,
 publishes them. With `PushToUi` in the same app both share one `UiPushOptions`: one hub, one set of rules, one
 `x-tarol-topics` (`"keyed": true` for keyed topics; `AddUiTopics()` writes it in an app without generated HTTP entries).
 Nothing in the hub needs Tarol's tenant or actor setup: the identity is `HttpContext.User` of any scheme, the tenant claim is
-optional. Presence (who is subscribed) is a later step.
+optional. **Presence**: `e.Presence(name, of: keyedTopic)` makes the hub list who is subscribed to each key of the keyed topic
+on a presence topic of its own (the whole list, `UiPresence`, on join and leave and to a new watcher; authorized as any keyed
+topic; per node).
 
 ## 11. What Messaging owns, and what it does not
 

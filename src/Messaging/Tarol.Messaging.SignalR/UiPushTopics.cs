@@ -27,6 +27,10 @@ public sealed record UiPushTopic(string Name)
     /// <summary>Whether clients subscribe per key (<see cref="UiEventsBuilder.Keyed{T}"/>; <c>keyed</c> in <c>x-tarol-topics</c>).</summary>
     public bool Keyed { get; init; }
 
+    /// <summary>For a presence topic (<see cref="UiEventsBuilder.Presence"/>): the keyed topic whose subscribers it lists
+    /// (<c>presence</c> in <c>x-tarol-topics</c>); <see langword="null"/> for every other topic.</summary>
+    public string? PresenceOf { get; init; }
+
     /// <summary>Whether <see cref="UiPushOptions.Rules"/> let someone (any user, or a role) subscribe; <see langword="null"/>
     /// when the application registered its own <see cref="ITopicAuthorizer"/>, which decides instead.</summary>
     public bool? Subscribe { get; init; }
@@ -77,6 +81,7 @@ public sealed class UiPushTopics : Tarol.Changes.IContractTopics
                     ContractType = uiEvent.Type,
                     Event = true,
                     Keyed = uiEvent.Keyed,
+                    PresenceOf = uiEvent.PresenceOf,
                     Subscribe = rulesDecide ? options.Rules.Permits(TopicOperation.Subscribe, name) : null,
                     Publish = rulesDecide ? false : null,                                     // the hub refuses a client's publish of an event
                 };
@@ -99,5 +104,5 @@ public sealed class UiPushTopics : Tarol.Changes.IContractTopics
 
     /// <inheritdoc />
     IReadOnlyList<Tarol.Changes.ContractTopic> Tarol.Changes.IContractTopics.ContractTopics
-        => [.. Topics.Select(static t => new Tarol.Changes.ContractTopic(t.Name, t.Version, t.Stream, t.ContractType, t.Subscribe, t.Publish) { Keyed = t.Keyed })];
+        => [.. Topics.Select(static t => new Tarol.Changes.ContractTopic(t.Name, t.Version, t.Stream, t.ContractType, t.Subscribe, t.Publish) { Keyed = t.Keyed, Presence = t.PresenceOf })];
 }

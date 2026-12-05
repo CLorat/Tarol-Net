@@ -112,7 +112,7 @@ plain.Services.AddAuthentication("Smoke").AddScheme<AuthenticationSchemeOptions,
 plain.Services.AddAuthorization();
 plain.Services.AddUiEvents("smoke", SmokeJson.Default, e =>
 {
-    e.Keyed<SessionChanged>("session-changed");
+    e.Keyed<SessionChanged>("session-changed").Presence("session-presence", of: "session-changed");
     e.Hub.TenantClaim = null;                                                                       // single-tenant
     e.Rules.Subscribe("smoke.*");
 });
@@ -142,6 +142,13 @@ catch (HubException e) when (HubErrors.CodeOf(e.Message) == HubErrors.Forbidden)
     keyRefused = true;
 }
 Check("a key the key authorizer refuses", keyRefused);
+var present = new ConcurrentQueue<PushedMessage>();
+await using var presence = await editor.Subscribe("smoke.session-presence", "s-1", (m, _) => { present.Enqueue(m); return ValueTask.CompletedTask; });
+waited.Restart();
+while (present.IsEmpty && waited.Elapsed < TimeSpan.FromSeconds(15))
+    await Task.Delay(20);
+Check("presence: the current list of a key", present.TryPeek(out var list) && list.Key == "s-1"
+    && list.Data.Deserialize(SignalRJson.Default.UiPresence) is { Users: [{ Id: "s-1", Name: null }] });
 await eventsApp.StopAsync();
 
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");

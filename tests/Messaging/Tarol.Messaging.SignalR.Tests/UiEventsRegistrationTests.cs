@@ -39,6 +39,38 @@ public sealed class UiEventsRegistrationTests
     }
 
     [Fact]
+    public void Presence_needs_a_keyed_topic_registered_before_and_one_per_topic()
+    {
+        Should.Throw<InvalidOperationException>(() => Services().AddUiEvents("atlas", AtlasJson.Default, e => e.Presence("session-presence", of: "session-changed")))
+            .Message.ShouldContain("Keyed<T>(\"session-changed\") first");                                  // not registered (yet)
+        Should.Throw<InvalidOperationException>(() => Services().AddUiEvents("atlas", AtlasJson.Default, e => e
+            .Event<LandscapeReloaded>("landscape-reloaded").Presence("p", of: "landscape-reloaded")));            // not keyed
+        Should.Throw<InvalidOperationException>(() => Services().AddUiEvents("atlas", AtlasJson.Default, e => e
+            .Keyed<SessionChanged>("session-changed").Presence("p", of: "session-changed").Presence("q", of: "session-changed")));
+        Should.Throw<InvalidOperationException>(() => Services().AddUiEvents("atlas", AtlasJson.Default, e => e
+            .Keyed<SessionChanged>("session-changed").Presence("p", of: "session-changed").Presence("q", of: "p")));    // presence of presence
+        Should.Throw<InvalidOperationException>(() => Services().AddUiEvents("atlas", AtlasJson.Default, e => e
+            .Keyed<SessionChanged>("session-changed").Presence("session-changed", of: "session-changed")));
+        Should.Throw<ArgumentException>(() => Services().AddUiEvents("atlas", AtlasJson.Default, e => e
+            .Keyed<SessionChanged>("session-changed").Presence("bad name", of: "session-changed")));
+
+        var services = Services();
+        services.AddUiEvents("atlas", AtlasJson.Default, e => e.Keyed<SessionChanged>("session-changed"));
+        services.AddUiEvents("atlas", AtlasJson.Default, e => e.Presence("session-presence", of: "session-changed"));  // a later call sees it
+        using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<UiPushTopics>().Topics.ShouldContain(new UiPushTopic("atlas.session-presence")
+        {
+            Version = 1,
+            ContractType = typeof(UiPresence),
+            Event = true,
+            Keyed = true,
+            PresenceOf = "atlas.session-changed",
+            Subscribe = false,
+            Publish = false,
+        });
+    }
+
+    [Fact]
     public void Two_calls_share_one_hub_and_their_events()
     {
         var services = Services();
@@ -154,7 +186,8 @@ public sealed class UiEventsRegistrationTests
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolverChain.Insert(0, AtlasJson.Default));
         builder.Services.AddUiEvents("atlas", AtlasJson.Default, e =>
         {
-            e.Keyed<SessionChanged>("session-changed").Event<LandscapeReloaded>("landscape-reloaded", version: 3);
+            e.Keyed<SessionChanged>("session-changed").Event<LandscapeReloaded>("landscape-reloaded", version: 3)
+                .Presence("session-presence", of: "session-changed");
             e.Rules.Subscribe("atlas.*", "viewer", "editor");
         });
         builder.Services.AddScoped<ITopicKeyAuthorizer, SessionAccess>();
@@ -168,7 +201,7 @@ public sealed class UiEventsRegistrationTests
         var document = JsonNode.Parse(await http.GetStringAsync(new Uri($"http://127.0.0.1:{port}/openapi/v1.json"), Ct))!;
 
         var topics = document["x-tarol-topics"]!.AsObject();
-        topics.Select(static t => t.Key).ShouldBe(["atlas.landscape-reloaded", "atlas.session-changed"]);
+        topics.Select(static t => t.Key).ShouldBe(["atlas.landscape-reloaded", "atlas.session-changed", "atlas.session-presence"]);
         var changed = topics["atlas.session-changed"]!;
         (changed["version"]!.GetValue<int>(), changed["keyed"]!.GetValue<bool>(), changed["subscribe"]!.GetValue<bool>(), changed["publish"]!.GetValue<bool>())
             .ShouldBe((1, true, true, false));
@@ -178,6 +211,13 @@ public sealed class UiEventsRegistrationTests
         var reloaded = topics["atlas.landscape-reloaded"]!;
         reloaded["version"]!.GetValue<int>().ShouldBe(3);
         reloaded["keyed"].ShouldBeNull();                                                              // absent, not false: as the other flags
+        changed["presence"].ShouldBeNull();
+        var presence = topics["atlas.session-presence"]!;                                             // UiPresence's schema: AddUiEvents added its JSON
+        (presence["keyed"]!.GetValue<bool>(), presence["presence"]!.GetValue<string>(), presence["publish"]!.GetValue<bool>())
+            .ShouldBe((true, "atlas.session-changed", false));
+        presence["schema"]!["$ref"]!.GetValue<string>().ShouldBe("#/components/schemas/UiPresence");
+        document["components"]!["schemas"]!["UiPresence"]!["properties"]!["users"]!["items"]!["properties"]!.AsObject().Select(static p => p.Key)
+            .ShouldBe(["id", "name"]);
     }
 
     [Fact]

@@ -33,9 +33,11 @@ public sealed record PushedMessage(string Topic, Guid Id, int Version, string? S
 /// <summary>
 /// The source-generated JSON of the hub's arguments and messages, for both sides (Native AOT; the old F1): add it with
 /// <c>AddJsonProtocol(o =&gt; o.PayloadSerializerOptions.TypeInfoResolverChain.Insert(0, SignalRJson.Default))</c>, which
-/// <c>PushToUi</c> and <see cref="MessagePushClient.Connect"/> do.
+/// <c>PushToUi</c> and <see cref="MessagePushClient.Connect"/> do. A client reads a presence topic's data with
+/// <c>message.Data.Deserialize(SignalRJson.Default.UiPresence)</c>.
 /// </summary>
 [JsonSerializable(typeof(PushedMessage))]
+[JsonSerializable(typeof(UiPresence))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]

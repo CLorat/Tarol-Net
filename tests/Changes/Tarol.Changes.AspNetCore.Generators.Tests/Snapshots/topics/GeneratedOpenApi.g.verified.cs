@@ -731,6 +731,8 @@ public static class GeneratedOpenApi
                 item["publish"] = publish;
             if (topic.Keyed)
                 item["keyed"] = true;
+            if (topic.Presence is { } presence)
+                item["presence"] = presence;
             all[topic.Name] = item;
         }
         Extension(document.Extensions ??= new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiExtension>(), "x-tarol-topics", all);
