@@ -124,6 +124,22 @@ public sealed class NpgsqlAuditTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task An_event_without_members_is_one_row_and_a_rebuild_writes_it_again()
+    {
+        var s = await Create();
+        var child = Child.Register(Id<Child>.New(s.Time), "Mia", "Bären");
+        await s.Commit(child);
+        child.Sleep().ShouldBe(Result.Success());
+        await s.Commit(child, "ben");
+
+        var row = (await s.All(new AuditQuery { Actor = "ben" })).ShouldHaveSingleItem();
+        (row.Kind, row.Field, row.Before, row.After, row.Event, row.Target).ShouldBe((AuditKind.Changed, null, null, null, "child.fell_asleep", child.Id.Value));
+
+        var rebuilt = await Create(version: 2, over: s);
+        (await rebuilt.All(new AuditQuery { Actor = "ben" })).ShouldHaveSingleItem().ShouldBe(row);
+    }
+
+    [Fact]
     public async Task A_new_version_rebuilds_the_same_rows_and_a_second_runner_cannot_write_a_moved_batch()
     {
         var s = await Create();

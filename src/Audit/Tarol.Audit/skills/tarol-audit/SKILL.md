@@ -12,7 +12,9 @@ description: >-
 1. `AddAudit(a => a.Add<Child>())` audits **every** event of each added aggregate and **every** member of it: nothing is
    forgotten when an event is added. Pick a store: `UseInMemoryAudit()` or `UseNpgsqlAudit()` (Tarol.Audit.Npgsql).
 2. Leave a member or a whole event out with `[property: NotAudited(Reason = "…")]` / `[NotAudited(Reason = "…")]` on the event.
-3. `[AuditRemoved]` on an event (or an entity's `Deleted` event) writes one `Removed` row and forgets the target's values.
+3. An event without an audited member (`Retired`, `WentLive`) writes one row: `Field` null, `Event` its alias, kind `Created`
+   on the object's first event, else `Changed`. Do not add a dummy member to make it visible.
+   `[AuditRemoved]` on an event (or an entity's `Deleted` event) writes one `Removed` row and forgets the target's values.
 4. `[property: AuditTime] DateTimeOffset At` is the time on the device (`AuditEntry.CapturedAt`); without it the operation's
    `Tarol-Captured-At` is used. The member is not a field.
 5. A field is the member's JSON name; `Before`/`After` are JSON values (`"\"Mia\""`, `3`, `null`). The same value again writes no row.

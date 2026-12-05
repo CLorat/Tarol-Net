@@ -14,7 +14,8 @@ app.MapAudit("/protokoll", policy: "audit:read");       // GET ?target=&actor=&s
 
 * **Complete by construction.** One row per event and changed field: every member of every event of the added aggregates is a
   field (its JSON name). `[NotAudited(Reason = …)]` leaves a member or an event out; `[AuditRemoved]` (or an entity's `Deleted`
-  event) writes one `Removed` row; `[AuditTime]` names the member with the time on the device (else `Tarol-Captured-At`).
+  event) writes one `Removed` row; an event without an audited member (a lifecycle step such as `Retired`) writes one row
+  without a field, its alias in `Event`; `[AuditTime]` names the member with the time on the device (else `Tarol-Captured-At`).
 * **Before and after.** The before of a field is its last value; the same value again writes no row. An entity event's target is
   the entity, the stream is its aggregate.
 * **Erasure-proof.** A `[PersonalData]` value is stored sealed under its subject's key and reads as `null` once the subject is

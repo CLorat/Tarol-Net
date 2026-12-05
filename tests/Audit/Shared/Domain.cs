@@ -15,6 +15,7 @@ public partial class Child : AggregateRoot<Child>
     public string Group { get; private set; } = "";
     public bool Gone { get; private set; }
     public int Looks { get; private set; }
+    public bool Asleep { get; private set; }
 
     public static Child Register(Id<Child> id, string firstName, string group)
     {
@@ -28,6 +29,8 @@ public partial class Child : AggregateRoot<Child>
     public Result Move(string group, DateTimeOffset at) => Raise(new Moved(group, at));
 
     public Result Look() => Raise(new Looked());
+
+    public Result Sleep() => Raise(new FellAsleep());
 
     public Allergy Note(string substance) => Raise(new Allergy.Noted(substance));
 
@@ -46,6 +49,9 @@ public partial class Child : AggregateRoot<Child>
     [AuditRemoved]
     public sealed record Left : Event;
 
+    // a lifecycle step without members: the fact is the event itself
+    public sealed record FellAsleep : Event;
+
     private void On(Registered e) => (FirstName, Group) = (e.FirstName, e.Group);
 
     private void On(Renamed e) => FirstName = e.FirstName;
@@ -55,6 +61,8 @@ public partial class Child : AggregateRoot<Child>
     private void On(Looked e) => Looks++;
 
     private void On(Left e) => Gone = true;
+
+    private void On(FellAsleep e) => Asleep = true;
 }
 
 public partial class Allergy : Entity<Child, Allergy>
@@ -76,6 +84,7 @@ public partial class Allergy : Entity<Child, Allergy>
 [JsonSerializable(typeof(Child.Moved))]
 [JsonSerializable(typeof(Child.Looked))]
 [JsonSerializable(typeof(Child.Left))]
+[JsonSerializable(typeof(Child.FellAsleep))]
 [JsonSerializable(typeof(Allergy.Noted))]
 [JsonSerializable(typeof(Allergy.Dropped))]
 public partial class AuditJson : JsonSerializerContext;
