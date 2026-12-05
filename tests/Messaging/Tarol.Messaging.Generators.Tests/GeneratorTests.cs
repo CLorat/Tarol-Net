@@ -326,3 +326,42 @@ public sealed class DiagnosticTests
             """, "TMSG007").ShouldContain("'Pay' is used by Other and Pay");
     }
 }
+
+/// <summary>GeneratedUiTopics (messaging.md §10.1): x-tarol-topics for an application with the UI push and an OpenAPI document.</summary>
+public sealed class UiTopicsGeneratorTests
+{
+    private const string Program = """
+        using Microsoft.Extensions.DependencyInjection;
+        using Shop.Billing;                                        // GeneratedUiTopics is in the assembly's namespace
+
+        namespace Atlas;
+
+        public static class Startup
+        {
+            public static void Configure(IServiceCollection services) => services.AddOpenApi(o => o.AddUiTopics());
+        }
+        """;
+
+    [Fact]
+    public void An_application_with_the_ui_push_and_openapi_gets_AddUiTopics()
+        => Snapshot.Match("ui-topics", GeneratorTestHost.Run(GeneratorTestHost.CompileWeb(Program)));
+
+    [Fact]
+    public void The_generated_AddUiTopics_compiles_without_warnings()
+        => string.Join("\n", GeneratorTestHost.DiagnoseWeb(Program).Select(d => d.ToString())).ShouldBeEmpty();
+
+    [Fact]
+    public void An_assembly_without_openapi_or_the_ui_push_gets_no_AddUiTopics()
+        => GeneratorTestHost.Run(GeneratorTestHost.Compile("namespace Atlas; public static class Startup;")).GetRunResult().GeneratedTrees.ShouldBeEmpty();
+
+    [Fact]
+    public void An_unrelated_file_regenerates_no_AddUiTopics()
+    {
+        var compilation = GeneratorTestHost.CompileWeb(Program);
+        var driver = GeneratorTestHost.Run(compilation);
+        var next = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("namespace Atlas; public sealed class Unrelated;", GeneratorTestHost.Parse, "Other.cs",
+            cancellationToken: TestContext.Current.CancellationToken));
+
+        Incrementality.RegeneratedOutputs(driver.RunGenerators(next, TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+}

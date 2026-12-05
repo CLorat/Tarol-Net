@@ -14,7 +14,9 @@ namespace Tarol.Messaging.SignalR;
 /// The UI push's hub (docs/architecture/messaging.md §10): a plain <see cref="Hub"/> (a typed hub needs Reflection.Emit under
 /// Native AOT) that only authenticated callers reach (<c>[Authorize]</c>, F3). Every subscribe and publish is asked of the
 /// <see cref="ITopicAuthorizer"/>; the group is <c>&lt;tenant&gt;/&lt;topic&gt;</c> with the tenant from the caller's principal, so a
-/// client never reaches another tenant; a client's publish is stamped with the caller's identity by the server.
+/// client never reaches another tenant; a client's publish is stamped with the caller's identity by the server. A keyed
+/// application event (<see cref="UiEventsBuilder.Keyed{T}"/>) is subscribed per key (<see cref="SubscribeKey"/>, group
+/// <c>&lt;tenant&gt;/&lt;topic&gt;/&lt;key&gt;</c>), and the <see cref="ITopicKeyAuthorizer"/> decides the key too.
 /// </summary>
 /// <remarks>Clients receive <see cref="PushedMessage"/> on <see cref="MessageMethod"/>; <see cref="MessagePushClient"/> is the .NET client.</remarks>
 [Authorize]
@@ -24,6 +26,7 @@ public sealed partial class MessageHub : Hub
     public const string MessageMethod = "message";
 
     private readonly ITopicAuthorizer _authorizer;
+    private readonly ITopicKeyAuthorizer[] _keys;
     private readonly HubConnections _connections;
     private readonly UiPushOptions _options;
     private readonly TimeProvider _time;
@@ -35,9 +38,13 @@ public sealed partial class MessageHub : Hub
     /// <param name="options">The tenant and subject claims.</param>
     /// <param name="time">The clock of a client publish.</param>
     /// <param name="logger">Logs refusals.</param>
-    public MessageHub(ITopicAuthorizer authorizer, HubConnections connections, UiPushOptions options, TimeProvider time, ILogger<MessageHub> logger)
+    /// <param name="keys">Decide the keys of keyed topics; every one must allow, none refuses every key.</param>
+    public MessageHub(ITopicAuthorizer authorizer, HubConnections connections, UiPushOptions options, TimeProvider time, ILogger<MessageHub> logger,
+        IEnumerable<ITopicKeyAuthorizer> keys)
     {
         ArgumentNullException.ThrowIfNull(authorizer);
+        ArgumentNullException.ThrowIfNull(keys);
+        _keys = [.. keys];
         ArgumentNullException.ThrowIfNull(connections);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(time);
@@ -59,6 +66,18 @@ public sealed partial class MessageHub : Hub
         return (tenant.TryGetValue(out Id<ITenant> id) ? id.Value.ToString("D", CultureInfo.InvariantCulture) : "-") + "/" + topic;
     }
 
+    /// <summary>The SignalR group of one key of a keyed topic in a tenant: <c>&lt;tenant&gt;/&lt;topic&gt;/&lt;key&gt;</c> (a topic
+    /// has no <c>/</c>, so the key may).</summary>
+    /// <param name="tenant">The tenant.</param>
+    /// <param name="topic">The topic.</param>
+    /// <param name="key">The key.</param>
+    /// <returns>The group name.</returns>
+    public static string Group(Option<Id<ITenant>> tenant, string topic, string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return Group(tenant, topic) + "/" + key;
+    }
+
     /// <inheritdoc />
     public override Task OnConnectedAsync()
     {
@@ -67,10 +86,11 @@ public sealed partial class MessageHub : Hub
     }
 
     /// <inheritdoc />
-    public override Task OnDisconnectedAsync(Exception? exception)
+    public override async Task OnDisconnectedAsync(Exception? exception)
     {
         _connections.Remove(Context);
-        return base.OnDisconnectedAsync(exception);
+        await _connections.Presence.LeaveAll(Context.ConnectionId, ToGroup).ConfigureAwait(false);
+        await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
     }
 
     /// <summary>Receives <paramref name="topic"/>'s messages of the caller's tenant.</summary>
@@ -79,7 +99,7 @@ public sealed partial class MessageHub : Hub
     /// <exception cref="HubException">The topic is not valid, the tenant claim does not parse, or the authorizer refused.</exception>
     public async Task Subscribe(string topic)
     {
-        var group = await Authorized(TopicOperation.Subscribe, topic).ConfigureAwait(false);
+        var group = await Authorized(TopicOperation.Subscribe, topic, key: null).ConfigureAwait(false);
         await Groups.AddToGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted).ConfigureAwait(false);
     }
 
@@ -93,6 +113,39 @@ public sealed partial class MessageHub : Hub
         return Groups.RemoveFromGroupAsync(Context.ConnectionId, Group(Tenant(), topic), Context.ConnectionAborted);
     }
 
+    /// <summary>Receives the messages of <paramref name="key"/> of the keyed topic <paramref name="topic"/> in the caller's tenant.</summary>
+    /// <param name="topic">A keyed topic (<see cref="UiEventsBuilder.Keyed{T}"/>).</param>
+    /// <param name="key">The key, e.g. an edit session's id: 1 to 200 characters, no control characters.</param>
+    /// <returns>A task.</returns>
+    /// <exception cref="HubException">The topic or key is not valid (<c>Hub.Topic</c>, <c>Hub.Key</c>), the topic is not keyed
+    /// (<c>Hub.Key</c>), the tenant claim does not parse, or an authorizer refused (<c>Hub.Forbidden</c>).</exception>
+    /// <remarks>A topic with presence (<see cref="UiEventsBuilder.Presence"/>) lists the caller's user in the key's presence;
+    /// subscribing to the presence topic itself sends the caller the current list.</remarks>
+    public async Task SubscribeKey(string topic, string key)
+    {
+        var group = await Authorized(TopicOperation.Subscribe, topic, key ?? "").ConfigureAwait(false);
+        await Groups.AddToGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted).ConfigureAwait(false);
+        if (_options.PresenceFor(topic) is { } presence && User() is { } user)
+            await _connections.Presence.Join(Context.ConnectionId, new(Tenant(), presence.Topic, key!), user.Id, user.Name, ToGroup).ConfigureAwait(false);
+        if (_options.EventOf(topic) is { PresenceOf: not null })
+            await _connections.Presence.Current(new(Tenant(), topic, key!), ToCaller).ConfigureAwait(false);
+    }
+
+    /// <summary>Stops receiving <paramref name="key"/> of <paramref name="topic"/> (no authorization: it only narrows).</summary>
+    /// <param name="topic">The topic.</param>
+    /// <param name="key">The key.</param>
+    /// <returns>A task.</returns>
+    /// <exception cref="HubException">The topic or key is not valid, or the tenant claim does not parse.</exception>
+    public async Task UnsubscribeKey(string topic, string key)
+    {
+        Valid(topic);
+        ValidKey(key);
+        var tenant = Tenant();
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, Group(tenant, topic, key), Context.ConnectionAborted).ConfigureAwait(false);
+        if (_options.PresenceFor(topic) is { } presence)
+            await _connections.Presence.Leave(Context.ConnectionId, new(tenant, presence.Topic, key), ToGroup).ConfigureAwait(false);
+    }
+
     /// <summary>Sends <paramref name="data"/> to the subscribers of <paramref name="topic"/> in the caller's tenant, the caller included.</summary>
     /// <param name="topic">The topic.</param>
     /// <param name="data">The payload.</param>
@@ -100,29 +153,68 @@ public sealed partial class MessageHub : Hub
     /// <exception cref="HubException">The topic is not valid, the tenant claim does not parse, or the authorizer refused.</exception>
     public async Task Publish(string topic, JsonElement data)
     {
-        var group = await Authorized(TopicOperation.Publish, topic).ConfigureAwait(false);
+        var group = await Authorized(TopicOperation.Publish, topic, key: null).ConfigureAwait(false);
         var sender = Context.User?.FindFirst(_options.SubjectClaim)?.Value ?? Context.UserIdentifier ?? "anonymous";   // never the client's word
         var message = new PushedMessage(topic, Guid.CreateVersion7(_time.GetUtcNow()), 1, null, _time.GetUtcNow(), sender, data,
             Revision: null, Position: null);                                                     // no stream, no feed: a notification only
         await Clients.Group(group).SendAsync(MessageMethod, message, Context.ConnectionAborted).ConfigureAwait(false);
     }
 
-    private async Task<string> Authorized(TopicOperation operation, string topic)
+    private async Task<string> Authorized(TopicOperation operation, string topic, string? key)
     {
         Valid(topic);
+        if (key is not null)
+            ValidKey(key);
+        var uiEvent = _options.EventOf(topic);
+        if (uiEvent is not null && operation == TopicOperation.Publish)
+            throw HubErrors.Exception(HubErrors.Forbidden, $"{operation} {topic}: the application publishes its events");   // never a client's word
+        if (key is null && uiEvent is { Keyed: true })
+            throw HubErrors.Exception(HubErrors.Key, $"{topic} is keyed: subscribe with a key (SubscribeKey)");
+        if (key is not null && uiEvent is not { Keyed: true })
+            throw HubErrors.Exception(HubErrors.Key, $"{topic} is not keyed: subscribe without a key (Subscribe)");
         var tenant = Tenant();
         var user = Context.User ?? new ClaimsPrincipal();
-        if (!await _authorizer.Authorize(user, operation, topic, Context.ConnectionAborted).ConfigureAwait(false))
+        var ct = Context.ConnectionAborted;
+        if (!await _authorizer.Authorize(user, operation, topic, ct).ConfigureAwait(false))
         {
             Refused(_log, user.FindFirst(_options.SubjectClaim)?.Value ?? "anonymous", operation, topic);
             throw HubErrors.Exception(HubErrors.Forbidden, $"{operation} {topic}");
         }
-        return Group(tenant, topic);
+        if (key is null)
+            return Group(tenant, topic);
+        var allowed = _keys.Length > 0;                                                            // fail closed: no authorizer, no key
+        foreach (var authorizer in _keys)
+            allowed = allowed && await authorizer.Authorize(user, operation, topic, key, ct).ConfigureAwait(false);
+        if (!allowed)
+        {
+            RefusedKey(_log, user.FindFirst(_options.SubjectClaim)?.Value ?? "anonymous", operation, topic, key, _keys.Length);
+            throw HubErrors.Exception(HubErrors.Forbidden, $"{operation} {topic} {key}");
+        }
+        return Group(tenant, topic, key);
+    }
+
+    private UiPresenceUser? User()
+    {
+        var id = Context.User?.FindFirst(_options.SubjectClaim)?.Value ?? Context.UserIdentifier;
+        return string.IsNullOrEmpty(id) ? null : new UiPresenceUser(id, Context.User?.Identity?.Name);
+    }
+
+    private Task ToGroup(PresencePlace place, UiPresence presence, long revision)
+        => Clients.Group(Group(place.Tenant, place.Topic, place.Key)).SendAsync(MessageMethod, PresenceMessage(place, presence, revision), CancellationToken.None);
+
+    private Task ToCaller(PresencePlace place, UiPresence presence, long revision)
+        => Clients.Caller.SendAsync(MessageMethod, PresenceMessage(place, presence, revision), Context.ConnectionAborted);
+
+    private PushedMessage PresenceMessage(PresencePlace place, UiPresence presence, long revision)
+    {
+        var now = _time.GetUtcNow();
+        return new PushedMessage(place.Topic, Guid.CreateVersion7(now), 1, Subject: null, now, Message.SystemOf(place.Topic),
+            JsonSerializer.SerializeToElement(presence, SignalRJson.Default.UiPresence), revision, Position: null, Key: place.Key);
     }
 
     private Option<Id<ITenant>> Tenant()
     {
-        if (Context.User?.FindFirst(_options.TenantClaim)?.Value is not { Length: > 0 } claimed)
+        if (_options.TenantClaim is not { } claim || Context.User?.FindFirst(claim)?.Value is not { Length: > 0 } claimed)
             return Option.None;
         if (_options.Tenant is { } map)
             return map(claimed).TryGetValue(out Id<ITenant> mapped) ? mapped : throw HubErrors.Exception(HubErrors.Tenant, "the tenant claim is not known");
@@ -135,8 +227,17 @@ public sealed partial class MessageHub : Hub
             throw HubErrors.Exception(HubErrors.Topic, "a topic is <system>.<name>, at most 200 characters");
     }
 
+    private static void ValidKey(string key)
+    {
+        if (!UiKeys.Valid(key))
+            throw HubErrors.Exception(HubErrors.Key, "a key is 1 to 200 characters without control characters");
+    }
+
     [LoggerMessage(EventId = 11401, Level = LogLevel.Warning, Message = "The message hub refused {Subject}: {Operation} {Topic}")]
     private static partial void Refused(ILogger logger, string subject, TopicOperation operation, string topic);
+
+    [LoggerMessage(EventId = 11405, Level = LogLevel.Warning, Message = "The message hub refused {Subject}: {Operation} {Topic} key {Key} ({Authorizers} key authorizer(s))")]
+    private static partial void RefusedKey(ILogger logger, string subject, TopicOperation operation, string topic, string key, int authorizers);
 }
 
 /// <summary>
@@ -161,8 +262,15 @@ public sealed class HubConnections : IDisposable
     /// <summary>How many connections are open.</summary>
     public int Count => _open.Count;
 
+    /// <summary>Who is subscribed to the keys of topics with presence (on this node).</summary>
+    internal UiPresenceTracker Presence { get; } = new();
+
     /// <inheritdoc />
-    public void Dispose() => _stopping.Dispose();
+    public void Dispose()
+    {
+        _stopping.Dispose();
+        Presence.Dispose();
+    }
 
     internal void Add(HubCallerContext context)
     {
@@ -201,6 +309,10 @@ public static class HubErrors
     /// <summary>The caller's tenant claim is not a tenant (as the HTTP entries' <c>Auth.Tenant</c>).</summary>
     public const string Tenant = "Auth.Tenant";
 
+    /// <summary>A keyed topic without a key, a key for a topic that is not keyed, or a key that is not 1 to 200 characters
+    /// without control characters.</summary>
+    public const string Key = "Hub.Key";
+
     /// <summary>The exception with the message <c>&lt;code&gt;: &lt;detail&gt;</c>.</summary>
     /// <param name="code">One of the constants.</param>
     /// <param name="detail">What was refused.</param>
@@ -215,7 +327,7 @@ public static class HubErrors
     {
         if (message is null)
             return null;
-        foreach (var code in (ReadOnlySpan<string>)[Forbidden, Topic, Tenant])
+        foreach (var code in (ReadOnlySpan<string>)[Forbidden, Topic, Tenant, Key])
             if (message.Contains(code + ": ", StringComparison.Ordinal))
                 return code;
         return null;

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>The UI push of Tarol.Messaging over SignalR: a consumer subscription forwards messages to SignalR groups per tenant and topic, an authenticated plain hub authorizes every subscribe and publish per topic (ITopicAuthorizer) and stamps the sender server-side, a source-generated hub JSON context, and a .NET client that keeps an immutable subscription map, replays it after start and on every reconnect, and isolates failing handlers. Native-AOT ready.</Description>
+    <Description>The UI push of Tarol.Messaging over SignalR: a consumer subscription forwards messages to SignalR groups per tenant and topic, application events published in-process without an event store (AddUiEvents, IUiEvents; keyed per resource with ITopicKeyAuthorizer), an authenticated plain hub authorizes every subscribe and publish per topic (ITopicAuthorizer) and stamps the sender server-side, a source-generated hub JSON context, and a .NET client that keeps an immutable subscription map, replays it after start and on every reconnect, and isolates failing handlers. Native-AOT ready.</Description>
     <PackageTags>tarol;ddd;event-sourcing;messaging;signalr;aspnetcore;realtime;ui-push;aot</PackageTags>
   </PropertyGroup>
 

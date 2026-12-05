@@ -11,7 +11,7 @@ namespace Tarol.Messaging.SignalR;
 
 /// <summary>
 /// The .NET client of the <see cref="MessageHub"/> (a desktop app, a test, a service that shows a UI). It keeps an
-/// immutable map topic → handlers, replays every subscription after <see cref="Start"/> and on every reconnect (F7, F8),
+/// immutable map (topic, key) → handlers, replays every subscription after <see cref="Start"/> and on every reconnect (F7, F8),
 /// starts again by itself when the connection closed for good without <see cref="Stop"/>,
 /// removes a handler whose server subscription failed (F9), disposes one handler without touching the others (F11), runs
 /// every handler isolated from the others (F18), and owns the <c>On</c> registration it makes (F17).
@@ -31,7 +31,7 @@ public sealed partial class MessagePushClient : IAsyncDisposable
     private readonly IDisposable _on;
     private readonly CancellationTokenSource _stopped = new();
     private int _restarting;
-    private ImmutableDictionary<string, ImmutableArray<Handler>> _topics = ImmutableDictionary.Create<string, ImmutableArray<Handler>>(StringComparer.Ordinal);
+    private ImmutableDictionary<Target, ImmutableArray<Handler>> _topics = ImmutableDictionary<Target, ImmutableArray<Handler>>.Empty;
 
     /// <summary>Wraps a connection (built with the <see cref="SignalRJson"/> protocol and, for replays, <c>WithAutomaticReconnect</c>).</summary>
     /// <param name="connection">The connection; not started yet, or started (then call <see cref="Start"/> anyway to replay).</param>
@@ -51,8 +51,8 @@ public sealed partial class MessagePushClient : IAsyncDisposable
     /// <summary>The connection's state.</summary>
     public HubConnectionState State => _connection.State;
 
-    /// <summary>The topics with at least one handler.</summary>
-    public IReadOnlyCollection<string> Topics => [.. Volatile.Read(ref _topics).Keys];
+    /// <summary>The topics with at least one handler (for any key).</summary>
+    public IReadOnlyCollection<string> Topics => [.. Volatile.Read(ref _topics).Keys.Select(static t => t.Topic).Distinct(StringComparer.Ordinal)];
 
     /// <summary>
     /// A client of its own connection to <paramref name="hub"/>: the source-generated hub JSON, automatic reconnect that never
@@ -102,26 +102,54 @@ public sealed partial class MessagePushClient : IAsyncDisposable
     /// <param name="cancellationToken">Cancels the server call.</param>
     /// <returns>The handle that removes the handler.</returns>
     /// <exception cref="HubException">The server refused (e.g. <c>Forbidden</c>); the handler is not kept.</exception>
-    public async Task<IAsyncDisposable> Subscribe(string topic, Func<PushedMessage, CancellationToken, ValueTask> handler, CancellationToken cancellationToken = default)
+    public Task<IAsyncDisposable> Subscribe(string topic, Func<PushedMessage, CancellationToken, ValueTask> handler, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(topic);
+        return Add(new Target(topic, null), handler, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="handler"/> for every message of <paramref name="key"/> of the keyed topic <paramref name="topic"/> (an
+    /// application event registered with <c>Keyed&lt;T&gt;</c>, e.g. the changes of one edit session). Subscribes, replays and
+    /// removes like <see cref="Subscribe(string, Func{PushedMessage, CancellationToken, ValueTask}, CancellationToken)"/>, per
+    /// (topic, key).
+    /// </summary>
+    /// <param name="topic">The keyed topic.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="handler">The handler; an exception is logged and does not reach the others.</param>
+    /// <param name="cancellationToken">Cancels the server call.</param>
+    /// <returns>The handle that removes the handler.</returns>
+    /// <exception cref="HubException">The server refused (<c>Hub.Forbidden</c>, <c>Hub.Key</c>); the handler is not kept.</exception>
+    public Task<IAsyncDisposable> Subscribe(string topic, string key, Func<PushedMessage, CancellationToken, ValueTask> handler, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(topic);
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        return Add(new Target(topic, key), handler, cancellationToken);
+    }
+
+    private async Task<IAsyncDisposable> Add(Target target, Func<PushedMessage, CancellationToken, ValueTask> handler, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(handler);
         var entry = new Handler(handler);
-        var first = Update(topic, entry, add: true);
+        var first = Update(target, entry, add: true);
         if (first && _connection.State == HubConnectionState.Connected)
         {
             try
             {
-                await _connection.InvokeAsync(nameof(MessageHub.Subscribe), topic, cancellationToken).ConfigureAwait(false);
+                await SubscribeOnServer(target, cancellationToken).ConfigureAwait(false);
             }
             catch
             {
-                _ = Update(topic, entry, add: false);                                  // F9: no handler without a server subscription
+                _ = Update(target, entry, add: false);                                 // F9: no handler without a server subscription
                 throw;
             }
         }
-        return new Handle(this, topic, entry);
+        return new Handle(this, target, entry);
     }
+
+    private Task SubscribeOnServer(Target target, CancellationToken cancellationToken) => target.Key is { } key
+        ? _connection.InvokeAsync(nameof(MessageHub.SubscribeKey), target.Topic, key, cancellationToken)
+        : _connection.InvokeAsync(nameof(MessageHub.Subscribe), target.Topic, cancellationToken);
 
     /// <summary>Sends <paramref name="data"/> to the subscribers of <paramref name="topic"/> in this caller's tenant (the server stamps the sender).</summary>
     /// <param name="topic">The topic.</param>
@@ -211,11 +239,11 @@ public sealed partial class MessagePushClient : IAsyncDisposable
 
     private async Task Replay(CancellationToken cancellationToken)
     {
-        foreach (var topic in Volatile.Read(ref _topics).Keys)
+        foreach (var target in Volatile.Read(ref _topics).Keys)
         {
             try
             {
-                await _connection.InvokeAsync(nameof(MessageHub.Subscribe), topic, cancellationToken).ConfigureAwait(false);
+                await SubscribeOnServer(target, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -223,14 +251,14 @@ public sealed partial class MessagePushClient : IAsyncDisposable
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
-                ReplayFailed(_log, topic, e);                                             // the next reconnect tries again
+                ReplayFailed(_log, target.Topic, e);                                      // the next reconnect tries again
             }
         }
     }
 
     private async Task Dispatch(PushedMessage message)
     {
-        if (!Volatile.Read(ref _topics).TryGetValue(message.Topic, out var handlers))
+        if (!Volatile.Read(ref _topics).TryGetValue(new Target(message.Topic, message.Key), out var handlers))
             return;
         foreach (var handler in handlers)
         {
@@ -246,13 +274,13 @@ public sealed partial class MessagePushClient : IAsyncDisposable
     }
 
     /// <summary>Adds or removes one handler atomically; returns whether the topic got its first handler or lost its last.</summary>
-    private bool Update(string topic, Handler handler, bool add)
+    private bool Update(Target topic, Handler handler, bool add)
     {
         while (true)
         {
             var current = Volatile.Read(ref _topics);
             var handlers = current.TryGetValue(topic, out var found) ? found : [];
-            ImmutableDictionary<string, ImmutableArray<Handler>> next;
+            ImmutableDictionary<Target, ImmutableArray<Handler>> next;
             bool edge;
             if (add)
             {
@@ -272,17 +300,20 @@ public sealed partial class MessagePushClient : IAsyncDisposable
         }
     }
 
-    private async ValueTask Remove(string topic, Handler handler)
+    private async ValueTask Remove(Target target, Handler handler)
     {
-        if (!Update(topic, handler, add: false) || _connection.State != HubConnectionState.Connected)
+        if (!Update(target, handler, add: false) || _connection.State != HubConnectionState.Connected)
             return;
         try
         {
-            await _connection.InvokeAsync(nameof(MessageHub.Unsubscribe), topic).ConfigureAwait(false);
+            if (target.Key is { } key)
+                await _connection.InvokeAsync(nameof(MessageHub.UnsubscribeKey), target.Topic, key).ConfigureAwait(false);
+            else
+                await _connection.InvokeAsync(nameof(MessageHub.Unsubscribe), target.Topic).ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            UnsubscribeFailed(_log, topic, e);                                                // best effort: a dead connection forgets it anyway
+            UnsubscribeFailed(_log, target.Topic, e);                                                // best effort: a dead connection forgets it anyway
         }
     }
 
@@ -306,12 +337,15 @@ public sealed partial class MessagePushClient : IAsyncDisposable
         public Func<PushedMessage, CancellationToken, ValueTask> Run { get; } = run;
     }
 
-    private sealed class Handle(MessagePushClient client, string topic, Handler handler) : IAsyncDisposable
+    private sealed class Handle(MessagePushClient client, Target target, Handler handler) : IAsyncDisposable
     {
         private int _disposed;
 
-        public ValueTask DisposeAsync() => Interlocked.Exchange(ref _disposed, 1) == 0 ? client.Remove(topic, handler) : ValueTask.CompletedTask;
+        public ValueTask DisposeAsync() => Interlocked.Exchange(ref _disposed, 1) == 0 ? client.Remove(target, handler) : ValueTask.CompletedTask;
     }
+
+    /// <summary>A server subscription: a topic, or one key of a keyed topic (ordinal equality of both).</summary>
+    private readonly record struct Target(string Topic, string? Key);
 
     [LoggerMessage(EventId = 11411, Level = LogLevel.Error, Message = "A handler of {Topic} failed on message {MessageId}; the other handlers ran")]
     private static partial void HandlerFailed(ILogger logger, string topic, Guid messageId, Exception exception);

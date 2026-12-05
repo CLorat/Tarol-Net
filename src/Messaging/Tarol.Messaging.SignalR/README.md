@@ -1,7 +1,7 @@
 # Tarol.Messaging.SignalR
 
-The UI push of [Tarol.Messaging](https://github.com/CLorat/Tarol-Net): messages between systems reach browsers and apps
-over SignalR, per tenant and topic, with an authenticated hub that authorizes every subscribe and publish. Also a .NET
+The UI push of [Tarol.Messaging](https://github.com/CLorat/Tarol-Net): messages between systems, and an application's own
+events (no event store needed), reach browsers and apps over SignalR, per tenant, topic and key, with an authenticated hub that authorizes every subscribe and publish. Also a .NET
 client that survives reconnects. Native-AOT ready (server and client).
 
 ## Install
@@ -62,6 +62,43 @@ event. Both are `null` for a client's publish and for a message of a publisher w
   server again; it reconnects forever (0, 1, 2, 5 s, then every 10 s with jitter) and starts again by itself if a connection
   still closes for good, until `Stop` or disposal; a failing handler is logged and the others still run; a refused subscribe keeps no handler.
 
+## Application events without an event store
+
+An application that keeps its state elsewhere (a git repository, another service) pushes its own events to its users:
+no `AddTarol`, store, outbox or transport. A record per event, a topic `<app>.<name>`, the app's source-generated JSON.
+
+```csharp
+builder.Services.AddAuthentication().AddJwtBearer();             // any scheme (Zitadel, Entra ID, …); the tenant claim is optional
+builder.Services.AddAuthorization();
+builder.Services.AddUiEvents("atlas", AtlasJson.Default, e =>
+{
+    e.Keyed<SessionChanged>("session-changed")                  // clients subscribe per key (an edit session's id)
+     .Event<LandscapeReloaded>("landscape-reloaded");            // every subscriber
+    e.Rules.Subscribe("atlas.*", "viewer", "editor");
+});
+builder.Services.AddScoped<ITopicKeyAuthorizer, SessionAccess>(); // "may this user see session X?" (async, fail closed)
+…
+app.MapMessageHub();
+
+// anywhere in the app: returns when SignalR has it
+await events.Publish(new SessionChanged(sessionId, revision, author, changed), key: sessionId);   // IUiEvents
+```
+
+* **Keyed topics**: a browser calls `SubscribeKey(topic, key)` (`UnsubscribeKey` to stop), the .NET client
+  `Subscribe(topic, key, handler)`; both replay after a reconnect. The message has `key`. `Subscribe(topic)` on a keyed topic,
+  or a key on any other topic, is refused with `Hub.Key`. The topic's rules decide first, then every registered
+  `ITopicKeyAuthorizer` must allow (none registered: refused, and `MapMessageHub` throws).
+* **The server owns its events**: a client's `Publish` to an event topic is `Hub.Forbidden`, whatever the rules say.
+* **Tenants**: `Publish(…, tenant: id)` reaches `<tenant>/…`; without a tenant (a single-tenant app) the callers without a
+  `tenant` claim. `o.TenantClaim = null` (`e.Hub.TenantClaim`) ignores a `tenant` claim that is not a Tarol tenant.
+* **With `PushToUi`** in the same app (any order): one hub, one `UiPushOptions`, one set of rules, one `x-tarol-topics`.
+* **Presence** (who is in a session): `e.Presence("session-presence", of: "session-changed")`. A user is in a key while
+  subscribed to the keyed topic for it; a subscriber of the presence topic gets the current list (`UiPresence { users: [{ id,
+  name }] }`, id from `sub`, name from `Identity.Name`), then the whole list again when a user's first connection joins or its
+  last leaves. Authorized as any keyed topic; published by the hub only; per process.
+* **Not here**: durable delivery or replay of missed events (re-read over HTTP after a
+  reconnect), a backplane for several processes.
+
 ## Topics in the OpenAPI document (`x-tarol-topics`)
 
 With `Microsoft.AspNetCore.OpenApi` and the generated `AddOpenApi(o => o.AddTarolEndpoints())` of `Tarol.Changes.AspNetCore`,
@@ -84,7 +121,12 @@ call: `PushToUi` registers `UiPushTopics`, the generated transformer writes it.
   registration has no `version`/`schema`; an event the generator cannot place in a stream has no `stream`.
 * **`subscribe` / `publish`**: whether a rule lets someone (any user, or a role) do it. With your own `ITopicAuthorizer`
   both are absent: the authorizer decides at run time.
-* Needs at least one generated HTTP entry (`AddTarolEndpoints` is generated with the entries).
+* Application events are topics too: their version, schema and `"keyed": true` for a keyed topic; `publish` is `false`. A
+  presence topic has `"presence": "<tracked topic>"` and the schema `UiPresence`.
+* Needs at least one generated HTTP entry (`AddTarolEndpoints` is generated with the entries). An app without them (only
+  `AddUiEvents`) calls the generated `AddOpenApi(o => o.AddUiTopics())` instead: the messaging generator writes
+  `GeneratedUiTopics` into an app that references this package and `Microsoft.AspNetCore.OpenApi`. The schemas come from the
+  HTTP JSON options, so add the events' JSON context there (`ConfigureHttpJsonOptions`).
 
 ## Native AOT
 
