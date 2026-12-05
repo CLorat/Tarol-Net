@@ -41,6 +41,8 @@ internal sealed class AuditLog(AuditHost host, IKeyStore? keys) : IAuditLog
         ArgumentNullException.ThrowIfNull(context);
         if (query.Limit is < 1 or > AuditQuery.MaxLimit)
             return Invalid.Field("limit", "Range", $"between 1 and {AuditQuery.MaxLimit}");
+        if (query.Targets is { Count: > AuditQuery.MaxTargets })
+            return Invalid.Field("target", "Range", $"at most {AuditQuery.MaxTargets} targets");
         (DateTimeOffset, Guid)? after = null;
         if (query.After is { } cursor)
         {

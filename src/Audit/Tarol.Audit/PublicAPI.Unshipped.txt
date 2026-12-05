@@ -21,6 +21,8 @@ Tarol.Audit.AuditJsonContext.AuditJsonContext(System.Text.Json.JsonSerializerOpt
 ~Tarol.Audit.AuditJsonContext.JsonNode.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Text.Json.Nodes.JsonNode>
 ~Tarol.Audit.AuditJsonContext.NullableDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.DateTimeOffset?>
 ~Tarol.Audit.AuditJsonContext.String.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<string>
+Tarol.Audit.AuditQuery.Targets.get -> System.Collections.Generic.IReadOnlyList<System.Guid>?
+Tarol.Audit.AuditQuery.Targets.init -> void
 Tarol.Audit.AuditRow
 Tarol.Audit.AuditRow.<Clone>$() -> Tarol.Audit.AuditRow!
 Tarol.Audit.AuditRow.Actor.get -> Tarol.Audit.AuditActorView!
@@ -56,6 +58,7 @@ Tarol.Audit.AuditRow.Target.get -> System.Guid
 Tarol.Audit.AuditRow.Target.init -> void
 Tarol.Audit.AuditRow.View.get -> string?
 Tarol.Audit.AuditRow.View.init -> void
+const Tarol.Audit.AuditQuery.MaxTargets = 100 -> int
 override Tarol.Audit.AuditActorView.Equals(object? obj) -> bool
 override Tarol.Audit.AuditActorView.GetHashCode() -> int
 override Tarol.Audit.AuditActorView.ToString() -> string!

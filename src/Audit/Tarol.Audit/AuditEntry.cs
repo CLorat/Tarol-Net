@@ -68,8 +68,17 @@ public sealed record AuditQuery
     /// <summary>The largest page (200).</summary>
     public const int MaxLimit = 200;
 
+    /// <summary>The most objects of <see cref="Targets"/> (100).</summary>
+    public const int MaxTargets = 100;
+
     /// <summary>One object's history.</summary>
     public Guid? Target { get; init; }
+
+    /// <summary>
+    /// Several objects' history in one list (a system, its components and their links): rows whose target is any of them, newest first,
+    /// one cursor over all (1 … <see cref="MaxTargets"/>; empty = no filter). With <see cref="Target"/> as well, both must hold.
+    /// </summary>
+    public IReadOnlyList<Guid>? Targets { get; init; }
 
     /// <summary>One actor's rows (<see cref="Actor.Id"/>).</summary>
     public string? Actor { get; init; }
