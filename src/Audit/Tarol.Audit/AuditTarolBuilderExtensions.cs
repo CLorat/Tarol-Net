@@ -38,6 +38,8 @@ public static class AuditTarolBuilderExtensions
         if (registry.StreamTypes.Count == 0)
             throw new InvalidOperationException("AddAudit needs at least one aggregate: a => a.Add<Child>().");
         services.AddSingleton(registry);
+        // the declared answer of MapAudit, for the OpenAPI document (source-generated: no reflection under AOT)
+        services.ConfigureHttpJsonOptions(static json => json.SerializerOptions.TypeInfoResolverChain.Add(AuditJsonContext.Default));
         services.AddSingleton(static provider => new AuditHost(
             Configured(provider),
             provider.GetService<IAuditStore>() ?? throw new InvalidOperationException("The audit has no store: call UseInMemoryAudit() or UseNpgsqlAudit()."),

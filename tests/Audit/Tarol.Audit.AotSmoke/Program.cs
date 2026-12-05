@@ -46,6 +46,11 @@ Check("a deleted entity is one removed row", rows.Count(r => r.Target == allergy
 var first = (await log.Query(new AuditQuery { Limit = 2 }, context, CancellationToken.None)).GetValueOrThrow();
 var second = (await log.Query(new AuditQuery { Limit = 2, After = first.Next }, context, CancellationToken.None)).GetValueOrThrow();
 Check("cursor pages", first.Next is not null && second.Items.Count == 2 && second.Items[0].Id != first.Items[1].Id);
+var row = new AuditRow(Guid.Empty, DateTimeOffset.UnixEpoch, AuditKind.Changed, new AuditActorView("User", "anna"), "child", Guid.Empty, Guid.Empty,
+    null, System.Text.Json.Nodes.JsonValue.Create("Mia"));
+var declared = System.Text.Json.JsonSerializer.Serialize(row with { Field = "firstName" }, AuditJsonContext.Default.AuditRow);
+Check("the declared row: kind by name, before null, after a value", declared.Contains("\"kind\":\"Changed\"", StringComparison.Ordinal)
+    && declared.Contains("\"before\":null", StringComparison.Ordinal) && declared.Contains("\"after\":\"Mia\"", StringComparison.Ordinal));
 await keys.EraseSubject(tenant.Value, child.Id.Value, CancellationToken.None);
 var erased = (await log.Query(new AuditQuery { Field = "firstName" }, context, CancellationToken.None)).GetValueOrThrow().Items;
 Check("an erased subject's values read as null", erased.Count == 2 && erased.All(r => r.After is null && r.Before is null));
