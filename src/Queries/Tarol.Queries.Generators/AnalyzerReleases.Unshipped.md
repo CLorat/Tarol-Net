@@ -5,4 +5,4 @@
 
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
-TQRY005 | Tarol.Queries | Error | Diagnostics
+TQRY007 | Tarol.Queries | Error | Diagnostics

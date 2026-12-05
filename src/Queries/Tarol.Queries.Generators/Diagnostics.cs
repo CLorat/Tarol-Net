@@ -34,9 +34,9 @@ internal static class Diagnostics
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
         description: "A sort is a non-nullable scalar member (Guid, string, bool, short, int, long, decimal, double, DateTimeOffset or an enum) whose column name is not tenant, id, version or doc.");
 
-    /// <summary>TQRY005: [From&lt;TFrom&gt;] that cannot be kept as a copy of a referenced row.</summary>
+    /// <summary>TQRY007: [From&lt;TFrom&gt;] that cannot be kept as a copy of a referenced row.</summary>
     public static readonly DiagnosticDescriptor Copy = new(
-        "TQRY005", "Copied member is not a copy of a referenced row",
+        "TQRY007", "Copied member is not a copy of a referenced row",
         "[From] on '{0}.{1}': {2}",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
         description: "[From<TFrom>(reference, member)] copies a member of another row projection's row (per stream, not SQL, not the row itself): reference names a Guid or Guid? column of this row holding the referenced row's id, member a scalar column of TFrom of exactly this member's type, and this member is a scalar column with an init or set accessor.");
@@ -46,7 +46,7 @@ internal static class Diagnostics
         "TQRY001" => Declaration,
         "TQRY002" => Creation,
         "TQRY003" => When,
-        "TQRY005" => Copy,
+        "TQRY007" => Copy,
         _ => Sort,
     };
 }

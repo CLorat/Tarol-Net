@@ -67,7 +67,7 @@ public abstract class ProjectionCopy<TRow>
 
     private static ProjectionColumn<TRow> ColumnOf(string member)
         => TRow.Columns.FirstOrDefault(c => c.Member == member)
-           ?? throw new InvalidOperationException($"'{member}' of {typeof(TRow).Name} is not a column; the generator checks this (TQRY005).");
+           ?? throw new InvalidOperationException($"'{member}' of {typeof(TRow).Name} is not a column; the generator checks this (TQRY007).");
 
     /// <summary>The loaded referenced values of one copy: applies them to rows.</summary>
     internal abstract class CopyValues

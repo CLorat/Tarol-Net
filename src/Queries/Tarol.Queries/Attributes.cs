@@ -64,7 +64,7 @@ public sealed class SortAttribute : Attribute;
 /// holds that row's <paramref name="member"/>, kept in step by the projection host (a rename re-copies into every row that
 /// references it). Without a referenced row the member holds its type's empty value (<c>""</c> for a non-nullable
 /// <see cref="string"/>, <see langword="null"/> for a nullable member, <c>default</c> otherwise). The copy is a column: it filters
-/// and sorts like any other. The generator writes the code (TQRY005 checks the declaration).
+/// and sorts like any other. The generator writes the code (TQRY007 checks the declaration).
 /// </summary>
 /// <example>
 /// <code>

@@ -168,7 +168,7 @@ public sealed class DiagnosticTests
             { public static Row When(Order.Opened e, RecordedEvent r) => new(r.StreamId, [], 0, []); }
             """).ShouldBeEmpty();
 
-    // Tarol Atlas 03: [From<TFrom>] (TQRY005)
+    // Tarol Atlas 03: [From<TFrom>] (TQRY007)
     private const string Referenced = """
         [Projection("customers")] public sealed partial record CustomerRow(Guid Id, string Name, int Visits, Guid Owner)
         { public static CustomerRow When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, "", 0, default); }
@@ -201,18 +201,18 @@ public sealed class DiagnosticTests
     [InlineData("[From<SumRow>(nameof(Customer), nameof(SumRow.Name))] public string Name { get; init; } = \"\";", "is an SQL projection's row (Sql = true)")]
     [InlineData("[From<Order>(nameof(Customer), \"Closed\")] public bool Closed { get; init; }", "Order is not a [Projection] row")]
     [InlineData("[From<Row>(nameof(Customer), nameof(Customer))] public Guid Other { get; init; }", "a row cannot copy from its own projection")]
-    public void TQRY005_a_copy_the_store_cannot_keep(string member, string message)
-        => Message(Copy(member), "TQRY005").ShouldContain(message);
+    public void TQRY007_a_copy_the_store_cannot_keep(string member, string message)
+        => Message(Copy(member), "TQRY007").ShouldContain(message);
 
     [Fact]
-    public void TQRY005_a_reference_that_is_itself_a_copy()
+    public void TQRY007_a_reference_that_is_itself_a_copy()
         => Message(Copy("""
             [From<CustomerRow>(nameof(Customer), nameof(CustomerRow.Owner))] public Guid Copied { get; init; }
             [From<CustomerRow>(nameof(Copied), nameof(CustomerRow.Name))] public string Name { get; init; } = "";
-            """), "TQRY005").ShouldContain("the reference 'Copied' is itself a copy");
+            """), "TQRY007").ShouldContain("the reference 'Copied' is itself a copy");
 
     [Fact]
-    public void TQRY005_a_reference_that_is_not_a_guid()
-        => Message(Copy("[From<CustomerRow>(nameof(Customer), nameof(CustomerRow.Name))] public string Name { get; init; } = \"\";", "string Customer"), "TQRY005")
+    public void TQRY007_a_reference_that_is_not_a_guid()
+        => Message(Copy("[From<CustomerRow>(nameof(Customer), nameof(CustomerRow.Name))] public string Name { get; init; } = \"\";", "string Customer"), "TQRY007")
             .ShouldContain("the reference 'Customer' must be a Guid or Guid? column of Row");
 }

@@ -72,7 +72,7 @@ var page = await readModels.Store<AuctionRow>().Search(new ListQuery(tenant)
 | TQRY002 | no static `When` creating the row, or two `When`s (of one kind) for one event |
 | TQRY003 | a `When` that takes no event of the projection's one aggregate, a second parameter other than `RecordedEvent`, or returns another type |
 | TQRY004 | `[Sort]` on a member without a non-nullable column |
-| TQRY005 | `[From]` the store cannot keep in step: a referenced row per entity, of an SQL projection or the row itself, a reference that is no `Guid` column or itself a copy, a type mismatch, no `init` |
+| TQRY007 | `[From]` the store cannot keep in step: a referenced row per entity, of an SQL projection or the row itself, a reference that is no `Guid` column or itself a copy, a type mismatch, no `init` |
 
 ## Operations (step 15)
 
