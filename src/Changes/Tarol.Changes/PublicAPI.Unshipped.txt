@@ -1,5 +1,1 @@
 #nullable enable
-Tarol.Changes.ContractTopic.Keyed.get -> bool
-Tarol.Changes.ContractTopic.Keyed.init -> void
-Tarol.Changes.ContractTopic.Presence.get -> string?
-Tarol.Changes.ContractTopic.Presence.init -> void
