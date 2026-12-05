@@ -41,6 +41,10 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 * `Tarol.Audit`: an event without an audited member (a lifecycle step such as `Retired`) writes one row without a field, its
   alias in `Event` (`Created` on the object's first event, else `Changed`); before, it wrote none. Upgrade: raise the audit
   `Version` to add the rows for past events (Tarol-Atlas upstream request 04; docs/migration/audit.md).
+* `Tarol.Audit`: `AuditQuery.Targets` (at most `AuditQuery.MaxTargets`, 100) lists several objects' rows in one page with one cursor;
+  `MapAudit` reads a repeated `target` (before: the last value won). Both stores (Tarol-Atlas upstream request 04;
+  docs/migration/audit.md).
+
 * The remarks of `ValueObjectJson` and `EventCodec`, the READMEs and the `tarol-validations`, `tarol-persistence`,
   `tarol-persistence-npgsql` and `tarol-primitives` skills: a same-assembly context with value objects needs metadata-only mode as well as
   `ValueObjectJson.Options(context)`. Upgrade: such a context now warns; apply the code fix.

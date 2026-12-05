@@ -8,7 +8,7 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Child>().Add<Guard
     .UseInMemoryStore()
     .AddAudit(a => a.Add<Child>().Add<Guardian>())      // every event of these aggregates
     .UseInMemoryAudit();                                 // or UseNpgsqlAudit() from Tarol.Audit.Npgsql
-app.MapAudit("/protokoll", policy: "audit:read");       // GET ?target=&actor=&streamType=&field=&kind=&from=&to=&after=&limit=
+app.MapAudit("/protokoll", policy: "audit:read");       // GET ?target=(repeatable)&actor=&streamType=&field=&kind=&from=&to=&after=&limit=
                                                         // a list entry in the OpenAPI document: { items: AuditRow[], next }
 ```
 

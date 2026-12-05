@@ -88,7 +88,7 @@ public sealed class InMemoryAuditStore : IAuditStore
     }
 
     internal static bool Matches(AuditEntry e, AuditQuery q)
-        => (q.Target is not { } o || e.Target == o) && (q.Actor is not { } actor || e.Actor.Id == actor) && (q.StreamType is not { } st || e.StreamType == st)
+        => (q.Target is not { } o || e.Target == o) && (q.Targets is not { Count: > 0 } targets || targets.Contains(e.Target)) && (q.Actor is not { } actor || e.Actor.Id == actor) && (q.StreamType is not { } st || e.StreamType == st)
            && (q.Field is not { } f || e.Field == f) && (q.Kind is not { } k || e.Kind == k) && (q.From is not { } from || e.At >= from) && (q.To is not { } to || e.At <= to);
 
     /// <inheritdoc />

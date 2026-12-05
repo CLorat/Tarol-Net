@@ -18,7 +18,8 @@ namespace Tarol.Audit;
 public static class AuditEndpoints
 {
     /// <summary>
-    /// Maps <c>GET {pattern}</c>: the caller's tenant's change log, newest first, with the optional filters <c>target</c>, <c>actor</c>,
+    /// Maps <c>GET {pattern}</c>: the caller's tenant's change log, newest first, with the optional filters <c>target</c> (repeat it for
+    /// several objects in one list, at most <see cref="AuditQuery.MaxTargets"/>), <c>actor</c>,
     /// <c>streamType</c>, <c>field</c>, <c>kind</c> (<c>Created</c>, <c>Changed</c>, <c>Removed</c>, <c>Read</c>, <c>Denied</c>), <c>from</c>,
     /// <c>to</c> (RFC 3339) and the paging keys <c>after</c> and <c>limit</c>. The answer is <c>{ "items": [<see cref="AuditRow"/>…], "next": "…" | null }</c>;
     /// a bad value is 400 with the field. Who may read the log is the policy's: name one (it holds personal data).
@@ -45,7 +46,7 @@ public static class AuditEndpoints
     /// <summary>The query-string parameters, as the OpenAPI document lists them.</summary>
     private static readonly QueryParameter[] Parameters =
     [
-        new("target", "uuid", [], "One object's rows (the entity of an entity event, else the stream)"),
+        new("target", "uuid", [], $"One object's rows (the entity of an entity event, else the stream); repeat it for several objects in one list (at most {AuditQuery.MaxTargets})"),
         new("actor", "string", [], "One actor's rows (its id)"),
         new("streamType", "string", [], "One aggregate type's rows"),
         new("field", "string", [], "One field's rows"),
@@ -149,8 +150,18 @@ public static class AuditEndpoints
         var errors = new List<FieldError>();
         var query = new AuditQuery();
         string? One(string name) => q.TryGetValue(name, out var v) && v.Count > 0 ? v[^1] : null;
-        if (One("target") is { } target)
-            query = Guid.TryParse(target, out var id) ? query with { Target = id } : Bad("target");
+        if (q.TryGetValue("target", out var targets) && targets.Count > 0)
+        {
+            // ?target=a&target=b: several objects in one list (one value stays the single Target)
+            var ids = new List<Guid>(targets.Count);
+            foreach (var target in targets)
+                if (Guid.TryParse(target, out var id))
+                    ids.Add(id);
+            if (ids.Count < targets.Count)
+                query = Bad("target");
+            else
+                query = ids.Count == 1 ? query with { Target = ids[0] } : query with { Targets = ids };
+        }
         if (One("actor") is { } actor)
             query = query with { Actor = actor };
         if (One("streamType") is { } streamType)

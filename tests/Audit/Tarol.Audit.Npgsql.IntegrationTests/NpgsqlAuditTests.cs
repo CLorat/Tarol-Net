@@ -140,6 +140,30 @@ public sealed class NpgsqlAuditTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task Several_targets_paged_give_the_rows_of_the_separate_queries_merged()
+    {
+        var s = await Create();
+        var children = new List<Child>();
+        for (var i = 0; i < 3; i++)
+        {
+            var child = Child.Register(Id<Child>.New(s.Time), $"K{i}", "Bären");
+            await s.Commit(child);
+            children.Add(child);
+        }
+        children[0].Rename("Kim").ShouldBe(Result.Success());
+        await s.Commit(children[0]);
+        Guid[] wanted = [children[0].Id.Value, children[2].Id.Value];
+
+        var together = await s.All(new AuditQuery { Targets = wanted, Limit = 2 });
+        var separate = (await s.All(new AuditQuery { Target = wanted[0] })).Concat(await s.All(new AuditQuery { Target = wanted[1] }))
+            .OrderByDescending(r => r.At).ThenByDescending(r => r.Id).ToList();
+
+        together.Count.ShouldBe(5);
+        together.Select(r => r.Id).ShouldBe(separate.Select(r => r.Id));
+        together.ShouldNotContain(r => r.Target == children[1].Id.Value);
+    }
+
+    [Fact]
     public async Task A_new_version_rebuilds_the_same_rows_and_a_second_runner_cannot_write_a_moved_batch()
     {
         var s = await Create();

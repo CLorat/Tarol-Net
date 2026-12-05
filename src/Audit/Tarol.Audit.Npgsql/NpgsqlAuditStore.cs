@@ -238,6 +238,8 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
         }
         if (query.Target is { } target)
             Add("target = @", target);
+        if (query.Targets is { Count: > 0 } targets)
+            Add("target = ANY(@)", targets.Distinct().ToArray());                               // the (tenant, target, at) index serves each
         if (query.Actor is { } actor)
             Add("actor_id = @", actor);
         if (query.StreamType is { } streamType)
