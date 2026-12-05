@@ -105,8 +105,12 @@ Tarol.Changes.ContractTopic.ContractType.get -> System.Type?
 Tarol.Changes.ContractTopic.ContractType.init -> void
 Tarol.Changes.ContractTopic.Deconstruct(out string! Name, out int? Version, out string? Stream, out System.Type? ContractType, out bool? Subscribe, out bool? Publish) -> void
 Tarol.Changes.ContractTopic.Equals(Tarol.Changes.ContractTopic? other) -> bool
+Tarol.Changes.ContractTopic.Keyed.get -> bool
+Tarol.Changes.ContractTopic.Keyed.init -> void
 Tarol.Changes.ContractTopic.Name.get -> string!
 Tarol.Changes.ContractTopic.Name.init -> void
+Tarol.Changes.ContractTopic.Presence.get -> string?
+Tarol.Changes.ContractTopic.Presence.init -> void
 Tarol.Changes.ContractTopic.Publish.get -> bool?
 Tarol.Changes.ContractTopic.Publish.init -> void
 Tarol.Changes.ContractTopic.Stream.get -> string?
