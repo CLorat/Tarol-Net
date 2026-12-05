@@ -6,5 +6,8 @@
     <ProjectReference Include="../../../src/Validations/Tarol.Validations/Tarol.Validations.csproj" />
     <ProjectReference Include="../../Shared/Tarol.Testing.Generators/Tarol.Testing.Generators.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <!-- the code fix of TVAL011, driven through a workspace -->
+    <ProjectReference Include="../../../src/Validations/Tarol.Validations.CodeFixes/Tarol.Validations.CodeFixes.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
   </ItemGroup>
 </Project>

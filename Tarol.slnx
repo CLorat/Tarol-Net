@@ -89,6 +89,7 @@
     <Project Path="src/StronglyTypedId/Tarol.StronglyTypedId/Tarol.StronglyTypedId.csproj" />
   </Folder>
   <Folder Name="/src/Validations/">
+    <Project Path="src/Validations/Tarol.Validations.CodeFixes/Tarol.Validations.CodeFixes.csproj" />
     <Project Path="src/Validations/Tarol.Validations.Generators/Tarol.Validations.Generators.csproj" />
     <Project Path="src/Validations/Tarol.Validations/Tarol.Validations.csproj" />
   </Folder>
