@@ -78,6 +78,21 @@ the audit, which reads the feed (design §5); it is not built.
   `generate.ts` requires of a list (a known `x-tarol-kind`, an `operationId`, `items` in the 200 schema, typed query parameters,
   no schema without a type) **[verified by reading]**.
 
+### Several targets in one query (Tarol-Net 04, part 3)
+
+* **Need:** a system's page shows the history of the system, its components and their links: one request per object (about 15).
+* **Public API:** `AuditQuery.Targets` (`IReadOnlyList<Guid>?`: rows whose target is any of them; empty = no filter; with `Target`
+  as well, both must hold) and `AuditQuery.MaxTargets` (100). `IAuditLog.Query` answers 400 `target`/`Range` above it.
+* **Behaviour:** `MapAudit` reads every `target` value (`?target=a&target=b`): one value is `Target` as before, several are
+  `Targets`. Before, a repeated `target` used the last value. A malformed value is 400 `target`/`Format`. The cursor is unchanged:
+  the order is the log's (recorded time, then id) over all targets, so paging works across them. PostgreSQL: `target = ANY($n)`,
+  served by the existing `(tenant, target, at DESC)` index; no schema change.
+* **Not built:** "the streams whose rows reference this id": the log does not know references; the caller lists the ids.
+* **Tests:** `ChangeLogTests.Several_targets_paged_give_the_rows_of_the_separate_queries_merged`,
+  `NpgsqlAuditTests.Several_targets_paged_give_the_rows_of_the_separate_queries_merged`,
+  `EndpointTests.A_repeated_target_lists_several_objects_and_too_many_are_a_field_error`: paged with `limit` 1 or 2, the same row
+  ids as the separate queries merged newest first; all three fail without the change.
+
 ## Tests and verification
 
 * `Tarol.Audit.Tests` (13): `ChangeLogTests` (7: before/after, device time, entities and removal, sealing and erasure, same name
