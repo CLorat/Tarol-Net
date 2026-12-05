@@ -170,8 +170,8 @@ public sealed class DiagnosticTests
 
     // Tarol Atlas 03: [From<TFrom>] (TQRY005)
     private const string Referenced = """
-        [Projection("customers")] public sealed partial record CustomerRow(Guid Id, string Name, int Visits)
-        { public static CustomerRow When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, "", 0); }
+        [Projection("customers")] public sealed partial record CustomerRow(Guid Id, string Name, int Visits, Guid Owner)
+        { public static CustomerRow When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, "", 0, default); }
         [Projection("customer-entities", PerEntity = true)] public sealed partial record LineRow(Guid Id, string Name)
         { public static LineRow When(Line.Added e, RecordedEvent r) => new(r.Event.EntityId, ""); }
         [Projection("customer-sums", Sql = true)] public sealed partial record SumRow(Guid Id, string Name);
@@ -203,6 +203,13 @@ public sealed class DiagnosticTests
     [InlineData("[From<Row>(nameof(Customer), nameof(Customer))] public Guid Other { get; init; }", "a row cannot copy from its own projection")]
     public void TQRY005_a_copy_the_store_cannot_keep(string member, string message)
         => Message(Copy(member), "TQRY005").ShouldContain(message);
+
+    [Fact]
+    public void TQRY005_a_reference_that_is_itself_a_copy()
+        => Message(Copy("""
+            [From<CustomerRow>(nameof(Customer), nameof(CustomerRow.Owner))] public Guid Copied { get; init; }
+            [From<CustomerRow>(nameof(Copied), nameof(CustomerRow.Name))] public string Name { get; init; } = "";
+            """), "TQRY005").ShouldContain("the reference 'Copied' is itself a copy");
 
     [Fact]
     public void TQRY005_a_reference_that_is_not_a_guid()
