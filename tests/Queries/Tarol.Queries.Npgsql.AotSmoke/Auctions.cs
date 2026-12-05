@@ -51,9 +51,69 @@ public sealed partial record AuctionRow(Guid Id, string Title, [Sort] DateTimeOf
     public AuctionRow When(Auction.WasClosed e) => this with { Status = AuctionStatus.Closed };
 }
 
+
+/// <summary>An auction house and the lots it lists (Tarol Atlas 03: a column copied from a referenced row).</summary>
+public partial class House : AggregateRoot<House>
+{
+    public string Name { get; private set; } = "";
+
+    public static House Found(string name, DateTimeOffset now)
+    {
+        var house = new House(Id<House>.New(now));
+        house.Raise(new Founded(name));
+        return house;
+    }
+
+    public Result Rename(string name) => Raise(new Renamed(name));
+
+    public sealed record Founded(string Name) : Event;
+    public sealed record Renamed(string Name) : Event;
+
+    private void On(Founded e) => Name = e.Name;
+    private void On(Renamed e) => Name = e.Name;
+}
+
+public partial class Listing : AggregateRoot<Listing>
+{
+    public Guid House { get; private set; }
+
+    public static Listing List(string title, Guid house, DateTimeOffset now)
+    {
+        var listing = new Listing(Id<Listing>.New(now));
+        listing.Raise(new Listed(title, house));
+        return listing;
+    }
+
+    public sealed record Listed(string Title, Guid House) : Event;
+
+    private void On(Listed e) => House = e.House;
+}
+
+[Projection("houses")]
+public sealed partial record HouseRow(Guid Id, string Name)
+{
+    public static HouseRow When(House.Founded e, RecordedEvent r) => new(r.StreamId, e.Name);
+
+    public HouseRow When(House.Renamed e) => this with { Name = e.Name };
+}
+
+[Projection("listings")]
+public sealed partial record ListingRow(Guid Id, string Title, Guid House)
+{
+    [From<HouseRow>(nameof(House), nameof(HouseRow.Name))]
+    [Sort] public string HouseName { get; init; } = "";
+
+    public static ListingRow When(Listing.Listed e, RecordedEvent r) => new(r.StreamId, e.Title, e.House);
+}
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Auction.Opened))]
 [JsonSerializable(typeof(Auction.BidPlaced))]
 [JsonSerializable(typeof(Auction.WasClosed))]
 [JsonSerializable(typeof(AuctionRow))]
+[JsonSerializable(typeof(House.Founded))]
+[JsonSerializable(typeof(House.Renamed), TypeInfoPropertyName = "HouseRenamed")]
+[JsonSerializable(typeof(Listing.Listed))]
+[JsonSerializable(typeof(HouseRow))]
+[JsonSerializable(typeof(ListingRow))]
 internal sealed partial class SmokeJson : JsonSerializerContext;

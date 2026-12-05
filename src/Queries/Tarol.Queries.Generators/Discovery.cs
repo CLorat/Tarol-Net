@@ -18,6 +18,7 @@ internal static class Discovery
 {
     public const string AttributeName = "Tarol.Queries.ProjectionAttribute";
     private const string SortName = "Tarol.Queries.SortAttribute";
+    private const string FromName = "Tarol.Queries.FromAttribute<TFrom>";
     private const string RecordedName = "Tarol.Primitives.RecordedEvent";
     private const string DomainEventName = "Tarol.Primitives.DomainEvent";
 
@@ -148,6 +149,22 @@ internal static class Discovery
             columns.Add(new ColumnModel(property.Name, column, columnType, valueType, getter.Replace("{0}", "r." + property.Name), nullable, sort && !nullable && !array, array));
         }
 
+        // the copies (Tarol Atlas 03): [From<TFrom>(reference, member)] on a property or its positional parameter
+        var copies = new List<CopyModel>();
+        foreach (var property in type.GetMembers().OfType<IPropertySymbol>())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var from = FromOf(property) ?? parameters.Where(p => p.Name == property.Name).Select(FromOf).FirstOrDefault(static a => a is not null);
+            if (from is null)
+                continue;
+            var (copy, problem) = Copy(type, property, from, sql, columns);
+            if (problem is not null)
+                diagnostics.Add(DiagnosticInfo.Create(Diagnostics.Copy, LocationInfo.From(from.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation()
+                    ?? property.Locations.FirstOrDefault() ?? Location.None), type.Name, property.Name, problem));
+            else
+                copies.Add(copy!);
+        }
+
         if (diagnostics.Count > 0)
             return new Discovered(null, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutable()));
         var model = new ProjectionModel(
@@ -161,7 +178,7 @@ internal static class Discovery
             new EquatableArray<WhenModel>(creators.Select(c => c.Model).OrderByDescending(w => w.Depth).ThenBy(w => w.Event, System.StringComparer.Ordinal).ToImmutableArray()),
             new EquatableArray<WhenModel>(updaters.Select(c => c.Model).OrderByDescending(w => w.Depth).ThenBy(w => w.Event, System.StringComparer.Ordinal).ToImmutableArray()),
             new EquatableArray<ColumnModel>(columns.ToImmutableArray()))
-        { HasEmpty = hasEmpty, PerEntity = perEntity, Sql = sql };
+        { HasEmpty = hasEmpty, PerEntity = perEntity, Sql = sql, Copies = new EquatableArray<CopyModel>(copies.ToImmutableArray()) };
         return new Discovered(model, new EquatableArray<DiagnosticInfo>(ImmutableArray<DiagnosticInfo>.Empty));
     }
 
@@ -232,6 +249,60 @@ internal static class Discovery
                 return owner.TypeArguments[0].ToDisplayString(Qualified);
         }
         return null;
+    }
+
+    private static AttributeData? FromOf(ISymbol symbol)
+        => symbol.GetAttributes().FirstOrDefault(static a => a.AttributeClass?.OriginalDefinition.ToDisplayString() == FromName);
+
+    private static readonly SymbolDisplayFormat QualifiedNullable = SymbolDisplayFormat.FullyQualifiedFormat
+        .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
+    /// <summary>Checks one [From]; returns its model or why it cannot be kept.</summary>
+    private static (CopyModel? Model, string? Problem) Copy(INamedTypeSymbol row, IPropertySymbol property, AttributeData attribute, bool sql, List<ColumnModel> columns)
+    {
+        if (sql)
+            return (null, "an SQL projection (Sql = true) writes its rows itself; copy in its SQL");
+        if (attribute.AttributeClass is not { TypeArguments.Length: 1 } generic || generic.TypeArguments[0] is not INamedTypeSymbol from
+            || attribute.ConstructorArguments.Length != 2
+            || attribute.ConstructorArguments[0].Value is not string reference
+            || attribute.ConstructorArguments[1].Value is not string member)
+            return (null, "write [From<TFrom>(nameof(Reference), nameof(TFrom.Member))]");
+        if (SymbolEqualityComparer.Default.Equals(from, row))
+            return (null, "a row cannot copy from its own projection; the copy would wait for itself");
+        var projection = from.GetAttributes().FirstOrDefault(static a => a.AttributeClass?.ToDisplayString() == AttributeName);
+        if (projection is null)
+            return (null, $"{from.Name} is not a [Projection] row");
+        foreach (var argument in projection.NamedArguments)
+        {
+            if (argument.Key == "Sql" && argument.Value.Value is true)
+                return (null, $"{from.Name} is an SQL projection's row (Sql = true); its rows have no feed events to keep the copy in step");
+            if (argument.Key == "PerEntity" && argument.Value.Value is true)
+                return (null, $"{from.Name} has a row per entity (PerEntity = true); copy from a projection with a row per stream");
+        }
+        var column = columns.FirstOrDefault(c => c.Member == property.Name);
+        if (column is null || column.Array)
+            return (null, $"{property.Type.ToDisplayString()} is no scalar column type, so the copy could neither be stored nor filtered");
+        if (property.SetMethod is null || property.SetMethod.DeclaredAccessibility != Accessibility.Public)
+            return (null, "the member needs a public init or set accessor ({ get; init; })");
+        var target = row.GetMembers(reference).OfType<IPropertySymbol>().FirstOrDefault(static p => !p.IsStatic);
+        if (target is null)
+            return (null, $"'{reference}' is no member of {row.Name}; name the member holding the referenced row's id (nameof(System))");
+        if (FromOf(target) is not null || row.InstanceConstructors.SelectMany(c => c.Parameters).Any(p => p.Name == reference && FromOf(p) is not null))
+            return (null, $"the reference '{reference}' is itself a copy; copy the referenced row's copy instead (a chain of copies is kept in step)");
+        var referenceType = target.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n ? n.TypeArguments[0] : target.Type;
+        if (referenceType.ToDisplayString() != "System.Guid" || columns.All(c => c.Member != reference))
+            return (null, $"the reference '{reference}' must be a Guid or Guid? column of {row.Name} (the referenced row's id)");
+        var source = from.GetMembers(member).OfType<IPropertySymbol>()
+            .FirstOrDefault(static p => !p.IsStatic && p.DeclaredAccessibility == Accessibility.Public && p.GetMethod is not null);
+        if (source is null)
+            return (null, $"'{member}' is no public member of {from.Name}");
+        var sourceColumn = Column(source.Type);
+        if (sourceColumn is null || sourceColumn.Value.Array || Reserved.Contains(Snake(member)))
+            return (null, $"{from.Name}.{member} is no scalar column of {from.Name}");
+        if (!SymbolEqualityComparer.IncludeNullability.Equals(source.Type, property.Type))
+            return (null, $"{from.Name}.{member} is {source.Type.ToDisplayString()}, the member {property.Type.ToDisplayString()}; the types must be the same");
+        var empty = property.Type.SpecialType == SpecialType.System_String && !column.Nullable ? "\"\"" : "default";
+        return (new CopyModel(property.Name, reference, from.ToDisplayString(Qualified), member, property.Type.ToDisplayString(QualifiedNullable), empty), null);
     }
 
     private static bool HasSort(ISymbol symbol) => symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == SortName);

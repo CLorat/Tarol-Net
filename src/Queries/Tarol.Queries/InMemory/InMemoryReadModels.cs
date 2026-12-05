@@ -30,6 +30,12 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>
     /// <summary>How many writes the checkpoint guard refused (tests of two runners).</summary>
     public int Refused => Volatile.Read(ref _refused);
 
+    /// <summary>
+    /// The read stores the copied members read from (<see cref="IProjection{TRow}.Copies"/>, §21); <see cref="InMemoryReadModels"/>
+    /// sets itself. A store without it refuses a row with copies.
+    /// </summary>
+    public IReadModels? ReadModels { get; init; }
+
     /// <inheritdoc />
     public ValueTask Prepare(CancellationToken cancellationToken) => ValueTask.CompletedTask;
 
@@ -56,24 +62,65 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>
     }
 
     /// <inheritdoc />
-    public ValueTask<bool> Write(ProjectionBatch<TRow> batch, CancellationToken cancellationToken)
+    public async ValueTask<bool> Write(ProjectionBatch<TRow> batch, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(batch);
         cancellationToken.ThrowIfCancellationRequested();
+        // §21: the referenced values are read before the lock (another store's lock is never taken inside this one)
+        var copies = ProjectionCopies<TRow>.Any
+            ? await ProjectionCopies<TRow>.Load(Models(), batch.Rows, batch.Referenced, cancellationToken).ConfigureAwait(false)
+            : null;
         lock (_gate)
         {
             if (_checkpoint.Position != batch.From)
             {
                 _refused++;
-                return ValueTask.FromResult(false);
+                return false;
             }
             foreach (var row in batch.Rows)
                 if (!_rows.TryGetValue(row.Key, out var old) || old.Version < row.Version)
-                    _rows[row.Key] = row;
+                    _rows[row.Key] = copies?.Apply(row) ?? row;
+            if (copies is not null && batch.Referenced.Count > 0)
+                foreach (var row in _rows.Values.Where(copies.References).ToList())
+                    _rows[row.Key] = copies.Apply(row);
             _checkpoint = new ProjectionCheckpoint(batch.To, batch.State);
         }
-        return ValueTask.FromResult(true);
+        return true;
     }
+
+    /// <inheritdoc />
+    public ValueTask<int> ClearCopies(IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(referenced);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!ProjectionCopies<TRow>.Any || referenced.Count == 0)
+            return ValueTask.FromResult(0);
+        var set = referenced as IReadOnlySet<RowKey> ?? referenced.ToHashSet();
+        var changed = 0;
+        lock (_gate)
+            foreach (var row in _rows.Values.ToList())
+                if (ProjectionCopies<TRow>.Clear(row, set) is var cleared && !ReferenceEquals(cleared, row))
+                {
+                    _rows[row.Key] = cleared;
+                    changed++;
+                }
+        return ValueTask.FromResult(changed);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyCollection<RowKey>> Referencing(ProjectionColumn<TRow> reference, IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(referenced);
+        cancellationToken.ThrowIfCancellationRequested();
+        var set = referenced as IReadOnlySet<RowKey> ?? referenced.ToHashSet();
+        lock (_gate)
+            return ValueTask.FromResult<IReadOnlyCollection<RowKey>>(
+                [.. _rows.Values.Where(r => reference.Value(r.Row) is Guid id && set.Contains(new RowKey(r.Key.Tenant, id))).Select(static r => r.Key)]);
+    }
+
+    private IReadModels Models() => ReadModels ?? throw new InvalidOperationException(
+        $"{typeof(TRow).Name} copies members of other projections' rows ([From]); create its store through InMemoryReadModels, which reads the referenced rows.");
 
     /// <inheritdoc />
     public ValueTask Replace(IReadOnlyList<Versioned<TRow>> rows, CancellationToken cancellationToken)
@@ -171,5 +218,5 @@ public sealed class InMemoryReadModels : IReadModels
     /// <returns>The store.</returns>
     public InMemoryReadModelStore<TRow> Store<TRow>()
         where TRow : class, IProjection<TRow>
-        => (InMemoryReadModelStore<TRow>)_stores.GetOrAdd(typeof(TRow), static _ => new InMemoryReadModelStore<TRow>());
+        => (InMemoryReadModelStore<TRow>)_stores.GetOrAdd(typeof(TRow), _ => new InMemoryReadModelStore<TRow> { ReadModels = this });
 }

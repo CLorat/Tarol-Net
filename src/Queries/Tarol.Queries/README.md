@@ -50,6 +50,7 @@ var page = await readModels.Store<AuctionRow>().Search(new ListQuery(tenant)
 | `ProjectionHost<TRow>` | per batch (default 2,000 events): the feed after the checkpoint, the events of its stream type, the stored rows of their streams, `Apply` per event skipping versions ≤ the row's, then one `Write`: checkpoint moved from the position it read (guarded: a second runner is refused and re-reads), rows upserted. `Building` until it reaches the feed's head, then `Current`. Backoff on errors, a span `project <name>` of `Tarol.Queries`, logs 12001–12003 |
 | `ISqlProjection` / `SqlProjectionHost` | your own SQL in the batch transaction (cross-stream tables), on a store that implements `ISqlProjectionStore` |
 | `ListQuery` / `Page<T>` / `Cursor` | tenant always, equality filters (a `null` value: `IS NULL`), one sort (a `[Sort]` column or the id) with the id as tie-break, `Limit` 1–200, `After` (cursor bound to sort and filters) or `Offset` ≤ 1,000, `Count` opt-in; the page has `Next`, a weak `ETag` over (id, version), `Next` and `Total`, the checkpoint `Position` |
+| `[From<TRow>(reference, member)]` | a copied column (Tarol Atlas 03): a member of another projection's row, found through a `Guid` reference column, kept in step. The host never reads the feed past the referenced projection's checkpoint and passes the store the referenced streams of each batch; the store copies into new rows and re-copies into every row referencing a changed one (chains included). An erasure or retention of a referenced stream clears the copy. Design: `docs/migration/queries.md` §21 |
 | `IProjectionPositions` | `WaitFor<TRow>(position, timeout)`: the host's signal in its process, the stored checkpoint polled elsewhere |
 | `InMemoryReadModels`, `ProjectionTest<TRow>` | the same semantics in memory (ordinal text, uuids in PostgreSQL order) for tests |
 
@@ -58,6 +59,8 @@ var page = await readModels.Store<AuctionRow>().Search(new ListQuery(tenant)
 * A projection never decides and never reads another aggregate: `When` methods are pure functions of the row and the
   event. A decision never reads a projection (it lags the commit).
 * Rows are per stream, keyed (tenant, stream id). Totals across streams are an `ISqlProjection`.
+* A value of another aggregate's row is a `[From]` copy, not a `When` for its events (TQRY003); host the referenced
+  projection too, or the copying one waits at the start.
 * Changing the row or its logic means `Version + 1`: the new version builds from the start next to the old one.
 * Lists are tenant-scoped; row rules (`ChangeHandler<,>`) do **not** run on lists.
 
@@ -69,6 +72,7 @@ var page = await readModels.Store<AuctionRow>().Search(new ListQuery(tenant)
 | TQRY002 | no static `When` creating the row, or two `When`s (of one kind) for one event |
 | TQRY003 | a `When` that takes no event of the projection's one aggregate, a second parameter other than `RecordedEvent`, or returns another type |
 | TQRY004 | `[Sort]` on a member without a non-nullable column |
+| TQRY007 | `[From]` the store cannot keep in step: a referenced row per entity, of an SQL projection or the row itself, a reference that is no `Guid` column or itself a copy, a type mismatch, no `init` |
 
 ## Operations (step 15)
 

@@ -3,9 +3,9 @@ name: tarol-queries
 description: >-
   Use when adding a read model over a Tarol event-sourced application: a [Projection] row record with When(event) methods (and
   Empty(RecordedEvent) for a stream whose first event varies), its ProjectionHost (AddProjections, ProjectionHosts,
-  ReadyWhenCurrent), ListQuery pages with ETag, ISqlProjection, personal data in rows, and testing with ProjectionTest; fixing
-  TQRY001-TQRY004. HTTP lists and one-row reads are skill tarol-list-endpoints. Do not query streams.state, read a projection
-  inside a change, or decompile the package.
+  ReadyWhenCurrent), columns copied from another projection's row ([From<TRow>]), ListQuery pages with ETag, ISqlProjection,
+  personal data in rows, and testing with ProjectionTest; fixing TQRY001-TQRY004 and TQRY007. HTTP lists and one-row reads
+  are skill tarol-list-endpoints. Do not query streams.state, read a projection inside a change, or decompile the package.
 ---
 # Tarol.Queries: projections and list queries
 
@@ -40,6 +40,29 @@ description: >-
    inserted before the page. `Count = true` only when the UI shows a total.
 9. A decision (a change's `Execute`) never reads a projection: it lags the commit. Read-your-writes is opt-in:
    `IProjectionPositions.WaitFor<TRow>(position, timeout, ct)`.
+
+## A column from another aggregate's row ([From], TQRY007)
+
+A `When` cannot take another aggregate's event (TQRY003). To show "component — system" in one list, **copy** the referenced
+row's member; never join the lists in the client:
+
+```csharp
+[Projection("components", Version = 2)]
+public sealed partial record ComponentRow(Guid Id, [Sort] string Name, Guid System)
+{
+    [From<SystemRow>(nameof(System), nameof(SystemRow.Name))]   // SystemRow: the systems projection's row
+    [Sort] public string SystemName { get; init; } = "";
+}
+```
+
+* The reference is a `Guid`/`Guid?` column holding the referenced row's id (same tenant); the copied member has exactly the
+  referenced member's type and an `init`. It is a column: filter, sort, range, set. Without a referenced row it is `""`,
+  `null` or `default`; it fills when the row appears.
+* The host keeps it in step: a rename re-copies into every referencing row in the same batch. It never reads the feed past
+  the referenced projection, so **host both** (`p.Add<SystemRow>().Add<ComponentRow>()`); a row whose referenced projection is
+  hosted nowhere stays at the start. `ProjectionTest<ComponentRow>` hosts `SystemRow` itself.
+* Chains work (a link copying `ComponentRow.SystemName`). A cycle throws at `Add<TRow>()`.
+* An erasure or retention of a referenced stream clears the copy. Adding a `[From]` member needs a new `Version`.
 
 ## Example
 
@@ -100,6 +123,8 @@ come with it. `Write` returns `(false, 0)` when another runner moved the checkpo
 | only instance `When`s, or two static `When`s for one event | TQRY002 |
 | a `When` for another aggregate's event, `When(e, int x)`, returning `void` | TQRY003 |
 | `[Sort]` on `string?`, `int[]` or a member named `Version` | TQRY004 |
+| `[From]` from a `PerEntity`/`Sql` row or the row itself, a `string` reference, `string` ← `int`, a `get`-only copy | TQRY007 |
+| a store made with `new InMemoryReadModelStore<TRow>()` for a row with `[From]` | `InvalidOperationException`: use `IReadModels` |
 | `new ColumnFilter("tagged", id)` on an array column, a `null` in a set | `ArgumentException` (use a `SetFilter`; nulls need a `ColumnFilter`) |
 | a `When` that does not use `this` | CA1822 in your build: make it `static` only if it creates the row, otherwise use the row |
 | `Sort = "EndsAt"` or a filter on a member without a column | `ArgumentException` (column names are snake case) |

@@ -10,6 +10,9 @@ internal sealed record WhenModel(string Event, bool WithRecorded, int Depth);
 /// <summary>One typed column: member, column name, ColumnType member, stored CLR type (the element type of an array column), getter expression over 'r'.</summary>
 internal sealed record ColumnModel(string Member, string Column, string Type, string ValueType, string Getter, bool Nullable, bool Sortable, bool Array = false);
 
+/// <summary>One copied member (<c>[From&lt;TFrom&gt;(reference, member)]</c>): the member, the reference member, the referenced row (fully qualified), its member, the value type and the empty value.</summary>
+internal sealed record CopyModel(string Member, string Reference, string From, string FromMember, string ValueType, string Empty);
+
 /// <summary>What the source is emitted from: no locations, no symbols, no bodies.</summary>
 internal sealed record ProjectionModel(
     string? Namespace,
@@ -31,6 +34,9 @@ internal sealed record ProjectionModel(
 
     /// <summary><c>[Projection(…, Sql = true)]</c>: an <c>ISqlProjection&lt;TRow&gt;</c> writes the rows (TN-54, P-2).</summary>
     public bool Sql { get; init; }
+
+    /// <summary>The copied members (<c>[From&lt;TFrom&gt;]</c>, Tarol Atlas 03).</summary>
+    public EquatableArray<CopyModel> Copies { get; init; } = new(ImmutableArray<CopyModel>.Empty);
 
     public string HintName => (Namespace is null ? "" : Namespace + ".") + string.Join(".", ContainingTypes.Select(static c => c.Substring(c.LastIndexOf(' ') + 1))) + (ContainingTypes.IsEmpty ? "" : ".") + Name + ".Projection.g.cs";
 }

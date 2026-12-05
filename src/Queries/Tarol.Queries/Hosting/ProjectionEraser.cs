@@ -37,6 +37,7 @@ public sealed class ProjectionEraser<TRow> : ErasureParticipant
         ArgumentNullException.ThrowIfNull(streams);
         await UntilBuilt(cancellationToken).ConfigureAwait(false);
         await Refold([.. streams.Where(static s => s.StreamType == TRow.StreamType)], cancellationToken).ConfigureAwait(false);
+        await ClearCopies(streams, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -44,6 +45,22 @@ public sealed class ProjectionEraser<TRow> : ErasureParticipant
     {
         await UntilBuilt(cancellationToken).ConfigureAwait(false);
         await Refold(await Store.Streams(tenant, TRow.StreamType, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        foreach (var type in TRow.Copies.Select(static c => c.FromStreamType).Distinct(StringComparer.Ordinal))
+            await ClearCopies(await Store.Streams(tenant, type, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// §21: an erasure or retention changes the referenced rows without a feed event; the copies of those streams are cleared, in
+    /// whatever order the participants run (a copy may hold the referenced subject's personal data).
+    /// </summary>
+    private async ValueTask ClearCopies(IReadOnlyList<StreamRef> streams, CancellationToken cancellationToken)
+    {
+        if (TRow.Copies.Count == 0)
+            return;
+        var types = TRow.Copies.Select(static c => c.FromStreamType).ToHashSet(StringComparer.Ordinal);
+        var referenced = streams.Where(s => types.Contains(s.StreamType)).Select(static s => new RowKey(s.Tenant, s.Id)).ToHashSet();
+        if (referenced.Count > 0)
+            await Rows.ClearCopies(referenced, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -69,6 +86,7 @@ public sealed class ProjectionEraser<TRow> : ErasureParticipant
         var keys = streams.Where(static s => s.StreamType == TRow.StreamType).Select(static s => new RowKey(s.Tenant, s.Id)).ToArray();
         if (keys.Length > 0)
             await Rows.RemoveStreams(keys, cancellationToken).ConfigureAwait(false);
+        await ClearCopies(streams, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Folds each stream from its first event, as the host does, and replaces or removes its row.</summary>
@@ -103,7 +121,7 @@ public sealed class ProjectionEraser<TRow> : ErasureParticipant
         }
 
         if (replaced.Count > 0)
-            await Rows.Replace(replaced, cancellationToken).ConfigureAwait(false);
+            await Rows.Replace(await Copied(replaced, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         var gone = removed.Count > 0 ? await Rows.Remove(removed, cancellationToken).ConfigureAwait(false) : 0;
         return (replaced.Count, gone);
     }
@@ -130,7 +148,17 @@ public sealed class ProjectionEraser<TRow> : ErasureParticipant
         }
         var gone = await Rows.RemoveStreams([.. streams.Select(static s => new RowKey(s.Tenant, s.Id))], cancellationToken).ConfigureAwait(false);
         if (replaced.Count > 0)
-            await Rows.Replace(replaced, cancellationToken).ConfigureAwait(false);
+            await Rows.Replace(await Copied(replaced, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         return (replaced.Count, Math.Max(0, gone - replaced.Count));
+    }
+
+    // §21: a fold does not see the referenced rows; fill the copies before the re-folded rows replace the stored ones
+    private async ValueTask<IReadOnlyList<Versioned<TRow>>> Copied(List<Versioned<TRow>> rows, CancellationToken cancellationToken)
+    {
+        if (TRow.Copies.Count == 0)
+            return rows;
+        var models = Rows.ReadModels ?? _services.GetRequiredService<IReadModels>();
+        var copies = await ProjectionCopies<TRow>.Load(models, rows, [], cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(copies.Apply)];
     }
 }

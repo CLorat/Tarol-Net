@@ -36,4 +36,32 @@ internal static class Sources
             }
         }
         """;
+
+    /// <summary>Copies (Tarol Atlas 03): a positional and a body member, a nullable copy, two references to one row.</summary>
+    public const string Copies = """
+        using System;
+        using Tarol.Primitives;
+        using Tarol.Queries;
+
+        namespace Shop;
+
+        [Projection("customer-list")]
+        public sealed partial record CustomerRow(Guid Id, string Name, string? Email, [Sort] DateTimeOffset Since)
+        {
+            public static CustomerRow When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, "", null, r.RecordedAt);
+        }
+
+        [Projection("invoices", Version = 3)]
+        public sealed partial record InvoiceRow(Guid Id, Guid Customer, Guid? Payer,
+            [From<CustomerRow>(nameof(Customer), nameof(CustomerRow.Email))] string? CustomerEmail)
+        {
+            [From<CustomerRow>(nameof(Customer), nameof(CustomerRow.Name))]
+            [Sort] public string CustomerName { get; init; } = "";
+
+            [From<CustomerRow>(nameof(Payer), nameof(CustomerRow.Since))]
+            public DateTimeOffset PayerSince { get; init; }
+
+            public static InvoiceRow When(Order.Opened e, RecordedEvent r) => new(r.StreamId, Guid.Empty, null, null);
+        }
+        """;
 }

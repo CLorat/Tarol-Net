@@ -44,7 +44,15 @@ public readonly record struct ProjectionCheckpoint(GlobalPosition Position, Proj
 /// <param name="From">The checkpoint the batch read after; the write is refused when the stored one differs (another runner).</param>
 /// <param name="To">The position of the batch's last event (equal to <paramref name="From"/> when only the state changes).</param>
 /// <param name="State">The state after the batch.</param>
-public sealed record ProjectionBatch<TRow>(IReadOnlyList<Versioned<TRow>> Rows, GlobalPosition From, GlobalPosition To, ProjectionState State);
+public sealed record ProjectionBatch<TRow>(IReadOnlyList<Versioned<TRow>> Rows, GlobalPosition From, GlobalPosition To, ProjectionState State)
+{
+    /// <summary>
+    /// The streams of the aggregates <typeparamref name="TRow"/> copies from (<c>IProjection&lt;TRow&gt;.Copies</c>) that the
+    /// batch read events of, as (tenant, stream id): the store re-copies the value into every row referencing one of them.
+    /// Empty by default.
+    /// </summary>
+    public IReadOnlyCollection<RowKey> Referenced { get; init; } = [];
+}
 
 /// <summary>
 /// Where the rows and the checkpoint of one projection version live: <see cref="InMemoryReadModelStore{TRow}"/>, or the
@@ -116,6 +124,39 @@ public interface IReadModelStore<TRow>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>How many rows were deleted.</returns>
     ValueTask<int> RemoveStreams(IReadOnlyCollection<RowKey> streams, CancellationToken cancellationToken) => Remove(streams, cancellationToken);
+
+    /// <summary>
+    /// The read stores the copied members of <typeparamref name="TRow"/> read from (<see cref="IProjection{TRow}.Copies"/>):
+    /// set by <see cref="InMemoryReadModels"/> and <c>NpgsqlReadModels</c> on the stores they create. <see langword="null"/>
+    /// (the default) for a store that keeps no copies; a projection with copies refuses such a store.
+    /// </summary>
+    IReadModels? ReadModels => null;
+
+    /// <summary>
+    /// The keys of the rows whose <paramref name="reference"/> column (a <see cref="ColumnType.Uuid"/>) holds one of
+    /// <paramref name="referenced"/>'s ids in the same tenant: a chain of copies (a link copying its component's copy of the
+    /// system's name) finds the rows a referenced change reached (docs/migration/queries.md §21). The default throws.
+    /// </summary>
+    /// <param name="reference">The reference column.</param>
+    /// <param name="referenced">The referenced rows, as (tenant, id).</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The keys.</returns>
+    /// <exception cref="NotSupportedException">The store does not implement this.</exception>
+    ValueTask<IReadOnlyCollection<RowKey>> Referencing(ProjectionColumn<TRow> reference, IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
+        => throw new NotSupportedException($"{GetType().Name} cannot find the rows of {typeof(TRow).Name} by a reference column.");
+
+    /// <summary>
+    /// Clears the copied members whose reference is one of <paramref name="referenced"/> (erased or deleted streams of a
+    /// referenced aggregate, as (tenant, stream id)): an erasure or retention changes the referenced rows without a feed event
+    /// (docs/migration/queries.md §21). The checkpoint does not move. The default answers 0 for a row without copies and throws
+    /// otherwise.
+    /// </summary>
+    /// <param name="referenced">The referenced streams.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>How many rows changed.</returns>
+    /// <exception cref="NotSupportedException">The row has copies and the store does not implement this.</exception>
+    ValueTask<int> ClearCopies(IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
+        => TRow.Copies.Count == 0 ? ValueTask.FromResult(0) : throw new NotSupportedException($"{GetType().Name} keeps no copies of {typeof(TRow).Name}.");
 }
 
 /// <summary>The read stores of an application, one per projection version (<c>UseInMemoryReadModels</c>, <c>UseNpgsqlReadModels</c>).</summary>

@@ -124,11 +124,26 @@ reading v1; the new API answers 503 until v2 is current. Once no running code re
 An `ISqlProjection` gets each batch's events and the batch transaction; it writes its own tables (keyed by tenant first)
 on the connection it is given, so its rows and the checkpoint commit together. See the skill `tarol-queries-npgsql`.
 
+### 8. A value of another aggregate's row
+
+A row belongs to one aggregate's stream; a list of components that shows its system's name **copies** it from the systems
+projection's row through the reference column:
+
+```csharp
+[From<SystemRow>(nameof(System), nameof(SystemRow.Name))]
+[Sort] public string SystemName { get; init; } = "";
+```
+
+The copy is a column (filter, sort); a rename reaches every component in the same batch. Host both projections: the
+components projection never reads the feed past the systems projection, which is how a rebuild of either gives the same rows
+(design: [docs/migration/queries.md §21](../migration/queries.md)). See the skill `tarol-queries`.
+
 ## What not to do
 
 * Do not query `streams.state` for lists: its paths are the aggregate's internals (enums as names, a wrong path is
   silently empty), and it is not an API (R-8).
 * Do not read a projection inside a change's `Execute`: it lags the commit. Load the aggregate.
+* Do not join two lists in the client to show a referenced name: copy it with `[From]` (§8), so the server filters and sorts by it.
 * Do not page deep with `offset`: it is slow (3.2 s at 900,000) and repeats a row when one is inserted before the page.
 * Do not test with one `CatchUp()` on a shared database: an open transaction elsewhere hides newer commits from the feed;
   wait for the position `Append` returned.

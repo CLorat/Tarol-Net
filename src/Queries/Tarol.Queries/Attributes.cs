@@ -59,6 +59,38 @@ public sealed class ProjectionAttribute(string name) : Attribute
 public sealed class SortAttribute : Attribute;
 
 /// <summary>
+/// Makes a row member a <b>copy</b> of a member of another projection's row (Tarol Atlas 03): the row's
+/// <paramref name="reference"/> column holds the id of a <typeparamref name="TFrom"/> row (in the same tenant), and the member
+/// holds that row's <paramref name="member"/>, kept in step by the projection host (a rename re-copies into every row that
+/// references it). Without a referenced row the member holds its type's empty value (<c>""</c> for a non-nullable
+/// <see cref="string"/>, <see langword="null"/> for a nullable member, <c>default</c> otherwise). The copy is a column: it filters
+/// and sorts like any other. The generator writes the code (TQRY007 checks the declaration).
+/// </summary>
+/// <example>
+/// <code>
+/// [Projection("components", Version = 2)]
+/// public sealed partial record ComponentRow(Guid Id, [Sort] string Name, Guid System)
+/// {
+///     [From&lt;SystemRow&gt;(nameof(System), nameof(SystemRow.Name))]
+///     [Sort] public string SystemName { get; init; } = "";
+/// }
+/// </code>
+/// </example>
+/// <typeparam name="TFrom">The referenced projection's row record (a row projection per stream, not this one).</typeparam>
+/// <param name="reference">The row member holding the referenced row's id (<c>nameof(System)</c>): a <see cref="Guid"/> or <c>Guid?</c> column.</param>
+/// <param name="member">The referenced row's member to copy (<c>nameof(SystemRow.Name)</c>): a column of the same type as this member.</param>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, Inherited = false)]
+public sealed class FromAttribute<TFrom>(string reference, string member) : Attribute
+    where TFrom : class
+{
+    /// <summary>The row member holding the referenced row's id.</summary>
+    public string Reference { get; } = reference;
+
+    /// <summary>The referenced row's member that is copied.</summary>
+    public string Member { get; } = member;
+}
+
+/// <summary>
 /// Makes a member of a list query record a lower bound (TN-44): the endpoint lists the rows whose
 /// <paramref name="member"/> is at least the value (<c>&gt;=</c>; a <see langword="null"/> column never matches). The member
 /// is nullable, its type is the column's, and absent means no bound: <c>[AtLeast(nameof(AttendanceRow.Day))] DateOnly? From</c>.

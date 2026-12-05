@@ -69,7 +69,10 @@ public static partial class NpgsqlReadModelSchema
         return sb.ToString();
     }
 
-    /// <summary>The read table's indexes: (tenant, column, id) per sort, a GIN index per array column (set filters).</summary>
+    /// <summary>
+    /// The read table's indexes: (tenant, column, id) per sort, a GIN index per array column (set filters), (tenant, reference)
+    /// per reference column of a copy (the re-copy after a referenced row changed, queries.md §21).
+    /// </summary>
     internal static string IndexScript<TRow>(string schema)
         where TRow : class, IProjection<TRow>
     {
@@ -85,6 +88,14 @@ public static partial class NpgsqlReadModelSchema
                 sb.Append(CultureInfo.InvariantCulture, $"CREATE INDEX IF NOT EXISTS {Projections.TableOf<TRow>()}_s{i} ON {table} (tenant, {Quote(column.Name)}, id);\n");
             if (column.IsArray)
                 sb.Append(CultureInfo.InvariantCulture, $"CREATE INDEX IF NOT EXISTS {Projections.TableOf<TRow>()}_a{i} ON {table} USING gin ({Quote(column.Name)});\n");
+        }
+        var references = TRow.Copies.Select(static c => c.ReferenceColumn.Name).ToHashSet(StringComparer.Ordinal);
+        i = 0;
+        foreach (var column in TRow.Columns)
+        {
+            i++;
+            if (references.Contains(column.Name))
+                sb.Append(CultureInfo.InvariantCulture, $"CREATE INDEX IF NOT EXISTS {Projections.TableOf<TRow>()}_r{i} ON {table} (tenant, {Quote(column.Name)});\n");
         }
         return sb.ToString();
     }
