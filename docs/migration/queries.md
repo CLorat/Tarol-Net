@@ -851,6 +851,73 @@ None.
 `eng/verify-packages.sh`: OK. `eng/aot-smoke.sh` with `TAROL_PG`: 28 apps, 0 IL warnings, all checks passed (the new
 `DateOnly`/`TimeOnly` check of `Tarol.Queries.Npgsql.AotSmoke` among them).
 
+## 21. Columns copied from a referenced row (Tarol Atlas 03, 2026-12-05)
+
+Request from Tarol Atlas (`CLorat/Tarol-Atlas`, `catalogue/docs/upstream/tarol-net-03-reference-columns.md`): a row belongs to
+one aggregate's stream and a `When` for another aggregate's event is TQRY003, so a list of components cannot show its system's
+name; the catalogue joins the lists in the browser, which can neither filter nor sort by the referenced name on the server.
+
+### 21.1 Design: ordering across streams and a rebuild (decided before the code)
+
+A row member declared `[From<SystemRow>(nameof(System), nameof(SystemRow.Name))]` is a **copy**: it holds the `Name` of the
+`SystemRow` whose id is the row's `System` column, in the row's tenant, or the member type's empty value (`""` for a
+non-nullable `string`, `null` for a nullable member, `default` otherwise) when there is none. The copy is a column like any
+other (filters, `[Sort]`, ranges, sets).
+
+**Where the value comes from.** The referencing projection does not fold the referenced aggregate's events itself (that would
+store a second copy of the referenced rows per referencing projection and run another projection's `When` code twice). It
+reads the **referenced projection's rows** (`IReadModels.Store<SystemRow>()`): the one place that already says what a system's
+row is.
+
+**The invariant.** A copy is right when, at the referencing projection's checkpoint `C`, it equals the referenced row as of a
+position `>= C`. Two rules keep it:
+
+1. **Never read past the referenced projection.** A batch of the referencing projection reads the feed only up to the lowest
+   checkpoint of the projections it copies from (`ProjectionHost<TRow>` caps the batch; the rest of the feed is read once the
+   referenced projection has passed it). So whenever a batch looks a value up, the referenced table already holds every event
+   up to the batch's last position, and possibly more.
+2. **Every change of a referenced row is a feed event the referencing projection still handles.** A batch collects the
+   streams of the referenced aggregate it read events of (`ProjectionBatch<TRow>.Referenced`); the store re-copies the value
+   into every row that references one of them (Npgsql: the rows `WHERE (tenant, system) IN (…)`, in the batch's transaction,
+   read `FOR UPDATE` and rewritten only where the value differs), and copies the value into every row the batch writes.
+
+Being **ahead** is harmless: a referenced row read at a position `P' > C` may show a rename at `P'`, but that rename is a feed
+event after `C`, so the referencing projection re-copies it when it gets there and sees the same (or a later) value. Being
+**behind** is what would be wrong (a rename the referenced table does not hold yet, and no later event to re-copy it), and
+rule 1 excludes it. Ordering across streams follows: a component created before its system's row exists copies the empty
+value; the system's creating event is a referenced event later in the feed, and its batch fills every row that references it.
+
+**Rebuild.** A rebuild of the referencing projection (a new `Version`) reads the feed from the start while the referenced
+projection is current (ahead): by the two rules each batch ends with the copies equal to the referenced rows, and when the
+rebuild reaches the head the rows equal those of the projection it replaces. A rebuild of the **referenced** projection (its
+`Version` raised) makes the referencing projection read the new version's table (the type names the projection, the version
+comes with it): while the new version builds from the start, the referencing projection's cap is that version's checkpoint, so
+it stops reading and serves its rows as they are, then continues once the new version has passed its checkpoint. Its existing
+copies are not recomputed; if the copied member's meaning changed, raise the referencing projection's `Version` too (both are
+then rebuilt from the start together). So of the two options of the request ("both rebuilt together, or the lookup reads the
+other projection's table at the same position"), the second one is taken, refined: the lookup reads the other table **at the
+same position or later**, never earlier; "the same position" exactly would need the referenced projection to keep history.
+
+**State.** A referencing projection whose batch was capped is `Current` when every referenced projection is current; before,
+it stays `Building` (lists answer 503). A projection whose referenced projection is hosted nowhere never moves past `Start`:
+host both (in one process, or in the workers that run projections).
+
+**Cycles.** `A` copying from `B` while `B` copies from `A` (or a row copying from itself) would wait on each other forever:
+the generator refuses a self-reference (TQRY005) and `ProjectionsBuilder.Add<TRow>()` throws on a cycle through several rows.
+
+**Erasure and retention.** A copy may hold personal data of the referenced subject, and an erasure's re-fold or a retention
+delete changes the referenced rows **without** a feed event. The referencing projection's erasure participant therefore clears
+the copies whose reference is an erased or deleted stream of the referenced aggregate (`IReadModelStore.ClearCopies`), whatever
+order the participants run in; a later event of the row or of the referenced stream copies the value again from the referenced
+row as it is then (after erasure, with its erased fields). A re-fold of the referencing rows themselves fills their copies from
+the referenced rows before it replaces them.
+
+**What was chosen against.** (a) Folding the referenced aggregate inside the referencing projection: deterministic at exactly
+the same position, but a hidden second read model per pair, the referenced `When` code run twice, and no `Apply` that takes an
+event of another stream type without changing `IProjection`. (b) A SQL join at query time: no stored column, so no index for
+the sort, and the in-memory store would need a second query engine. (c) Waiting in the store's write until the referenced
+checkpoint passes: the batch would hold its transaction open; capping the read is the same rule without the wait.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).
