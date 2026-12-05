@@ -130,6 +130,12 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
     /// <summary>Whether <see cref="Write"/> sends the checkpoint <c>NOTIFY</c>.</summary>
     public bool PushesCheckpoints => _channel is not null;
 
+    /// <summary>
+    /// The read stores the copied members read from (<see cref="IProjection{TRow}.Copies"/>, Tarol Atlas 03);
+    /// <see cref="NpgsqlReadModels"/> sets itself. A store without it refuses a row with copies.
+    /// </summary>
+    public IReadModels? ReadModels { get; init; }
+
     /// <inheritdoc />
     public async ValueTask Prepare(CancellationToken cancellationToken)
     {
@@ -295,6 +301,11 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
     public async ValueTask<bool> Write(ProjectionBatch<TRow> batch, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(batch);
+        // queries.md §21: the referenced values first (the referenced projection is at or past this batch), outside the transaction
+        var copies = ProjectionCopies<TRow>.Any
+            ? await ProjectionCopies<TRow>.Load(Models(), batch.Rows, batch.Referenced, cancellationToken).ConfigureAwait(false)
+            : null;
+        var rows = copies is null ? batch.Rows : [.. batch.Rows.Select(copies.Apply)];
         var connection = await Db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
@@ -314,11 +325,17 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
                 // then the notice: PostgreSQL delivers it after the commit, so a listener never sees a checkpoint before its rows
                 if (_channel is not null)
                     await CheckpointSql.Notify(connection, transaction, _channel, TRow.Name, TRow.Version, batch.To, batch.State, cancellationToken).ConfigureAwait(false);
-                if (batch.Rows.Count > 0)
+                if (rows.Count > 0)
                 {
                     await using var upsert = new NpgsqlCommand(_upsert, connection, transaction);
-                    AddRows(upsert.Parameters, batch.Rows);
+                    AddRows(upsert.Parameters, rows);
                     await upsert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+                // §21: a referenced row changed: re-copy into every row that references it, where the value differs
+                if (copies is not null && batch.Referenced.Count > 0)
+                {
+                    var referencing = await Referencing(batch.Referenced, connection, transaction, cancellationToken).ConfigureAwait(false);
+                    await ReplaceIn(referencing.Select(copies.Apply).Where((r, i) => !ReferenceEquals(r, referencing[i])).ToList(), connection, transaction, cancellationToken).ConfigureAwait(false);
                 }
                 await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
                 return true;
@@ -344,6 +361,68 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
             // erased streams (an erasure on a fresh database failed here with ErasureIncomplete, Tatalu FB-F17.5-4)
         }
     }
+
+    /// <inheritdoc />
+    public async ValueTask<int> ClearCopies(IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(referenced);
+        if (!ProjectionCopies<TRow>.Any || referenced.Count == 0)
+            return 0;
+        var set = referenced as IReadOnlySet<RowKey> ?? referenced.ToHashSet();
+        var connection = await Db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using (connection.ConfigureAwait(false))
+        {
+            var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            await using (transaction.ConfigureAwait(false))
+            {
+                IReadOnlyList<Versioned<TRow>> referencing;
+                try
+                {
+                    referencing = await Referencing(referenced, connection, transaction, cancellationToken).ConfigureAwait(false);
+                }
+                catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UndefinedTable)
+                {
+                    return 0;                                                         // TN-25: no table, no rows
+                }
+                var cleared = referencing.Select(r => ProjectionCopies<TRow>.Clear(r, set)).Where((r, i) => !ReferenceEquals(r, referencing[i])).ToList();
+                await ReplaceIn(cleared, connection, transaction, cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+                return cleared.Count;
+            }
+        }
+    }
+
+    // §21: the rows whose reference column is one of the referenced streams, locked until the transaction ends
+    private async ValueTask<IReadOnlyList<Versioned<TRow>>> Referencing(IReadOnlyCollection<RowKey> referenced, NpgsqlConnection connection,
+        NpgsqlTransaction transaction, CancellationToken cancellationToken)
+    {
+        var where = string.Join(" OR ", TRow.Copies.Select(static c => c.ReferenceColumn.Name).Distinct(StringComparer.Ordinal)
+            .Select(static c => $"(tenant, {NpgsqlReadModelSchema.Quote(c)}) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[]))"));
+        await using var command = new NpgsqlCommand(
+            $"SELECT tenant, id, version, doc::text{(TRow.PerEntity ? ", stream_id" : "")} FROM {Table} WHERE {where} ORDER BY tenant, id FOR UPDATE", connection, transaction);
+        command.Parameters.Add(new NpgsqlParameter { Value = referenced.Select(static k => k.Tenant).ToArray() });
+        command.Parameters.Add(new NpgsqlParameter { Value = referenced.Select(static k => k.Id).ToArray() });
+        var rows = new List<Versioned<TRow>>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var key = new RowKey(reader.GetGuid(0), reader.GetGuid(1));
+            rows.Add(new Versioned<TRow>(key, reader.GetInt64(2), Deserialize(reader.GetString(3))) { Stream = TRow.PerEntity ? reader.GetGuid(4) : key.Id });
+        }
+        return rows;
+    }
+
+    private async ValueTask ReplaceIn(List<Versioned<TRow>> rows, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+    {
+        if (rows.Count == 0)
+            return;
+        await using var command = new NpgsqlCommand(_replace, connection, transaction);
+        AddRows(command.Parameters, rows);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private IReadModels Models() => ReadModels ?? throw new InvalidOperationException(
+        $"{typeof(TRow).Name} copies members of other projections' rows ([From]); create its store through NpgsqlReadModels, which reads the referenced rows.");
 
     /// <inheritdoc />
     public async ValueTask<int> Remove(IReadOnlyCollection<RowKey> keys, CancellationToken cancellationToken)
