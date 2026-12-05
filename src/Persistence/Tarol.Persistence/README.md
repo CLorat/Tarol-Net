@@ -45,6 +45,7 @@ AggregateChanges.Committed(auction);
 | Expected version | the stream's version at load; `0` = must not exist. Mismatch → `Error.Conflict("Stream.VersionConflict")`, never an exception |
 | Idempotency | a key is stored only with a successful commit; `Seen(key)` returns `StoredOutcome(StreamId, Version, Events, Fingerprint)`; a key stored meanwhile → `Idempotency.DuplicateKey`; a key's `Fingerprint` (e.g. a request hash) is stored with it, its identity stays (tenant, scope, key) |
 | Lookups | unique per (tenant, type, lookup); a key that belongs to another aggregate → `Lookup.Taken`; `Find` of an undefined lookup throws |
+| `[Unique]` keys | the aggregate's `T.UniqueKeys` are lookups named `unique:<Name>`, claimed in the same commit, moved when the key changes, dropped in a release state, by the retention and by `IUniqueClaims.DeleteUniqueClaims` (a tenant's erasure); a taken key → the declared `Error.Conflict`; `Find<T>(name, key)` normalizes as declared |
 | The caller commits | `Append` never changes the aggregate; call `AggregateChanges.Committed` after success |
 | Programming errors throw | uncommitted changes that do not start at `expected + 1` → `ArgumentException` |
 
@@ -119,6 +120,14 @@ the oldest occurrence not yet run, claimed by the job host of `Tarol.Jobs` (docs
 
 Every call after a claim returns `false` once the claim is lost. Times are whole seconds (an occurrence must survive
 `timestamptz`); other times throw.
+
+## Unique keys: rebuild
+
+`IUniqueClaims` (both stores; `UseStore` registers it and a `UniqueClaimsEraser`, so `EraseTenant` frees a tenant's keys):
+`RebuildUniqueClaims<T>(ct)` recomputes the claims of `T` from its streams, for streams written before a `[Unique]` was
+declared or after it changed, and returns `UniqueClaimsRebuild` with every duplicate (`UniqueDuplicate`: the stream that
+keeps the key and the others) instead of failing silently. `UniqueClaimsRebuild.Choose` is the choice a third-party store
+reuses.
 
 ## Personal data (step 16)
 

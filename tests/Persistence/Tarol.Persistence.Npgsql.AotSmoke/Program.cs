@@ -104,6 +104,19 @@ else
         Check("erase", await keys.EraseSubject(context.Tenant.GetValueOrThrow().Value, patient.Id.Value, default));
         var erased = (await sealing.Load(patient.Id, context, default)).GetValueOrThrow();
         Check("erased reads null, the rest stays", erased.Name is null && erased.Ward == "B2");
+
+        // C-16: unique keys claimed in the commit's transaction, rebuilt under the lock, freed with the tenant, natively
+        var shelves = new NpgsqlAggregateStore(db, new EventCodec(new JsonSerializerOptions(ShelfJson.Default.Options)).Add<Shelf>(), TimeProvider.System,
+            new NpgsqlStoreOptions { Schema = schema });
+        var tools = Shelf.Put(3, "Tools");
+        Check("unique key claimed", (await shelves.Append(tools, 0, context, Option.None, default)).IsSuccess);
+        Check("a taken key is the declared conflict",
+            (await shelves.Append(Shelf.Put(3, "TOOLS"), 0, context, Option.None, default)).TryGetValue(out Tarol.Results.Violation? taken)
+            && taken is Tarol.Results.Error { Code: "Shelf.NameTaken" });
+        Check("find by the key's name", (await shelves.Find<Shelf>("Aisle+Name", UniqueKey.Compose("3", "tools")!, context, default)).GetValueOrThrow() == tools.Id);
+        Check("rebuild", (await shelves.RebuildUniqueClaims<Shelf>(default)) is { Streams: 1, Claims: 1, Duplicates.Count: 0 });
+        Check("erasing the tenant frees its keys", await shelves.DeleteUniqueClaims(context.Tenant.GetValueOrThrow().Value, default) == 1
+                                                   && (await shelves.Append(Shelf.Put(3, "Tools"), 0, context, Option.None, default)).IsSuccess);
     }
     finally
     {

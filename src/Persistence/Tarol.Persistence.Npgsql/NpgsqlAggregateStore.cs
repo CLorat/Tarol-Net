@@ -41,7 +41,7 @@ namespace Tarol.Persistence.Npgsql;
 /// (<see cref="NpgsqlSlimDataSourceBuilder"/>: <c>EnableArrays()</c>).
 /// </para>
 /// </remarks>
-public sealed class NpgsqlAggregateStore : IAggregateStore, IEventFeed, IIdempotencyKeyPurge, IDataProtectionStore, IStreamIds
+public sealed class NpgsqlAggregateStore : IAggregateStore, IEventFeed, IIdempotencyKeyPurge, IDataProtectionStore, IStreamIds, IUniqueClaims
 {
     private static readonly Guid NoTenant = Guid.Empty;
     private readonly NpgsqlDataSource _db;
@@ -259,6 +259,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IEventFeed, IIdempot
             key = index;
         }
 
+        (lookup, key) = StoreLookups.Stored<T>(lookup, key);
         await using var command = _db.CreateCommand(_sql.Find);
         Add(command, TenantOf(context.Tenant), _codec.StreamTypeOf<T>(), lookup, key);
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is Guid id ? (Id<T>)id : Option.None;
@@ -485,7 +486,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IEventFeed, IIdempot
                     Violation? refused = events.RecordsAffected != changes.Length ? StoreErrors.VersionConflict(expectedVersion, actual)
                         : keyCommand is { RecordsAffected: not 1 } ? StoreErrors.DuplicateKey(idempotency)
                         : lookupCommands.FirstOrDefault(static l => l.Command.RecordsAffected != 1) is { Command: not null } taken
-                            ? StoreErrors.LookupTaken(taken.Lookup, taken.Key)
+                            ? StoreLookups.Taken<T>(taken.Lookup, taken.Key)
                         : null;
                     if (refused is not null)
                     {
@@ -1002,6 +1003,83 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IEventFeed, IIdempot
         return ([.. reactions], [.. versions], [.. events], [.. due], [.. scheduled]);
     }
 
+    // ------------------------------------------------------------------------------------------------- unique claims
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// One transaction that first locks <c>lookups</c> against writes (<c>SHARE ROW EXCLUSIVE</c>): a commit that claims or
+    /// releases a lookup meanwhile waits for the rebuild and then applies its own change to the rebuilt claims, so nothing is
+    /// lost; commits without lookups go on. Streams of an erased tenant are left out (their claims went with the erasure).
+    /// </remarks>
+    public async ValueTask<UniqueClaimsRebuild> RebuildUniqueClaims<T>(CancellationToken cancellationToken)
+        where T : AggregateRoot<T>, IAggregateRoot<T>
+    {
+        var type = _codec.StreamTypeOf<T>();
+        var connection = await _db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using (connection.ConfigureAwait(false))
+        {
+            var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            await using (transaction.ConfigureAwait(false))
+            {
+                await using (var command = new NpgsqlCommand(_sql.LockLookups, connection, transaction))
+                    await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+
+                var current = new Dictionary<(Guid Tenant, string Lookup, string Key), Guid>();
+                await using (var command = new NpgsqlCommand(_sql.UniqueClaimsOfType, connection, transaction))
+                {
+                    Add(command, type);
+                    var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                    await using (reader.ConfigureAwait(false))
+                        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                            current[(reader.GetGuid(0), reader.GetString(1), reader.GetString(2))] = reader.GetGuid(3);
+                }
+
+                var ids = new List<(Guid Tenant, Guid Stream)>();
+                await using (var command = new NpgsqlCommand(_sql.StreamsOfTypeInAllTenants, connection, transaction))
+                {
+                    Add(command, type);
+                    var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                    await using (reader.ConfigureAwait(false))
+                        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                            ids.Add((reader.GetGuid(0), reader.GetGuid(1)));
+                }
+
+                // the loads use their own connections: they read committed rows, which the lock on lookups does not block
+                var streams = new List<(Guid Tenant, Guid Stream, IReadOnlyList<(string Lookup, string? Key)> Keys)>(ids.Count);
+                foreach (var (tenant, id) in ids)
+                {
+                    var context = OperationContext.Start(Actor.System("tarol.unique-claims"),
+                        tenant == NoTenant ? Option.None : (Option<Id<ITenant>>)Id<ITenant>.From(tenant), _time);
+                    if ((await Load(Id<T>.From(id), context, cancellationToken).ConfigureAwait(false)).TryGetValue(out T? aggregate))
+                        streams.Add((tenant, id, [.. _lookups.KeysOf(aggregate).Where(static k => k.Lookup.StartsWith(UniqueKey.LookupPrefix, StringComparison.Ordinal))]));
+                }
+
+                var (claims, duplicates) = UniqueClaimsRebuild.Choose(streams, current, T.UniqueKeys.ToDictionary(static u => u.Lookup, static u => u.Name));
+                await using (var command = new NpgsqlCommand(_sql.DeleteUniqueClaimsOfType, connection, transaction))
+                {
+                    Add(command, type);
+                    await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+                await using (var command = new NpgsqlCommand(_sql.InsertUniqueClaims, connection, transaction))
+                {
+                    Add(command, type, claims.Select(static c => c.Tenant).ToArray(), claims.Select(static c => c.Lookup).ToArray(),
+                        claims.Select(static c => c.Key).ToArray(), claims.Select(static c => c.Stream).ToArray());
+                    await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+                await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+                return new UniqueClaimsRebuild(type, streams.Count, claims.Count, duplicates);
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> DeleteUniqueClaims(Guid tenant, CancellationToken cancellationToken)
+    {
+        await using var command = _db.CreateCommand(_sql.DeleteUniqueClaimsOfTenant);
+        Add(command, tenant);
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     private static T Replay<T>(Id<T> id, StreamEvent[] history)
         where T : AggregateRoot<T>, IAggregateRoot<T>
         => T.Rehydrate(id, history);   // outside the async methods: a span cannot live across an await
@@ -1134,6 +1212,28 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IEventFeed, IIdempot
             WHERE s.type = $1 AND NOT EXISTS (SELECT 1 FROM {schema}.tenant_keys k WHERE k.tenant = s.tenant AND k.erased_at IS NOT NULL)
             ORDER BY s.id
             """;
+
+        // C-16: the claims of [Unique] keys are the lookups named unique:<Name>
+        public string LockLookups => field ??= $"LOCK TABLE {schema}.lookups IN SHARE ROW EXCLUSIVE MODE";
+
+        public string UniqueClaimsOfType => field ??= $"""
+            SELECT tenant, lookup, key, stream_id FROM {schema}.lookups WHERE type = $1 AND starts_with(lookup, '{UniqueKey.LookupPrefix}')
+            """;
+
+        public string StreamsOfTypeInAllTenants => field ??= $"""
+            SELECT s.tenant, s.id FROM {schema}.streams s
+            WHERE s.type = $1 AND NOT EXISTS (SELECT 1 FROM {schema}.tenant_keys k WHERE k.tenant = s.tenant AND k.erased_at IS NOT NULL)
+            ORDER BY s.tenant, s.id
+            """;
+
+        public string DeleteUniqueClaimsOfType => field ??= $"DELETE FROM {schema}.lookups WHERE type = $1 AND starts_with(lookup, '{UniqueKey.LookupPrefix}')";
+
+        public string InsertUniqueClaims => field ??= $"""
+            INSERT INTO {schema}.lookups (tenant, type, lookup, key, stream_id)
+            SELECT u.t, $1, u.l, u.k, u.s FROM unnest($2::uuid[], $3::text[], $4::text[], $5::uuid[]) AS u(t, l, k, s)
+            """;
+
+        public string DeleteUniqueClaimsOfTenant => field ??= $"DELETE FROM {schema}.lookups WHERE tenant = $1 AND starts_with(lookup, '{UniqueKey.LookupPrefix}')";
 
         public string Seen => field ??= $"SELECT stream_id, version, events, fingerprint, refusal::text FROM {schema}.idempotency_keys WHERE tenant = $1 AND scope = $2 AND key = $3";
 

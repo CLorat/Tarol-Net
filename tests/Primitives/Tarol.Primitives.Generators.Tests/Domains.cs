@@ -241,4 +241,38 @@ internal static class Domains
             private void On(Issued e) => _number = e.Number;
         }
         """;
+    /// <summary>C-16: unique keys: one member, two members with a release state, a pinned name and error, ignoring case, an id member.</summary>
+    public const string Unique = """
+        using Tarol.Primitives;
+        using Tarol.StronglyTypedId;
+
+        namespace Catalogue;
+
+        [Lifecycle]
+        public enum ComponentState { [To(Decommissioned)] Active, Decommissioned }
+
+        public partial class SoftwareSystem : AggregateRoot<SoftwareSystem>
+        {
+            public string Name { get; private set; } = "";
+            public sealed record Registered(string Name) : Event;
+            private void On(Registered e) => Name = e.Name;
+        }
+
+        [Unique(nameof(Name), Error = "Component.NameTaken", Comparison = UniqueComparison.OrdinalIgnoreCase)]
+        [Unique(nameof(System), nameof(Name), Name = "name-in-system", Error = "Component.NameTakenInSystem", ReleasedIn = [nameof(ComponentState.Decommissioned)])]
+        [Unique(nameof(_code))]
+        public partial class Component : AggregateRoot<Component>
+        {
+            private string? _code;
+            public Id<SoftwareSystem> System { get; private set; }
+            public string Name { get; private set; } = "";
+            public ComponentState State { get; private set; }
+
+            public sealed record Added(Id<SoftwareSystem> System, string Name, string? Code) : Event;
+            public sealed record Decommissioned : Event;
+
+            private void On(Added e) { System = e.System; Name = e.Name; _code = e.Code; }
+            private void On(Decommissioned e) { _ = e; State = ComponentState.Decommissioned; }
+        }
+        """;
 }

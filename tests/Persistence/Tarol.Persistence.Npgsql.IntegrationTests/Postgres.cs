@@ -55,7 +55,7 @@ public sealed class Postgres : IAsyncLifetime
     }
 
     /// <summary>The codec of the contract models.</summary>
-    public static EventCodec Codec() => new EventCodec(new JsonSerializerOptions(ContractJson.Default.Options)).Add<Member>().Add<Tally>();
+    public static EventCodec Codec() => new EventCodec(new JsonSerializerOptions(ContractJson.Default.Options)).Add<Member>().Add<Tally>().Add<Component>();
 
     /// <summary>The master key of the tests' key stores (fixed, so every store of the run opens what another sealed).</summary>
     public static readonly ConfiguredKeyEncryptionKey Master = new("test-1", System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
@@ -187,4 +187,22 @@ public sealed class NpgsqlOutboxContractTests(Postgres postgres) : OutboxContrac
         var store = await postgres.IsolatedStore(time, reactions);
         return (store, store.Outbox);
     }
+}
+
+/// <summary>The unique-key claims on PostgreSQL (C-16): the concurrent creations race in the database.</summary>
+[Trait("Category", "Integration")]
+public sealed class NpgsqlUniqueClaimsContractTests(Postgres postgres) : UniqueClaimsContract
+{
+    protected override IAggregateStore CreateStore(TimeProvider time) => postgres.Store(time);
+
+    protected override async Task<IAggregateStore> CreateIsolatedStore(TimeProvider time) => await postgres.IsolatedStore(time);
+}
+
+/// <summary>The unique-key claims on a sealing store.</summary>
+[Trait("Category", "Integration")]
+public sealed class SealedUniqueClaimsContractTests(Postgres postgres) : UniqueClaimsContract
+{
+    protected override IAggregateStore CreateStore(TimeProvider time) => postgres.SealedStore(time);
+
+    protected override async Task<IAggregateStore> CreateIsolatedStore(TimeProvider time) => await postgres.SealedIsolatedStore(time, Postgres.Codec());
 }

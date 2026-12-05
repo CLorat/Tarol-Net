@@ -159,7 +159,7 @@ internal static class Discovery
             new EquatableArray<Member>(members.ToImmutableArray()), location)
         {
             Errors = Codes(kind, aggregate, placeholders.Contains("tenant"), type, context.SemanticModel.Compilation, ct, perTenant,
-                tenantRequired: perTenant && (kind != EntryKind.View || placeholders.Count == 0)),
+                tenantRequired: perTenant && (kind != EntryKind.View || placeholders.Count == 0), aggregateSymbol: aggregateSymbol),
             Restricted = attribute.NamedArguments.Any(static n => n.Key == "Restricted" && n.Value.Value is true),
             Sensitive = attribute.NamedArguments.Any(static n => n.Key == "Sensitive" && n.Value.Value is true),
             Capability = capability,
@@ -724,13 +724,28 @@ internal static class Discovery
         return list;
     }
 
+    /// <summary>The conflict code of a <c>[Unique]</c>: its <c>Error</c>, else <c>&lt;Aggregate&gt;.&lt;Members&gt;Taken</c> (as Tarol.Primitives' generator names it).</summary>
+    private static string UniqueCode(AttributeData unique, string aggregate)
+    {
+        if (unique.NamedArguments.FirstOrDefault(static n => n.Key == "Error").Value.Value is string { Length: > 0 } error && error.Trim().Length > 0)
+            return error;
+        var members = unique.ConstructorArguments.Length == 1 && unique.ConstructorArguments[0].Kind == TypedConstantKind.Array
+            ? unique.ConstructorArguments[0].Values.Select(static v => v.Value as string ?? "")
+            : [];
+        return aggregate + "." + string.Concat(members.Select(static m =>
+        {
+            var trimmed = m.TrimStart('_');
+            return trimmed.Length == 0 ? m : char.ToUpperInvariant(trimmed[0]) + trimmed.Substring(1);
+        })) + "Taken";
+    }
+
     /// <summary>
     /// The problem codes an entry can answer that are known at compile time (BC-3): Tarol's own for the kind, and the constant
     /// first argument of every <c>Tarol.Results.Error</c> factory called in the input's methods and in the methods of the input
     /// or the aggregate that those call (two levels; source only). A code built at run time is not found.
     /// </summary>
     internal static EquatableArray<string> Codes(EntryKind kind, string aggregate, bool tenantRoute, INamedTypeSymbol input, Compilation? compilation,
-        CancellationToken ct, bool perTenant = false, bool tenantRequired = false)
+        CancellationToken ct, bool perTenant = false, bool tenantRequired = false, ITypeSymbol? aggregateSymbol = null)
     {
         var name = Short(aggregate);
         var codes = new SortedSet<string>(StringComparer.Ordinal) { "Auth.Forbidden" };
@@ -785,6 +800,10 @@ internal static class Discovery
                     && !a.NamedArguments.Any(static n => n.Key == "Optional" && n.Value.Value is true))
                     codes.Add(reads.TypeArguments[0].Name + ".NotFound");
         }
+        // C-16: a commit of the aggregate fails with the Error of each of its [Unique] keys when another stream holds the key
+        if (kind is EntryKind.Change or EntryKind.Creation && aggregateSymbol is not null)
+            foreach (var unique in aggregateSymbol.GetAttributes().Where(static a => a.AttributeClass?.ToDisplayString() == "Tarol.Primitives.UniqueAttribute"))
+                codes.Add(UniqueCode(unique, aggregateSymbol.Name));
         if (kind is EntryKind.Change or EntryKind.Creation && compilation is not null)
         {
             var visited = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);

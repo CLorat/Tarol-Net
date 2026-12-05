@@ -21,7 +21,7 @@ namespace Tarol.Persistence;
 /// store does. Without them, and for <c>[LoadByReplay]</c> aggregates, loads replay the history. With a codec, events go
 /// through JSON on every append. Streams are keyed by (tenant, <c>T.StreamType</c>, id). Thread-safe.
 /// </remarks>
-public sealed class InMemoryAggregateStore : IAggregateStore, IEventFeed, IDataProtectionStore, IStreamIds
+public sealed class InMemoryAggregateStore : IAggregateStore, IEventFeed, IDataProtectionStore, IStreamIds, IUniqueClaims
 {
     private readonly TimeProvider _time;
     private readonly JsonSerializerOptions? _stateOptions;
@@ -251,6 +251,7 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IEventFeed, IDataP
                 return Option.None;
             key = index;
         }
+        (lookup, key) = StoreLookups.Stored<T>(lookup, key);
         lock (_gate)
             return _lookups.TryGetValue((TenantOf(context.Tenant), T.StreamType, lookup, key), out var id) ? (Id<T>)id : Option.None;
     }
@@ -389,7 +390,7 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IEventFeed, IDataP
             {
                 if (newKey is not null && newKey != stream?.Lookups.GetValueOrDefault(lookup)
                     && _lookups.TryGetValue((tenant, type, lookup, newKey), out var owner) && owner != aggregate.Id.Value)
-                    return StoreErrors.LookupTaken(lookup, newKey);
+                    return StoreLookups.Taken<T>(lookup, newKey);
             }
 
             // everything checked: commit atomically
@@ -644,6 +645,67 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IEventFeed, IDataP
             var ids = _streams.Keys.Where(k => k.Type == streamType).Select(static k => k.Id).Distinct().ToList();
             ids.Sort();
             return ValueTask.FromResult<IReadOnlyList<Guid>>(ids);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------- unique claims
+
+    /// <inheritdoc />
+    /// <remarks>Loads every stream of the type, then replaces the claims under the store's lock; a commit between the two is not seen (tests and samples).</remarks>
+    public async ValueTask<UniqueClaimsRebuild> RebuildUniqueClaims<T>(CancellationToken cancellationToken)
+        where T : AggregateRoot<T>, IAggregateRoot<T>
+    {
+        var type = T.StreamType;
+        StreamKey[] keys;
+        lock (_gate)
+            keys = [.. _streams.Keys.Where(k => k.Type == type)];
+        var streams = new List<(Guid Tenant, Guid Stream, IReadOnlyList<(string Lookup, string? Key)> Keys)>(keys.Length);
+        foreach (var key in keys)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var tenant = key.Tenant == Guid.Empty ? Option.None : (Option<Id<ITenant>>)Id<ITenant>.From(key.Tenant);
+            var context = OperationContext.Start(Actor.System("tarol.unique-claims"), tenant, _time);
+            if ((await Load(Id<T>.From(key.Id), context, cancellationToken).ConfigureAwait(false)).TryGetValue(out T? aggregate))
+                streams.Add((key.Tenant, key.Id, [.. _lookupDefinitions.KeysOf(aggregate).Where(static k => k.Lookup.StartsWith(UniqueKey.LookupPrefix, StringComparison.Ordinal))]));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var names = T.UniqueKeys.ToDictionary(static u => u.Lookup, static u => u.Name);
+        lock (_gate)
+        {
+            var current = _lookups.Where(l => l.Key.Type == type && l.Key.Lookup.StartsWith(UniqueKey.LookupPrefix, StringComparison.Ordinal))
+                .ToDictionary(static l => (l.Key.Tenant, l.Key.Lookup, l.Key.Key), static l => l.Value);
+            var (claims, duplicates) = UniqueClaimsRebuild.Choose(streams, current, names);
+            foreach (var ((tenant, lookup, key), stream) in current)
+            {
+                _lookups.Remove((tenant, type, lookup, key));
+                if (_streams.TryGetValue(new StreamKey(tenant, type, stream), out var row))
+                    row.Lookups.Remove(lookup);
+            }
+            foreach (var claim in claims)
+            {
+                _lookups[(claim.Tenant, type, claim.Lookup, claim.Key)] = claim.Stream;
+                if (_streams.TryGetValue(new StreamKey(claim.Tenant, type, claim.Stream), out var row))
+                    row.Lookups[claim.Lookup] = claim.Key;
+            }
+            return new UniqueClaimsRebuild(type, streams.Count, claims.Count, duplicates);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> DeleteUniqueClaims(Guid tenant, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var claims = _lookups.Where(l => l.Key.Tenant == tenant && l.Key.Lookup.StartsWith(UniqueKey.LookupPrefix, StringComparison.Ordinal)).ToArray();
+            foreach (var ((_, type, lookup, key), stream) in claims)
+            {
+                _lookups.Remove((tenant, type, lookup, key));
+                if (_streams.TryGetValue(new StreamKey(tenant, type, stream), out var row))
+                    row.Lookups.Remove(lookup);
+            }
+            return ValueTask.FromResult(claims.Length);
         }
     }
 

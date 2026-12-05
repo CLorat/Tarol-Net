@@ -59,4 +59,20 @@ public sealed class SkillExampleTests
         await foreach (var e in store.ReadAll(GlobalPosition.Start, 100, ct))
             e.StreamType.ShouldBe("subscription");
     }
+    [Fact]
+    public async Task The_skill_example_of_the_unique_claims_rebuild_runs()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero));
+        var json = new JsonSerializerOptions(Contract.ContractJson.Default.Options);
+        var store = new InMemoryAggregateStore(time, new InMemoryStoreOptions { Codec = new EventCodec(json).Add<Contract.Component>() });
+        var context = OperationContext.Start(Actor.User("alice"), Id<ITenant>.New(time), time);
+        (await store.Append(Contract.Component.Add(Id<Contract.Component>.New(time), Guid.CreateVersion7(), "Billing"), 0, context, Option.None, ct)).IsSuccess.ShouldBeTrue();
+
+        var rebuild = await store.RebuildUniqueClaims<Contract.Component>(ct);              // IUniqueClaims
+        foreach (var d in rebuild.Duplicates)
+            Console.WriteLine($"{d.Name} '{d.Key}': {d.Holder} keeps it; rename {string.Join(", ", d.Others)}");
+
+        rebuild.Claims.ShouldBe(1);
+    }
 }

@@ -738,3 +738,135 @@ Public API and behaviour changes of this family in round 3 are listed item by it
   upcasters generate the same code as before.
 * **Test**: `ModuleTests.An_upcaster_marked_Upcasts_is_registered_by_the_module` (Kitchen's `RecipeTitledToWritten`); it fails
   without the change **[verified]**.
+
+## 28. Unique keys claimed in the commit (Tarol Atlas, 2026-12-05)
+
+**Requested by** the Tarol Atlas catalogue (`catalogue/docs/upstream/tarol-net-01-unique-keys.md` in CLorat/Tarol-Atlas, branch
+`claude/inspiring-newton-c8cinr`): some fields must be unique across the streams of an aggregate type in a tenant (a system's
+name, a component's name within its system, a customer number). A decision cannot check that against a projection, which lags
+the commit (skill `tarol-queries` rule 9), so applications either accepted duplicates or raced. Tarol-Language plans `unique`
+(its N-7). The names in the request were proposals; the decisions are in 28.2.
+
+### 28.1 What an application writes
+
+```csharp
+[Unique(nameof(Name), Error = "SoftwareSystem.NameTaken")]
+public partial class SoftwareSystem : AggregateRoot<SoftwareSystem> { … }
+
+[Unique(nameof(System), nameof(Name), Error = "Component.NameTakenInSystem", ReleasedIn = [nameof(ComponentState.Decommissioned)])]
+[Unique(nameof(Code), Comparison = UniqueComparison.OrdinalIgnoreCase)]            // Component.CodeTaken
+public partial class Component : AggregateRoot<Component> { … }
+
+// nothing to register: both stores claim T.UniqueKeys in every commit; a taken key is the declared 409
+var rebuild = await store.RebuildUniqueClaims<Component>(ct);   // once, for streams written before the declaration
+```
+
+### 28.2 Decisions
+
+| Proposal (request) | Decision | Why |
+|---|---|---|
+| a declaration on the aggregate, the generator emits the extraction | `[Unique(params string[] members)]` with `Name`, `Error`, `ReleasedIn`, `Comparison`; the aggregate generator writes `public static IReadOnlyList<UniqueKey<T>> UniqueKeys` inside the partial class (members read directly, private ones too), `= []` for a root without `[Unique]`; `IAggregateRoot<T>.UniqueKeys` is **static abstract** like `StreamType` | no reflection; a generic store calls `T.UniqueKeys`. A first version had a static virtual with the default body `=> []`: under Native AOT that body, run as shared generic code, threw `NullReferenceException` (`IAggregateRoot<T>.get_UniqueKeys` in `StoreLookups.KeysOf`) in `Tarol.Changes.AotSmoke`, `Tarol.DataProtection.AotSmoke` and `Tarol.Security.AotSmoke`, and failed checks behind the same failing commit in `Tarol.Changes.AspNetCore`, `Tarol.Jobs`, `Tarol.Messaging` and `Tarol.Messaging.Npgsql` smoke apps; all JIT tests passed, and all eight apps pass with the abstract member **[verified]**. Every aggregate is generated (`partial`, TPRM002), so the abstract member breaks no source; each generated root gains one line (the five existing snapshots) |
+| a table `unique_claims (tenant, aggregate_type, scope, key_hash, key_text, stream_id)` | **rows of the existing `lookups` table**, `lookup = 'unique:<Name>'`, `key` the normalized key (a key over 128 characters as `sha256:<hex>`) | the lookups already have exactly the guarantee asked for (C-16, P-8): claimed by an `INSERT … ON CONFLICT` guarded by the commit's first event, in its transaction; moved when the key changes; released for `null`; deleted with the stream by the retention; a dictionary under the commit lock in memory. A second mechanism would duplicate all of it, and needs a schema version; this needs none |
+| the claim is written in the same transaction as the events, both stores behave the same | unchanged lookup paths in both stores; one contract (`UniqueClaimsContract`, 12 tests) runs on the in-memory store, the Npgsql store and the sealing Npgsql store | — |
+| a violated claim fails the commit with `Error.Conflict(code)` | `UniqueKey<T>.Taken(key)`: `Error.Conflict(Error, "<Name>: <parts joined by ' / '>")`; default code `<Root>.<Members>Taken` (a field `_code` counts as `Code`) | a code per key, as the request's examples; the detail names the key (as `Lookup.Taken` does) |
+| listed in `x-tarol-errors` for the changes of that aggregate | the endpoint generator adds each `[Unique]`'s code for **Change** and **Creation** entries of the aggregate | a view or list never commits |
+| normalisation `Ordinal`, `OrdinalIgnoreCase`; default ordinal | `UniqueComparison`; ignoring case stores `ToUpperInvariant()` of the key | the stored key must compare by equality in a B-tree index; invariant upper case is the simple case mapping `OrdinalIgnoreCase` uses (no culture folding: `ß` is not `SS`) |
+| release states | `ReleasedIn` names states of the root's `[Lifecycle]` members (`nameof(ComponentState.Decommissioned)`); a state found in no or several lifecycle members is TPRM037 | the generated check is `aggregate.State == global::…ComponentState.Decommissioned ? null : key` |
+| a changed key moves the claim; erasure and retention drop it | moves and retention: the existing lookup paths. A tenant's erasure: `IUniqueClaims.DeleteUniqueClaims(tenant)` through a new `UniqueClaimsEraser` (`ErasureParticipant.ForgetTenant`) that `UseStore` registers for a store implementing `IUniqueClaims` | the participant list of `Tarol.DataProtection` runs it; no change in that package. A subject's erasure keeps the claims: a key member can never be `[PersonalData]` (TPRM037) |
+| rebuild: recompute claims from the streams, report existing duplicates | `IUniqueClaims.RebuildUniqueClaims<T>(ct)` → `UniqueClaimsRebuild(StreamType, Streams, Claims, Duplicates)`. It replaces the claims of `T` (those of a key no longer declared go). A key several streams hold stays with the stream that holds the claim now, else the lowest stream id; the others are reported (`UniqueDuplicate`), not claimed, and their next commit with the key fails until renamed. On PostgreSQL in one transaction that first takes `LOCK TABLE lookups IN SHARE ROW EXCLUSIVE MODE`: a commit that touches a lookup meanwhile waits and then applies its own change to the rebuilt rows, so nothing is lost; streams of an erased tenant are left out | a report, not an exception, so an operator can rename; rerunnable |
+| a personal key | refused (TPRM037): a personal unique value is `StoreLookups.DefinePersonal` (a blind index) | a claim stores the key in plain text |
+| scope | per (tenant, stream type): another tenant may hold the same key | the request's scope; cross-tenant uniqueness is an open question (28.7) |
+| `Find` | `Find<T>(name, key)` accepts a key's `Name` and normalizes the key as stored; a key of several members is `UniqueKey.Compose(a, b)` | the claim is a lookup, so a "name free?" hint for a form costs nothing; the commit still decides |
+
+The change pipeline needed no change: `Append`'s violation is returned as it is, and only `Stream.VersionConflict` is retried.
+
+### 28.3 Public API (generated: `PublicAPI.Unshipped.txt`) and behaviour
+
+`Tarol.Primitives`:
+
+* **New**: `UniqueAttribute` (`Members`, `Name`, `Error`, `ReleasedIn`, `Comparison`), `UniqueComparison` (`Ordinal`,
+  `OrdinalIgnoreCase`), `UniqueKey<T>` (constructor, `Name`, `Error`, `Comparison`, `Lookup`, `KeyOf`, `Normalize`, `Taken`),
+  `UniqueKey` (`Separator`, `LookupPrefix`, `Compose`, `Part<TValue>` hidden for generated code),
+  `IAggregateRoot<TSelf>.UniqueKeys` (static abstract: an implementation of the interface outside the generator must add it).
+* **Generator**: `UniqueKeys` on every root (`= []` without `[Unique]`; one more line in each existing aggregate snapshot).
+  **TPRM037** (error) for an invalid declaration, which generates nothing.
+
+`Tarol.Persistence`:
+
+* **New**: `IUniqueClaims` (`RebuildUniqueClaims<T>`, `DeleteUniqueClaims`), `UniqueClaimsRebuild` (+ static `Choose`),
+  `UniqueDuplicate`, `UniqueClaim`, `UniqueClaimsEraser`, `StoreLookups.Stored<T>`, `StoreLookups.Taken<T>`;
+  `InMemoryAggregateStore` implements `IUniqueClaims`.
+* **Behaviour**: `StoreLookups.KeysOf<T>` returns the `[Unique]` keys after the defined lookups; `IsDefined<T>` is true for a
+  key's `Name`; `Define` throws `ArgumentException` for a name starting with `unique:`. Both stores claim the keys and answer a
+  taken one with its declared code instead of `Lookup.Taken`. `TarolBuilder.UseStore` registers `IUniqueClaims` and the
+  `unique-claims` erasure participant for a store implementing it, so `DataSubjects.Participants` gains it (registered with the
+  store, it comes before `personal-lookups`; `Tarol.DataProtection`'s skill test was updated).
+
+`Tarol.Persistence.Npgsql`: `NpgsqlAggregateStore` implements `IUniqueClaims` (`RebuildUniqueClaims<T>`,
+`DeleteUniqueClaims`). No schema change, no new log event.
+
+`Tarol.Changes.AspNetCore` (generator): the `Errors` (`x-tarol-errors`) of a change or creation entry include the codes of the
+aggregate's `[Unique]` keys; existing snapshots unchanged.
+
+No new package dependency.
+
+### 28.4 Tests **[verified]**
+
+* `UniqueClaimsContract` (12, `tests/Persistence/Shared`) on `InMemoryUniqueClaimsContractTests`,
+  `NpgsqlUniqueClaimsContractTests` and `SealedUniqueClaimsContractTests` (Testcontainers, PostgreSQL 17): a second stream with a
+  taken key fails with the declared conflict and writes nothing; keys are independent (other system, other tenant, ignoring
+  case); a rename moves the claim and frees the old key; a commit that keeps its key keeps its claim; a release state frees the
+  key (the other key stays); `Find` by the key's name; **16 concurrent creations with one key: exactly one commits**, the rest
+  get the conflict (on PostgreSQL the race is in the database); `DeleteUniqueClaims` frees one tenant only; the erasure
+  participant; the retention (`DeleteStreams`) frees the key; a rebuild restores deleted claims and reports a planted duplicate
+  (planted by deleting the claims, then committing a second stream), keeps the holder, is rerunnable; a rebuild without claims
+  gives the key to the lowest stream id.
+* `UniqueClaimsRegistrationTests` (1): `UseInMemoryStore` registers `IUniqueClaims` and the participant, which frees the key.
+* `UniqueKeyTests` (7) and `UniqueSkillTests` (1) in `Tarol.Primitives.Tests`: generated names, codes and comparisons, keys after
+  the events (ids and numbers invariant), empty member and release state claim nothing, long keys hashed, `Taken`, `Compose`.
+* Generator: snapshot `Unique` (three keys, a private field member, a release state) and `UniqueDiagnosticTests` (5 valid, 11
+  TPRM037 cases, on an entity, nothing generated for an invalid declaration).
+* `Tarol.Changes.Tests.UniqueKeyTests`: a creation and a rename to a taken name through `ChangeTest` return the declared
+  conflict; `Tarol.Changes.AspNetCore.Generators.Tests.The_conflicts_of_the_aggregates_unique_keys_are_listed`.
+* Skill examples: `SkillExampleTests.The_skill_example_of_the_unique_claims_rebuild_runs` (tarol-persistence),
+  `UniqueSkillTests` (tarol-primitives' declaration, verbatim).
+* AOT smoke: `Tarol.Persistence.AotSmoke` (6 new checks) and `Tarol.Persistence.Npgsql.AotSmoke` (5 new checks against
+  PostgreSQL): claim, declared conflict, `Find`, rebuild, release, tenant erasure; **0 IL warnings**.
+* **Each check fails without the change** (the change removed, the named tests run, the change restored): without the
+  `[Unique]` attributes on the contract's `Component` all 12 contract tests fail on the in-memory store, and on PostgreSQL
+  `A_second_stream_with_a_taken_key_fails_its_commit_with_the_declared_conflict` fails (`should be Failure(Error { Conflict,
+  Component.NameTakenInSystem }) but was Success`, plain and sealing store); without the attribute on `Shelf`,
+  `Tarol.Changes.Tests.UniqueKeyTests` fails the same way; without the generator change in `Discovery.Codes`,
+  `The_conflicts_of_the_aggregates_unique_keys_are_listed` fails. The concurrency test, first written with the store created
+  lazily inside the race, passed 3 creations on 3 stores; it now creates the store before the race.
+
+### 28.5 Skill evaluation checklist (`tarol-primitives`, `tarol-persistence`, `tarol-persistence-npgsql`, `tarol-changes`)
+
+| Task given to an agent | Expected API | Mistakes to avoid |
+|---|---|---|
+| a component's name must be unique within its system | `[Unique(nameof(System), nameof(Name), Error = "Component.NameTakenInSystem")]` on the root | a check against a projection or `Find` in the behaviour or an `ILoads` (a race); a unique index on the projection table |
+| a decommissioned component frees its name | `ReleasedIn = [nameof(ComponentState.Decommissioned)]` with a `[Lifecycle]` state member | a rename event to `""` on decommission; deleting the stream |
+| codes compared ignoring case | `Comparison = UniqueComparison.OrdinalIgnoreCase` | lower-casing in the `On` handler (it changes the stored value) |
+| a unique email (personal data) | `StoreLookups.DefinePersonal<T>("email", …)` | `[Unique(nameof(Email))]` on a `[PersonalData]` member (TPRM037) |
+| `[Unique]` added to an aggregate with existing streams | `RebuildUniqueClaims<T>(ct)` once, read `Duplicates` | expecting old streams to be checked before their next commit; deleting rows of `lookups` by hand |
+| the client should know the conflict | nothing: the code is in the entry's `x-tarol-errors` | a hand-written `Error.Conflict` in `Execute` |
+| a tenant is erased | `DataSubjects.EraseTenant` (the store's `unique-claims` participant runs) | deleting `lookups` rows by hand |
+
+### 28.6 Suppressions and analyzer configuration
+
+None.
+
+### 28.7 Open questions
+
+* **Uniqueness across tenants** (a global handle): not requested; it would need a claim without the tenant column.
+* **Case folding**: `OrdinalIgnoreCase` stores `ToUpperInvariant()`; a culture-aware or Unicode-normalized comparison (NFC) would
+  be a new `UniqueComparison` value.
+* **Rebuild of a large type** loads every stream into memory once; paging it (with the lock held) is possible if a type grows
+  beyond what one process loads comfortably.
+
+### 28.8 Verification (SDK 11.0.100, 2026-12-05) **[verified]**
+
+`dotnet build Tarol.slnx` (0 warnings, warnings as errors), `dotnet format Tarol.slnx --verify-no-changes`, `dotnet test
+--solution Tarol.slnx` with Docker (PostgreSQL 17 by Testcontainers), on main after #153: **2533 passed, 0 failed**; `eng/aot-smoke.sh` with
+`TAROL_PG`: 30 apps, 0 IL warnings each, all checks pass (broker and search-engine checks skip without their services);
+`eng/verify-packages.sh`: OK (27 package consumers).

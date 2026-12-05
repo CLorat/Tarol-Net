@@ -13,6 +13,8 @@
     <ProjectReference Include="../../../src/Validations/Tarol.Validations.Generators/Tarol.Validations.Generators.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <!-- the TarolBuilder registration of the unique claims (C-16) -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <!-- The store contract, shared with the Npgsql integration tests (step 8B). -->
     <Compile Include="../Shared/**/*.cs" LinkBase="Contract" />
   </ItemGroup>

@@ -40,3 +40,12 @@ public sealed class InMemoryJobRowsContractTests : JobRowsContract
 {
     protected override Task<IJobRows> Create(TimeProvider time) => Task.FromResult(new InMemoryAggregateStore(time).Jobs);
 }
+
+/// <summary>The unique-key claims on the in-memory store (C-16).</summary>
+public sealed class InMemoryUniqueClaimsContractTests : UniqueClaimsContract
+{
+    protected override IAggregateStore CreateStore(TimeProvider time)
+        => new InMemoryAggregateStore(time, new InMemoryStoreOptions { Codec = CreateCodec() });
+
+    protected override Task<IAggregateStore> CreateIsolatedStore(TimeProvider time) => Task.FromResult(CreateStore(time));
+}

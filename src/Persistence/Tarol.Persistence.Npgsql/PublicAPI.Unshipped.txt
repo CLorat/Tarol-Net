@@ -1,1 +1,3 @@
 #nullable enable
+Tarol.Persistence.Npgsql.NpgsqlAggregateStore.DeleteUniqueClaims(System.Guid tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
+Tarol.Persistence.Npgsql.NpgsqlAggregateStore.RebuildUniqueClaims<T>(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Persistence.UniqueClaimsRebuild!>

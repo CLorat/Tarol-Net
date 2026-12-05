@@ -27,7 +27,7 @@ public sealed class SkillExampleTests(Postgres postgres)
             });
         await using var provider = services.BuildServiceProvider();
 
-        provider.GetRequiredService<IDataSubjects>().ShouldBeOfType<DataSubjects>().Participants.Select(static p => p.Name).ShouldBe(["personal-lookups"]);
+        provider.GetRequiredService<IDataSubjects>().ShouldBeOfType<DataSubjects>().Participants.Select(static p => p.Name).ShouldBe(["unique-claims", "personal-lookups"]);   // the store registers its unique-claims participant (C-16)
         provider.GetRequiredService<RetentionPolicy>().Days.ShouldContainKeyAndValue("customer", 30);
     }
 }
