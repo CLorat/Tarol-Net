@@ -12,7 +12,10 @@ internal static class GeneratorTestHost
 {
     public static readonly CSharpParseOptions Parse = new(LanguageVersion.Preview);
 
-    private static readonly IReadOnlyList<MetadataReference> References =
+    /// <summary>The UI push and the OpenAPI package: only <see cref="CompileWeb"/> has them (they make GeneratedUiTopics).</summary>
+    private static readonly string[] Web = ["Tarol.Messaging.SignalR.dll", "Microsoft.AspNetCore.OpenApi.dll", "Microsoft.OpenApi.dll"];
+
+    private static IReadOnlyList<PortableExecutableReference> All { get; } =
     [
         .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
@@ -30,8 +33,14 @@ internal static class GeneratorTestHost
             .Where(static path => !Path.GetFileName(path).StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal)
                                   && !Path.GetFileName(path).Contains(".Generators", StringComparison.Ordinal))
             .Distinct(StringComparer.Ordinal)
-            .Select(static path => (MetadataReference)MetadataReference.CreateFromFile(path)),
+            .Concat([typeof(Tarol.Messaging.SignalR.UiPushTopics).Assembly.Location, typeof(Microsoft.AspNetCore.OpenApi.OpenApiOptions).Assembly.Location,
+                typeof(Microsoft.OpenApi.OpenApiDocument).Assembly.Location])
+            .Distinct(StringComparer.Ordinal)
+            .Select(static path => MetadataReference.CreateFromFile(path)),
     ];
+
+    // after All: static fields initialize in order
+    private static readonly IReadOnlyList<MetadataReference> References = [.. All.Where(static r => !Web.Contains(Path.GetFileName(r.FilePath), StringComparer.Ordinal))];
 
     public const string Usings = """
         using System;
@@ -70,6 +79,19 @@ internal static class GeneratorTestHost
             sources.Select((s, i) => CSharpSyntaxTree.ParseText(s, Parse, path: $"Source{i}.cs")),
             References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+
+    /// <summary>An application with the UI push and an OpenAPI document (<c>Tarol.Messaging.SignalR</c>, <c>Microsoft.AspNetCore.OpenApi</c>).</summary>
+    public static CSharpCompilation CompileWeb(params string[] sources)
+        => Compile(sources).WithReferences(All)                     // the SDK's default /nowarn (as Tarol.Changes.AspNetCore.Generators.Tests)
+            .WithOptions(Compile().Options.WithSpecificDiagnosticOptions([new("CS1701", ReportDiagnostic.Suppress), new("CS1702", ReportDiagnostic.Suppress)]));
+
+    /// <summary>The compiler's warnings and errors of a web compilation with the consumer generator.</summary>
+    public static ImmutableArray<Diagnostic> DiagnoseWeb(params string[] sources)
+    {
+        _ = CSharpGeneratorDriver.Create([new ConsumerGenerator().AsSourceGenerator()], parseOptions: Parse)
+            .RunGeneratorsAndUpdateCompilation(CompileWeb(sources), out var output, out var generatorDiagnostics);
+        return [.. generatorDiagnostics, .. output.GetDiagnostics().Where(static d => d.Severity >= DiagnosticSeverity.Warning)];
+    }
 
     public static GeneratorDriver Run(CSharpCompilation compilation)
         => CSharpGeneratorDriver

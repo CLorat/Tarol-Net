@@ -13,10 +13,17 @@ using Tarol.StronglyTypedId;
 
 namespace Tarol.Messaging.SignalR;
 
-/// <summary>What the UI push forwards and how the hub reads the caller.</summary>
+/// <summary>
+/// What the UI push forwards and how the hub reads the caller. One instance per application: <c>PushToUi</c> and
+/// <see cref="UiEventsExtensions.AddUiEvents"/> configure the same one, so an application with both has one hub, one set of
+/// rules and one <c>x-tarol-topics</c>.
+/// </summary>
 public sealed class UiPushOptions
 {
     private readonly List<string> _topics = [];
+    private readonly List<UiEvent> _events = [];
+    private readonly Dictionary<string, UiEvent> _eventsByTopic = new(StringComparer.Ordinal);
+    private readonly Dictionary<Type, UiEvent> _eventsByType = [];
 
     /// <summary>The contracts forwarded to UI clients (from this or a trusted system).</summary>
     public IReadOnlyList<string> Topics => _topics;
@@ -35,8 +42,12 @@ public sealed class UiPushOptions
     /// </summary>
     public bool CloseOnAuthenticationExpiration { get; set; } = true;
 
-    /// <summary>The claim of the caller's tenant (default <c>tenant</c>, as the HTTP entries).</summary>
-    public string TenantClaim { get; set; } = "tenant";
+    /// <summary>
+    /// The claim of the caller's tenant (default <c>tenant</c>, as the HTTP entries). A caller without it is in no tenant
+    /// (groups <c>-/&lt;topic&gt;</c>). <see langword="null"/> ignores tenants altogether (a single-tenant application whose identity
+    /// provider may send a <c>tenant</c> claim of its own meaning).
+    /// </summary>
+    public string? TenantClaim { get; set; } = "tenant";
 
     /// <summary>Maps the tenant claim's value to the tenant (e.g. an identity provider's organisation id); absent: it must parse as an <c>Id&lt;ITenant&gt;</c>.</summary>
     public Func<string, Option<Id<ITenant>>>? Tenant { get; set; }
@@ -46,6 +57,30 @@ public sealed class UiPushOptions
 
     /// <summary>Who may subscribe and publish (default: nobody; <see cref="Rules"/> or your own <see cref="ITopicAuthorizer"/> registered in DI).</summary>
     public TopicRules Rules { get; } = new();
+
+    /// <summary>The application events the server publishes with <see cref="IUiEvents"/> (<see cref="UiEventsExtensions.AddUiEvents"/>).</summary>
+    public IReadOnlyList<UiEvent> Events => _events;
+
+    /// <summary>Where <see cref="UiPushTopics"/> reads the application's publications (PushToUi adds the outbox's).</summary>
+    internal List<Func<IEnumerable<PublicationInfo>>> Publications { get; } = [];
+
+    /// <summary>Whether PushToUi registered the forwarder of <see cref="Topics"/>.</summary>
+    internal bool Forwarding { get; set; }
+
+    internal UiEvent? EventOf(string topic) => _eventsByTopic.GetValueOrDefault(topic);
+
+    internal UiEvent? EventOf(Type type) => _eventsByType.GetValueOrDefault(type);
+
+    internal void Add(UiEvent uiEvent)
+    {
+        if (_eventsByTopic.ContainsKey(uiEvent.Topic))
+            throw new InvalidOperationException($"The application event topic '{uiEvent.Topic}' is registered twice.");
+        if (_eventsByType.TryGetValue(uiEvent.Type, out var known))
+            throw new InvalidOperationException($"'{uiEvent.Type.FullName}' is the event of '{known.Topic}' already; one record per topic, so IUiEvents.Publish knows the topic.");
+        _events.Add(uiEvent);
+        _eventsByTopic.Add(uiEvent.Topic, uiEvent);
+        _eventsByType.Add(uiEvent.Type, uiEvent);
+    }
 
     /// <summary>Forwards <paramref name="topics"/> to UI clients.</summary>
     /// <param name="topics">Contracts, e.g. <c>artflow.auction-settled</c>.</param>
@@ -69,8 +104,51 @@ public sealed class UiPushOptions
             throw new InvalidOperationException($"UiPushOptions.Name '{Name}' is letters, digits, '-' and '_'.");
         if (!HubPath.StartsWith('/'))
             throw new InvalidOperationException("UiPushOptions.HubPath starts with '/'.");
-        ArgumentException.ThrowIfNullOrWhiteSpace(TenantClaim);
+        if (TenantClaim is not null && string.IsNullOrWhiteSpace(TenantClaim))
+            throw new InvalidOperationException("UiPushOptions.TenantClaim is a claim type, or null for no tenants.");
         ArgumentException.ThrowIfNullOrWhiteSpace(SubjectClaim);
+        foreach (var topic in _topics)
+            if (_eventsByTopic.ContainsKey(topic))
+                throw new InvalidOperationException($"'{topic}' is forwarded and an application event; a topic has one publisher.");
+    }
+
+    /// <summary>What can only be checked once everything is registered (MapMessageHub).</summary>
+    internal void ValidateComplete(IServiceProvider services)
+    {
+        Validate();
+        if (_topics.Count > 0 && !Forwarding)
+            throw new InvalidOperationException($"UiPushOptions.Forward({string.Join(", ", _topics)}) needs a transport: AddMessaging(…, m => m.PushToUi(…)). Application events need no Forward.");
+        if (_events.Any(static e => e.Keyed)
+            && services.GetService<Microsoft.Extensions.DependencyInjection.IServiceProviderIsService>() is { } known && !known.IsService(typeof(ITopicKeyAuthorizer)))
+        {
+            throw new InvalidOperationException(
+                $"The keyed topics {string.Join(", ", _events.Where(static e => e.Keyed).Select(static e => e.Topic))} need an ITopicKeyAuthorizer in DI "
+                + "(e.g. services.AddScoped<ITopicKeyAuthorizer, SessionAccess>()): it decides who may receive which key. Without one every keyed subscribe is refused.");
+        }
+    }
+
+    /// <summary>The options of <paramref name="services"/>, created with the hub's services on the first call (TN: one hub per application).</summary>
+    internal static UiPushOptions Of(IServiceCollection services)
+    {
+        foreach (var descriptor in services)
+            if (descriptor.ServiceType == typeof(UiPushOptions) && !descriptor.IsKeyedService && descriptor.ImplementationInstance is UiPushOptions known)
+                return known;
+        var options = new UiPushOptions();
+        services.AddSingleton(options);
+        services.TryAddSingleton<ITopicAuthorizer>(options.Rules);
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<HubConnections>();
+        services.TryAddSingleton<IUiEvents, UiEventPublisher>();
+        // BC-25: the publications are read when resolved (WithOutboxRows may follow PushToUi)
+        services.TryAddSingleton(static provider =>
+        {
+            var options = provider.GetRequiredService<UiPushOptions>();
+            return new UiPushTopics(options, options.Publications.SelectMany(static source => source()),
+                ReferenceEquals(provider.GetService<ITopicAuthorizer>(), options.Rules));
+        });
+        services.TryAddSingleton<Tarol.Changes.IContractTopics>(static provider => provider.GetRequiredService<UiPushTopics>());   // TN-24
+        services.AddSignalR().AddJsonProtocol(static o => o.PayloadSerializerOptions.TypeInfoResolverChain.Insert(0, SignalRJson.Default));
+        return options;
     }
 }
 
@@ -213,7 +291,8 @@ public static class UiPushExtensions
     /// Pushes messages to UI clients over SignalR: SignalR with the source-generated hub JSON (<see cref="SignalRJson"/>), the
     /// <see cref="UiPushForwarder"/> for <see cref="UiPushOptions.Topics"/>, and the <see cref="ITopicAuthorizer"/> of
     /// <see cref="UiPushOptions.Rules"/> unless one is registered, and <see cref="UiPushTopics"/> (the topics for the OpenAPI
-    /// document's <c>x-tarol-topics</c>, BC-25). Map the hub with <see cref="MapMessageHub"/>.
+    /// document's <c>x-tarol-topics</c>, BC-25). Map the hub with <see cref="MapMessageHub"/>. The hub's options are shared with
+    /// <see cref="UiEventsExtensions.AddUiEvents"/>: call both in any order, the rules and claims of both apply to one hub.
     /// </summary>
     /// <param name="messaging">The messaging builder (its transport and trust are used).</param>
     /// <param name="configure">Topics, rules, claims, the hub's path.</param>
@@ -222,19 +301,15 @@ public static class UiPushExtensions
     {
         ArgumentNullException.ThrowIfNull(messaging);
         ArgumentNullException.ThrowIfNull(configure);
-        var options = new UiPushOptions();
+        var services = messaging.Tarol.Services;
+        var options = UiPushOptions.Of(services);
+        if (options.Forwarding)
+            throw new InvalidOperationException("PushToUi was called twice; configure everything in one call.");
         configure(options);
         options.Validate();
-        var services = messaging.Tarol.Services;
-        services.AddSingleton(options);
-        services.TryAddSingleton<ITopicAuthorizer>(options.Rules);
         var tarol = messaging.Tarol;                       // BC-25: the publications are read when resolved (WithOutboxRows may follow)
-        services.TryAddSingleton(provider => new UiPushTopics(provider.GetRequiredService<UiPushOptions>(),
-            tarol.OutboxRows.OfType<PublicationSet>().SelectMany(static set => set.Publications),
-            ReferenceEquals(provider.GetService<ITopicAuthorizer>(), options.Rules)));
-        services.TryAddSingleton<Tarol.Changes.IContractTopics>(static provider => provider.GetRequiredService<UiPushTopics>());   // TN-24
-        services.TryAddSingleton<HubConnections>();
-        services.AddSignalR().AddJsonProtocol(static o => o.PayloadSerializerOptions.TypeInfoResolverChain.Insert(0, SignalRJson.Default));
+        options.Publications.Add(() => tarol.OutboxRows.OfType<PublicationSet>().SelectMany(static set => set.Publications));
+        options.Forwarding = true;
         if (options.Topics.Count > 0)
             services.AddHostedService(static provider => new UiPushForwarder(provider.GetRequiredService<IMessageTransport>(), provider.GetRequiredService<IHubContext<MessageHub>>(),
                 provider.GetRequiredService<MessagingOptions>(), provider.GetRequiredService<UiPushOptions>(), provider.GetRequiredService<TimeProvider>(),
@@ -242,15 +317,18 @@ public static class UiPushExtensions
         return messaging;
     }
 
-    /// <summary>Maps the <see cref="MessageHub"/> at <see cref="UiPushOptions.HubPath"/> (after <see cref="PushToUi"/>).</summary>
+    /// <summary>Maps the <see cref="MessageHub"/> at <see cref="UiPushOptions.HubPath"/> (after <see cref="PushToUi"/> or
+    /// <see cref="UiEventsExtensions.AddUiEvents"/>).</summary>
     /// <param name="endpoints">The endpoints.</param>
     /// <returns>The hub's endpoint, for more conventions.</returns>
-    /// <exception cref="InvalidOperationException"><see cref="PushToUi"/> was not called.</exception>
+    /// <exception cref="InvalidOperationException">Neither was called; topics are forwarded without <see cref="PushToUi"/>; keyed
+    /// topics have no <see cref="ITopicKeyAuthorizer"/>.</exception>
     public static HubEndpointConventionBuilder MapMessageHub(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         var options = endpoints.ServiceProvider.GetService<UiPushOptions>()
-            ?? throw new InvalidOperationException("Call AddMessaging(…, m => m.PushToUi(…)) before MapMessageHub().");
+            ?? throw new InvalidOperationException("Call services.AddUiEvents(…) or AddMessaging(…, m => m.PushToUi(…)) before MapMessageHub().");
+        options.ValidateComplete(endpoints.ServiceProvider);
         return endpoints.MapHub<MessageHub>(options.HubPath, dispatcher => dispatcher.CloseOnAuthenticationExpiration = options.CloseOnAuthenticationExpiration);
     }
 }

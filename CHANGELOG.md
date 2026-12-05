@@ -6,6 +6,23 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Tarol Atlas: application events to the UI without an event store (docs/migration/messaging.md §29)
+
+#### Added
+
+* `Tarol.Messaging.SignalR`: `services.AddUiEvents(app, json, e => e.Event<T>(name) / e.Keyed<T>(name))` on a plain service
+  collection, `IUiEvents.Publish(data, key?, tenant?)` in-process to the hub, keyed topics (hub `SubscribeKey`/`UnsubscribeKey`,
+  groups `<tenant>/<topic>/<key>`, `PushedMessage.Key`, `HubErrors.Key`), `ITopicKeyAuthorizer` (async, fail closed),
+  `MessagePushClient.Subscribe(topic, key, handler)`. One hub with `PushToUi`.
+* `x-tarol-topics` marks keyed topics (`"keyed": true`; `ContractTopic.Keyed`), and the messaging generator writes
+  `GeneratedUiTopics.AddUiTopics(OpenApiOptions)` into an app without generated HTTP entries.
+
+#### Changed
+
+* `UiPushOptions.TenantClaim` may be `null` (no tenants). The hub refuses a client's publish to an application event topic.
+  `PushedMessage` and `MessageHub` constructors gained a parameter (binary break; source-compatible for `PushedMessage`).
+  The wire of existing messages is unchanged (`key` is omitted when `null`).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline

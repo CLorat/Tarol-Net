@@ -9,7 +9,8 @@ namespace Tarol.Messaging.Generators;
 ///     Generates the consumers and publications of an assembly (docs/architecture/messaging.md §3, §4): for every
 ///     <c>[Consumes]</c> factory a case of the switch in <c>GeneratedConsumers.Set</c>; for every <c>[Publishes&lt;T&gt;]</c>
 ///     method a row of <c>GeneratedPublications.Set</c>. Diagnostics TMSG001–TMSG007. Models are symbol-free; a body edit or
-///     an unrelated file regenerates nothing.
+///     an unrelated file regenerates nothing. With Tarol.Messaging.SignalR and Microsoft.AspNetCore.OpenApi referenced,
+///     <c>GeneratedUiTopics.AddUiTopics</c> (x-tarol-topics).
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class ConsumerGenerator : IIncrementalGenerator
@@ -33,6 +34,20 @@ public sealed class ConsumerGenerator : IIncrementalGenerator
             .WithTrackingName("JsonTypes");
 
         var assembly = context.CompilationProvider.Select(static (c, _) => c.AssemblyName);
+
+        // x-tarol-topics for an application with the UI push and an OpenAPI document (messaging.md §10.1): only the assembly
+        // name flows on, so a compilation change regenerates nothing
+        var uiTopics = context.CompilationProvider
+            .Select(static (c, _) => c.GetTypeByMetadataName("Tarol.Messaging.SignalR.UiPushTopics") is not null
+                                     && c.GetTypeByMetadataName("Microsoft.AspNetCore.OpenApi.OpenApiOptions") is not null
+                ? new UiTopicsTarget(c.AssemblyName)
+                : null)
+            .WithTrackingName("UiTopics");
+        context.RegisterSourceOutput(uiTopics, static (spc, target) =>
+        {
+            if (target is not null)
+                spc.AddSource("GeneratedUiTopics.g.cs", Emitter.UiTopics(target.Assembly));
+        });
 
         var publications = context.SyntaxProvider
             .ForAttributeWithMetadataName(Discovery.PublishesAttribute, static (node, _) => node is MethodDeclarationSyntax,
@@ -85,3 +100,6 @@ public sealed class ConsumerGenerator : IIncrementalGenerator
         });
     }
 }
+
+/// <summary>An assembly that gets <c>GeneratedUiTopics</c> (a record: equal names, nothing regenerated).</summary>
+internal sealed record UiTopicsTarget(string? Assembly);

@@ -163,7 +163,7 @@ internal static class OpenApiEmitter
 
     /// <summary>
     /// <c>x-tarol-topics</c> (BC-25): the UI push's topics from <c>Tarol.Messaging.SignalR.UiPushTopics</c>, each
-    /// <c>{version?, stream?, schema?, subscribe?, publish?}</c>; the contract record's schema goes to the components under the
+    /// <c>{version?, stream?, schema?, subscribe?, publish?, keyed?}</c>; the contract record's schema goes to the components under the
     /// document's own reference id (its JSON metadata from the application's HTTP JSON options) and is referenced.
     /// </summary>
     private const string TopicsMethod = """
@@ -201,6 +201,8 @@ internal static class OpenApiEmitter
                         item["subscribe"] = subscribe;
                     if (topic.Publish is { } publish)
                         item["publish"] = publish;
+                    if (topic.Keyed)
+                        item["keyed"] = true;
                     all[topic.Name] = item;
                 }
                 Extension(document.Extensions ??= new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiExtension>(), "x-tarol-topics", all);

@@ -1,1 +1,3 @@
 #nullable enable
+Tarol.Changes.ContractTopic.Keyed.get -> bool
+Tarol.Changes.ContractTopic.Keyed.init -> void

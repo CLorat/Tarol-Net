@@ -505,6 +505,10 @@ packages):
   its package consumer test.
 * **Public API** (generated): see messaging.md §28 and persistence.md §27. **Behaviour**: the document only.
   **Suppressions**: none.
+* **Application events** (Tarol Atlas, messaging.md §29): an event of `AddUiEvents` is a topic too, `{version, schema,
+  subscribe, publish: false}`, and `"keyed": true` when clients subscribe per key (hub `SubscribeKey(topic, key)`; the message
+  carries `key`). `keyed` is absent, not `false`, for every other topic. An app without generated HTTP entries writes the same
+  extension with `AddOpenApi(o => o.AddUiTopics())`.
 
 
 ## 25. A value object only a view shows (Tarol-Language)

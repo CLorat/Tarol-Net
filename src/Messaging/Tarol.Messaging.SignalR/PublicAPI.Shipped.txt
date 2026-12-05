@@ -7,7 +7,6 @@ Tarol.Messaging.SignalR.HubErrors
 Tarol.Messaging.SignalR.ITopicAuthorizer
 Tarol.Messaging.SignalR.ITopicAuthorizer.Authorize(System.Security.Claims.ClaimsPrincipal! principal, Tarol.Messaging.SignalR.TopicOperation operation, string! topic, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 Tarol.Messaging.SignalR.MessageHub
-Tarol.Messaging.SignalR.MessageHub.MessageHub(Tarol.Messaging.SignalR.ITopicAuthorizer! authorizer, Tarol.Messaging.SignalR.HubConnections! connections, Tarol.Messaging.SignalR.UiPushOptions! options, System.TimeProvider! time, Microsoft.Extensions.Logging.ILogger<Tarol.Messaging.SignalR.MessageHub!>! logger) -> void
 Tarol.Messaging.SignalR.MessageHub.Publish(string! topic, System.Text.Json.JsonElement data) -> System.Threading.Tasks.Task!
 Tarol.Messaging.SignalR.MessageHub.Subscribe(string! topic) -> System.Threading.Tasks.Task!
 Tarol.Messaging.SignalR.MessageHub.Unsubscribe(string! topic) -> System.Threading.Tasks.Task!
@@ -24,13 +23,11 @@ Tarol.Messaging.SignalR.PushedMessage
 Tarol.Messaging.SignalR.PushedMessage.<Clone>$() -> Tarol.Messaging.SignalR.PushedMessage!
 Tarol.Messaging.SignalR.PushedMessage.Data.get -> System.Text.Json.JsonElement
 Tarol.Messaging.SignalR.PushedMessage.Data.init -> void
-Tarol.Messaging.SignalR.PushedMessage.Deconstruct(out string! Topic, out System.Guid Id, out int Version, out string? Subject, out System.DateTimeOffset Time, out string! Sender, out System.Text.Json.JsonElement Data, out long? Revision, out string? Position) -> void
 Tarol.Messaging.SignalR.PushedMessage.Equals(Tarol.Messaging.SignalR.PushedMessage? other) -> bool
 Tarol.Messaging.SignalR.PushedMessage.Id.get -> System.Guid
 Tarol.Messaging.SignalR.PushedMessage.Id.init -> void
 Tarol.Messaging.SignalR.PushedMessage.Position.get -> string?
 Tarol.Messaging.SignalR.PushedMessage.Position.init -> void
-Tarol.Messaging.SignalR.PushedMessage.PushedMessage(string! Topic, System.Guid Id, int Version, string? Subject, System.DateTimeOffset Time, string! Sender, System.Text.Json.JsonElement Data, long? Revision = null, string? Position = null) -> void
 Tarol.Messaging.SignalR.PushedMessage.Revision.get -> long?
 Tarol.Messaging.SignalR.PushedMessage.Revision.init -> void
 Tarol.Messaging.SignalR.PushedMessage.Sender.get -> string!
@@ -83,7 +80,6 @@ Tarol.Messaging.SignalR.UiPushOptions.SubjectClaim.get -> string!
 Tarol.Messaging.SignalR.UiPushOptions.SubjectClaim.set -> void
 Tarol.Messaging.SignalR.UiPushOptions.Tenant.get -> System.Func<string!, Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>>>?
 Tarol.Messaging.SignalR.UiPushOptions.Tenant.set -> void
-Tarol.Messaging.SignalR.UiPushOptions.TenantClaim.get -> string!
 Tarol.Messaging.SignalR.UiPushOptions.TenantClaim.set -> void
 Tarol.Messaging.SignalR.UiPushOptions.Topics.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Tarol.Messaging.SignalR.UiPushOptions.UiPushOptions() -> void

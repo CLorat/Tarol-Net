@@ -1,1 +1,34 @@
 #nullable enable
+Tarol.Messaging.SignalR.ITopicKeyAuthorizer
+Tarol.Messaging.SignalR.ITopicKeyAuthorizer.Authorize(System.Security.Claims.ClaimsPrincipal! principal, Tarol.Messaging.SignalR.TopicOperation operation, string! topic, string! key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Messaging.SignalR.IUiEvents
+Tarol.Messaging.SignalR.IUiEvents.Publish<T>(T data, string? key = null, Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant = default(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>>), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Tarol.Messaging.SignalR.MessageHub.MessageHub(Tarol.Messaging.SignalR.ITopicAuthorizer! authorizer, Tarol.Messaging.SignalR.HubConnections! connections, Tarol.Messaging.SignalR.UiPushOptions! options, System.TimeProvider! time, Microsoft.Extensions.Logging.ILogger<Tarol.Messaging.SignalR.MessageHub!>! logger, System.Collections.Generic.IEnumerable<Tarol.Messaging.SignalR.ITopicKeyAuthorizer!>! keys) -> void
+Tarol.Messaging.SignalR.MessageHub.SubscribeKey(string! topic, string! key) -> System.Threading.Tasks.Task!
+Tarol.Messaging.SignalR.MessageHub.UnsubscribeKey(string! topic, string! key) -> System.Threading.Tasks.Task!
+Tarol.Messaging.SignalR.MessagePushClient.Subscribe(string! topic, string! key, System.Func<Tarol.Messaging.SignalR.PushedMessage!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! handler, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IAsyncDisposable!>!
+Tarol.Messaging.SignalR.PushedMessage.Deconstruct(out string! Topic, out System.Guid Id, out int Version, out string? Subject, out System.DateTimeOffset Time, out string! Sender, out System.Text.Json.JsonElement Data, out long? Revision, out string? Position, out string? Key) -> void
+Tarol.Messaging.SignalR.PushedMessage.Key.get -> string?
+Tarol.Messaging.SignalR.PushedMessage.Key.init -> void
+Tarol.Messaging.SignalR.PushedMessage.PushedMessage(string! Topic, System.Guid Id, int Version, string? Subject, System.DateTimeOffset Time, string! Sender, System.Text.Json.JsonElement Data, long? Revision = null, string? Position = null, string? Key = null) -> void
+Tarol.Messaging.SignalR.UiEvent
+Tarol.Messaging.SignalR.UiEvent.Keyed.get -> bool
+Tarol.Messaging.SignalR.UiEvent.Topic.get -> string!
+Tarol.Messaging.SignalR.UiEvent.Type.get -> System.Type!
+Tarol.Messaging.SignalR.UiEvent.Version.get -> int
+Tarol.Messaging.SignalR.UiEventsBuilder
+Tarol.Messaging.SignalR.UiEventsBuilder.Application.get -> string!
+Tarol.Messaging.SignalR.UiEventsBuilder.Event<T>(string! name, int version = 1) -> Tarol.Messaging.SignalR.UiEventsBuilder!
+Tarol.Messaging.SignalR.UiEventsBuilder.Hub.get -> Tarol.Messaging.SignalR.UiPushOptions!
+Tarol.Messaging.SignalR.UiEventsBuilder.Keyed<T>(string! name, int version = 1) -> Tarol.Messaging.SignalR.UiEventsBuilder!
+Tarol.Messaging.SignalR.UiEventsBuilder.Rules.get -> Tarol.Messaging.SignalR.TopicRules!
+Tarol.Messaging.SignalR.UiEventsExtensions
+Tarol.Messaging.SignalR.UiPushOptions.Events.get -> System.Collections.Generic.IReadOnlyList<Tarol.Messaging.SignalR.UiEvent!>!
+Tarol.Messaging.SignalR.UiPushOptions.TenantClaim.get -> string?
+Tarol.Messaging.SignalR.UiPushTopic.Event.get -> bool
+Tarol.Messaging.SignalR.UiPushTopic.Event.init -> void
+Tarol.Messaging.SignalR.UiPushTopic.Keyed.get -> bool
+Tarol.Messaging.SignalR.UiPushTopic.Keyed.init -> void
+const Tarol.Messaging.SignalR.HubErrors.Key = "Hub.Key" -> string!
+static Tarol.Messaging.SignalR.MessageHub.Group(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! topic, string! key) -> string!
+static Tarol.Messaging.SignalR.UiEventsExtensions.AddUiEvents(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! application, System.Text.Json.Serialization.JsonSerializerContext! json, System.Action<Tarol.Messaging.SignalR.UiEventsBuilder!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

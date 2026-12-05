@@ -4,8 +4,10 @@ description: >-
   Use when a Tarol app pushes messages to browsers or .NET clients over SignalR, or a client listens: PushToUi
   (UiPushOptions: Forward, Rules, Name, HubPath, TenantClaim, Tenant, SubjectClaim), MapMessageHub, MessageHub
   (Subscribe, Unsubscribe, Publish, Group), ITopicAuthorizer, TopicRules, PushedMessage, SignalRJson, HubConnections,
-  UiPushTopics (x-tarol-topics in the OpenAPI document) and MessagePushClient (Connect, Start, Subscribe, Publish, Stop). Do not write your own hub, a typed hub, a backplane
-  relay, or a client reconnect loop; do not decompile or web-search.
+  UiPushTopics (x-tarol-topics in the OpenAPI document), MessagePushClient (Connect, Start, Subscribe, Publish, Stop), and
+  application events without an event store: AddUiEvents (Event, Keyed), IUiEvents.Publish, ITopicKeyAuthorizer,
+  SubscribeKey, AddUiTopics. Do not write your own hub, a typed hub, a backplane relay, or a client reconnect loop; do not
+  decompile or web-search.
 ---
 # Tarol.Messaging.SignalR
 
@@ -28,11 +30,21 @@ description: >-
 7. **The .NET client**: `MessagePushClient.Connect(hubUri, accessToken)`, `Subscribe` (any time, before or after `Start`),
    dispose the returned handle to stop one handler, `Start`. It reconnects forever (0, 1, 2, 5 s, then every 10 s) and
    replays the subscriptions; only `Stop` or disposing ends it.
-7. **Topics in the OpenAPI document**: with `AddOpenApi(o => o.AddTarolEndpoints())`, `x-tarol-topics` lists every
+8. **Topics in the OpenAPI document**: with `AddOpenApi(o => o.AddTarolEndpoints())`, `x-tarol-topics` lists every
    forwarded topic and every exact rule topic as `{version?, stream?, schema?, subscribe?, publish?}`; version, schema
    (`$ref` to the contract record) and stream come from `[Publishes<T>]` (`GeneratedPublications.Set` given to
    `WithOutboxRows` or `Publish`). No extra call; with your own `ITopicAuthorizer`, `subscribe`/`publish` are absent.
-8. **Native AOT** needs `Microsoft.AspNetCore.SignalR.Hub.IsCustomAwaitableSupported=false` in the app
+9. **Application events, no store needed**: `services.AddUiEvents("<app>", AppJson.Default, e => e.Event<T>("name") /
+   e.Keyed<T>("name"))` on any app (no `AddTarol`); publish with the injected `IUiEvents.Publish(data, key?, tenant?)`. Every
+   record must be in the JSON context. With `PushToUi` too, both share one hub and one set of rules (`e.Rules` = `o.Rules`).
+10. **Keyed topics** (one resource each, e.g. an edit session): clients subscribe per key (`MessagePushClient.Subscribe(topic,
+   key, handler)`, hub `SubscribeKey`); the topic's rules decide first, then every `ITopicKeyAuthorizer` registered in DI must
+   allow. Register one, or `MapMessageHub` throws. `PushedMessage.Key` carries the key; `Subject` stays `null`.
+11. **Single-tenant apps** need nothing: no `tenant` claim → group `-/…`, `Publish` without `tenant`. Set
+   `TenantClaim = null` when the identity provider sends a `tenant` claim of its own meaning.
+12. **x-tarol-topics without generated entries**: `AddOpenApi(o => o.AddUiTopics())` (generated into the app when it references
+   `Microsoft.AspNetCore.OpenApi`; in the assembly's namespace); add the records' context to `ConfigureHttpJsonOptions`.
+13. **Native AOT** needs `Microsoft.AspNetCore.SignalR.Hub.IsCustomAwaitableSupported=false` in the app
    (`RuntimeHostConfigurationOption`).
 
 ## Example
@@ -65,6 +77,21 @@ await using var settled = await push.Subscribe("artflow.auction-settled", (m, ct
 await push.Start(cancellationToken);
 ```
 
+Application events (no store):
+
+```csharp
+builder.Services.AddUiEvents("atlas", AtlasJson.Default, e =>
+{
+    e.Keyed<SessionChanged>("session-changed").Event<LandscapeReloaded>("landscape-reloaded");
+    e.Rules.Subscribe("atlas.*", "viewer", "editor");
+});
+builder.Services.AddScoped<ITopicKeyAuthorizer, SessionAccess>();
+// later, in the app:
+await events.Publish(new SessionChanged(sessionId, 8, "alice", ["web-01"]), key: sessionId, cancellationToken: cancellationToken);
+// a client of the session:
+await using var session = await push.Subscribe("atlas.session-changed", sessionId, (m, ct) => { Show(m.Data); return ValueTask.CompletedTask; }, cancellationToken);
+```
+
 ## Common mistakes
 
 | Mistake | What you get |
@@ -80,6 +107,11 @@ await push.Start(cancellationToken);
 | one forwarder name on several web nodes | each message reaches the clients of one node only |
 | comparing `Version` with a view's `ETag` | always 1 (the contract version); compare `Revision` |
 | re-reading a list right after a push without `Tarol-Read-After: <Position>` | the old row (the projection lags the outbox) |
+| `Subscribe(topic)` on a keyed topic, or a key on another topic | `HubException("Hub.Key: …")` |
+| keyed topics without an `ITopicKeyAuthorizer` | `InvalidOperationException` at `MapMessageHub` (every key would be refused) |
+| `Publish` of a keyed event without a key, or of an unregistered record | `ArgumentException` / `InvalidOperationException` |
+| a client publishing an application event | `Hub.Forbidden`, whatever the rules: the server owns its events |
+| the session id in the topic name (`atlas.session.<id>`) | no rule, no schema per id: use a keyed topic |
 
 ## AOT
 

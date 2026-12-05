@@ -98,11 +98,67 @@ var stop = Stopwatch.StartNew();
 await app.StopAsync();
 Check("the server stops with a live client", stop.Elapsed < TimeSpan.FromSeconds(5));
 
+// application events without an event store (messaging.md §10.1): AddUiEvents on a plain service collection, a keyed topic
+using (var events = new TcpListener(IPAddress.Loopback, 0))
+{
+    events.Start();
+    port = ((IPEndPoint)events.LocalEndpoint).Port;
+    events.Stop();
+}
+var plain = WebApplication.CreateSlimBuilder();
+plain.WebHost.UseUrls($"http://127.0.0.1:{port}");
+plain.Logging.ClearProviders();
+plain.Services.AddAuthentication("Smoke").AddScheme<AuthenticationSchemeOptions, SmokeAuthentication>("Smoke", null);
+plain.Services.AddAuthorization();
+plain.Services.AddUiEvents("smoke", SmokeJson.Default, e =>
+{
+    e.Keyed<SessionChanged>("session-changed");
+    e.Hub.TenantClaim = null;                                                                       // single-tenant
+    e.Rules.Subscribe("smoke.*");
+});
+plain.Services.AddScoped<ITopicKeyAuthorizer, OwnSessionOnly>();
+await using var eventsApp = plain.Build();
+eventsApp.UseAuthentication();
+eventsApp.UseAuthorization();
+eventsApp.MapMessageHub();
+await eventsApp.StartAsync();
+await using var editor = MessagePushClient.Connect(new Uri($"http://127.0.0.1:{port}/tarol/messages"), configure: o => o.Headers["X-User"] = "s-1");
+var changes = new ConcurrentQueue<PushedMessage>();
+await editor.Start();
+await using var session = await editor.Subscribe("smoke.session-changed", "s-1", (m, _) => { changes.Enqueue(m); return ValueTask.CompletedTask; });
+await eventsApp.Services.GetRequiredService<IUiEvents>().Publish(new SessionChanged("s-1", 3, ["web-01"]), "s-1");
+waited.Restart();
+while (changes.IsEmpty && waited.Elapsed < TimeSpan.FromSeconds(15))
+    await Task.Delay(20);
+Check("a keyed application event, typed, with its key", changes.TryPeek(out var change) && change.Key == "s-1" && change.Sender == "smoke"
+    && change.Data.Deserialize(SmokeJson.Default.SessionChanged) is { Revision: 3, Changed: ["web-01"] });
+var keyRefused = false;
+try
+{
+    await using var _ = await editor.Subscribe("smoke.session-changed", "s-2", static (_, _) => ValueTask.CompletedTask);
+}
+catch (HubException e) when (HubErrors.CodeOf(e.Message) == HubErrors.Forbidden)
+{
+    keyRefused = true;
+}
+Check("a key the key authorizer refuses", keyRefused);
+await eventsApp.StopAsync();
+
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
 return failures == 0 ? 0 : 1;
 
 [JsonSerializable(typeof(int))]
+[JsonSerializable(typeof(SessionChanged))]
 internal sealed partial class SmokeJson : JsonSerializerContext;
+
+internal sealed record SessionChanged(string SessionId, int Revision, IReadOnlyList<string> Changed);
+
+/// <summary>A user sees the session whose id is its name (the smoke's whole access model).</summary>
+internal sealed class OwnSessionOnly : ITopicKeyAuthorizer
+{
+    public ValueTask<bool> Authorize(ClaimsPrincipal principal, TopicOperation operation, string topic, string key, CancellationToken cancellationToken)
+        => ValueTask.FromResult(principal.FindFirst("sub")?.Value == key);
+}
 
 internal sealed class SmokeAuthentication(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)

@@ -11,5 +11,7 @@
 
   <ItemGroup>
     <PackageReference Include="Tarol.Messaging.SignalR" VersionOverride="$(TarolPackageVersion)" />
+    <!-- AddOpenApi(o => o.AddUiTopics()): GeneratedUiTopics is generated when the application references the OpenAPI package. -->
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
   </ItemGroup>
 </Project>

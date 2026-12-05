@@ -195,6 +195,20 @@ dead letter **[verified]** (a failing handler loses its message and delays the n
 instead of fanning out; an ending stream spins 8.6 million times a second). The port of §6 is that shape plus an
 envelope, a durable subscription and an answer.
 
+### 10.1 Application events without an event store (Tarol Atlas, [migration/messaging.md](../migration/messaging.md) §29)
+
+Not every application that wants to tell its users something has events in a store: Tarol Atlas keeps its state in git and
+must announce every edit of a shared edit session. `services.AddUiEvents(app, json, e => e.Event<T>(name) / e.Keyed<T>(name))`
+registers the same hub on a plain service collection; `IUiEvents.Publish(data, key?, tenant?)` serializes the record with the
+app's source-generated context and sends a `PushedMessage` (new UUIDv7, the event's version, the application as sender, the
+key) straight to the hub's group. In-process, at most once, no outbox: the push is a notification, the client re-reads over
+HTTP after a reconnect. A **keyed** topic is subscribed per key (`SubscribeKey`, group `<tenant>/<topic>/<key>`) and the
+`ITopicKeyAuthorizer` decides the key after the topic's rules (fail closed). The server owns its events: a client never
+publishes them. With `PushToUi` in the same app both share one `UiPushOptions`: one hub, one set of rules, one
+`x-tarol-topics` (`"keyed": true` for keyed topics; `AddUiTopics()` writes it in an app without generated HTTP entries).
+Nothing in the hub needs Tarol's tenant or actor setup: the identity is `HttpContext.User` of any scheme, the tenant claim is
+optional. Presence (who is subscribed) is a later step.
+
 ## 11. What Messaging owns, and what it does not
 
 Owns: the envelope, the transport port and its four implementations, consumers (attribute, generated switch, host,
