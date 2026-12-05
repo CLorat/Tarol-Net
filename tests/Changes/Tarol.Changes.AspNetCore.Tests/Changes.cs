@@ -50,9 +50,13 @@ public sealed partial record WatchAuction(Id<Auction> Auction, string Note) : IC
     public Result Execute(Auction auction, ChangeContext context) => auction.Watch(Note);
 }
 
-/// <summary>BC-4: rules on an IValidatable input's own members, a multi-field value object, a list with Count, an e-mail value object.</summary>
+/// <summary>
+/// BC-4: rules on an IValidatable input's own members, a multi-field value object, a list with Count, an e-mail value object;
+/// a list of ids whose items are described (Tarol-Atlas Net 05).
+/// </summary>
 [Endpoint("POST /auctions/{auction}/offers")]
-public sealed partial record MakeOffer(Id<Auction> Auction, [Length(2, 40)] string Note, Price Price, [Count(1, 3)] IReadOnlyList<Contact> Contacts) : IChange<Auction>, IValidatable
+public sealed partial record MakeOffer(Id<Auction> Auction, [Length(2, 40)] string Note, Price Price, [Count(1, 3)] IReadOnlyList<Contact> Contacts,
+    IReadOnlyList<Id<Auction>> Related) : IChange<Auction>, IValidatable
 {
     public Result Execute(Auction auction, ChangeContext context) => auction.Watch(Note);
 }

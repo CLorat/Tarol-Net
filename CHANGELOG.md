@@ -6,6 +6,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Fixed
+
+* OpenAPI: a list of ids (`IReadOnlyList<Id<X>>`, `Id<X>[]`) in an input, a view or a row describes its items (`string`,
+  `uuid`, `x-tarol-id`); it was an `array` without `items`, which tarol-codegen refuses. Found by Tarol-Atlas (the components a
+  certificate is installed on, the vendors that support a system).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline

@@ -781,7 +781,7 @@ public static class GeneratedOpenApi
         }
         if (schema.Type is { } array && (array & global::Microsoft.OpenApi.JsonSchemaType.Array) != 0 && schema.Items is null
             && (type.IsArray ? type.GetElementType() : type.IsGenericType && type.GetGenericArguments().Length == 1 ? type.GetGenericArguments()[0] : null) is { } element
-            && (element == typeof(global::Shop.Note) || element == typeof(global::Shop.Quantity)))
+            && (element.IsGenericType && element.GetGenericTypeDefinition() == typeof(global::Tarol.StronglyTypedId.Id<>) || element == typeof(global::Shop.Note) || element == typeof(global::Shop.Quantity)))
             schema.Items = await context.GetOrCreateSchemaAsync(element, null, cancellationToken);
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(global::Tarol.StronglyTypedId.Id<>))
         {

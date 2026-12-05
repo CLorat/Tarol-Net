@@ -168,6 +168,20 @@ public sealed class EdgeTests
         Rules(price.GetProperty("currency")).ShouldBe("""[{"rule":"Pattern","code":"Pattern","pattern":"^[A-Z]{3}$","flags":"i"}]""");   // IgnoreCase
     }
 
+    [Fact]
+    public async Task A_list_of_ids_describes_its_items()            // Tarol-Atlas Net 05: a typed client refuses an array without items
+    {
+        await using var app = await Start();
+
+        var schemas = JsonElement.Parse((await app.Get("/openapi/v1.json", Nobody)).Body).GetProperty("components").GetProperty("schemas");
+        var related = schemas.GetProperty("MakeOffer").GetProperty("properties").GetProperty("related");
+        related.GetProperty("type").GetString().ShouldBe("array");
+        var items = related.GetProperty("items");
+        if (items.TryGetProperty("$ref", out var reference))
+            items = schemas.GetProperty(reference.GetString()!["#/components/schemas/".Length..]);
+        (items.GetProperty("type").GetString(), items.GetProperty("format").GetString(), items.GetProperty("x-tarol-id").GetString()).ShouldBe(("string", "uuid", "Auction"));
+    }
+
     private static string[] Codes(JsonElement operation) => [.. operation.GetProperty("x-tarol-errors").EnumerateArray().Select(c => c.GetString()!)];
 
     private static string[] Headers(JsonElement operation, string status)
