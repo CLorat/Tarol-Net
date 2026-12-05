@@ -30,6 +30,13 @@ public interface IProjection<TRow>
     static virtual bool Sql => false;
 
     /// <summary>
+    /// The members copied from another projection's row (<see cref="FromAttribute{TFrom}"/>, generated; empty by default). The
+    /// host reads the feed no further than the referenced projections, and the store re-copies on every event of a referenced
+    /// stream (docs/migration/queries.md §21).
+    /// </summary>
+    static virtual IReadOnlyList<ProjectionCopy<TRow>> Copies => [];
+
+    /// <summary>
     /// Applies one event: the new row (a static <c>When</c> when <paramref name="row"/> is <see langword="null"/>, an instance
     /// <c>When</c> otherwise), the same instance when no <c>When</c> handles the event, or <see langword="null"/> when there is
     /// no row yet and the event does not create one.

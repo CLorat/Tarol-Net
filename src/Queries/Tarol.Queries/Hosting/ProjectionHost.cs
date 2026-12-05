@@ -147,9 +147,21 @@ public abstract partial class ProjectionHost : BackgroundService
             current = _checkpoint;
 
         var events = new List<PositionedEvent>(Math.Min(_options.Batch, 4096));
+        // §21: a projection with copies never reads past the projections it copies from (their rows must hold the batch's events)
+        var cap = await Cap(cancellationToken).ConfigureAwait(false);
+        var capped = false;
         await foreach (var e in _feed.ReadAll(current.Position, _options.Batch, cancellationToken).ConfigureAwait(false))
+        {
+            if (cap is { } c && e.Position > c.Position)
+            {
+                capped = true;
+                break;
+            }
             events.Add(e);
-        var state = events.Count < _options.Batch ? ProjectionState.Current : current.State;
+        }
+        var state = capped
+            ? (cap!.Value.State == ProjectionState.Current ? ProjectionState.Current : current.State)
+            : events.Count < _options.Batch ? ProjectionState.Current : current.State;
         if (events.Count == 0 && state == current.State)
             return 0;
 
@@ -353,6 +365,9 @@ public abstract partial class ProjectionHost : BackgroundService
             }
         }
     }
+
+    /// <summary>How far the feed may be read (§21: the lowest checkpoint of the projections a row copies from); <see langword="null"/> = to its head.</summary>
+    private protected virtual ValueTask<ProjectionCheckpoint?> Cap(CancellationToken cancellationToken) => ValueTask.FromResult<ProjectionCheckpoint?>(null);
 
     /// <summary>Creates what the projection stores into (idempotent); called once before the first batch.</summary>
     /// <param name="cancellationToken">Cancels the call.</param>

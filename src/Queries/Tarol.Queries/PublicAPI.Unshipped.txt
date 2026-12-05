@@ -1,1 +1,38 @@
 #nullable enable
+Tarol.Queries.FromAttribute<TFrom>
+Tarol.Queries.FromAttribute<TFrom>.FromAttribute(string! reference, string! member) -> void
+Tarol.Queries.FromAttribute<TFrom>.Member.get -> string!
+Tarol.Queries.FromAttribute<TFrom>.Reference.get -> string!
+Tarol.Queries.IProjection<TRow>.Copies.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.ProjectionCopy<TRow!>!>!
+Tarol.Queries.IReadModelStore<TRow>.ClearCopies(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! referenced, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
+Tarol.Queries.IReadModelStore<TRow>.ReadModels.get -> Tarol.Queries.IReadModels?
+Tarol.Queries.InMemoryReadModelStore<TRow>.ClearCopies(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! referenced, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
+Tarol.Queries.InMemoryReadModelStore<TRow>.ReadModels.get -> Tarol.Queries.IReadModels?
+Tarol.Queries.InMemoryReadModelStore<TRow>.ReadModels.init -> void
+Tarol.Queries.ProjectionBatch<TRow>.Referenced.get -> System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>!
+Tarol.Queries.ProjectionBatch<TRow>.Referenced.init -> void
+Tarol.Queries.ProjectionCopies<TRow>
+Tarol.Queries.ProjectionCopies<TRow>.Apply(Tarol.Queries.Versioned<TRow!>! row) -> Tarol.Queries.Versioned<TRow!>!
+Tarol.Queries.ProjectionCopies<TRow>.References(Tarol.Queries.Versioned<TRow!>! row) -> bool
+Tarol.Queries.ProjectionCopy<TRow, TFrom, TValue>
+Tarol.Queries.ProjectionCopy<TRow, TFrom, TValue>.ProjectionCopy(string! member, string! reference, System.Func<TRow!, System.Guid?>! referenceOf, System.Func<TFrom!, TValue>! value, System.Func<TRow!, TValue>! current, System.Func<TRow!, TValue, TRow!>! with, TValue empty) -> void
+Tarol.Queries.ProjectionCopy<TRow>
+Tarol.Queries.ProjectionCopy<TRow>.Column.get -> Tarol.Queries.ProjectionColumn<TRow!>!
+Tarol.Queries.ProjectionCopy<TRow>.Member.get -> string!
+Tarol.Queries.ProjectionCopy<TRow>.Reference.get -> string!
+Tarol.Queries.ProjectionCopy<TRow>.ReferenceColumn.get -> Tarol.Queries.ProjectionColumn<TRow!>!
+Tarol.Queries.ProjectionTest<TRow>.Models.get -> Tarol.Queries.InMemoryReadModels!
+Tarol.Queries.ProjectionTest<TRow>.Referenced.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.ProjectionHost!>!
+abstract Tarol.Queries.ProjectionCopy<TRow>.FromName.get -> string!
+abstract Tarol.Queries.ProjectionCopy<TRow>.FromStreamType.get -> string!
+abstract Tarol.Queries.ProjectionCopy<TRow>.FromVersion.get -> int
+abstract Tarol.Queries.ProjectionCopy<TRow>.ReferenceOf(TRow! row) -> System.Guid?
+override Tarol.Queries.ProjectionCopy<TRow, TFrom, TValue>.FromName.get -> string!
+override Tarol.Queries.ProjectionCopy<TRow, TFrom, TValue>.FromStreamType.get -> string!
+override Tarol.Queries.ProjectionCopy<TRow, TFrom, TValue>.FromVersion.get -> int
+override Tarol.Queries.ProjectionCopy<TRow, TFrom, TValue>.ReferenceOf(TRow! row) -> System.Guid?
+static Tarol.Queries.ProjectionCopies<TRow>.Any.get -> bool
+static Tarol.Queries.ProjectionCopies<TRow>.Cap(Tarol.Queries.IReadModels! models, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ProjectionCheckpoint?>
+static Tarol.Queries.ProjectionCopies<TRow>.Clear(Tarol.Queries.Versioned<TRow!>! row, System.Collections.Generic.IReadOnlySet<Tarol.Queries.RowKey>! referenced) -> Tarol.Queries.Versioned<TRow!>!
+static Tarol.Queries.ProjectionCopies<TRow>.Load(Tarol.Queries.IReadModels! models, System.Collections.Generic.IReadOnlyList<Tarol.Queries.Versioned<TRow!>!>! rows, System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! referenced, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ProjectionCopies<TRow!>!>
+static Tarol.Queries.ProjectionCopies<TRow>.ThrowOnCycle() -> void

@@ -41,7 +41,18 @@ public sealed class ProjectionHost<TRow> : ProjectionHost
     internal Func<int, bool>? CrashBeforeWrite { get; set; }
 
     /// <inheritdoc />
-    protected override ValueTask Prepare(CancellationToken cancellationToken) => _store.Prepare(cancellationToken);
+    protected override ValueTask Prepare(CancellationToken cancellationToken)
+    {
+        if (ProjectionCopies<TRow>.Any && _store.ReadModels is null)
+            throw new InvalidOperationException($"{typeof(TRow).Name} copies members of other projections' rows ([From]); its store must come from IReadModels "
+                + "(UseInMemoryReadModels, UseNpgsqlReadModels), which reads the referenced rows.");
+        return _store.Prepare(cancellationToken);
+    }
+
+    private protected override ValueTask<ProjectionCheckpoint?> Cap(CancellationToken cancellationToken)
+        => ProjectionCopies<TRow>.Any && _store.ReadModels is { } models
+            ? ProjectionCopies<TRow>.Cap(models, cancellationToken)
+            : ValueTask.FromResult<ProjectionCheckpoint?>(null);
 
     /// <inheritdoc />
     protected override ValueTask<ProjectionCheckpoint> LoadCheckpoint(CancellationToken cancellationToken) => _store.Checkpoint(cancellationToken);
@@ -52,9 +63,16 @@ public sealed class ProjectionHost<TRow> : ProjectionHost
     {
         var streamType = TRow.StreamType;
         var keys = new HashSet<RowKey>();
+        var referenced = new HashSet<RowKey>();
+        var copies = TRow.Copies;
         foreach (var e in events)
+        {
             if (e.StreamType == streamType && Applies(e))
                 keys.Add(KeyOf(e));
+            foreach (var copy in copies)
+                if (e.StreamType == copy.FromStreamType)
+                    referenced.Add(new RowKey(TenantOf(e), e.Event.StreamId));     // §21: the store re-copies into the rows referencing it
+        }
         var stored = keys.Count == 0
             ? (IReadOnlyDictionary<RowKey, Versioned<TRow>>)new Dictionary<RowKey, Versioned<TRow>>()
             : await _store.Load(keys, cancellationToken).ConfigureAwait(false);
@@ -78,14 +96,14 @@ public sealed class ProjectionHost<TRow> : ProjectionHost
         }
         if (CrashBeforeWrite?.Invoke(changed.Count) == true)
             throw new InvalidOperationException("Test: crash before the write.");
-        var written = await _store.Write(new ProjectionBatch<TRow>([.. changed.Values], from, through, state), cancellationToken).ConfigureAwait(false);
+        var written = await _store.Write(new ProjectionBatch<TRow>([.. changed.Values], from, through, state) { Referenced = referenced }, cancellationToken).ConfigureAwait(false);
         return (written, changed.Count);
     }
 
     // TN-54 (P-1): a row per entity takes the entity's events only, keyed by the entity id
     internal static bool Applies(PositionedEvent e) => !TRow.PerEntity || e.Event.Event.EntityId != Guid.Empty;
 
-    internal static RowKey KeyOf(PositionedEvent e)
-        => new(e.Event.Context.Tenant.TryGetValue(out Id<ITenant> tenant) ? tenant.Value : Guid.Empty,
-            TRow.PerEntity ? e.Event.Event.EntityId : e.Event.StreamId);
+    internal static RowKey KeyOf(PositionedEvent e) => new(TenantOf(e), TRow.PerEntity ? e.Event.Event.EntityId : e.Event.StreamId);
+
+    private static Guid TenantOf(PositionedEvent e) => e.Event.Context.Tenant.TryGetValue(out Id<ITenant> tenant) ? tenant.Value : Guid.Empty;
 }

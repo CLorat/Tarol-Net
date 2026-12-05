@@ -32,9 +32,21 @@ public sealed class ProjectionTest<TRow>
         _time = time;
         Feed = feed;
         Store = store;
-        ReadModels = new InMemoryReadModelStore<TRow>();
+        Models = new InMemoryReadModels();
+        ReadModels = Models.Store<TRow>();
         Host = new ProjectionHost<TRow>(feed, ReadModels, options);
+        var seen = new HashSet<(string, int)> { (TRow.Name, TRow.Version) };
+        Referenced = [.. TRow.Copies.SelectMany(c => c.Hosts(feed, Models, options, seen))];
     }
+
+    /// <summary>The read stores of the test: the row's and those of the projections it copies from (<see cref="FromAttribute{TFrom}"/>).</summary>
+    public InMemoryReadModels Models { get; }
+
+    /// <summary>
+    /// The hosts of the projections <typeparamref name="TRow"/> copies from (<see cref="FromAttribute{TFrom}"/>), referenced ones first;
+    /// <see cref="CatchUp"/> runs them before the row's host. Empty for a row without copies.
+    /// </summary>
+    public IReadOnlyList<ProjectionHost> Referenced { get; }
 
     /// <summary>The aggregate store the given aggregates are committed to (<see langword="null"/> over a foreign feed).</summary>
     public InMemoryAggregateStore? Store { get; }
@@ -92,9 +104,14 @@ public sealed class ProjectionTest<TRow>
         return this;
     }
 
-    /// <summary>Runs the host until it has read every committed event.</summary>
-    /// <returns>The number of feed events read.</returns>
-    public Task<long> CatchUp() => Host.CatchUp(CancellationToken.None);
+    /// <summary>Runs the host until it has read every committed event (first the hosts of <see cref="Referenced"/>).</summary>
+    /// <returns>The number of feed events the row's host read.</returns>
+    public async Task<long> CatchUp()
+    {
+        foreach (var host in Referenced)
+            await host.CatchUp(CancellationToken.None).ConfigureAwait(false);
+        return await Host.CatchUp(CancellationToken.None).ConfigureAwait(false);
+    }
 
     /// <summary>The rows of <paramref name="tenant"/> (none by default), ordered by id.</summary>
     /// <param name="tenant">The tenant.</param>
