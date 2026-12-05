@@ -104,6 +104,27 @@ public sealed class ChangeLogTests
     }
 
     [Fact]
+    public async Task An_event_without_members_is_one_row_with_its_alias_and_a_rebuild_writes_it_again()
+    {
+        var f = new Fixture();
+        var child = Child.Register(NewChild(f.Time), "Mia", "Bären");
+        await f.Commit(child);
+        child.Sleep().ShouldBe(Result.Success());
+        await f.Commit(child, "ben");
+
+        var rows = await f.All(new AuditQuery { Actor = "ben" });
+
+        var row = rows.ShouldHaveSingleItem();
+        (row.Kind, row.Field, row.Before, row.After, row.Event).ShouldBe((AuditKind.Changed, null, null, null, "child.fell_asleep"));
+        (row.Target, row.Stream, row.StreamType).ShouldBe((child.Id.Value, child.Id.Value, "child"));
+
+        var rebuilt = new AuditHost(new AuditRegistry { Version = 2 }.Add<Child>(), f.Store, f.Events, f.Codec, f.Keys, f.Time);
+        await rebuilt.CatchUp(Ct);
+        var again = (await new AuditLog(rebuilt, f.Keys).Query(new AuditQuery { Actor = "ben" }, f.As("r"), Ct)).GetValueOrThrow().Items;
+        again.ShouldHaveSingleItem().ShouldBe(row);
+    }
+
+    [Fact]
     public async Task An_entity_is_its_own_target_and_a_deleted_entity_or_removed_aggregate_is_one_removed_row()
     {
         var f = new Fixture();
