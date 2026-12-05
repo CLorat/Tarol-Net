@@ -107,7 +107,8 @@ public sealed class TarolBuilder
     }
 
     /// <summary>Registers a store: itself, <see cref="IAggregateStore"/>, <see cref="IAggregateReader"/>, its
-    /// <see cref="IOutbox"/>, and <see cref="IEventFeed"/> / <see cref="IIdempotencyKeyPurge"/> when it implements them.</summary>
+    /// <see cref="IOutbox"/>, and <see cref="IEventFeed"/> / <see cref="IIdempotencyKeyPurge"/> / <see cref="IDataProtectionStore"/> /
+    /// <see cref="IUniqueClaims"/> (with its <see cref="UniqueClaimsEraser"/>) when it implements them.</summary>
     /// <typeparam name="TStore">The store type.</typeparam>
     /// <param name="factory">Creates the store (once, as a singleton).</param>
     /// <param name="outbox">The store's outbox.</param>
@@ -165,6 +166,12 @@ public sealed class TarolBuilder
             Services.AddSingleton(static provider => (IIdempotencyKeyPurge)provider.GetRequiredService<TStore>());
         if (typeof(IDataProtectionStore).IsAssignableFrom(typeof(TStore)))
             Services.AddSingleton(static provider => (IDataProtectionStore)provider.GetRequiredService<TStore>());
+        // C-16: the rebuild command, and erasing a tenant frees its unique keys
+        if (typeof(IUniqueClaims).IsAssignableFrom(typeof(TStore)))
+        {
+            Services.AddSingleton(static provider => (IUniqueClaims)provider.GetRequiredService<TStore>());
+            Services.AddSingleton<ErasureParticipant>(static provider => new UniqueClaimsEraser(provider.GetRequiredService<IUniqueClaims>()));
+        }
         return this;
     }
 }
