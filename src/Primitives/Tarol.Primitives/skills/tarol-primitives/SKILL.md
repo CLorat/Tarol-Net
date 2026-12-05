@@ -7,7 +7,7 @@ description: >-
   AggregateTest given/when/then helper, the stored state (StateSchema, WriteState/ReadState, AggregateState,
   [LoadByReplay], [StateName], [Transient], StoredStateMatchesReplay), lifecycles ([Lifecycle], [To], [Transition<T>],
   <Enum>Lifecycle, CanTransitionTo/RequireTransitionTo, Lifecycle.ForbiddenStep), personal data ([PersonalData],
-  Subject = nameof(…)) and [Retention(Days)], and fixing TPRM001-TPRM034.
+  Subject = nameof(…)), [Retention(Days)], unique keys ([Unique], UniqueKey<T>, T.UniqueKeys), and fixing TPRM001-TPRM037.
   Do not decompile or web-search, do not hand-write a dispatch switch or a state serializer, do not use the old
   DomainEvent<TRoot,TEntity>/CreateDomainEvent/DomainClock/ToSnapshot/[SnapshotIgnore] API.
 ---
@@ -157,6 +157,24 @@ public partial class Order : AggregateRoot<Order>
 }
 ```
 
+## Unique keys
+
+* `[Unique(nameof(Name))]` on the root: the key is unique across the root's streams in a tenant. The store claims it **in
+  the commit** (no projection, no lag); a second stream with the key fails `Append` with `Error.Conflict(Error)` (409).
+* Several members form one key: `[Unique(nameof(System), nameof(Name))]` (a name within its system). An empty or `null`
+  member claims nothing. A new value moves the claim; the old key is free after that commit.
+* `Error = "Component.NameTaken"` names the conflict (default `<Root>.<Members>Taken`); `Name` names the key for `Find`
+  (default the members joined with `+`); `Comparison = UniqueComparison.OrdinalIgnoreCase`; `ReleasedIn =
+  [nameof(ComponentState.Decommissioned)]` frees the key in states of a `[Lifecycle]` member.
+* Decide nothing about uniqueness in the behaviour: the commit decides. Never read a projection to check a name.
+* The generator writes `T.UniqueKeys` (`UniqueKey<T>`: `Name`, `Error`, `KeyOf`); invalid declarations are TPRM037.
+
+```csharp
+[Unique(nameof(Code), Error = "Component.CodeTaken", Comparison = UniqueComparison.OrdinalIgnoreCase)]
+[Unique(nameof(System), nameof(Name), Error = "Component.NameTakenInSystem", ReleasedIn = [nameof(ComponentState.Decommissioned)])]
+public partial class Component : AggregateRoot<Component> { … }
+```
+
 **JSON contexts:** events are often named alike (`Child.Registered`, `Guardian.Registered`, an entity's `Added`). List them
 in your `JsonSerializerContext` with a unique name each, or System.Text.Json's generator fails with SYSLIB1031:
 `[JsonSerializable(typeof(Guardian.Registered), TypeInfoPropertyName = "GuardianRegistered")]`.
@@ -194,6 +212,8 @@ in your `JsonSerializerContext` with a unique name each, or System.Text.Json's g
 | an event, a JSON state member or an endpoint input missing from the `JsonSerializerContext` | TPRM035 (code fix adds it); an entry reached anyway: TPRM036 |
 | a context with value objects of its assembly in the default `GenerationMode` | TVAL011 (code fix): an `Option<T>` of a value object is stored as `{"value":…}` and does not load |
 | a computed public property (`=> …`) on an event or projection row with `[PersonalData]` members | TPRM034: it would be stored unsealed; a method or `[JsonIgnore]` |
+| `[Unique]` naming a missing, static, `Option<T>`, `[PersonalData]` or container member; an unknown or ambiguous `ReleasedIn` state; a repeated `Name`; on an entity | TPRM037 (nothing generated for it); a personal key is `StoreLookups.DefinePersonal` |
+| checking "name taken" against a projection or `Find` in the behaviour | a race: declare `[Unique]` and let the commit refuse |
 | the order's own id as the subject of the customer's address | erasing the customer misses it: `Subject = nameof(Placed.Customer)` |
 
 ## AOT

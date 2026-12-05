@@ -7,7 +7,8 @@ description: >-
   (Script, Steps, Definition, UpgradeScript), EnsureSchema and schema upgrades (SchemaMode, SchemaState, NpgsqlSchemaUpgrader), ReadAll,
   RebuildStates, PurgeKeys, the outbox (Reactions, IOutboxReactions, Outbox.Claim/Complete/Retry/Bury/DeadLetters/Redrive,
   Notify, OutboxRow), the job rows (Jobs, jobs, jobs_dead), sealed personal data (NpgsqlKeyStore, NpgsqlStoreOptions.Keys,
-  UseNpgsqlKeyStore, SealHistory, StreamsOf/EventsOf, DeleteStreams, personal lookups) and the tables. Do not add an ORM, do not write your own SQL for appends or loads, do not
+  UseNpgsqlKeyStore, SealHistory, StreamsOf/EventsOf, DeleteStreams, personal lookups), the claims of [Unique] keys
+  (RebuildUniqueClaims, DeleteUniqueClaims) and the tables. Do not add an ORM, do not write your own SQL for appends or loads, do not
   page the events table by position, do not run the version 1 script by hand on a live schema, do not decompile or web-search.
 ---
 # Tarol.Persistence.Npgsql
@@ -45,6 +46,11 @@ description: >-
    its dead-letter sources; their `Redrive`/`Discard(id, actor)` write `operations_audit` in the same statement.
    `UseNpgsqlStore(Func)` registers the data source as `NpgsqlDataSource` unless one is registered.
 12. **Query** the state with SQL on `tarol.streams` (`state->>'lot'`), always with `tenant = …` and `type = '<StreamType>'`.
+13. **`[Unique]` keys** are rows of `lookups` (`lookup = 'unique:<Name>'`, a key over 128 characters as `sha256:<hex>`),
+   claimed by the commit's `INSERT … ON CONFLICT`: of concurrent creations with one key exactly one commits, the others
+   get the declared conflict. `RebuildUniqueClaims<T>(ct)` locks `lookups` against writes (`SHARE ROW EXCLUSIVE`) for its
+   transaction (commits that touch a lookup wait, then apply their change), loads every stream of `T` outside erased
+   tenants, and replaces the type's claims; run it as a maintenance command after adding a `[Unique]`. No schema change.
 
 ## Example
 

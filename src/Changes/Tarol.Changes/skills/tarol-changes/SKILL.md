@@ -3,7 +3,7 @@ name: tarol-changes
 description: >-
   Use when writing a Tarol change (the input record an actor sends to change an aggregate) or running one: IChange<T>,
   ICreation<T>, ILoads<T>, [Read], [Reads<T>], ChangeContext (Operation, Now, Read<T>, TryRead, Confirmed), ChangePipeline.Run,
-  ChangeOptions, ChangeOutcome, IChangeAuthorization, Error.ConfirmationRequired, ChangeTest and ChangeTestOptions, and fixing
+  ChangeOptions, ChangeOutcome, IChangeAuthorization, Error.ConfirmationRequired, the conflict of a taken [Unique] key, ChangeTest and ChangeTestOptions, and fixing
   TCHG001-TCHG005 and TCHG013. Reactions and scheduled changes are skill tarol-reactions. Do not decompile or web-search, do not
   hand-write a load/commit handler or IHasReads, do not call Raise from a change, do not retry inside Execute.
 ---
@@ -42,7 +42,10 @@ description: >-
    `Stream.VersionConflict` (`StoreErrors.IsVersionConflict`) at once: it saw a state that is gone.
    The permission (`IChangeAuthorization`, skill `tarol-security`) runs only for runs with `ChangeOptions.Principal`,
    after the load and before the expected version; jobs and reactions pass no principal.
-9. **Reactions and scheduled changes** (`[OnEvent<T>]`, `[Scheduled]` factories, `GeneratedReactions.Set`,
+9. **Unique names are the store's**: an aggregate with `[Unique(nameof(Name), Error = "Shelf.NameTaken")]` (tarol-primitives)
+   needs no check in `Execute`; a creation or rename to a taken key gets that `Error.Conflict` (409) from the commit, and the
+   HTTP entry lists the code in `x-tarol-errors`. It is not retried like a version conflict.
+10. **Reactions and scheduled changes** (`[OnEvent<T>]`, `[Scheduled]` factories, `GeneratedReactions.Set`,
    `GeneratedJobs.Set`, TCHG006–TCHG012): skill `tarol-reactions`.
 
 ## Example
@@ -97,6 +100,7 @@ var result = await pipeline.Run(new SettleAuction(id), OperationContext.Start(Ac
 | retrying `Stream.VersionConflict` around `Run` without an expected version | the pipeline did that already (3 attempts); with `If-Match` show the conflict instead |
 | an id member in a creation input | the factory chooses ids; send an `IdempotencyKey` to make retries safe |
 | a second change to store a failed attempt, then refuse | `Raise(…)` then `return Result.Rejected(Error.Conflict("X.WrongAnswer"));`: the events commit, the caller gets the refusal, a replay under the key gets it again (TN-46) |
+| `if (await reader.Find<Shelf>("name", Name, …) is { IsSome: true }) return Error.Conflict(…)` in an `ILoads` or a projection query before a creation | a race: two requests both see the name free; declare `[Unique]` and let the commit refuse |
 | a warning with an input flag (`bool ConfirmQuota`) and the data in `detail` | `if (!context.Confirmed("Absence.QuotaExceeded")) return Error.ConfirmationRequired("Absence.QuotaExceeded", args);` — the client resends with `Tarol-Confirm: Absence.QuotaExceeded` |
 
 ## Operations

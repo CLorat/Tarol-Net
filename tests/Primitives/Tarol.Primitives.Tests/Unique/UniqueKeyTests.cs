@@ -104,3 +104,47 @@ public class UniqueKeyTests
     [InlineData(new string[0], null)]
     public void Compose_joins_or_claims_nothing(string?[] parts, string? expected) => UniqueKey.Compose(parts).ShouldBe(expected);
 }
+
+/// <summary>The skill's declaration (skills/tarol-primitives/SKILL.md, "Unique keys"), verbatim.</summary>
+[Lifecycle]
+public enum ComponentState { [To(Decommissioned)] Active, Decommissioned }
+
+[Unique(nameof(Code), Error = "Component.CodeTaken", Comparison = UniqueComparison.OrdinalIgnoreCase)]
+[Unique(nameof(System), nameof(Name), Error = "Component.NameTakenInSystem", ReleasedIn = [nameof(ComponentState.Decommissioned)])]
+public partial class Component : AggregateRoot<Component>
+{
+    public string? Code { get; private set; }
+    public Id<Shelf> System { get; private set; }
+    public string Name { get; private set; } = "";
+    public ComponentState State { get; private set; }
+
+    public static Component Add(Id<Shelf> system, string name, string? code)
+    {
+        var component = new Component(Id<Component>.New());
+        component.Raise(new Added(system, name, code));
+        return component;
+    }
+
+    public Success Decommission() => Raise(new Decommissioned());
+
+    public sealed record Added(Id<Shelf> System, string Name, string? Code) : Event;
+    public sealed record Decommissioned : Event;
+
+    private void On(Added e) { System = e.System; Name = e.Name; Code = e.Code; }
+    private void On(Decommissioned e) { _ = e; State = ComponentState.Decommissioned; }
+}
+
+public class UniqueSkillTests
+{
+    [Fact]
+    public void The_skills_declaration_generates_its_keys()
+    {
+        var component = Component.Add(Id<Shelf>.New(), "Billing", "b-1");
+        Component.UniqueKeys.Select(k => (k.Name, k.Error, k.KeyOf(component))).ShouldBe([
+            ("Code", "Component.CodeTaken", "B-1"),
+            ("System+Name", "Component.NameTakenInSystem", $"{component.System}\u001FBilling"),
+        ]);
+        component.Decommission();
+        Component.UniqueKeys[1].KeyOf(component).ShouldBeNull();
+    }
+}

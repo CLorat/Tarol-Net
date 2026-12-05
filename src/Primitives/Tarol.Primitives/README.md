@@ -97,6 +97,21 @@ var loaded = AggregateState.Read(gallery.Id, state, options);   // Option<Galler
   entries (fix all in one edit per context); list only what Tarol reads and the generator cannot reach.
   Suppressor `TPRMSPR01`: CS8524 on a complete `switch` over a `[Lifecycle]` enum.
 
+## Unique keys
+
+`[Unique(nameof(Name))]` on a root declares a key unique across its streams in a tenant: a system's name, a component's
+name within its system (`[Unique(nameof(System), nameof(Name))]`), a customer number. The generator writes
+`T.UniqueKeys` (`UniqueKey<T>`, no reflection) and the store claims each key **in the commit**: a second stream with the key
+fails its commit with the declared `Error` (`Error.Conflict`, 409; default `<Root>.<Members>Taken`). `ReleasedIn` names
+states of a `[Lifecycle]` member that free the key, `Comparison = UniqueComparison.OrdinalIgnoreCase` compares ignoring
+case. TPRM037 reports a declaration it cannot generate (an unknown, `Option<T>`, container or `[PersonalData]` member, an
+unknown release state, a repeated name, a use on an entity).
+
+```csharp
+[Unique(nameof(System), nameof(Name), Error = "Component.NameTakenInSystem", ReleasedIn = [nameof(ComponentState.Decommissioned)])]
+public partial class Component : AggregateRoot<Component> { … }
+```
+
 ## Personal data and retention (step 16)
 
 `[PersonalData]` marks a member of an event, of an aggregate's or entity's stored state, or of a projection row. Its

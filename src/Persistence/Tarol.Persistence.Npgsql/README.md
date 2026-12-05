@@ -96,6 +96,15 @@ Query the state with SQL (`state->>'lot'`); add expression or GIN indexes for yo
 * Dead letters: paged queries, `Discard`, and the audited `IDeadLetterSource` acts (`operations_audit` in the same
   statement as the re-drive or discard).
 
+## Unique keys
+
+The claims of `[Unique]` keys are rows of `lookups` (`lookup = 'unique:<Name>'`; a key over 128 characters is stored as its
+SHA-256): no schema change. The commit claims them with the lookup statements in its transaction, so of concurrent
+creations with one key exactly one commits and the others get the declared conflict. `RebuildUniqueClaims<T>` runs in one
+transaction that locks `lookups` against writes (`SHARE ROW EXCLUSIVE`) first: commits that touch a lookup wait and then
+apply their change to the rebuilt rows. Streams of an erased tenant are left out; `DeleteUniqueClaims(tenant)` serves the
+erasure.
+
 ## Personal data (step 16)
 
 Schema version 3 adds `tenant_keys`, `subject_keys`, nullable `subjects` columns and a GIN index (built concurrently);

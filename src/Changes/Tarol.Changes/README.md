@@ -49,7 +49,7 @@ Result<ChangeOutcome> result = await pipeline.Run(new CloseAuction(id),
 | expected version from the caller (`ChangeOptions.ExpectedVersion`, HTTP `If-Match`), after the permission | `Stream.VersionConflict` (409) |
 | `Execute` with `context.Now` read once from the `TimeProvider` | the guard's error (409, or 400 for an input field) |
 | `AggregateChanges.Prepare`: invariants, lifecycle steps | the rule's error |
-| append with the expected version and the key, then `Committed` | `Stream.VersionConflict`, **returned, never retried**: the caller decides |
+| append with the expected version and the key, then `Committed` | `Stream.VersionConflict`, **returned, never retried**: the caller decides; a taken `[Unique]` key → its declared `Error.Conflict` (409), listed in the entry's `x-tarol-errors` |
 
 Register everything at once with `services.AddTarol(AppJson.Default, codec => codec.Add<Auction>())` and a store
 (`.UseInMemoryStore()`, `.UseNpgsqlStore(…)`): the codec, `TimeProvider.System` (unless the app registered one) and the
