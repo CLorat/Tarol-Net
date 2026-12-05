@@ -64,6 +64,21 @@ test.Given(auctions[1]);
 await test.CatchUp();
 Check("page ETag changes with a bid on the page", Ok(await test.Search(query)).ETag != first.ETag);
 
+// [From]: a copied column follows a rename of the referenced row; ProjectionTest hosts the referenced projection
+var listings = ProjectionTest<ListingRow>.Create();
+var dorotheum = House.Found("Dorotheum", start);
+var vase = Listing.List("Vase", dorotheum.Id.Value, start);
+var bonhams = House.Found("Bonhams", start);
+listings.Given(vase).Given(dorotheum).Given(bonhams).Given(Listing.List("Lamp", bonhams.Id.Value, start));
+await listings.CatchUp();
+var filledLater = listings.Row(vase.Id.Value)?.HouseName == "Dorotheum";
+_ = dorotheum.Rename("Dorotheum Wien");
+listings.Given(dorotheum);
+await listings.CatchUp();
+var byHouse = await listings.Search(new ListQuery(Guid.Empty) { Sort = "house_name" });
+Check("a copied column follows a rename and sorts ([From])", filledLater && listings.Row(vase.Id.Value)?.HouseName == "Dorotheum Wien"
+    && byHouse.TryGetValue(out Page<ListingRow>? houses) && houses.Items.Select(r => r.HouseName).SequenceEqual(["Bonhams", "Dorotheum Wien"]));
+
 // the hosted service with DI, read-your-writes through IProjectionPositions
 var json = new JsonSerializerOptions { TypeInfoResolver = SmokeJson.Default };
 var services = new ServiceCollection();

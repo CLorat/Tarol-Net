@@ -38,7 +38,7 @@ else
     await using var db = new NpgsqlSlimDataSourceBuilder(connectionString).EnableArrays().Build();
     var schema = $"queries_smoke_{Environment.ProcessId}";
     var json = new JsonSerializerOptions(SmokeJson.Default.Options);
-    var store = new NpgsqlAggregateStore(db, new EventCodec(json).Add<Auction>(), TimeProvider.System, new NpgsqlStoreOptions { Schema = schema, NotifyFeed = true });
+    var store = new NpgsqlAggregateStore(db, new EventCodec(json).Add<Auction>().Add<House>().Add<Listing>(), TimeProvider.System, new NpgsqlStoreOptions { Schema = schema, NotifyFeed = true });
     try
     {
         await store.EnsureSchema(default);
@@ -105,6 +105,19 @@ else
         await sql.CatchUp(default);
         await using (var count = db.CreateCommand($"SELECT count FROM {schema}.title_count"))
             Check("a SQL projection in the batch transaction", await count.ExecuteScalarAsync() is 26L);
+
+        // [From]: the copy is filled and kept in step in the batch transaction
+        var dorotheum = House.Found("Dorotheum", start);
+        var vase = Listing.List("Vase", dorotheum.Id.Value, start);
+        _ = await store.Append(vase, 0, context, Option.None, default);
+        _ = await store.Append(dorotheum, 0, context, Option.None, default);
+        Tarol.Primitives.AggregateChanges.Committed(dorotheum);
+        _ = dorotheum.Rename("Dorotheum Wien");
+        _ = await store.Append(dorotheum, 1, context, Option.None, default);
+        await new ProjectionHost<HouseRow>(store, readModels.Store<HouseRow>()).CatchUp(default);
+        await new ProjectionHost<ListingRow>(store, readModels.Store<ListingRow>()).CatchUp(default);
+        var listed = await readModels.Store<ListingRow>().Find(new RowKey(Guid.Empty, vase.Id.Value), default);
+        Check("a copied column in the read table follows a rename ([From])", listed?.Row.HouseName == "Dorotheum Wien");
     }
     finally
     {
