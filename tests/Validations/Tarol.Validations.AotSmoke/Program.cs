@@ -67,7 +67,7 @@ namespace Tarol.Validations.AotSmoke
 
     public sealed record OrderPlaced(Title Name, Quantity Total, Option<Quantity> Bonus);
 
-    [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+    [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, GenerationMode = JsonSourceGenerationMode.Metadata)]
     [JsonSerializable(typeof(OrderPlaced))]
     internal sealed partial class SmokeJson : JsonSerializerContext;
 }

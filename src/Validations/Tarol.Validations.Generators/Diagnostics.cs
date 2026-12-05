@@ -85,6 +85,14 @@ internal static class Diagnostics
         Category, DiagnosticSeverity.Warning, isEnabledByDefault: true,
         description: "The OpenAPI document gives the pattern to clients (x-tarol-rules), which check it with JavaScript's RegExp. Use the syntax both engines read the same way: no \\A, \\Z, \\z, \\G, atomic groups (?>…), inline options (?i), comments (?#…) or .NET-only constructs; [0-9] rather than \\d where the input may hold non-ASCII digits.");
 
+    /// <summary>TVAL011: a same-assembly context that keeps the serialization fast path, which writes value objects as objects.</summary>
+    public static readonly DiagnosticDescriptor ContextFastPath = new(
+        "TVAL011",
+        "JSON context with value objects must be metadata-only",
+        "'{0}' reaches the value object '{1}' and keeps System.Text.Json's serialization fast path, which writes it as {{\"value\":…}} past ValueObjectJson.Resolver; set GenerationMode = JsonSourceGenerationMode.Metadata in [JsonSourceGenerationOptions]",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true,
+        description: "With the default GenerationMode a JsonSerializerContext also generates a serialization fast path. System.Text.Json takes it even for options built with ValueObjectJson.Options(context) when the value object is reached through a type the context resolves itself (an Option<T>, a list, …), and the fast path serializes that member with the context's own options, which cannot see the value object's generated converter. The event is stored as {\"value\":…} and cannot be read back. A metadata-only context has no fast path. A [JsonSerializable] entry that sets its own GenerationMode overrides the context's.");
+
     public static DiagnosticDescriptor ById(string id) => id switch
     {
         "TVAL010" => NotEcmaScript,

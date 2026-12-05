@@ -101,7 +101,7 @@ public sealed class TestAuction
     }
 }
 
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(Renamed[]))]
 [JsonSerializable(typeof(AuctionSnapshot))]
 public partial class ReplayJson : JsonSerializerContext;

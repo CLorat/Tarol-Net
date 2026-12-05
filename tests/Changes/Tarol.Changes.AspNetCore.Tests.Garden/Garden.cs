@@ -78,7 +78,7 @@ public sealed partial record PlotRow(Guid Id, string Name)
 [Endpoint("GET /plots")]
 public sealed record PlotSearch(string? Name) : IQuery<PlotRow>;
 
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(LayPlot)), JsonSerializable(typeof(RenamePlot)), JsonSerializable(typeof(PlotRow)), JsonSerializable(typeof(LabelPlot))]
 [JsonSerializable(typeof(Plot.Laid)), JsonSerializable(typeof(Plot.Renamed))]
 public sealed partial class GardenJson : JsonSerializerContext;
