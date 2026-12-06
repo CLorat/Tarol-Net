@@ -6,6 +6,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Changed
+
+* `Tarol.Audit`: in the OpenAPI document, `MapAudit`'s `target` parameter is an array of UUIDs (form, exploded), as the endpoint
+  reads it (up to `AuditQuery.MaxTargets`); it was one `uuid`, so a generated client could pass only one target. Upgrade: a
+  regenerated client types `target` as an array (Tarol-Atlas request Net 05, item 1).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
