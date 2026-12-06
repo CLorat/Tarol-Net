@@ -27,6 +27,7 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
     private readonly NpgsqlDataSource _db;
     private readonly EventCodec _codec;
     private readonly TimeProvider _time;
+    private readonly TimeProvider _infrastructure;
     private readonly IOutboxReactions? _reactions;
     private readonly bool _notify;
     private readonly Statements _sql;
@@ -37,8 +38,10 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
 
     private readonly IKeyStore? _keys;
 
-    internal NpgsqlOutbox(NpgsqlDataSource dataSource, EventCodec codec, TimeProvider time, string schema, IOutboxReactions? reactions, bool notify, IKeyStore? keys = null)
+    internal NpgsqlOutbox(NpgsqlDataSource dataSource, EventCodec codec, TimeProvider time, TimeProvider infrastructure, string schema, IOutboxReactions? reactions,
+        bool notify, IKeyStore? keys = null)
     {
+        _infrastructure = infrastructure;
         _keys = keys;
         _db = dataSource;
         _codec = codec;
@@ -58,10 +61,12 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(max);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lease, TimeSpan.Zero);
         var now = _time.GetUtcNow();
+        var held = _infrastructure.GetUtcNow();
         await using var command = _db.CreateCommand(_sql.Claim);
         command.Parameters.Add(new NpgsqlParameter { Value = now });
         command.Parameters.Add(new NpgsqlParameter { Value = max });
-        command.Parameters.Add(new NpgsqlParameter { Value = now + lease });
+        command.Parameters.Add(new NpgsqlParameter { Value = held + lease });
+        command.Parameters.Add(new NpgsqlParameter { Value = held });
         var claimed = new List<(long Id, Guid ClaimId, string Reaction, int Attempts, string? LastError, string? TraceParent, DateTimeOffset DueAt, RecordedEvents.Raw Event)>();
         var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
@@ -92,7 +97,7 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
                 }
                 catch (Exception one) when (one is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
                 {
-                    await Release(claimed[i].Id, claimed[i].ClaimId, now + lease, Undecodable + one.GetType().Name + ": " + one.Message).ConfigureAwait(false);
+                    await Release(claimed[i].Id, claimed[i].ClaimId, held + lease, Undecodable + one.GetType().Name + ": " + one.Message).ConfigureAwait(false);
                 }
             }
         }
@@ -134,7 +139,7 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(reason);
         await using var command = _db.CreateCommand(_sql.Retry);
-        Add(command, row.Id, row.ClaimId, retryAt, reason);
+        Add(command, row.Id, row.ClaimId, retryAt, reason, _time.GetUtcNow());
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
     }
 
@@ -201,6 +206,7 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
     {
         await using var command = _db.CreateCommand(_sql.OldestDue);
         command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = _time.GetUtcNow().UtcDateTime });
+        command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = _infrastructure.GetUtcNow().UtcDateTime });
         var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
             return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) && !reader.IsDBNull(0)
@@ -299,13 +305,21 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
     }
 
     /// <inheritdoc />
+    public async Task<long> Due(CancellationToken cancellationToken)
+    {
+        await using var command = _db.CreateCommand(_sql.Due);
+        command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = _time.GetUtcNow().UtcDateTime });
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is long n ? n : 0;
+    }
+
+    /// <inheritdoc />
     public Task WaitForRows(TimeSpan timeout, CancellationToken cancellationToken)
     {
         if (!_notify)
-            return Task.Delay(timeout, _time, cancellationToken);
+            return Task.Delay(timeout, _infrastructure, cancellationToken);
         lock (_gate)
             _listener ??= Detached.Run(Listen);
-        return Task.WhenAny(Volatile.Read(ref _written).Task, Task.Delay(timeout, _time, cancellationToken));
+        return Task.WhenAny(Volatile.Read(ref _written).Task, Task.Delay(timeout, _infrastructure, cancellationToken));
     }
 
     /// <summary>Stops the <c>LISTEN</c> connection, if one was opened.</summary>
@@ -399,7 +413,7 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
         public string Claim => field ??= $"""
             WITH c AS (
                 SELECT o.id FROM {schema}.outbox o
-                WHERE o.head AND o.due_at <= $1 AND (o.lease_until IS NULL OR o.lease_until <= $1)
+                WHERE o.head AND o.due_at <= $1 AND (o.lease_until IS NULL OR o.lease_until <= $4)
                 ORDER BY o.due_at, o.id
                 LIMIT $2
                 FOR UPDATE SKIP LOCKED),
@@ -426,7 +440,10 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
             SELECT count(*) FROM d
             """;
 
-        public string Retry => field ??= $"UPDATE {schema}.outbox SET due_at = $3, claim_id = NULL, lease_until = NULL, last_error = $4 WHERE id = $1 AND claim_id = $2";
+        // due again from now on business time ($5), held back until $3 on the infrastructure's clock (N-24)
+        public string Retry => field ??= $"""
+            UPDATE {schema}.outbox SET due_at = greatest(due_at, $5), claim_id = NULL, lease_until = $3, last_error = $4 WHERE id = $1 AND claim_id = $2
+            """;
 
         public string Release => field ??= $"""
             UPDATE {schema}.outbox SET due_at = $3, claim_id = NULL, lease_until = NULL, last_error = $4, attempts = greatest(attempts - 1, 0)
@@ -500,8 +517,13 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
         public string DiscardAudited => field ??= DiscardOf(Audit("discard", "$2", "$3"));
 
         // the oldest due head: an index lookup on outbox_heads (due_at, id) WHERE head
-        public string OldestDue => field ??= $"SELECT min(due_at) FROM {schema}.outbox WHERE head AND due_at <= $1";
+        // a row waiting out a retry's backoff (unclaimed, held past $2 on the infrastructure's clock) is not due
+        public string OldestDue => field ??= $"""
+            SELECT min(due_at) FROM {schema}.outbox WHERE head AND due_at <= $1 AND (claim_id IS NOT NULL OR lease_until IS NULL OR lease_until <= $2)
+            """;
 
         public string Pending => field ??= $"SELECT count(*) FROM {schema}.outbox";
+
+        public string Due => field ??= $"SELECT count(*) FROM {schema}.outbox WHERE due_at <= $1";
     }
 }

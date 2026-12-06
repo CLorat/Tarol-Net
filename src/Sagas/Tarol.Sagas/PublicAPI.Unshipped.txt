@@ -1,1 +1,3 @@
 #nullable enable
+Tarol.Sagas.ReactionOptions.InfrastructureTime.get -> System.TimeProvider?
+Tarol.Sagas.ReactionOptions.InfrastructureTime.set -> void

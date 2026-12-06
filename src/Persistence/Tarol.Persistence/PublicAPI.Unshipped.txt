@@ -1,1 +1,9 @@
 #nullable enable
+Tarol.Persistence.IOutbox.Due(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long>!
+Tarol.Persistence.InMemoryStoreOptions.InfrastructureTime.get -> System.TimeProvider?
+Tarol.Persistence.InMemoryStoreOptions.InfrastructureTime.init -> void
+Tarol.Persistence.InfrastructureClock
+Tarol.Persistence.InfrastructureClock.InfrastructureClock(System.TimeProvider! time) -> void
+Tarol.Persistence.InfrastructureClock.Time.get -> System.TimeProvider!
+Tarol.Persistence.TarolBuilder.UseInfrastructureTime(System.TimeProvider! time) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Persistence.InfrastructureClock.Of(System.IServiceProvider! services) -> System.TimeProvider!

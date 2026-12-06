@@ -147,14 +147,16 @@ public sealed record DeadLetter(long Id, string Reaction, Option<Id<ITenant>> Te
 /// reaction one at a time in version order; rows of scheduled reactions are all heads and run by due time.
 /// </summary>
 /// <remarks>
-/// At least once: a row whose lease expired is claimable again, and a worker that lost its lease gets
-/// <see langword="false"/> from <see cref="Complete"/>, <see cref="Retry"/> and <see cref="Bury"/>.
+/// <para>At least once: a row whose lease expired is claimable again, and a worker that lost its lease gets
+/// <see langword="false"/> from <see cref="Complete"/>, <see cref="Retry"/> and <see cref="Bury"/>.</para>
+/// <para>Two clocks (N-24): due times are business time (the store's <see cref="TimeProvider"/>); leases and retry backoffs are
+/// on the infrastructure's clock (<see cref="InfrastructureClock"/>, by default the same).</para>
 /// </remarks>
 public interface IOutbox
 {
     /// <summary>Claims up to <paramref name="max"/> due heads for <paramref name="lease"/>.</summary>
     /// <param name="max">The most rows.</param>
-    /// <param name="lease">How long the rows stay with this worker.</param>
+    /// <param name="lease">How long the rows stay with this worker, on the infrastructure's clock.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The claimed rows.</returns>
     Task<IReadOnlyList<OutboxRow>> Claim(int max, TimeSpan lease, CancellationToken cancellationToken);
@@ -167,7 +169,9 @@ public interface IOutbox
 
     /// <summary>Releases a row to be claimed again at <paramref name="retryAt"/>; it stays the head (later rows wait).</summary>
     /// <param name="row">The claimed row.</param>
-    /// <param name="retryAt">When it is due again.</param>
+    /// <param name="retryAt">
+    /// When it may be claimed again, on the infrastructure's clock (N-24): a paused business clock does not hold a retry back.
+    /// </param>
     /// <param name="reason">What went wrong (the next claim's <see cref="OutboxRow.LastError"/>).</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns><see langword="false"/> when the lease was lost.</returns>
@@ -223,7 +227,10 @@ public interface IOutbox
     /// When the oldest due head became due (step 15): the age of the backlog, the signal an alert needs; an index lookup.
     /// </summary>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The due time of the oldest due head, claimed or not; <see cref="Option.None"/> when nothing is due.</returns>
+    /// <returns>
+    /// The due time of the oldest due head, claimed or not (a row waiting out a retry's backoff is not due);
+    /// <see cref="Option.None"/> when nothing is due.
+    /// </returns>
     Task<Option<DateTimeOffset>> OldestDue(CancellationToken cancellationToken);
 
     /// <summary>
@@ -233,6 +240,16 @@ public interface IOutbox
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The count.</returns>
     Task<long> Pending(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// How many rows are due by the business clock: claimed, waiting, or waiting out a retry's backoff on the infrastructure
+    /// clock (N-24); rows scheduled later and dead letters excluded. Zero means every reaction due now has run: a simulation
+    /// that moves business time waits for it before it moves on. A count, like <see cref="Pending"/>; a store that cannot
+    /// tell answers <see cref="Pending"/>, which never says zero too early.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The count.</returns>
+    Task<long> Due(CancellationToken cancellationToken) => Pending(cancellationToken);
 
     /// <summary>
     /// Waits until a commit may have written rows, or <paramref name="timeout"/> passed (the poll interval). A store

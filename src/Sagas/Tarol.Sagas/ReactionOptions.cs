@@ -34,6 +34,14 @@ public sealed class ReactionOptions
     /// <summary>Keys deleted per purge statement (default 1,000).</summary>
     public int PurgeBatch { get; set; } = 1000;
 
+    /// <summary>
+    /// The clock of leases, retry backoffs and polling (N-24); <see langword="null"/> = the worker's business clock. Registered
+    /// through <c>AddReactionWorker</c>, it is the container's <see cref="Tarol.Persistence.InfrastructureClock"/>
+    /// (<c>UseInfrastructureTime</c>). Business time still decides when a scheduled reaction is due and what a reaction's
+    /// <c>now</c> reads.
+    /// </summary>
+    public TimeProvider? InfrastructureTime { get; set; }
+
     internal void Validate()
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(Workers, 1, nameof(Workers));

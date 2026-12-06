@@ -5,11 +5,11 @@ using Tarol.StronglyTypedId;
 namespace Tarol.Persistence;
 
 /// <summary>
-/// The job rows of an <see cref="InMemoryAggregateStore"/>: the same rules as the Npgsql rows (one claim per row, leases on
-/// the store's clock, guarded by the claim id, dead jobs and re-drives), so <c>JobTest</c> and unit tests run the whole
-/// schedule on a fake clock without a database.
+/// The job rows of an <see cref="InMemoryAggregateStore"/>: the same rules as the Npgsql rows (one claim per row, due times on
+/// the store's clock, leases on the infrastructure's (N-24), guarded by the claim id, dead jobs and re-drives), so
+/// <c>JobTest</c> and unit tests run the whole schedule on a fake clock without a database.
 /// </summary>
-internal sealed class InMemoryJobRows(TimeProvider time) : IJobRows, IDeadLetterSource
+internal sealed class InMemoryJobRows(TimeProvider time, TimeProvider infrastructure) : IJobRows, IDeadLetterSource
 {
     private sealed class Row
     {
@@ -109,9 +109,10 @@ internal sealed class InMemoryJobRows(TimeProvider time) : IJobRows, IDeadLetter
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lease, TimeSpan.Zero);
         cancellationToken.ThrowIfCancellationRequested();
         var now = time.GetUtcNow();
+        var held = infrastructure.GetUtcNow();
         lock (_gate)
         {
-            var free = _rows.Values.Where(r => r.Enabled && (r.LeaseUntil is null || r.LeaseUntil <= now)).ToList();
+            var free = _rows.Values.Where(r => r.Enabled && (r.LeaseUntil is null || r.LeaseUntil <= held)).ToList();
             var redrive = _dead.Where(d => d.Redriven).OrderBy(d => d.Id)
                 .Select(d => (Dead: d, Row: free.Find(r => r.Tenant == d.Tenant && r.Name == d.Name)))
                 .FirstOrDefault(x => x.Row is not null);
@@ -124,7 +125,7 @@ internal sealed class InMemoryJobRows(TimeProvider time) : IJobRows, IDeadLetter
             if (row is null)
                 return Task.FromResult<Option<JobRow>>(Option.None);
             row.Claim = Guid.NewGuid();
-            row.LeaseUntil = now + lease;
+            row.LeaseUntil = held + lease;
             row.Attempts++;
             row.ClaimedRedrive = dead?.Id;
             Option<long> redriveId = dead is null ? Option.None : dead.Id;
@@ -158,7 +159,7 @@ internal sealed class InMemoryJobRows(TimeProvider time) : IJobRows, IDeadLetter
     public Task<bool> Extend(JobRow row, TimeSpan lease, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lease, TimeSpan.Zero);
-        return Owned(row, owned => owned.LeaseUntil = time.GetUtcNow() + lease);
+        return Owned(row, owned => owned.LeaseUntil = infrastructure.GetUtcNow() + lease);
     }
 
     public Task<bool> Retry(JobRow row, DateTimeOffset retryAt, string reason, CancellationToken cancellationToken)

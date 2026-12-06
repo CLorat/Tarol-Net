@@ -21,12 +21,14 @@ public sealed class NpgsqlJobRows : IJobRows, IDeadLetterSource, IDeadLetterRete
 {
     private readonly NpgsqlDataSource _db;
     private readonly TimeProvider _time;
+    private readonly TimeProvider _infrastructure;
     private readonly Statements _sql;
 
-    internal NpgsqlJobRows(NpgsqlDataSource dataSource, TimeProvider time, string schema)
+    internal NpgsqlJobRows(NpgsqlDataSource dataSource, TimeProvider time, TimeProvider infrastructure, string schema)
     {
         _db = dataSource;
         _time = time;
+        _infrastructure = infrastructure;
         _sql = new Statements(schema);
     }
 
@@ -134,10 +136,12 @@ public sealed class NpgsqlJobRows : IJobRows, IDeadLetterSource, IDeadLetterRete
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lease, TimeSpan.Zero);
         var now = _time.GetUtcNow().ToUniversalTime();
+        var held = _infrastructure.GetUtcNow().ToUniversalTime();
         await using var command = _db.CreateCommand(_sql.Claim);
         command.Parameters.Add(new NpgsqlParameter { Value = now });
-        command.Parameters.Add(new NpgsqlParameter { Value = Guid.CreateVersion7(now) });
-        command.Parameters.Add(new NpgsqlParameter { Value = now + lease });
+        command.Parameters.Add(new NpgsqlParameter { Value = Guid.CreateVersion7(held) });
+        command.Parameters.Add(new NpgsqlParameter { Value = held + lease });
+        command.Parameters.Add(new NpgsqlParameter { Value = held });
         var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
@@ -171,7 +175,7 @@ public sealed class NpgsqlJobRows : IJobRows, IDeadLetterSource, IDeadLetterRete
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lease, TimeSpan.Zero);
-        return Owned(_sql.Extend, row, cancellationToken, _time.GetUtcNow().ToUniversalTime() + lease);
+        return Owned(_sql.Extend, row, cancellationToken, _infrastructure.GetUtcNow().ToUniversalTime() + lease);
     }
 
     /// <inheritdoc />
@@ -371,13 +375,13 @@ public sealed class NpgsqlJobRows : IJobRows, IDeadLetterSource, IDeadLetterRete
             WITH r AS (
                 SELECT j.tenant, j.name, d.id AS redrive, d.occurrence
                 FROM {schema}.jobs_dead d JOIN {schema}.jobs j ON j.tenant = d.tenant AND j.name = d.name
-                WHERE d.redrive AND j.enabled AND (j.lease_until IS NULL OR j.lease_until <= $1)
+                WHERE d.redrive AND j.enabled AND (j.lease_until IS NULL OR j.lease_until <= $4)
                 ORDER BY d.id LIMIT 1
                 FOR UPDATE OF j SKIP LOCKED),
             n AS (
                 SELECT j.tenant, j.name, NULL::bigint AS redrive, NULL::timestamptz AS occurrence
                 FROM {schema}.jobs j
-                WHERE NOT EXISTS (SELECT 1 FROM r) AND j.enabled AND j.next_at <= $1 AND (j.lease_until IS NULL OR j.lease_until <= $1)
+                WHERE NOT EXISTS (SELECT 1 FROM r) AND j.enabled AND j.next_at <= $1 AND (j.lease_until IS NULL OR j.lease_until <= $4)
                 ORDER BY j.next_at LIMIT 1
                 FOR UPDATE SKIP LOCKED),
             c AS (SELECT * FROM r UNION ALL SELECT * FROM n LIMIT 1)

@@ -69,7 +69,7 @@ public sealed partial class JobHost : BackgroundService
                 SyncFailed(_log, e);                                                    // e.g. the database is not up yet
                 try
                 {
-                    await Task.Delay(_options.PollInterval * 5, _time, stoppingToken).ConfigureAwait(false);
+                    await Task.Delay(_options.PollInterval * 5, _options.InfrastructureTime ?? _time, stoppingToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -91,7 +91,7 @@ public sealed partial class JobHost : BackgroundService
         {
             try
             {
-                await Task.Delay(_options.TenantSyncEvery, _time, stoppingToken).ConfigureAwait(false);
+                await Task.Delay(_options.TenantSyncEvery, _options.InfrastructureTime ?? _time, stoppingToken).ConfigureAwait(false);
                 _ = await Sync(_registry, _rows, _tenants, _time, _log, stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -175,9 +175,13 @@ public static class JobServiceCollectionExtensions
         services.AddSingleton(options);
         services.AddSingleton<IMaintenanceHost, Marker>();
         services.AddSingleton(static provider => provider.GetRequiredService<JobsBuilder>().Build(provider));
-        services.AddSingleton(static provider => new JobHost(provider.GetRequiredService<IJobRows>(), provider.GetRequiredService<JobRegistry>(), provider,
-            provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<JobHostOptions>(), provider.GetService<ITenantDirectory>(),
-            provider.GetService<ILogger<JobHost>>()));
+        services.AddSingleton(static provider =>
+        {
+            var options = provider.GetRequiredService<JobHostOptions>();
+            options.InfrastructureTime ??= InfrastructureClock.Of(provider);          // N-24: UseInfrastructureTime, else business time
+            return new JobHost(provider.GetRequiredService<IJobRows>(), provider.GetRequiredService<JobRegistry>(), provider,
+                provider.GetRequiredService<TimeProvider>(), options, provider.GetService<ITenantDirectory>(), provider.GetService<ILogger<JobHost>>());
+        });
         services.AddHostedService(static provider => provider.GetRequiredService<JobHost>());
         return builder;
     }

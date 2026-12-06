@@ -108,7 +108,8 @@ public interface IJobRows
 
     /// <summary>
     /// Claims one enabled row for <paramref name="lease"/> that is due (cursor ≤ now) or has a pending re-drive, and whose
-    /// lease (or retry backoff) has passed. A pending re-drive is claimed first.
+    /// lease (or retry backoff) has passed. A pending re-drive is claimed first. Due is business time, the lease the
+    /// infrastructure's clock (N-24, <see cref="InfrastructureClock"/>).
     /// </summary>
     /// <param name="lease">How long the row stays with this worker unless extended.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
@@ -144,7 +145,7 @@ public interface IJobRows
 
     /// <summary>Releases the claim to be claimed again at <paramref name="retryAt"/>; the cursor stays, so the same occurrence runs again.</summary>
     /// <param name="row">The claimed row.</param>
-    /// <param name="retryAt">When it may be claimed again (the backoff).</param>
+    /// <param name="retryAt">When it may be claimed again (the backoff), on the infrastructure's clock (N-24).</param>
     /// <param name="reason">What went wrong (the next claim's <see cref="JobRow.LastError"/>).</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns><see langword="false"/> when the claim was lost.</returns>

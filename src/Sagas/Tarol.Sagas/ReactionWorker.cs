@@ -46,6 +46,7 @@ public sealed partial class ReactionWorker
     private readonly IOutboxRowHandler _rows;
     private readonly ChangePipeline _pipeline;
     private readonly TimeProvider _time;
+    private readonly TimeProvider _infrastructure;
     private readonly ReactionOptions _options;
     private readonly ILogger _log;
 
@@ -56,7 +57,10 @@ public sealed partial class ReactionWorker
     /// <see cref="OutboxRows"/> joining them with publications and effects (<c>Tarol.Messaging</c>).
     /// </param>
     /// <param name="pipeline">The pipeline the reactions run through.</param>
-    /// <param name="time">The clock of retry times (the store's clock decides what is due).</param>
+    /// <param name="time">
+    /// Business time: the lateness of a row (the store's clock decides what is due). Leases, retry backoffs and polling run on
+    /// <see cref="ReactionOptions.InfrastructureTime"/>, by default this clock too (N-24).
+    /// </param>
     /// <param name="options">Batch, lease, poll interval and policy.</param>
     /// <param name="logger">Logs retries, dead letters and lost leases; <see langword="null"/> = none.</param>
     /// <param name="meters">Creates the meter <see cref="MeterName"/> (the host's <see cref="IMeterFactory"/>); <see langword="null"/> = a shared meter.</param>
@@ -73,6 +77,7 @@ public sealed partial class ReactionWorker
         _rows = rows;
         _pipeline = pipeline;
         _time = time;
+        _infrastructure = options.InfrastructureTime ?? time;
         _options = options;
         _log = logger ?? NullLogger.Instance;
         var meter = meters?.Create(MeterName) ?? SharedMeter;
@@ -91,13 +96,13 @@ public sealed partial class ReactionWorker
     {
         // the whole batch shares one lease: a row is started only while at least half of it is left, so a slow batch does not
         // run its tail after the lease expired, alongside another worker that claimed those rows again
-        var startBefore = _time.GetUtcNow() + _options.Lease / 2;
+        var startBefore = _infrastructure.GetUtcNow() + _options.Lease / 2;
         var rows = await _outbox.Claim(_options.Batch, _options.Lease, cancellationToken).ConfigureAwait(false);
         var attempts = new List<ReactionAttempt>(rows.Count);
         for (var i = 0; i < rows.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_time.GetUtcNow() >= startBefore)
+            if (_infrastructure.GetUtcNow() >= startBefore)
             {
                 await ReleaseRest(rows, i).ConfigureAwait(false);
                 break;
@@ -158,7 +163,7 @@ public sealed partial class ReactionWorker
                 LoopFailed(_log, e);
                 try
                 {
-                    await Task.Delay(_options.PollInterval * 10, _time, cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(_options.PollInterval * 10, _infrastructure, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -212,7 +217,7 @@ public sealed partial class ReactionWorker
         var kept = verdict switch
         {
             Verdict.Done => await _outbox.Complete(row, CancellationToken.None).ConfigureAwait(false),
-            Verdict.Retry => await _outbox.Retry(row, _time.GetUtcNow() + _options.Policy.Backoff(row.Id, row.Attempts), reason ?? "", CancellationToken.None)
+            Verdict.Retry => await _outbox.Retry(row, _infrastructure.GetUtcNow() + _options.Policy.Backoff(row.Id, row.Attempts), reason ?? "", CancellationToken.None)
                 .ConfigureAwait(false),
             _ => await _outbox.Bury(row, reason ?? "", CancellationToken.None).ConfigureAwait(false),
         };

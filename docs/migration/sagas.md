@@ -734,3 +734,51 @@ Tests: `WorkerTests.A_batch_that_outlived_half_its_lease_hands_its_tail_back_unr
 claimed `PositionedEvent` instead of `Run(…, row.Event.Event, …)`. For reactions and effects nothing changes (the default
 member runs `Run`); publications put the position into the message. Details: docs/migration/messaging.md §27,
 docs/migration/changes.md §16.
+
+## 21. N-24: infrastructure time apart from business time (2026-12-06)
+
+Asked by Tarol-Language (`docs/framework-changes.md` there, N-24). ThermoSphere's mock environment (ADR-014) runs scenarios on
+virtual time. Tarol-Net took the one injected `TimeProvider` for business time and for its own polling, retry backoffs and
+leases. A paused business clock therefore stalled every retry, and a jump expired the lease of a reaction that was still
+running. ThermoSphere could only use a forward-only clock that ran on real time between its steps.
+
+**Public API additions.**
+- `InfrastructureClock`, with `Of(services)`.
+- `TarolBuilder.UseInfrastructureTime(TimeProvider)`.
+- `IOutbox.Due`: how many rows are due by business time, including those waiting out a backoff. A simulation that moves
+  business time waits for zero before its next step: before N-24 a retry became due with the next jump, now it waits out its
+  backoff on the infrastructure clock, and a scenario that does not wait runs ahead of it (ThermoSphere measured it: 4 of 5
+  runs of a scenario failed). A default implementation answers `Pending`, which never says zero too early.
+- `InfrastructureTime` on `InMemoryStoreOptions`, `NpgsqlStoreOptions`, `ReactionOptions` and `JobHostOptions`.
+
+Without a registration the infrastructure runs on business time, as before.
+
+| Clock | Decides |
+|---|---|
+| Business (`TimeProvider`) | `RecordedAt` and event ids, a change's `now`, when an outbox row (a scheduled reaction) or a job occurrence is due, lateness, key retention, audit and dead-letter times |
+| Infrastructure (`UseInfrastructureTime`) | the leases of outbox and job rows, a job's heartbeat, retry backoffs, the half-lease check of a reaction batch, every polling wait (reaction and job workers, projection hosts, projection positions, the feed signal, the projection gate), the message bus and the in-memory transport |
+
+**Behaviour changes.**
+- `IOutbox.Retry(row, retryAt, …)` takes `retryAt` on the infrastructure clock. The row's `due_at` becomes the larger of its
+  due time and the business now, and `lease_until = retryAt` holds it back. Job rows already held their retries this way.
+  - The Npgsql `Claim` compares `due_at` with business now and `lease_until` with infrastructure now (a fourth parameter).
+  - A retried row's lateness now counts from its retry, not from its retry time.
+- `IOutbox.OldestDue` leaves out a row that is waiting out a backoff (unclaimed, `lease_until` ahead). Before, that row's
+  `due_at` was in the future, so `tarol.reactions.oldest_due` reads the same.
+- The DI registrations of projections (`AddProjection`, SQL projections, `AddProjectionPositions`, `UseNpgsqlReadModels`'
+  signal, gate and positions) and of messaging (`UseNpgsqlBus`, `UseInMemoryTransport`, the `MessagingHost`) pass
+  `InfrastructureClock.Of(provider)` where they passed the `TimeProvider`.
+
+Not changed:
+- `Tarol.Operations` polls and computes ages on business time; the ages it reports compare business times.
+- `Tarol.Search` keeps its clock.
+- `NpgsqlReadModels` stamps its audit rows on business time.
+
+Tests:
+- `WorkerTests.A_retry_waits_on_the_infrastructure_clock_while_business_time_stands_still` and
+  `WorkerTests.A_jump_of_business_time_leaves_a_running_lease_alone`. Both fail with the lease compared to business time.
+- `JobRowsContract.Leases_and_backoffs_follow_the_infrastructure_clock_and_due_times_business_time`, run on the in-memory,
+  Npgsql and upgraded schemas.
+- `NpgsqlOutboxTests.Leases_and_backoffs_run_on_the_infrastructure_clock_while_business_time_stands_still`.
+- `Due` counts a backing-off row there and in `WorkerTests`; it leaves out a deadline scheduled days ahead
+  (`WorkerTests`, `SagaIntegrationTests`).

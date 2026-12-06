@@ -9,9 +9,10 @@ namespace Tarol.Persistence;
 /// <summary>
 /// The outbox of an <see cref="InMemoryAggregateStore"/>: the same rules as the Npgsql outbox (heads per (tenant, type,
 /// stream, reaction), scheduled reactions by due time, leases with claim ids, dead letters moved out, re-drive behind),
-/// so tests see the full chain event → reaction → change without a database.
+/// so tests see the full chain event → reaction → change without a database. Due times are on <paramref name="time"/>, leases
+/// and retry backoffs on <paramref name="infrastructure"/> (N-24).
 /// </summary>
-internal sealed class InMemoryOutbox(TimeProvider time, IOutboxReactions reactions) : IOutbox, IDeadLetterSource
+internal sealed class InMemoryOutbox(TimeProvider time, TimeProvider infrastructure, IOutboxReactions reactions) : IOutbox, IDeadLetterSource
 {
     private sealed class Row
     {
@@ -89,6 +90,7 @@ internal sealed class InMemoryOutbox(TimeProvider time, IOutboxReactions reactio
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lease, TimeSpan.Zero);
         cancellationToken.ThrowIfCancellationRequested();
         var now = time.GetUtcNow();
+        var held = infrastructure.GetUtcNow();
         lock (_gate)
         {
             var seen = new HashSet<(Guid, string, Guid, string)>();
@@ -97,10 +99,10 @@ internal sealed class InMemoryOutbox(TimeProvider time, IOutboxReactions reactio
                 if (row.Scheduled || seen.Add(row.Key))
                     heads.Add(row);
             var claimed = new List<OutboxRow>();
-            foreach (var row in heads.Where(r => r.DueAt <= now && (r.LeaseUntil is null || r.LeaseUntil <= now)).OrderBy(r => r.DueAt).ThenBy(r => r.Id).Take(max))
+            foreach (var row in heads.Where(r => r.DueAt <= now && (r.LeaseUntil is null || r.LeaseUntil <= held)).OrderBy(r => r.DueAt).ThenBy(r => r.Id).Take(max))
             {
                 row.Claim = Guid.NewGuid();
-                row.LeaseUntil = now + lease;
+                row.LeaseUntil = held + lease;
                 row.Attempts++;
                 claimed.Add(new OutboxRow(row.Id, row.Claim.Value, row.Reaction, row.Event.Event.Context.Tenant, row.Attempts, row.LastError,
                     row.Event, row.Traceparent)
@@ -127,7 +129,9 @@ internal sealed class InMemoryOutbox(TimeProvider time, IOutboxReactions reactio
         {
             if (Owned(row) is not { } owned)
                 return Task.FromResult(false);
-            (owned.DueAt, owned.Claim, owned.LeaseUntil, owned.LastError) = (retryAt, null, null, reason);
+            // due again from now on business time, held back until retryAt on the infrastructure's clock (as the Npgsql outbox)
+            var now = time.GetUtcNow();
+            (owned.DueAt, owned.Claim, owned.LeaseUntil, owned.LastError) = (owned.DueAt > now ? owned.DueAt : now, null, retryAt, reason);
             return Task.FromResult(true);
         }
     }
@@ -210,16 +214,20 @@ internal sealed class InMemoryOutbox(TimeProvider time, IOutboxReactions reactio
     public Task<Option<DateTimeOffset>> OldestDue(CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
+        var held = infrastructure.GetUtcNow();
         lock (_gate)
         {
             var seen = new HashSet<(Guid, string, Guid, string)>();
             DateTimeOffset? oldest = null;
             foreach (var row in _rows)                                        // in id order: the first of a key is its head
-                if ((row.Scheduled || seen.Add(row.Key)) && row.DueAt <= now && (oldest is null || row.DueAt < oldest))
+                if ((row.Scheduled || seen.Add(row.Key)) && row.DueAt <= now && !Backing(row, held) && (oldest is null || row.DueAt < oldest))
                     oldest = row.DueAt;
             return Task.FromResult(oldest is { } at ? Option.Some(at) : Option.None);
         }
     }
+
+    /// <summary>A row waiting out a retry's backoff is not due yet.</summary>
+    private static bool Backing(Row row, DateTimeOffset held) => row.Claim is null && row.LeaseUntil > held;
 
     /// <summary>The dead letters (for the in-memory snapshot signals).</summary>
     internal int DeadCount
@@ -256,6 +264,13 @@ internal sealed class InMemoryOutbox(TimeProvider time, IOutboxReactions reactio
             return Task.FromResult((long)_rows.Count);
     }
 
+    public Task<long> Due(CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        lock (_gate)
+            return Task.FromResult((long)_rows.Count(row => row.DueAt <= now));
+    }
+
     public Task WaitForRows(TimeSpan timeout, CancellationToken cancellationToken)
-        => Task.WhenAny(Volatile.Read(ref _written).Task, Task.Delay(timeout, time, cancellationToken));
+        => Task.WhenAny(Volatile.Read(ref _written).Task, Task.Delay(timeout, infrastructure, cancellationToken));
 }

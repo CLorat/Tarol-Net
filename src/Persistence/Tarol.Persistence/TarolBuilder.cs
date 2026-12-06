@@ -85,6 +85,21 @@ public sealed class TarolBuilder
         return this;
     }
 
+    /// <summary>
+    /// Runs polling, retry backoffs and leases on <paramref name="time"/> instead of business time (N-24, <see cref="InfrastructureClock"/>):
+    /// a test or training installation can then pause, slow or jump its business <see cref="TimeProvider"/>. Usually
+    /// <see cref="TimeProvider.System"/>.
+    /// </summary>
+    /// <param name="time">The infrastructure's clock.</param>
+    /// <returns>The builder.</returns>
+    public TarolBuilder UseInfrastructureTime(TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(time);
+        Services.RemoveAll<InfrastructureClock>();
+        Services.AddSingleton(new InfrastructureClock(time));
+        return this;
+    }
+
     /// <summary>The in-memory store (tests, prototypes): <see cref="IAggregateStore"/>, <see cref="IAggregateReader"/>,
     /// <see cref="IEventFeed"/>, <see cref="IOutbox"/> and <see cref="IJobRows"/>.</summary>
     /// <param name="lookups">The unique lookups, if any.</param>
@@ -97,6 +112,7 @@ public sealed class TarolBuilder
             Reactions = OutboxTable,
             Lookups = lookups ?? new StoreLookups(),
             Keys = provider.GetService<IKeyStore>(),   // step 16: AddDataProtection with an in-memory key store seals in tests
+            InfrastructureTime = InfrastructureClock.Of(provider),
         }), static store => store.Outbox, static store => store.Jobs).WithInMemorySignals();
 
     private TarolBuilder WithInMemorySignals()

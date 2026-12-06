@@ -228,6 +228,28 @@ public sealed class NpgsqlOutboxTests(Postgres postgres)
         retry.LastError.ShouldBe("Auction.NotSettled");
     }
 
+    [Fact]
+    public async Task Leases_and_backoffs_run_on_the_infrastructure_clock_while_business_time_stands_still()
+    {
+        // N-24: a paused training installation; the business clock (_time) stands still, then jumps
+        var infrastructure = new FakeTimeProvider(new DateTimeOffset(2026, 12, 6, 14, 0, 0, TimeSpan.Zero));
+        var store = await postgres.IsolatedStore(_time, OutboxReactions.From(e => e is Member.Joined ? OnJoined : ReadOnlySpan<string>.Empty), infrastructure: infrastructure);
+        await Joined(store, Context, earnings: 0);
+
+        var row = (await store.Outbox.Claim(10, TimeSpan.FromSeconds(30), Ct)).Single();
+        _time.Advance(TimeSpan.FromHours(2));
+        (await store.Outbox.Claim(10, TimeSpan.FromSeconds(30), Ct)).ShouldBeEmpty();     // a jump does not expire the lease
+        (await store.Outbox.Retry(row, infrastructure.GetUtcNow().AddSeconds(5), "Auction.NotSettled", Ct)).ShouldBeTrue();
+        (await store.Outbox.Claim(10, TimeSpan.FromSeconds(30), Ct)).ShouldBeEmpty();     // backing off
+        (await store.Outbox.OldestDue(Ct)).IsNone.ShouldBeTrue();                         // a backoff is no backlog
+        (await store.Outbox.Due(Ct)).ShouldBe(1);                                         // but it is due: not quiet yet
+
+        infrastructure.Advance(TimeSpan.FromSeconds(5));                                  // business time stays
+        var retry = (await store.Outbox.Claim(10, TimeSpan.FromSeconds(30), Ct)).Single();
+        (retry.Id, retry.Attempts, retry.LastError).ShouldBe((row.Id, 2, Option.Some("Auction.NotSettled")));
+        (await store.Outbox.OldestDue(Ct)).IsSome.ShouldBeTrue();                         // claimed rows still count
+    }
+
     private static ReadOnlySpan<string> NotifyOnEarned(DomainEvent e) => e is Member.Earned ? OnlyNotify : ReadOnlySpan<string>.Empty;
 
     [Fact]

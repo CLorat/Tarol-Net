@@ -99,6 +99,7 @@ public sealed class SagaIntegrationTests(Postgres postgres)
         await host.StopAsync(Ct);
 
         (await store.Outbox.Pending(Ct)).ShouldBe(1);                                         // only the 3-day deadline waits
+        (await store.Outbox.Due(Ct)).ShouldBe(0);                                             // and it is not due: quiet
         (await store.Outbox.DeadLetters(10, Ct)).ShouldBeEmpty();
     }
 

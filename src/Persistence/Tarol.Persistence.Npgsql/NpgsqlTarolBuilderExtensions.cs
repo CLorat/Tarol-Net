@@ -60,6 +60,7 @@ public static class NpgsqlTarolBuilderExtensions
                 Reactions = configured.Reactions ?? builder.OutboxTable,
                 StateOptions = configured.StateOptions ?? builder.Json,
                 Keys = configured.Keys ?? provider.GetService<IKeyStore>(),   // step 16: UseNpgsqlKeyStore or AddDataProtection
+                InfrastructureTime = configured.InfrastructureTime ?? InfrastructureClock.Of(provider),
             }, provider.GetService<ILoggerFactory>()?.CreateLogger<NpgsqlAggregateStore>());
         }, static store => store.Outbox, static store => store.Jobs);
         foreach (var signal in NpgsqlStoreSignals.All)

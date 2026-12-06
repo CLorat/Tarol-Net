@@ -12,14 +12,16 @@ namespace Tarol.Persistence.Npgsql.IntegrationTests;
 [Trait("Category", "Integration")]
 public sealed class NpgsqlJobRowsContractTests(Postgres postgres) : JobRowsContract
 {
-    protected override async Task<IJobRows> Create(TimeProvider time) => (await postgres.IsolatedStore(time)).Jobs;
+    protected override async Task<IJobRows> Create(TimeProvider time, TimeProvider? infrastructure = null)
+        => (await postgres.IsolatedStore(time, (IOutboxReactions?)null, infrastructure: infrastructure)).Jobs;
 }
 
 /// <summary>The job-rows contract on upgraded version 1 schemas.</summary>
 [Trait("Category", "Integration")]
 public sealed class UpgradedJobRowsContractTests(Postgres postgres) : JobRowsContract
 {
-    protected override async Task<IJobRows> Create(TimeProvider time) => (await postgres.UpgradedIsolatedStore(time)).Jobs;
+    protected override async Task<IJobRows> Create(TimeProvider time, TimeProvider? infrastructure = null)
+        => (await postgres.UpgradedIsolatedStore(time, infrastructure: infrastructure)).Jobs;
 }
 
 /// <summary>What only the PostgreSQL rows can show: racing claimers, the stored precision, crashes, concurrent syncs.</summary>

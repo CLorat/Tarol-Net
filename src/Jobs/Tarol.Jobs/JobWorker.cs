@@ -21,6 +21,7 @@ internal sealed partial class JobWorker(IJobRows rows, JobRegistry registry, ISe
 {
     internal static readonly ActivitySource Source = new(JobHost.ActivitySourceName);
     private readonly JobInstruments _instruments = instruments ?? JobInstruments.Shared;
+    private readonly TimeProvider _infrastructure = options.InfrastructureTime ?? time;      // leases, backoffs, polling (N-24)
 
     /// <summary>Claims and runs one row; <see cref="Option.None"/> when nothing was due.</summary>
     public async Task<Option<IReadOnlyList<JobAttempt>>> RunOnce(CancellationToken cancellationToken)
@@ -37,7 +38,7 @@ internal sealed partial class JobWorker(IJobRows rows, JobRegistry registry, ISe
             try
             {
                 if (!(await RunOnce(cancellationToken).ConfigureAwait(false)).TryGetValue(out IReadOnlyList<JobAttempt>? _))
-                    await Task.Delay(options.PollInterval, time, cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(options.PollInterval, _infrastructure, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -48,7 +49,7 @@ internal sealed partial class JobWorker(IJobRows rows, JobRegistry registry, ISe
                 LoopFailed(log, e);                                                     // the store is unreachable: the rows stay
                 try
                 {
-                    await Task.Delay(options.PollInterval * 5, time, cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(options.PollInterval * 5, _infrastructure, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -87,7 +88,7 @@ internal sealed partial class JobWorker(IJobRows rows, JobRegistry registry, ISe
         if (!registry.TryGet(row.Name, out var job))
         {
             Undeclared(log, row.Name);                                                  // another version's job (a rolling deploy)
-            _ = await rows.Retry(row, time.GetUtcNow() + options.Lease, "not declared in this process", CancellationToken.None).ConfigureAwait(false);
+            _ = await rows.Retry(row, _infrastructure.GetUtcNow() + options.Lease, "not declared in this process", CancellationToken.None).ConfigureAwait(false);
             return [];
         }
         var redrive = row.Redrive.TryGetValue(out long _);
@@ -148,7 +149,7 @@ internal sealed partial class JobWorker(IJobRows rows, JobRegistry registry, ISe
                         : await rows.Advance(row, following, CancellationToken.None).ConfigureAwait(false);
                 else if (verdict == Verdict.Retry)
                 {
-                    var at = time.GetUtcNow() + job.Options.Policy.Backoff(HashCode.Combine(job.Name, row.Tenant), attempt);
+                    var at = _infrastructure.GetUtcNow() + job.Options.Policy.Backoff(HashCode.Combine(job.Name, row.Tenant), attempt);
                     kept = await rows.Retry(row, at, reason ?? "", CancellationToken.None).ConfigureAwait(false);
                     if (kept)
                         Retrying(log, job.Name, occurrence, attempt, at, reason);
@@ -226,12 +227,12 @@ internal sealed partial class JobWorker(IJobRows rows, JobRegistry registry, ISe
     private async Task Beat(JobRow row, CancellationTokenSource lease)
     {
         var interval = options.Lease / 3;
-        var held = time.GetUtcNow() + options.Lease;                                    // the claim was taken just before
+        var held = _infrastructure.GetUtcNow() + options.Lease;                                    // the claim was taken just before
         try
         {
             while (true)
             {
-                await Task.Delay(interval, time, lease.Token).ConfigureAwait(false);
+                await Task.Delay(interval, _infrastructure, lease.Token).ConfigureAwait(false);
                 try
                 {
                     if (!await rows.Extend(row, options.Lease, lease.Token).ConfigureAwait(false))
@@ -239,11 +240,11 @@ internal sealed partial class JobWorker(IJobRows rows, JobRegistry registry, ISe
                         await lease.CancelAsync().ConfigureAwait(false);
                         return;
                     }
-                    held = time.GetUtcNow() + options.Lease;
+                    held = _infrastructure.GetUtcNow() + options.Lease;
                 }
                 catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
                 {
-                    if (time.GetUtcNow() + interval < held)
+                    if (_infrastructure.GetUtcNow() + interval < held)
                     {
                         HeartbeatFailed(log, row.Name, held, e);                         // the lease still holds: try again
                         continue;

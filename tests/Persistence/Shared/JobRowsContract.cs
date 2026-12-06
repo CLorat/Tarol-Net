@@ -20,8 +20,11 @@ public abstract class JobRowsContract
     /// <summary>The fake clock of the store (claims, leases).</summary>
     protected FakeTimeProvider Time { get; }
 
-    /// <summary>Creates job rows of their own (no rows of other tests) on <paramref name="time"/>.</summary>
-    protected abstract Task<IJobRows> Create(TimeProvider time);
+    /// <summary>
+    /// Creates job rows of their own (no rows of other tests) on <paramref name="time"/>, with leases on
+    /// <paramref name="infrastructure"/> when given (N-24).
+    /// </summary>
+    protected abstract Task<IJobRows> Create(TimeProvider time, TimeProvider? infrastructure = null);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -359,5 +362,24 @@ public abstract class JobRowsContract
         (await rows.Discard(gone, Ct)).ShouldBeFalse();
         (await rows.Redrive(gone, Ct)).ShouldBeFalse();
         (await rows.DeadJobs(new DeadLetterQuery(), Ct)).Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Leases_and_backoffs_follow_the_infrastructure_clock_and_due_times_business_time()
+    {
+        var infrastructure = new FakeTimeProvider(new DateTimeOffset(2026, 12, 6, 14, 0, 0, TimeSpan.Zero));
+        var rows = await Create(Time, infrastructure);
+        _ = await rows.Sync([Nightly(Start.AddHours(1))], Ct);
+        infrastructure.Advance(TimeSpan.FromHours(2));
+        (await rows.Claim(Lease, Ct)).ShouldBe(Option.None);                            // the infrastructure clock does not make it due
+        Time.Advance(TimeSpan.FromHours(1));
+        var row = (await rows.Claim(Lease, Ct)).GetValueOrThrow();
+
+        Time.Advance(TimeSpan.FromHours(2));                                            // a jump of business time
+        (await rows.Claim(Lease, Ct)).ShouldBe(Option.None);                            // keeps the lease
+        (await rows.Retry(row, infrastructure.GetUtcNow() + TimeSpan.FromSeconds(5), "failed", Ct)).ShouldBeTrue();
+        (await rows.Claim(Lease, Ct)).ShouldBe(Option.None);                            // backing off
+        infrastructure.Advance(TimeSpan.FromSeconds(5));
+        (await rows.Claim(Lease, Ct)).GetValueOrThrow().Attempts.ShouldBe(2);
     }
 }

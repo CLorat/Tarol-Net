@@ -1,1 +1,3 @@
 #nullable enable
+Tarol.Jobs.JobHostOptions.InfrastructureTime.get -> System.TimeProvider?
+Tarol.Jobs.JobHostOptions.InfrastructureTime.set -> void

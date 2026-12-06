@@ -45,7 +45,7 @@ public static class NpgsqlMessagingBuilderExtensions
             var source = new NpgsqlSlimDataSourceBuilder(connectionString).AutoPrepareUnlessSet();
             if (!options.TraceRootCommands)
                 source.TraceOnlyInActivities();                                                     // O-6: no root spans from idle polls
-            return new NpgsqlBus(source.Build(), ownsDataSource: true, provider.GetRequiredService<TimeProvider>(), options,
+            return new NpgsqlBus(source.Build(), ownsDataSource: true, InfrastructureClock.Of(provider), options,
                 provider.GetService<ILogger<NpgsqlBus>>());
         });
     }
@@ -63,7 +63,7 @@ public static class NpgsqlMessagingBuilderExtensions
         options.Validate();
         AddRetention(messaging, options);
         AddBacklog(messaging);
-        return messaging.UseTransport(provider => new NpgsqlBus(dataSource(provider), provider.GetRequiredService<TimeProvider>(), options,
+        return messaging.UseTransport(provider => new NpgsqlBus(dataSource(provider), InfrastructureClock.Of(provider), options,
             provider.GetService<ILogger<NpgsqlBus>>()));
     }
 

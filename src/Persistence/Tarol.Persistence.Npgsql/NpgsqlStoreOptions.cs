@@ -64,6 +64,12 @@ public sealed record NpgsqlStoreOptions
     /// </summary>
     public bool TraceRootCommands { get; init; }
 
+    /// <summary>
+    /// The clock of the outbox's and the job rows' leases and retry backoffs (N-24, <see cref="InfrastructureClock"/>);
+    /// <see langword="null"/> = the store's clock. Due times of scheduled reactions and jobs stay on the store's clock.
+    /// </summary>
+    public TimeProvider? InfrastructureTime { get; init; }
+
     /// <summary>The unique lookups; share one instance with the in-memory store of your tests.</summary>
     public StoreLookups Lookups { get; init; } = new();
 

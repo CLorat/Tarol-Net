@@ -44,6 +44,10 @@ description: >-
 11. **Rules with versioned parameters** (legal ages, deadlines): keep them in an aggregate (`RuleProfile`, one per tenant or
    global), read it with `[Read]`, and store the parameter value used **on the event** (`DueOn`), so a later profile does
    not change an old decision.
+12. **Two clocks** (N-24): business time (`TimeProvider`) stamps events and makes scheduled rows due; leases, backoffs and
+   polling run on `builder.UseInfrastructureTime(TimeProvider.System)` when registered. A test or training host that
+   pauses or jumps its business clock registers it, so retries do not stall and a jump expires no running lease. Before
+   its next step it waits until `IOutbox.Due` is 0: a backoff runs on real time, not with the jump.
 
 ## Example
 
