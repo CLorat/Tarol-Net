@@ -6,19 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-* `[Read]` on an optional reference, `Option<Id<X>>` (N-21 from Tarol-Language): none reads nothing and
-  `context.TryRead<X>(out var x)` answers `false`; an id is loaded like a required one, so a missing X is 422 `X.NotFound`
-  unless `[Read(Optional = true)]`. Before, TCHG004 refused the member, so an optional reference could not be checked. Found by
-  Tarol-Atlas (a link's account, a system's vendor). TCHG004's text now says "an Id<X> or an Option<Id<X>>".
-
-### Fixed
-
-* OpenAPI: a list of ids (`IReadOnlyList<Id<X>>`, `Id<X>[]`) in an input, a view or a row describes its items (`string`,
-  `uuid`, `x-tarol-id`); it was an `array` without `items`, which tarol-codegen refuses. Found by Tarol-Atlas (the components a
-  certificate is installed on, the vendors that support a system).
-
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
@@ -42,7 +29,23 @@ parameter, a binary break for code that calls them; the wire of existing message
 reference columns (`[From<TRow>]`, TQRY007), set filters from repeated query keys, TVAL011 for JSON contexts with value objects
 (98 diagnostics), and the change log's lifecycle rows, OpenAPI description and several targets per query (upgrade: additive, no
 schema change; a same-assembly JSON context with value objects now warns, a `MapAudit` read answers 503 while the log's version
-builds, a repeated `target` now lists every value).
+builds, a repeated `target` now lists every value)). `0.1.0-preview.14` reads optional references (`[Read] Option<Id<X>>`) and
+describes the items of a list of ids in the OpenAPI document (upgrade: additive, no schema change).
+
+### In 0.1.0-preview.14: Tarol-Language N-21, Tarol Atlas's list-of-ids items
+
+#### Added
+
+* `[Read]` on an optional reference, `Option<Id<X>>` (N-21 from Tarol-Language): none reads nothing and
+  `context.TryRead<X>(out var x)` answers `false`; an id is loaded like a required one, so a missing X is 422 `X.NotFound`
+  unless `[Read(Optional = true)]`. Before, TCHG004 refused the member, so an optional reference could not be checked. Found by
+  Tarol-Atlas (a link's account, a system's vendor). TCHG004's text now says "an Id<X> or an Option<Id<X>>".
+
+#### Fixed
+
+* OpenAPI: a list of ids (`IReadOnlyList<Id<X>>`, `Id<X>[]`) in an input, a view or a row describes its items (`string`,
+  `uuid`, `x-tarol-id`); it was an `array` without `items`, which tarol-codegen refuses. Found by Tarol-Atlas (the components a
+  certificate is installed on, the vendors that support a system).
 
 ### In 0.1.0-preview.13: Tarol Atlas upstream requests 01 … 04, Tarol-Language N-19
 
