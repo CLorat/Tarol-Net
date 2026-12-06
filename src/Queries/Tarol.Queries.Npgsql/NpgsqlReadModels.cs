@@ -66,6 +66,7 @@ public sealed partial class NpgsqlReadModels : IReadModels, ISqlProjectionStore,
         => (NpgsqlReadModelStore<TRow>)_stores.GetOrAdd(typeof(TRow), _ =>
         {
             _inUse[(TRow.Name, TRow.Version)] = 0;
+            ProjectionRollups<TRow>.Register();
             return new NpgsqlReadModelStore<TRow>(_db, _json, Schema, PushesCheckpoints) { ReadModels = this };
         });
 
