@@ -6,6 +6,21 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `TarolBuilder.UseInfrastructureTime(TimeProvider)`: leases, retry backoffs and polling run on a clock of their own, so a
+  simulation can stop business time without stopping the workers (`InfrastructureClock`; `InfrastructureTime` on the store,
+  job and reaction options). `IOutbox.Due` counts the reactions due by business time. Without it nothing changes
+  ([docs/migration/sagas.md](docs/migration/sagas.md)).
+* `[Entry]` on lifecycle states: a creation may start in any marked state, not only the first
+  ([docs/migration/state-transitions.md](docs/migration/state-transitions.md)).
+* `DeliveryPolicy.ConflictDelay` (default 50 ms) and `DeliveryPolicy.Backoff(rowId, attempt, versionConflict)`.
+
+### Changed
+
+* A reaction's first version conflict is retried after `ConflictDelay` instead of the regular backoff, so a hot stream's
+  reactions no longer wait a second each (upgrade: no schema change).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
