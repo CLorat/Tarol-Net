@@ -545,7 +545,7 @@ public static class GeneratedOpenApi
             var row = page.Content is { } content && content.TryGetValue("application/json", out var media) ? media.Schema : null;
             page.Content = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiMediaType>
             {
-                ["application/json"] = new global::Microsoft.OpenApi.OpenApiMediaType { Schema = metadata.Kind == "list" ? PageSchema(row) : SearchSchema() },
+                ["application/json"] = new global::Microsoft.OpenApi.OpenApiMediaType { Schema = metadata.Kind == "list" ? PageSchema(metadata.Input == typeof(global::Tarol.Queries.Finding) ? FindingSchema(metadata) : row) : SearchSchema() },
             };
             operation.Responses["304"] = new global::Microsoft.OpenApi.OpenApiResponse { Description = "Not modified (If-None-Match)" };
             operation.Responses["503"] = new global::Microsoft.OpenApi.OpenApiResponse
@@ -646,6 +646,38 @@ public static class GeneratedOpenApi
             ["total"] = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Integer, Format = "int64", Description = "With count=true: the rows of the filters" },
         },
     };
+
+    /// <summary>A finding of MapTarolFindings: its code, severity and aggregate are the endpoint's enums.</summary>
+    private static global::Microsoft.OpenApi.OpenApiSchema FindingSchema(global::Tarol.Changes.AspNetCore.TarolEndpointMetadata metadata)
+    {
+        global::Microsoft.OpenApi.OpenApiSchema Enum(string name, string description)
+        {
+            var schema = Text(description);
+            foreach (var parameter in metadata.Query ?? global::System.Array.Empty<global::Tarol.Changes.AspNetCore.QueryParameter>())
+                if (parameter.Name == name)
+                    schema.Enum = global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(parameter.Values,
+                        static v => (global::System.Text.Json.Nodes.JsonNode)global::System.Text.Json.Nodes.JsonValue.Create(v)!));
+            return schema;
+        }
+        return new()
+        {
+            Type = global::Microsoft.OpenApi.JsonSchemaType.Object,
+            Required = new global::System.Collections.Generic.HashSet<string> { "code", "severity", "aggregate", "id", "values" },
+            Properties = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiSchema>
+            {
+                ["code"] = Enum("code", "The finding (its message is the client's text of this code)"),
+                ["severity"] = Enum("severity", "Error, Warning or Info; the list is sorted errors first"),
+                ["aggregate"] = Enum("aggregate", "The aggregate the finding is about"),
+                ["id"] = Text("The item the finding is about", "uuid"),
+                ["values"] = new global::Microsoft.OpenApi.OpenApiSchema
+                {
+                    Type = global::Microsoft.OpenApi.JsonSchemaType.Object,
+                    AdditionalProperties = Text(),
+                    Description = "The message's values by placeholder name (dates yyyy-MM-dd, numbers invariant, enums by name)",
+                },
+            },
+        };
+    }
 
     private static global::Microsoft.OpenApi.OpenApiSchema MeSchema() => new()
     {

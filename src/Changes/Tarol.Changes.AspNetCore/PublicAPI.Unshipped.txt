@@ -1,1 +1,5 @@
 #nullable enable
+Tarol.Changes.AspNetCore.FindingsEndpoints
+Tarol.Changes.AspNetCore.IFindingScope<TAggregate>
+Tarol.Changes.AspNetCore.IFindingScope<TAggregate>.Scope(Tarol.Changes.ChangeContext context, System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ListScope!>
+static Tarol.Changes.AspNetCore.FindingsEndpoints.MapTarolFindings(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern = "/findings", string? policy = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!

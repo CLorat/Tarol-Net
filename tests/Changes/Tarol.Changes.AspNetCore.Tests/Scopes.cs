@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Tarol.Queries;
 
 namespace Tarol.Changes.AspNetCore.Tests;
@@ -57,3 +58,25 @@ public sealed class Assignments : Tarol.Security.IRelation
         return ValueTask.FromResult(related);
     }
 }
+/// <summary>A finding over the auction list (as Tarol-Language generates one): an open auction ends within a week.</summary>
+internal static class AuctionFindings
+{
+    public static readonly FindingRule[] Rules =
+    [
+        new FindingRule<AuctionRow, Auction>("auction-ending",
+            static (c, q) => q with { Filters = [new("status", AuctionStatus.Open)], Ranges = [new("ends_on", RangeBound.AtMost, c.Today.AddDays(7))] },
+            static r => r.Id,
+            static r => r.Bids == 0 ? FindingSeverity.Warning : FindingSeverity.Info,
+            static r => new Dictionary<string, string> { ["title"] = r.Title, ["endsOn"] = FindingValues.Of(r.EndsOn) }),
+    ];
+}
+
+/// <summary>A caller who is only a reader sees the findings of their own auctions (the model's `can read Auction where seller == currentUser`).</summary>
+internal sealed class ReaderFindingScope : IFindingScope<Auction>
+{
+    public ValueTask<ListScope> Scope(ChangeContext context, ClaimsPrincipal principal, CancellationToken cancellationToken)
+        => ValueTask.FromResult(principal.IsInRole("bidder") || principal.IsInRole("admin")
+            ? ListScope.All
+            : principal.FindFirst("sub")?.Value is { } sub ? ListScope.Where("seller", sub) : ListScope.None);
+}
+
