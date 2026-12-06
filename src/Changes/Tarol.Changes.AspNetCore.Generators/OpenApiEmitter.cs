@@ -94,14 +94,15 @@ internal static class OpenApiEmitter
         sb.Append("        Computed(schema, context);\n");
         sb.Append("        if (type == typeof(global::System.Text.Json.Nodes.JsonNode))\n        {\n            AnyValue(schema, context);\n            return;\n        }\n");
         var objects = valueObjects.Select(v => v.FullName).Distinct().OrderBy(n => n, System.StringComparer.Ordinal).ToArray();
-        if (objects.Length > 0)
-        {
-            // a list of value objects: the converter's schema is empty, so the array had no items (BC-4)
-            sb.Append("        if (schema.Type is { } array && (array & global::Microsoft.OpenApi.JsonSchemaType.Array) != 0 && schema.Items is null\n");
-            sb.Append("            && (type.IsArray ? type.GetElementType() : type.IsGenericType && type.GetGenericArguments().Length == 1 ? type.GetGenericArguments()[0] : null) is { } element\n");
-            sb.Append("            && (").Append(string.Join(" || ", objects.Select(o => $"element == typeof({o})"))).Append("))\n");
-            sb.Append("            schema.Items = await context.GetOrCreateSchemaAsync(element, null, cancellationToken);\n");
-        }
+        // a list of value objects or of ids: their converter's schema is empty, so the array had no items (BC-4; a list of
+        // Id<X>, e.g. the components a certificate is installed on, Tarol-Atlas request Net 05)
+        sb.Append("        if (schema.Type is { } array && (array & global::Microsoft.OpenApi.JsonSchemaType.Array) != 0 && schema.Items is null\n");
+        sb.Append("            && (type.IsArray ? type.GetElementType() : type.IsGenericType && type.GetGenericArguments().Length == 1 ? type.GetGenericArguments()[0] : null) is { } element\n");
+        sb.Append("            && (element.IsGenericType && element.GetGenericTypeDefinition() == typeof(global::Tarol.StronglyTypedId.Id<>)");
+        foreach (var o in objects)
+            sb.Append(" || element == typeof(").Append(o).Append(')');
+        sb.Append("))\n");
+        sb.Append("            schema.Items = await context.GetOrCreateSchemaAsync(element, null, cancellationToken);\n");
         var byMember = memberRules.Distinct().OrderBy(m => m.Type, System.StringComparer.Ordinal).ThenBy(m => m.Member, System.StringComparer.Ordinal).ToArray();
         if (byMember.Length > 0)
         {

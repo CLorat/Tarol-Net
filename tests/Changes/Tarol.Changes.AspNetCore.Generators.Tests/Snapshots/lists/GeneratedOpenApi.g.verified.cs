@@ -779,6 +779,10 @@ public static class GeneratedOpenApi
             AnyValue(schema, context);
             return;
         }
+        if (schema.Type is { } array && (array & global::Microsoft.OpenApi.JsonSchemaType.Array) != 0 && schema.Items is null
+            && (type.IsArray ? type.GetElementType() : type.IsGenericType && type.GetGenericArguments().Length == 1 ? type.GetGenericArguments()[0] : null) is { } element
+            && (element.IsGenericType && element.GetGenericTypeDefinition() == typeof(global::Tarol.StronglyTypedId.Id<>)))
+            schema.Items = await context.GetOrCreateSchemaAsync(element, null, cancellationToken);
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(global::Tarol.StronglyTypedId.Id<>))
         {
             (schema.Type, schema.Format) = (global::Microsoft.OpenApi.JsonSchemaType.String, "uuid");

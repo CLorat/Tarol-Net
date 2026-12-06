@@ -693,6 +693,23 @@ None.
 **2173 of 2173**; `dotnet pack` + `eng/verify-packages.sh`: OK; `eng/aot-smoke.sh` with `TAROL_PG`: 28 apps, 0 IL warnings
 (`T.PerTenant` is a static virtual member: no reflection).
 
+## 19. N-21: `[Read]` on an optional reference (2026-12-06)
+
+Tarol-Language's `reads X at input.x` on an optional input (`x: X?`) generated a required `Id<X>`, so its checks refused
+it, and Tarol-Atlas's catalogue could not check that a link's account or a system's vendor exists. `[Read]` now takes an
+`Option<Id<X>>` member: the generated `LoadReads` tries the option; none reads nothing (`context.TryRead<X>` is `false`), an id
+is loaded and a miss is 422 `X.NotFound` unless `Optional = true`. The OpenAPI document already listed `X.NotFound` for it
+(`IdTarget` unwraps the option).
+
+* **Public API**: none. **Behaviour**: a `[Read] Option<Id<X>>` compiles (it was TCHG004); TCHG004's message for another
+  type now reads "it is not an Id<X> or an Option<Id<X>> of an aggregate".
+* **Tests**: `ReadsTests.An_optional_reference_reads_nothing_when_absent_and_must_exist_when_given` (none, an existing id
+  that decides, a missing id → 422); without the generator change the test project fails to build with TCHG004 **[verified]**.
+  Changes family: 104 + 91 + 44 + 167 tests pass **[verified]**.
+* **Skill**: `tarol-changes` says how to read an optional reference. Checklist: "a change with an optional customer reference
+  that must exist when given" → `[Read] Option<Id<Customer>> Customer` and `context.TryRead(out Customer? c)`, not a
+  hand-written load and not `[Read(Optional = true)] Id<Customer>`.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

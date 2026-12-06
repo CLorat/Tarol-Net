@@ -79,7 +79,11 @@ internal static class Discovery
             var id = IdArgument(member.Type);
             if (isRead)
             {
-                var reason = id is null ? "it is not an Id<X> of an aggregate"
+                // N-21: an Option<Id<X>> reads X when it has an id, nothing when it has none
+                var maybe = id is null && OptionArgument(member.Type) is { } inner && IdArgument(inner) is not null;
+                if (maybe)
+                    id = IdArgument(OptionArgument(member.Type)!);
+                var reason = id is null ? "it is not an Id<X> or an Option<Id<X>> of an aggregate"
                     : !IsAggregate(id) ? $"{id.Name} is not an aggregate root"
                     : null;
                 if (reason is not null)
@@ -88,7 +92,7 @@ internal static class Discovery
                 {
                     if (kind != ChangeKind.Creation && SymbolEqualityComparer.Default.Equals(id, aggregate))
                         readsOfTarget.Add(member);                              // TN-40: allowed when another member is the target
-                    reads.Add(new ReadModel(member.Name, id!.ToDisplayString(Qualified), id.Name, "this." + member.Name, ReadOptional(member, type, readAttribute!)));
+                    reads.Add(new ReadModel(member.Name, id!.ToDisplayString(Qualified), id.Name, "this." + member.Name, ReadOptional(member, type, readAttribute!), maybe));
                 }
                 continue;
             }
@@ -227,6 +231,11 @@ internal static class Discovery
                     return true;
         return false;
     }
+
+    private static ITypeSymbol? OptionArgument(ITypeSymbol type)
+        => type is INamedTypeSymbol { IsGenericType: true } named && named.OriginalDefinition.ToDisplayString() == "Tarol.Options.Option<T>"
+            ? named.TypeArguments[0]
+            : null;
 
     private static INamedTypeSymbol? IdArgument(ITypeSymbol type)
         => type is INamedTypeSymbol { IsGenericType: true } named && named.OriginalDefinition.ToDisplayString() == "Tarol.StronglyTypedId.Id<T>"

@@ -13,9 +13,10 @@ internal enum ChangeKind
 /// <summary>A [Read] member: its name, the aggregate type (fully qualified) and its simple name.</summary>
 /// <summary>
 /// One read before Execute: <see cref="Key"/> in <c>Reads</c>; <see cref="IdExpression"/> computes the id from <c>this</c> and
-/// <c>context</c> (<see langword="null"/>: the tenant's one, TN-40); <see cref="Optional"/>: a miss is left out.
+/// <c>context</c> (<see langword="null"/>: the tenant's one, TN-40); <see cref="Optional"/>: a miss is left out;
+/// <see cref="Maybe"/>: the id is an <c>Option&lt;Id&lt;X&gt;&gt;</c>, none reads nothing (N-21).
 /// </summary>
-internal sealed record ReadModel(string Key, string Aggregate, string AggregateName, string? IdExpression, bool Optional);
+internal sealed record ReadModel(string Key, string Aggregate, string AggregateName, string? IdExpression, bool Optional, bool Maybe = false);
 
 /// <summary>What the source is emitted from: no locations, no symbols, no bodies.</summary>
 internal sealed record ChangeModel(
