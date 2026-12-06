@@ -34,7 +34,9 @@ describes the items of a list of ids in the OpenAPI document (upgrade: additive,
 `tarol-findings`) and rollup columns (`[Count]`, `[Collect]`, TQRY008; 99 diagnostics), and publishes the change log's
 `target` as an array with its bounds (upgrade: additive; a projection with rollups, or one that is rolled up over, gets an
 index on its reference column when it is created, and a page of a row with copies or rollups gets a new ETag once). `0.1.0-preview.16` is the same code as `0.1.0-preview.15`, cut so that `@clorat/tarol` `0.1.0-preview.16` (findings Tarol
-Atlas needs, Tarol-Language#15) has a Tarol-Net release of its version (lockstep, D-37 there).
+Atlas needs, Tarol-Language#15) has a Tarol-Net release of its version (lockstep, D-37 there). `0.1.0-preview.17` is the same code
+again, cut for tarol-svelte `0.1.0-preview.17` (a change form of a view with a list, CLorat/Tarol-Svelte#83) and
+`@clorat/tarol` of the same version.
 
 ### In 0.1.0-preview.15: findings (Tarol-Language 06), rollup columns (Tarol Atlas 07), the change log's targets
 
