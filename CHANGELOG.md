@@ -6,6 +6,14 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `Tarol.Audit`: the OpenAPI document publishes `MapAudit`'s bounds: `maxItems: 100` on the `target` array
+  (`AuditQuery.MaxTargets`) and `minimum: 1`, `maximum: 200` on `limit` (`AuditQuery.MaxLimit`); they were only in the
+  descriptions (Tarol-Svelte BC-27).
+* `Tarol.Changes.AspNetCore`: `QueryParameter.MaxItems`, `Minimum` and `Maximum`, emitted as `maxItems`, `minimum` and
+  `maximum` in a list entry's query parameter; `null` (the default) emits nothing.
+
 ### Changed
 
 * `Tarol.Audit`: in the OpenAPI document, `MapAudit`'s `target` parameter is an array of UUIDs (form, exploded), as the endpoint
