@@ -1,1 +1,68 @@
 #nullable enable
+Tarol.Queries.CollectAttribute<TFrom>
+Tarol.Queries.CollectAttribute<TFrom>.CollectAttribute(string! reference, string! member) -> void
+Tarol.Queries.CollectAttribute<TFrom>.Member.get -> string!
+Tarol.Queries.CollectAttribute<TFrom>.Reference.get -> string!
+Tarol.Queries.CollectAttribute<TFrom>.Where.get -> string?
+Tarol.Queries.CollectAttribute<TFrom>.Where.set -> void
+Tarol.Queries.CountAttribute<TFrom>
+Tarol.Queries.CountAttribute<TFrom>.CountAttribute(string! reference) -> void
+Tarol.Queries.CountAttribute<TFrom>.Reference.get -> string!
+Tarol.Queries.CountAttribute<TFrom>.Where.get -> string?
+Tarol.Queries.CountAttribute<TFrom>.Where.set -> void
+Tarol.Queries.IProjection<TRow>.Rollups.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.ProjectionRollup<TRow!>!>!
+Tarol.Queries.ProjectionCollect<TRow, TFrom, TElement>
+Tarol.Queries.ProjectionCollect<TRow, TFrom, TElement>.ProjectionCollect(string! member, string! reference, string! of, string? where, System.Func<TRow!, System.Collections.Generic.IReadOnlyList<TElement>?>! current, System.Func<TRow!, TElement[]!, TRow!>! with) -> void
+Tarol.Queries.ProjectionCount<TRow, TFrom>
+Tarol.Queries.ProjectionCount<TRow, TFrom>.ProjectionCount(string! member, string! reference, string? where, System.Func<TRow!, int>! current, System.Func<TRow!, int, TRow!>! with) -> void
+Tarol.Queries.ProjectionRollup<TRow, TFrom>
+Tarol.Queries.ProjectionRollup<TRow>
+Tarol.Queries.ProjectionRollup<TRow>.Column.get -> Tarol.Queries.ProjectionColumn<TRow!>!
+Tarol.Queries.ProjectionRollup<TRow>.Kind.get -> Tarol.Queries.RollupKind
+Tarol.Queries.ProjectionRollup<TRow>.Member.get -> string!
+Tarol.Queries.ProjectionRollup<TRow>.Of.get -> string?
+Tarol.Queries.ProjectionRollup<TRow>.Reference.get -> string!
+Tarol.Queries.ProjectionRollup<TRow>.Where.get -> string?
+Tarol.Queries.ProjectionRollups<TRow>
+Tarol.Queries.RollupDependent<TFrom>
+Tarol.Queries.RollupKind
+Tarol.Queries.RollupKind.Collect = 1 -> Tarol.Queries.RollupKind
+Tarol.Queries.RollupKind.Count = 0 -> Tarol.Queries.RollupKind
+Tarol.Queries.RollupValues
+Tarol.Queries.RollupValues.Add(Tarol.Queries.RowKey key, object! value) -> void
+Tarol.Queries.RollupValues.CountOf(Tarol.Queries.RowKey key) -> long
+Tarol.Queries.RollupValues.RollupValues() -> void
+Tarol.Queries.RollupValues.SetCount(Tarol.Queries.RowKey key, long count) -> void
+Tarol.Queries.RollupValues.ValuesOf(Tarol.Queries.RowKey key) -> System.Collections.Generic.IReadOnlyCollection<object!>!
+abstract Tarol.Queries.ProjectionRollup<TRow>.Apply(Tarol.Queries.RowKey key, TRow! row, Tarol.Queries.RollupValues! values) -> TRow!
+abstract Tarol.Queries.ProjectionRollup<TRow>.FromName.get -> string!
+abstract Tarol.Queries.ProjectionRollup<TRow>.FromVersion.get -> int
+abstract Tarol.Queries.ProjectionRollup<TRow>.OfColumn.get -> string?
+abstract Tarol.Queries.ProjectionRollup<TRow>.OfIsArray.get -> bool
+abstract Tarol.Queries.ProjectionRollup<TRow>.PrepareFrom(Tarol.Queries.IReadModels! models, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+abstract Tarol.Queries.ProjectionRollup<TRow>.ReferenceColumn.get -> string!
+abstract Tarol.Queries.ProjectionRollup<TRow>.ReferenceIsArray.get -> bool
+abstract Tarol.Queries.ProjectionRollup<TRow>.WhereColumn.get -> string?
+abstract Tarol.Queries.RollupDependent<TFrom>.Name.get -> string!
+abstract Tarol.Queries.RollupDependent<TFrom>.Store(Tarol.Queries.IReadModels! models) -> object!
+abstract Tarol.Queries.RollupDependent<TFrom>.Touched(System.Guid tenant, TFrom? before, TFrom? after, System.Collections.Generic.ISet<Tarol.Queries.RowKey>! touched) -> void
+abstract Tarol.Queries.RollupDependent<TFrom>.Version.get -> int
+override Tarol.Queries.ProjectionCollect<TRow, TFrom, TElement>.Apply(Tarol.Queries.RowKey key, TRow! row, Tarol.Queries.RollupValues! values) -> TRow!
+override Tarol.Queries.ProjectionCount<TRow, TFrom>.Apply(Tarol.Queries.RowKey key, TRow! row, Tarol.Queries.RollupValues! values) -> TRow!
+override Tarol.Queries.ProjectionRollup<TRow, TFrom>.FromName.get -> string!
+override Tarol.Queries.ProjectionRollup<TRow, TFrom>.FromVersion.get -> int
+override Tarol.Queries.ProjectionRollup<TRow, TFrom>.OfColumn.get -> string?
+override Tarol.Queries.ProjectionRollup<TRow, TFrom>.OfIsArray.get -> bool
+override Tarol.Queries.ProjectionRollup<TRow, TFrom>.PrepareFrom(Tarol.Queries.IReadModels! models, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+override Tarol.Queries.ProjectionRollup<TRow, TFrom>.ReferenceColumn.get -> string!
+override Tarol.Queries.ProjectionRollup<TRow, TFrom>.ReferenceIsArray.get -> bool
+override Tarol.Queries.ProjectionRollup<TRow, TFrom>.WhereColumn.get -> string?
+static Tarol.Queries.ProjectionRollups<TRow>.Any.get -> bool
+static Tarol.Queries.ProjectionRollups<TRow>.Apply(Tarol.Queries.Versioned<TRow!>! row, System.Collections.Generic.IReadOnlyList<Tarol.Queries.RollupValues!>! values) -> Tarol.Queries.Versioned<TRow!>!
+static Tarol.Queries.ProjectionRollups<TRow>.Checkpoint(Tarol.Queries.IReadModels! models, Tarol.Queries.ProjectionCheckpoint own, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ProjectionCheckpoint>
+static Tarol.Queries.ProjectionRollups<TRow>.Dependents.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.RollupDependent<TRow!>!>!
+static Tarol.Queries.ProjectionRollups<TRow>.Participates.get -> bool
+static Tarol.Queries.ProjectionRollups<TRow>.Register() -> void
+static Tarol.Queries.ProjectionRollups<TRow>.Sources.get -> System.Collections.Generic.IReadOnlyList<(string! Name, int Version)>!
+static Tarol.Queries.ProjectionRollups<TRow>.Touched(System.Collections.Generic.IEnumerable<(System.Guid Tenant, TRow? Before, TRow? After)>! changes) -> System.Collections.Generic.IReadOnlyList<(Tarol.Queries.RollupDependent<TRow!>! Dependent, System.Collections.Generic.IReadOnlySet<Tarol.Queries.RowKey>! Touched)>!
+static Tarol.Queries.ProjectionRollups<TRow>.WaitForSources(Tarol.Queries.IProjectionPositions! positions, Tarol.Persistence.GlobalPosition position, System.TimeSpan timeout, System.TimeProvider! time, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>

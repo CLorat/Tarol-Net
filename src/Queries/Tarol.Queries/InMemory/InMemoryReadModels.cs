@@ -9,7 +9,7 @@ namespace Tarol.Queries;
 /// Thread-safe.
 /// </summary>
 /// <typeparam name="TRow">The row record.</typeparam>
-public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>
+public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>, IInMemoryRollups
     where TRow : class, IProjection<TRow>
 {
     private readonly Lock _gate = new();
@@ -66,45 +66,125 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>
     {
         ArgumentNullException.ThrowIfNull(batch);
         cancellationToken.ThrowIfCancellationRequested();
-        // §21: the referenced values are read before the lock (another store's lock is never taken inside this one)
-        var copies = ProjectionCopies<TRow>.Any
-            ? await ProjectionCopies<TRow>.Load(Models(), batch.Rows, batch.Referenced, cancellationToken).ConfigureAwait(false)
-            : null;
-        lock (_gate)
+        var gate = RollupGate();
+        if (gate is not null)
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            if (_checkpoint.Position != batch.From)
+            // §21: the referenced values are read before the lock (another store's lock is never taken inside this one)
+            var copies = ProjectionCopies<TRow>.Any
+                ? await ProjectionCopies<TRow>.Load(Models(), batch.Rows, batch.Referenced, cancellationToken).ConfigureAwait(false)
+                : null;
+            // §23: this row's rollups from the referencing rows as they are (the rollup gate keeps them still)
+            var rollups = ProjectionRollups<TRow>.Any && batch.Rows.Count > 0
+                ? ProjectionRollups<TRow>.Compute(Models(), batch.Rows.Select(static r => r.Key).ToHashSet())
+                : null;
+            var changes = new List<(Guid, TRow?, TRow?)>();
+            bool became;
+            lock (_gate)
             {
-                _refused++;
-                return false;
+                if (_checkpoint.Position != batch.From)
+                {
+                    _refused++;
+                    return false;
+                }
+                became = _checkpoint.State != ProjectionState.Current && batch.State == ProjectionState.Current;
+                foreach (var row in batch.Rows)
+                    if (!_rows.TryGetValue(row.Key, out var old) || old.Version < row.Version)
+                    {
+                        var next = copies?.Apply(row) ?? row;
+                        if (rollups is not null)
+                            next = ProjectionRollups<TRow>.Apply(next, rollups);
+                        changes.Add((row.Key.Tenant, old?.Row, next.Row));
+                        _rows[row.Key] = next;
+                    }
+                if (copies is not null && batch.Referenced.Count > 0)
+                    foreach (var row in _rows.Values.Where(copies.References).ToList())
+                    {
+                        var next = copies.Apply(row);
+                        changes.Add((row.Key.Tenant, row.Row, next.Row));
+                        _rows[row.Key] = next;
+                    }
+                _checkpoint = new ProjectionCheckpoint(batch.To, batch.State);
             }
-            foreach (var row in batch.Rows)
-                if (!_rows.TryGetValue(row.Key, out var old) || old.Version < row.Version)
-                    _rows[row.Key] = copies?.Apply(row) ?? row;
-            if (copies is not null && batch.Referenced.Count > 0)
-                foreach (var row in _rows.Values.Where(copies.References).ToList())
-                    _rows[row.Key] = copies.Apply(row);
-            _checkpoint = new ProjectionCheckpoint(batch.To, batch.State);
+            Recompute(changes, became);
+            return true;
         }
-        return true;
+        finally
+        {
+            gate?.Release();
+        }
+    }
+
+    /// <summary>Test hook (§23): a store that leaves the rollups of other projections stale, to show a test fails without the recompute.</summary>
+    internal bool SkipDependents { get; set; }
+
+    // §23: the rollups of other projections over this one, recomputed for the rows the changes referenced before and after; all
+    // of them once this projection has become current (a rebuild of it may leave rollups computed from its partial table)
+    private void Recompute(List<(Guid Tenant, TRow? Before, TRow? After)> changes, bool all)
+    {
+        if (ReadModels is not { } models || ProjectionRollups<TRow>.Dependents.Count == 0 || SkipDependents)
+            return;
+        if (all)
+        {
+            foreach (var dependent in ProjectionRollups<TRow>.Dependents)
+                (dependent.Store(models) as IInMemoryRollups)?.Recompute(null);
+            return;
+        }
+        foreach (var (dependent, touched) in ProjectionRollups<TRow>.Touched(changes))
+            (dependent.Store(models) as IInMemoryRollups)?.Recompute(touched);
     }
 
     /// <inheritdoc />
-    public ValueTask<int> ClearCopies(IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
+    void IInMemoryRollups.Recompute(IReadOnlySet<RowKey>? keys)
+    {
+        var models = Models();
+        HashSet<RowKey> wanted;
+        lock (_gate)
+            wanted = keys is null ? _rows.Keys.ToHashSet() : keys.Where(_rows.ContainsKey).ToHashSet();
+        if (wanted.Count == 0)
+            return;
+        var values = ProjectionRollups<TRow>.Compute(models, wanted);           // other stores' rows, outside this store's lock
+        lock (_gate)
+            foreach (var key in wanted)
+                if (_rows.TryGetValue(key, out var row))
+                    _rows[key] = ProjectionRollups<TRow>.Apply(row, values);
+    }
+
+    // every write of a row that takes part in a rollup holds the gate of its InMemoryReadModels: the referencing and the
+    // referenced rows stay still while a rollup is computed and written
+    private SemaphoreSlim? RollupGate() => ProjectionRollups<TRow>.Participates ? (ReadModels as InMemoryReadModels)?.RollupGate ?? FallbackGate : null;
+
+    private static readonly SemaphoreSlim FallbackGate = new(1, 1);
+
+    /// <inheritdoc />
+    public async ValueTask<int> ClearCopies(IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(referenced);
         cancellationToken.ThrowIfCancellationRequested();
         if (!ProjectionCopies<TRow>.Any || referenced.Count == 0)
-            return ValueTask.FromResult(0);
+            return 0;
         var set = referenced as IReadOnlySet<RowKey> ?? referenced.ToHashSet();
-        var changed = 0;
-        lock (_gate)
-            foreach (var row in _rows.Values.ToList())
-                if (ProjectionCopies<TRow>.Clear(row, set) is var cleared && !ReferenceEquals(cleared, row))
-                {
-                    _rows[row.Key] = cleared;
-                    changed++;
-                }
-        return ValueTask.FromResult(changed);
+        var gate = RollupGate();
+        if (gate is not null)
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var changes = new List<(Guid, TRow?, TRow?)>();
+            lock (_gate)
+                foreach (var row in _rows.Values.ToList())
+                    if (ProjectionCopies<TRow>.Clear(row, set) is var cleared && !ReferenceEquals(cleared, row))
+                    {
+                        _rows[row.Key] = cleared;
+                        changes.Add((row.Key.Tenant, row.Row, cleared.Row));
+                    }
+            Recompute(changes, false);
+            return changes.Count;
+        }
+        finally
+        {
+            gate?.Release();
+        }
     }
 
     /// <inheritdoc />
@@ -120,17 +200,36 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>
     }
 
     private IReadModels Models() => ReadModels ?? throw new InvalidOperationException(
-        $"{typeof(TRow).Name} copies members of other projections' rows ([From]); create its store through InMemoryReadModels, which reads the referenced rows.");
+        $"{typeof(TRow).Name} copies members of other projections' rows ([From]) or rolls them up ([Count], [Collect]); create its store through InMemoryReadModels, which reads the other rows.");
 
     /// <inheritdoc />
-    public ValueTask Replace(IReadOnlyList<Versioned<TRow>> rows, CancellationToken cancellationToken)
+    public async ValueTask Replace(IReadOnlyList<Versioned<TRow>> rows, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(rows);
         cancellationToken.ThrowIfCancellationRequested();
-        lock (_gate)
-            foreach (var row in rows)
-                _rows[row.Key] = row;
-        return ValueTask.CompletedTask;
+        var gate = RollupGate();
+        if (gate is not null)
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // §23: a re-fold does not see the referencing rows: its rollups are computed here, like a write's
+            var rollups = ProjectionRollups<TRow>.Any && rows.Count > 0
+                ? ProjectionRollups<TRow>.Compute(Models(), rows.Select(static r => r.Key).ToHashSet())
+                : null;
+            var changes = new List<(Guid, TRow?, TRow?)>();
+            lock (_gate)
+                foreach (var row in rows)
+                {
+                    var next = rollups is null ? row : ProjectionRollups<TRow>.Apply(row, rollups);
+                    changes.Add((row.Key.Tenant, _rows.TryGetValue(row.Key, out var old) ? old.Row : null, next.Row));
+                    _rows[row.Key] = next;
+                }
+            Recompute(changes, false);
+        }
+        finally
+        {
+            gate?.Release();
+        }
     }
 
     /// <inheritdoc />
@@ -138,11 +237,8 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>
     {
         ArgumentNullException.ThrowIfNull(keys);
         cancellationToken.ThrowIfCancellationRequested();
-        var removed = 0;
-        lock (_gate)
-            foreach (var key in keys)
-                removed += _rows.Remove(key) ? 1 : 0;
-        return ValueTask.FromResult(removed);
+        var wanted = keys.ToHashSet();
+        return RemoveWhere(r => wanted.Contains(r.Key), cancellationToken);
     }
 
     /// <inheritdoc />
@@ -151,11 +247,28 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>
         ArgumentNullException.ThrowIfNull(streams);
         cancellationToken.ThrowIfCancellationRequested();
         var wanted = streams.ToHashSet();
-        var removed = 0;
-        lock (_gate)
-            foreach (var key in _rows.Values.Where(r => wanted.Contains(new RowKey(r.Key.Tenant, r.Stream))).Select(static r => r.Key).ToList())
-                removed += _rows.Remove(key) ? 1 : 0;
-        return ValueTask.FromResult(removed);
+        return RemoveWhere(r => wanted.Contains(new RowKey(r.Key.Tenant, r.Stream)), cancellationToken);
+    }
+
+    private async ValueTask<int> RemoveWhere(Func<Versioned<TRow>, bool> match, CancellationToken cancellationToken)
+    {
+        var gate = RollupGate();
+        if (gate is not null)
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var changes = new List<(Guid, TRow?, TRow?)>();
+            lock (_gate)
+                foreach (var row in _rows.Values.Where(match).ToList())
+                    if (_rows.Remove(row.Key))
+                        changes.Add((row.Key.Tenant, row.Row, null));
+            Recompute(changes, false);
+            return changes.Count;
+        }
+        finally
+        {
+            gate?.Release();
+        }
     }
 
     /// <inheritdoc />
@@ -218,5 +331,18 @@ public sealed class InMemoryReadModels : IReadModels
     /// <returns>The store.</returns>
     public InMemoryReadModelStore<TRow> Store<TRow>()
         where TRow : class, IProjection<TRow>
-        => (InMemoryReadModelStore<TRow>)_stores.GetOrAdd(typeof(TRow), _ => new InMemoryReadModelStore<TRow> { ReadModels = this });
+        => (InMemoryReadModelStore<TRow>)_stores.GetOrAdd(typeof(TRow), _ =>
+        {
+            ProjectionRollups<TRow>.Register();
+            return new InMemoryReadModelStore<TRow> { ReadModels = this };
+        });
+
+    /// <summary>Held by every write of a row that takes part in a rollup (§23), so the rows a rollup is computed from stay still.</summary>
+    internal SemaphoreSlim RollupGate { get; } = new(1, 1);
+}
+
+/// <summary>An in-memory store whose rows hold rollups: recomputes them (all rows for <see langword="null"/>).</summary>
+internal interface IInMemoryRollups
+{
+    void Recompute(IReadOnlySet<RowKey>? keys);
 }

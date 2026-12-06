@@ -51,7 +51,8 @@ var page = await readModels.Store<AuctionRow>().Search(new ListQuery(tenant)
 | `ISqlProjection` / `SqlProjectionHost` | your own SQL in the batch transaction (cross-stream tables), on a store that implements `ISqlProjectionStore` |
 | `ListQuery` / `Page<T>` / `Cursor` | tenant always, equality filters (a `null` value: `IS NULL`), one sort (a `[Sort]` column or the id) with the id as tie-break, `Limit` 1–200, `After` (cursor bound to sort and filters) or `Offset` ≤ 1,000, `Count` opt-in; the page has `Next`, a weak `ETag` over (id, version), `Next` and `Total`, the checkpoint `Position` |
 | `[From<TRow>(reference, member)]` | a copied column (Tarol Atlas 03): a member of another projection's row, found through a `Guid` reference column, kept in step. The host never reads the feed past the referenced projection's checkpoint and passes the store the referenced streams of each batch; the store copies into new rows and re-copies into every row referencing a changed one (chains included). An erasure or retention of a referenced stream clears the copy. Design: `docs/migration/queries.md` §21 |
-| `IProjectionPositions` | `WaitFor<TRow>(position, timeout)`: the host's signal in its process, the stored checkpoint polled elsewhere |
+| `[Count<TRow>(reference)]`, `[Collect<TRow>(reference, member)]` | rollup columns (Tarol Atlas 07): the number of rows of another projection whose reference column (a `Guid` or a list of ids) holds this row's id, or the distinct values of one of their columns, optionally filtered by a `bool` column (`Where`). A write of the referencing projection recomputes the rows it referenced before and after, a write of this one computes its rollups from the referencing table, and the batch that makes the referencing projection current recomputes them all, in the writing transaction. Lists answer 503 while the referencing projection builds. Design: `docs/migration/queries.md` §23 |
+| `IProjectionPositions` | `WaitFor<TRow>(position, timeout)`: the host's signal in its process, the stored checkpoint polled elsewhere; a row with rollups waits for the projections it rolls up over too |
 | `InMemoryReadModels`, `ProjectionTest<TRow>` | the same semantics in memory (ordinal text, uuids in PostgreSQL order) for tests |
 
 ## Rules
@@ -61,6 +62,7 @@ var page = await readModels.Store<AuctionRow>().Search(new ListQuery(tenant)
 * Rows are per stream, keyed (tenant, stream id). Totals across streams are an `ISqlProjection`.
 * A value of another aggregate's row is a `[From]` copy, not a `When` for its events (TQRY003); host the referenced
   projection too, or the copying one waits at the start.
+* A count or list of the rows that reference a row is a `[Count]` / `[Collect]` rollup; host the referencing projection too.
 * Changing the row or its logic means `Version + 1`: the new version builds from the start next to the old one.
 * Lists are tenant-scoped; row rules (`ChangeHandler<,>`) do **not** run on lists.
 
@@ -72,7 +74,8 @@ var page = await readModels.Store<AuctionRow>().Search(new ListQuery(tenant)
 | TQRY002 | no static `When` creating the row, or two `When`s (of one kind) for one event |
 | TQRY003 | a `When` that takes no event of the projection's one aggregate, a second parameter other than `RecordedEvent`, or returns another type |
 | TQRY004 | `[Sort]` on a member without a non-nullable column |
-| TQRY007 | `[From]` the store cannot keep in step: a referenced row per entity, of an SQL projection or the row itself, a reference that is no `Guid` column or itself a copy, a type mismatch, no `init` |
+| TQRY007 | `[From]` the store cannot keep in step: a referenced row per entity, of an SQL projection or the row itself, a reference that is no `Guid` column or itself a copy, a copy of a rollup, a type mismatch, no `init` |
+| TQRY008 | `[Count]` / `[Collect]` the store cannot keep in step: over a non-projection, an SQL projection or the row itself, a reference that is no `Guid` / list-of-ids column, a `Where` that is no `bool` column, a reference, filter or collected column that is itself a rollup, an unsupported member type (`int` for a count; `IReadOnlyList<T>` or `T[]` of `Guid`, `string`, `short`, `int`, `long` for a collection), a copy and a rollup on one member, no `init` |
 
 ## Operations (step 15)
 

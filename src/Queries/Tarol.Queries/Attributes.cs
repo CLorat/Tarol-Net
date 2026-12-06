@@ -91,6 +91,71 @@ public sealed class FromAttribute<TFrom>(string reference, string member) : Attr
 }
 
 /// <summary>
+/// Makes a row member a <b>rollup</b> (Tarol Atlas 07): the number of rows of the <b>referencing</b> projection
+/// <typeparamref name="TFrom"/> whose <paramref name="reference"/> column holds this row's id (in the same tenant), the reverse
+/// of <see cref="FromAttribute{TFrom}"/>. The reference is a <see cref="Guid"/>, <c>Guid?</c> or a list of ids
+/// (<c>Guid[]</c>, <c>IReadOnlyList&lt;Guid&gt;</c>; a row that lists the id twice counts once). The stores keep the value in
+/// step in the batch that changes a referencing row (docs/migration/queries.md §23). The member is an <see cref="int"/> column:
+/// it filters, ranges and sorts like any other. The generator writes the code (TQRY008 checks the declaration).
+/// </summary>
+/// <example>
+/// <code>
+/// [Projection("systems", Version = 3)]
+/// public sealed partial record SystemRow(Guid Id, [Sort] string Name)
+/// {
+///     [Count&lt;ComponentRow&gt;(nameof(ComponentRow.System), Where = nameof(ComponentRow.IsActive))]
+///     [Sort] public int Components { get; init; }
+/// }
+/// </code>
+/// </example>
+/// <typeparam name="TFrom">The referencing projection's row record (a row projection, not this one, not an SQL projection).</typeparam>
+/// <param name="reference">The member of <typeparamref name="TFrom"/> holding the id of this row (<c>nameof(ComponentRow.System)</c>).</param>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, Inherited = false)]
+public sealed class CountAttribute<TFrom>(string reference) : Attribute
+    where TFrom : class
+{
+    /// <summary>The member of the referencing row holding this row's id.</summary>
+    public string Reference { get; } = reference;
+
+    /// <summary>
+    /// A non-nullable <see cref="bool"/> column of the referencing row (<c>nameof(ComponentRow.IsActive)</c>): only the rows where
+    /// it is <see langword="true"/> count. <see langword="null"/> (the default): every referencing row counts.
+    /// </summary>
+    public string? Where { get; set; }
+}
+
+/// <summary>
+/// Makes a row member a <b>rollup</b> (Tarol Atlas 07): the distinct values of <paramref name="member"/> of the rows of the
+/// referencing projection <typeparamref name="TFrom"/> whose <paramref name="reference"/> column holds this row's id, sorted as
+/// PostgreSQL orders them (ids by their bytes, text ordinally, numbers by value). <paramref name="member"/> is a scalar column
+/// (a <see langword="null"/> value is left out), an array column (its elements are collected), or <c>Id</c> (the referencing rows'
+/// ids). The member is an array column (<c>IReadOnlyList&lt;Guid&gt;</c>, <c>string[]</c>, …): set filters work on it like on any
+/// list column. Kept in step like <see cref="CountAttribute{TFrom}"/> (TQRY008 checks the declaration).
+/// </summary>
+/// <example>
+/// <code>
+/// [Collect&lt;LinkRow&gt;(nameof(LinkRow.Target), nameof(LinkRow.Source), Where = nameof(LinkRow.IsActive))]
+/// public IReadOnlyList&lt;Guid&gt; NeededBy { get; init; } = [];
+/// </code>
+/// </example>
+/// <typeparam name="TFrom">The referencing projection's row record.</typeparam>
+/// <param name="reference">The member of <typeparamref name="TFrom"/> holding the id of this row.</param>
+/// <param name="member">The member of <typeparamref name="TFrom"/> whose values are collected (<c>nameof(LinkRow.Source)</c>, or <c>nameof(LinkRow.Id)</c>).</param>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, Inherited = false)]
+public sealed class CollectAttribute<TFrom>(string reference, string member) : Attribute
+    where TFrom : class
+{
+    /// <summary>The member of the referencing row holding this row's id.</summary>
+    public string Reference { get; } = reference;
+
+    /// <summary>The member of the referencing row whose values are collected.</summary>
+    public string Member { get; } = member;
+
+    /// <summary>A non-nullable <see cref="bool"/> column of the referencing row: only the rows where it is <see langword="true"/> are collected.</summary>
+    public string? Where { get; set; }
+}
+
+/// <summary>
 /// Makes a member of a list query record a lower bound (TN-44): the endpoint lists the rows whose
 /// <paramref name="member"/> is at least the value (<c>&gt;=</c>; a <see langword="null"/> column never matches). The member
 /// is nullable, its type is the column's, and absent means no bound: <c>[AtLeast(nameof(AttendanceRow.Day))] DateOnly? From</c>.
