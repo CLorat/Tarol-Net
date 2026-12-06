@@ -1,0 +1,628 @@
+namespace Tarol.Queries;
+
+/// <summary>What a rollup computes from the referencing rows (<see cref="ProjectionRollup{TRow}.Kind"/>).</summary>
+public enum RollupKind
+{
+    /// <summary>The number of referencing rows (<see cref="CountAttribute{TFrom}"/>).</summary>
+    Count,
+
+    /// <summary>The distinct values of one member of the referencing rows, sorted (<see cref="CollectAttribute{TFrom}"/>).</summary>
+    Collect,
+}
+
+/// <summary>
+/// One rollup member of a row (<see cref="CountAttribute{TFrom}"/>, <see cref="CollectAttribute{TFrom}"/>; generated into
+/// <see cref="IProjection{TRow}.Rollups"/>): the member, the referencing projection and its reference, filter and collected
+/// columns. The stores keep it in step (docs/migration/queries.md §23): the referencing projection's batch recomputes the rows it
+/// referenced before and after, and a write of this row computes it from the referencing rows as they are.
+/// </summary>
+/// <typeparam name="TRow">The row record holding the rollup (the referenced row).</typeparam>
+public abstract class ProjectionRollup<TRow>
+    where TRow : class, IProjection<TRow>
+{
+    private ProjectionColumn<TRow>? _column;
+
+    private protected ProjectionRollup(string member, RollupKind kind, string reference, string? of, string? where)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(member);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reference);
+        Member = member;
+        Kind = kind;
+        Reference = reference;
+        Of = of;
+        Where = where;
+    }
+
+    /// <summary>The row member holding the rollup (<c>Components</c>).</summary>
+    public string Member { get; }
+
+    /// <summary>Count or collect.</summary>
+    public RollupKind Kind { get; }
+
+    /// <summary>The member of the referencing row holding this row's id (<c>System</c>).</summary>
+    public string Reference { get; }
+
+    /// <summary>The member of the referencing row whose values are collected (<see cref="RollupKind.Collect"/>); <see langword="null"/> for a count.</summary>
+    public string? Of { get; }
+
+    /// <summary>The <see cref="bool"/> member of the referencing row that filters it (<c>IsActive</c>); <see langword="null"/> = every row.</summary>
+    public string? Where { get; }
+
+    /// <summary>The rollup's column in this row's table.</summary>
+    public ProjectionColumn<TRow> Column => _column ??= TRow.Columns.FirstOrDefault(c => c.Member == Member)
+        ?? throw new InvalidOperationException($"'{Member}' of {typeof(TRow).Name} is not a column; the generator checks this (TQRY008).");
+
+    /// <summary>The referencing projection's name.</summary>
+    public abstract string FromName { get; }
+
+    /// <summary>The referencing projection's version.</summary>
+    public abstract int FromVersion { get; }
+
+    /// <summary>The reference's column in the referencing table (a <see cref="ColumnType.Uuid"/>, or an array of them: <see cref="ReferenceIsArray"/>).</summary>
+    public abstract string ReferenceColumn { get; }
+
+    /// <summary>Whether the reference is a list of ids (<c>uuid[]</c>).</summary>
+    public abstract bool ReferenceIsArray { get; }
+
+    /// <summary>The collected column of the referencing table (<c>id</c> for the rows' ids); <see langword="null"/> for a count.</summary>
+    public abstract string? OfColumn { get; }
+
+    /// <summary>Whether the collected column is an array column (its elements are collected).</summary>
+    public abstract bool OfIsArray { get; }
+
+    /// <summary>The filter's column of the referencing table; <see langword="null"/> without a filter.</summary>
+    public abstract string? WhereColumn { get; }
+
+    /// <summary>
+    /// The row with the rollup set from <paramref name="values"/> (0 or empty for a row nothing references); the same instance
+    /// when the value is unchanged.
+    /// </summary>
+    /// <param name="key">The row's key.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="values">The values computed for this rollup.</param>
+    /// <returns>The row.</returns>
+    public abstract TRow Apply(RowKey key, TRow row, RollupValues values);
+
+    /// <summary>
+    /// Prepares the referencing projection's store in <paramref name="models"/> (creates its table): this row's rollups are
+    /// computed from it, so a store prepares it with its own table.
+    /// </summary>
+    /// <param name="models">The read stores.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task.</returns>
+    public abstract ValueTask PrepareFrom(IReadModels models, CancellationToken cancellationToken);
+
+    /// <summary>The referencing projection's checkpoint (a row with rollups is building while it is, §23).</summary>
+    internal abstract ValueTask<ProjectionCheckpoint> FromCheckpoint(IReadModels models, CancellationToken cancellationToken);
+
+    /// <summary>Waits until the referencing projection has handled <paramref name="position"/> (read-your-writes, §23).</summary>
+    internal abstract ValueTask<bool> FromWaitFor(IProjectionPositions positions, Persistence.GlobalPosition position, TimeSpan timeout, CancellationToken cancellationToken);
+
+    /// <summary>Computes the values of <paramref name="keys"/> from the referencing rows of an in-memory store.</summary>
+    internal abstract RollupValues Compute(IReadModels models, IReadOnlySet<RowKey> keys);
+
+    /// <summary>Registers this rollup at the referencing projection, whose writes recompute it.</summary>
+    internal abstract void Register();
+
+    // ProjectionTest: the referencing projection's host, and the hosts it needs in turn
+    internal abstract IEnumerable<ProjectionHost> Hosts(Persistence.IEventFeed feed, IReadModels models, ProjectionOptions? options, HashSet<(string, int)> seen);
+}
+
+/// <summary>
+/// The computed values of one rollup for a set of rows: a count per row key, or the collected values (stored form: a
+/// <see cref="Guid"/>, <see cref="string"/>, <see cref="short"/>, <see cref="int"/> or <see cref="long"/>) per row key. A store
+/// fills it (the Npgsql store from its SQL), <see cref="ProjectionRollup{TRow}.Apply"/> reads it.
+/// </summary>
+public sealed class RollupValues
+{
+    private readonly Dictionary<RowKey, long> _counts = [];
+    private readonly Dictionary<RowKey, HashSet<object>> _values = [];
+
+    /// <summary>Sets the number of referencing rows of <paramref name="key"/>.</summary>
+    /// <param name="key">The referenced row.</param>
+    /// <param name="count">The number of referencing rows.</param>
+    public void SetCount(RowKey key, long count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        _counts[key] = count;
+    }
+
+    /// <summary>Adds a collected value of <paramref name="key"/> (duplicates are kept once).</summary>
+    /// <param name="key">The referenced row.</param>
+    /// <param name="value">The value as stored.</param>
+    public void Add(RowKey key, object value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (!_values.TryGetValue(key, out var set))
+            _values[key] = set = [];
+        set.Add(value);
+    }
+
+    internal void Increment(RowKey key) => _counts[key] = _counts.GetValueOrDefault(key) + 1;
+
+    /// <summary>The number of referencing rows of <paramref name="key"/> (0 when none was set).</summary>
+    /// <param name="key">The referenced row.</param>
+    /// <returns>The count.</returns>
+    public long CountOf(RowKey key) => _counts.GetValueOrDefault(key);
+
+    /// <summary>The collected values of <paramref name="key"/> (empty when none were added), unordered.</summary>
+    /// <param name="key">The referenced row.</param>
+    /// <returns>The values.</returns>
+    public IReadOnlyCollection<object> ValuesOf(RowKey key) => _values.TryGetValue(key, out var set) ? set : [];
+}
+
+/// <summary>
+/// The part of a rollup the <b>referencing</b> projection <typeparamref name="TFrom"/> sees (registered by
+/// <see cref="ProjectionRollups{TRow}.Register"/>): which referenced rows a change of a <typeparamref name="TFrom"/> row touches,
+/// and the store of the projection holding the rollup. A store implementation calls it; application code does not.
+/// </summary>
+/// <typeparam name="TFrom">The referencing row record.</typeparam>
+public abstract class RollupDependent<TFrom>
+    where TFrom : class, IProjection<TFrom>
+{
+    private protected RollupDependent()
+    {
+    }
+
+    /// <summary>The name of the projection holding the rollup.</summary>
+    public abstract string Name { get; }
+
+    /// <summary>The version of the projection holding the rollup.</summary>
+    public abstract int Version { get; }
+
+    /// <summary>
+    /// Adds to <paramref name="touched"/> the rows a change of one <typeparamref name="TFrom"/> row may change: the rows it referenced
+    /// before and after, when its reference, filter or collected value changed (nothing when none did).
+    /// </summary>
+    /// <param name="tenant">The row's tenant.</param>
+    /// <param name="before">The row before (<see langword="null"/>: created).</param>
+    /// <param name="after">The row after (<see langword="null"/>: removed).</param>
+    /// <param name="touched">The referenced rows, as (tenant, id).</param>
+    public abstract void Touched(Guid tenant, TFrom? before, TFrom? after, ISet<RowKey> touched);
+
+    /// <summary>The store of the projection holding the rollup (an <c>IReadModelStore</c> of its row record) in <paramref name="models"/>.</summary>
+    /// <param name="models">The read stores.</param>
+    /// <returns>The store.</returns>
+    public abstract object Store(IReadModels models);
+}
+
+/// <summary>The rollup descriptors' shared code over the referencing row <typeparamref name="TFrom"/>.</summary>
+/// <typeparam name="TRow">The row holding the rollup.</typeparam>
+/// <typeparam name="TFrom">The referencing row.</typeparam>
+public abstract class ProjectionRollup<TRow, TFrom> : ProjectionRollup<TRow>
+    where TRow : class, IProjection<TRow>
+    where TFrom : class, IProjection<TFrom>
+{
+    private ProjectionColumn<TFrom>? _reference;
+    private ProjectionColumn<TFrom>? _of;
+    private ProjectionColumn<TFrom>? _where;
+    private int _registered;
+
+    private protected ProjectionRollup(string member, RollupKind kind, string reference, string? of, string? where)
+        : base(member, kind, reference, of, where)
+    {
+    }
+
+    /// <inheritdoc />
+    public override string FromName => TFrom.Name;
+
+    /// <inheritdoc />
+    public override int FromVersion => TFrom.Version;
+
+    /// <inheritdoc />
+    public override string ReferenceColumn => ReferenceOf.Name;
+
+    /// <inheritdoc />
+    public override bool ReferenceIsArray => ReferenceOf.IsArray;
+
+    /// <inheritdoc />
+    public override string? OfColumn => Of is null ? null : OfIsKey ? "id" : OfOf!.Name;
+
+    /// <inheritdoc />
+    public override bool OfIsArray => OfOf?.IsArray == true;
+
+    /// <inheritdoc />
+    public override string? WhereColumn => WhereOf?.Name;
+
+    private ProjectionColumn<TFrom> ReferenceOf => _reference ??= ColumnOf(Reference)
+        ?? throw new InvalidOperationException($"'{Reference}' of {typeof(TFrom).Name} is not a column; the generator checks this (TQRY008).");
+
+    // the referencing rows' own ids: "Id" is the key, not a column
+    private bool OfIsKey => Of == "Id" && ColumnOf(Of) is null;
+
+    private ProjectionColumn<TFrom>? OfOf => Of is null || OfIsKey ? null : _of ??= ColumnOf(Of)
+        ?? throw new InvalidOperationException($"'{Of}' of {typeof(TFrom).Name} is not a column; the generator checks this (TQRY008).");
+
+    private ProjectionColumn<TFrom>? WhereOf => Where is null ? null : _where ??= ColumnOf(Where)
+        ?? throw new InvalidOperationException($"'{Where}' of {typeof(TFrom).Name} is not a column; the generator checks this (TQRY008).");
+
+    private static ProjectionColumn<TFrom>? ColumnOf(string member) => TFrom.Columns.FirstOrDefault(c => c.Member == member);
+
+    /// <inheritdoc />
+    public override ValueTask PrepareFrom(IReadModels models, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(models);
+        return models.Store<TFrom>().Prepare(cancellationToken);
+    }
+
+    internal override ValueTask<ProjectionCheckpoint> FromCheckpoint(IReadModels models, CancellationToken cancellationToken)
+        => models.Store<TFrom>().Checkpoint(cancellationToken);
+
+    internal override ValueTask<bool> FromWaitFor(IProjectionPositions positions, Persistence.GlobalPosition position, TimeSpan timeout, CancellationToken cancellationToken)
+        => positions.WaitFor<TFrom>(position, timeout, cancellationToken);
+
+    internal override RollupValues Compute(IReadModels models, IReadOnlySet<RowKey> keys)
+    {
+        var values = new RollupValues();
+        if (keys.Count == 0)
+            return values;
+        if (models.Store<TFrom>() is not InMemoryReadModelStore<TFrom> from)
+            throw new NotSupportedException($"The rollup '{Member}' of {typeof(TRow).Name} reads the rows of {typeof(TFrom).Name} from an in-memory store only.");
+        var ids = new HashSet<Guid>();
+        foreach (var row in from.Rows)
+        {
+            if (WhereOf is { } where && where.Value(row.Row) is not true)
+                continue;
+            ids.Clear();
+            References(row.Row, ids);
+            foreach (var id in ids)
+            {
+                var key = new RowKey(row.Key.Tenant, id);
+                if (!keys.Contains(key))
+                    continue;
+                if (Kind == RollupKind.Count)
+                {
+                    values.Increment(key);
+                    continue;
+                }
+                if (OfIsKey)
+                {
+                    values.Add(key, row.Key.Id);
+                    continue;
+                }
+                var value = OfOf!.Value(row.Row);
+                if (value is System.Collections.IEnumerable items and not string)
+                {
+                    foreach (var item in items)
+                        if (item is not null)
+                            values.Add(key, item);
+                }
+                else if (value is not null)
+                {
+                    values.Add(key, value);
+                }
+            }
+        }
+        return values;
+    }
+
+    // the ids a referencing row holds (Guid.Empty is none)
+    private void References(TFrom row, HashSet<Guid> into)
+    {
+        switch (ReferenceOf.Value(row))
+        {
+            case Guid id when id != Guid.Empty:
+                into.Add(id);
+                break;
+            case Guid[] ids:
+                foreach (var id in ids)
+                    if (id != Guid.Empty)
+                        into.Add(id);
+                break;
+        }
+    }
+
+    internal override void Register()
+    {
+        if (Interlocked.Exchange(ref _registered, 1) == 0)
+            ProjectionRollups<TFrom>.Add(new Dependent(this));
+    }
+
+    internal override IEnumerable<ProjectionHost> Hosts(Persistence.IEventFeed feed, IReadModels models, ProjectionOptions? options, HashSet<(string, int)> seen)
+    {
+        if (!seen.Add((TFrom.Name, TFrom.Version)))
+            yield break;
+        foreach (var copy in TFrom.Copies)
+            foreach (var host in copy.Hosts(feed, models, options, seen))
+                yield return host;
+        yield return new ProjectionHost<TFrom>(feed, models.Store<TFrom>(), options);
+    }
+
+    private static bool Same(ProjectionColumn<TFrom>? column, TFrom before, TFrom after)
+    {
+        if (column is null)
+            return true;
+        var (a, b) = (column.Value(before), column.Value(after));
+        if (a is Array x && b is Array y)
+        {
+            if (x.Length != y.Length)
+                return false;
+            for (var i = 0; i < x.Length; i++)
+                if (!Equals(x.GetValue(i), y.GetValue(i)))
+                    return false;
+            return true;
+        }
+        return Equals(a, b);
+    }
+
+    private sealed class Dependent(ProjectionRollup<TRow, TFrom> rollup) : RollupDependent<TFrom>
+    {
+        private readonly HashSet<Guid> _ids = [];
+
+        public override string Name => TRow.Name;
+
+        public override int Version => TRow.Version;
+
+        public override void Touched(Guid tenant, TFrom? before, TFrom? after, ISet<RowKey> touched)
+        {
+            ArgumentNullException.ThrowIfNull(touched);
+            if (before is not null && after is not null
+                && Same(rollup.ReferenceOf, before, after) && Same(rollup.WhereOf, before, after) && Same(rollup.OfOf, before, after))
+                return;
+            lock (_ids)
+            {
+                _ids.Clear();
+                if (before is not null)
+                    rollup.References(before, _ids);
+                if (after is not null)
+                    rollup.References(after, _ids);
+                foreach (var id in _ids)
+                    touched.Add(new RowKey(tenant, id));
+            }
+        }
+
+        public override object Store(IReadModels models)
+        {
+            ArgumentNullException.ThrowIfNull(models);
+            return models.Store<TRow>();
+        }
+    }
+}
+
+/// <summary>
+/// The generated descriptor of a count (<see cref="CountAttribute{TFrom}"/>): <c>new ProjectionCount&lt;SystemRow, ComponentRow&gt;("Components",
+/// "System", "IsActive", static r =&gt; r.Components, static (r, v) =&gt; r with { Components = v })</c>. No reflection.
+/// </summary>
+/// <typeparam name="TRow">The row holding the count.</typeparam>
+/// <typeparam name="TFrom">The referencing row.</typeparam>
+public sealed class ProjectionCount<TRow, TFrom> : ProjectionRollup<TRow, TFrom>
+    where TRow : class, IProjection<TRow>
+    where TFrom : class, IProjection<TFrom>
+{
+    private readonly Func<TRow, int> _current;
+    private readonly Func<TRow, int, TRow> _with;
+
+    /// <summary>Creates the descriptor (generated code).</summary>
+    /// <param name="member">The row member holding the count.</param>
+    /// <param name="reference">The member of <typeparamref name="TFrom"/> holding the referenced row's id.</param>
+    /// <param name="where">The <see cref="bool"/> member of <typeparamref name="TFrom"/> that filters it, or <see langword="null"/>.</param>
+    /// <param name="current">Reads the count of a row.</param>
+    /// <param name="with">Returns the row with another count.</param>
+    public ProjectionCount(string member, string reference, string? where, Func<TRow, int> current, Func<TRow, int, TRow> with)
+        : base(member, RollupKind.Count, reference, null, where)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(with);
+        _current = current;
+        _with = with;
+    }
+
+    /// <inheritdoc />
+    public override TRow Apply(RowKey key, TRow row, RollupValues values)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(values);
+        var count = checked((int)values.CountOf(key));
+        return _current(row) == count ? row : _with(row, count);
+    }
+}
+
+/// <summary>
+/// The generated descriptor of a collection (<see cref="CollectAttribute{TFrom}"/>): <c>new ProjectionCollect&lt;ComponentRow, LinkRow,
+/// Guid&gt;("NeededBy", "Target", "Source", "IsActive", static r =&gt; r.NeededBy, static (r, v) =&gt; r with { NeededBy = v })</c>.
+/// The values are distinct and sorted as PostgreSQL orders the column (<see cref="ColumnValues.Compare"/>). No reflection.
+/// </summary>
+/// <typeparam name="TRow">The row holding the collection.</typeparam>
+/// <typeparam name="TFrom">The referencing row.</typeparam>
+/// <typeparam name="TElement">The element type: <see cref="Guid"/>, <see cref="string"/>, <see cref="short"/>, <see cref="int"/> or <see cref="long"/>.</typeparam>
+public sealed class ProjectionCollect<TRow, TFrom, TElement> : ProjectionRollup<TRow, TFrom>
+    where TRow : class, IProjection<TRow>
+    where TFrom : class, IProjection<TFrom>
+{
+    private readonly Func<TRow, IReadOnlyList<TElement>?> _current;
+    private readonly Func<TRow, TElement[], TRow> _with;
+
+    /// <summary>Creates the descriptor (generated code).</summary>
+    /// <param name="member">The row member holding the collection.</param>
+    /// <param name="reference">The member of <typeparamref name="TFrom"/> holding the referenced row's id.</param>
+    /// <param name="of">The member of <typeparamref name="TFrom"/> whose values are collected (<c>Id</c>: the rows' ids).</param>
+    /// <param name="where">The <see cref="bool"/> member of <typeparamref name="TFrom"/> that filters it, or <see langword="null"/>.</param>
+    /// <param name="current">Reads the collection of a row.</param>
+    /// <param name="with">Returns the row with another collection.</param>
+    public ProjectionCollect(string member, string reference, string of, string? where, Func<TRow, IReadOnlyList<TElement>?> current, Func<TRow, TElement[], TRow> with)
+        : base(member, RollupKind.Collect, reference, of, where)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(of);
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(with);
+        _current = current;
+        _with = with;
+    }
+
+    /// <inheritdoc />
+    public override TRow Apply(RowKey key, TRow row, RollupValues values)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(values);
+        var type = Column.Type;
+        var sorted = values.ValuesOf(key).ToList();
+        sorted.Sort((a, b) => ColumnValues.Compare(type, a, b));
+        var next = new TElement[sorted.Count];
+        for (var i = 0; i < next.Length; i++)
+            next[i] = (TElement)sorted[i];
+        var current = _current(row);
+        if (current is not null && current.Count == next.Length)
+        {
+            var same = true;
+            for (var i = 0; i < next.Length && same; i++)
+                same = EqualityComparer<TElement>.Default.Equals(current[i], next[i]);
+            if (same)
+                return row;
+        }
+        return _with(row, next);
+    }
+}
+
+/// <summary>
+/// Keeps the rollups of <typeparamref name="TRow"/> (<see cref="IProjection{TRow}.Rollups"/>) and the rollups other projections
+/// compute over <typeparamref name="TRow"/> (<see cref="Dependents"/>) in step: the read stores call it when they write rows.
+/// docs/migration/queries.md §23.
+/// </summary>
+/// <typeparam name="TRow">The row record.</typeparam>
+public static class ProjectionRollups<TRow>
+    where TRow : class, IProjection<TRow>
+{
+    private static readonly Lock Gate = new();
+    private static RollupDependent<TRow>[] _dependents = [];
+
+    /// <summary>Whether <typeparamref name="TRow"/> has rollups.</summary>
+    public static bool Any => TRow.Rollups.Count > 0;
+
+    /// <summary>
+    /// The rollups of other projections over <typeparamref name="TRow"/> (registered by their <see cref="Register"/>): a write of
+    /// <typeparamref name="TRow"/> rows recomputes the rows they touch.
+    /// </summary>
+    public static IReadOnlyList<RollupDependent<TRow>> Dependents => Volatile.Read(ref _dependents);
+
+    /// <summary>Whether a write of <typeparamref name="TRow"/> rows takes part in a rollup: it has rollups, or others roll up over it.</summary>
+    public static bool Participates => Any || Dependents.Count > 0;
+
+    /// <summary>
+    /// Registers the rollups of <typeparamref name="TRow"/> at the projections they read, whose writes recompute them (idempotent).
+    /// The read stores (<see cref="InMemoryReadModels"/>, <c>NpgsqlReadModels</c>), <see cref="ProjectionHost{TRow}"/> and
+    /// <see cref="ProjectionsBuilder.Add{TRow}"/> call it: register the projection in every process that writes either side.
+    /// </summary>
+    public static void Register()
+    {
+        foreach (var rollup in TRow.Rollups)
+            rollup.Register();
+    }
+
+    internal static void Add(RollupDependent<TRow> dependent)
+    {
+        lock (Gate)
+            Volatile.Write(ref _dependents, [.. _dependents, dependent]);
+    }
+
+    /// <summary>
+    /// The rows each dependent rollup must recompute after <paramref name="changes"/> (rows of <typeparamref name="TRow"/> before and
+    /// after a write): those referenced before or after, where the reference, the filter or the collected value changed.
+    /// </summary>
+    /// <param name="changes">(tenant, row before or <see langword="null"/>, row after or <see langword="null"/>).</param>
+    /// <returns>The touched rows per dependent; dependents without touched rows are left out.</returns>
+    public static IReadOnlyList<(RollupDependent<TRow> Dependent, IReadOnlySet<RowKey> Touched)> Touched(IEnumerable<(Guid Tenant, TRow? Before, TRow? After)> changes)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        var dependents = Dependents;
+        if (dependents.Count == 0)
+            return [];
+        var list = changes as IReadOnlyCollection<(Guid Tenant, TRow? Before, TRow? After)> ?? [.. changes];
+        var result = new List<(RollupDependent<TRow>, IReadOnlySet<RowKey>)>(dependents.Count);
+        foreach (var dependent in dependents)
+        {
+            var touched = new HashSet<RowKey>();
+            foreach (var (tenant, before, after) in list)
+                dependent.Touched(tenant, before, after, touched);
+            if (touched.Count > 0)
+                result.Add((dependent, touched));
+        }
+        return result;
+    }
+
+    /// <summary>The row with every rollup set from <paramref name="values"/> (one per <see cref="IProjection{TRow}.Rollups"/>, in order); the same instance when nothing changed.</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="values">The values.</param>
+    /// <returns>The row.</returns>
+    public static Versioned<TRow> Apply(Versioned<TRow> row, IReadOnlyList<RollupValues> values)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(values);
+        var rollups = TRow.Rollups;
+        if (values.Count != rollups.Count)
+            throw new ArgumentException($"{typeof(TRow).Name} has {rollups.Count} rollups; {values.Count} values were given.", nameof(values));
+        var next = row.Row;
+        for (var i = 0; i < rollups.Count; i++)
+            next = rollups[i].Apply(row.Key, next, values[i]);
+        return ReferenceEquals(next, row.Row) ? row : row with { Row = next };
+    }
+
+    // the in-memory computation over the referencing stores
+    internal static RollupValues[] Compute(IReadModels models, IReadOnlySet<RowKey> keys)
+        => [.. TRow.Rollups.Select(r => r.Compute(models, keys))];
+
+    /// <summary>
+    /// The checkpoint a list of <typeparamref name="TRow"/> answers with (§23): <paramref name="own"/>, but
+    /// <see cref="ProjectionState.Building"/> while a projection it rolls up over is still building (its rows are incomplete, so
+    /// the rollups are; lists answer 503). Without rollups <paramref name="own"/> unchanged.
+    /// </summary>
+    /// <param name="models">The read stores.</param>
+    /// <param name="own">The projection's own checkpoint.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The checkpoint.</returns>
+    public static async ValueTask<ProjectionCheckpoint> Checkpoint(IReadModels models, ProjectionCheckpoint own, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(models);
+        if (own.State != ProjectionState.Current || !Any)
+            return own;
+        foreach (var rollup in TRow.Rollups)
+            if ((await rollup.FromCheckpoint(models, cancellationToken).ConfigureAwait(false)).State != ProjectionState.Current)
+                return own with { State = ProjectionState.Building };
+        return own;
+    }
+
+    /// <summary>
+    /// Read-your-writes for a row with rollups (§23): after the projection's own wait, waits until every projection it rolls up
+    /// over has handled <paramref name="position"/> too (a change to a referencing row reaches the rollup through that
+    /// projection's write). <see langword="true"/> at once without rollups.
+    /// </summary>
+    /// <param name="positions">The positions to wait on.</param>
+    /// <param name="position">A commit's position.</param>
+    /// <param name="timeout">The time left of the wait.</param>
+    /// <param name="time">The clock of the wait.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns><see langword="false"/> when one of them has not passed the position in time.</returns>
+    public static async ValueTask<bool> WaitForSources(IProjectionPositions positions, Persistence.GlobalPosition position, TimeSpan timeout, TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(positions);
+        ArgumentNullException.ThrowIfNull(time);
+        if (!Any || RollupWait.Nested.Value)
+            return true;
+        // one level: a rollup reads the referencing rows' own columns, never their rollups (TQRY008), and two projections may
+        // roll up over each other
+        RollupWait.Nested.Value = true;
+        var start = time.GetTimestamp();
+        var seen = new HashSet<(string, int)>();
+        foreach (var rollup in TRow.Rollups)
+        {
+            if (!seen.Add((rollup.FromName, rollup.FromVersion)))
+                continue;
+            var left = timeout - time.GetElapsedTime(start);
+            if (!await rollup.FromWaitFor(positions, position, left < TimeSpan.Zero ? TimeSpan.Zero : left, cancellationToken).ConfigureAwait(false))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>The (name, version) of every projection <typeparamref name="TRow"/> rolls up over (for a store that reads checkpoints itself).</summary>
+    public static IReadOnlyList<(string Name, int Version)> Sources => [.. TRow.Rollups.Select(static r => (r.FromName, r.FromVersion)).Distinct()];
+
+    internal static IEnumerable<ProjectionHost> Hosts(Persistence.IEventFeed feed, IReadModels models, ProjectionOptions? options, HashSet<(string, int)> seen)
+        => TRow.Rollups.SelectMany(r => r.Hosts(feed, models, options, seen));
+}
+
+/// <summary>Set while <see cref="ProjectionRollups{TRow}.WaitForSources"/> waits for the referencing projections (an async-local scope).</summary>
+internal static class RollupWait
+{
+    public static readonly AsyncLocal<bool> Nested = new();
+}

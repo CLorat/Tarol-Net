@@ -215,4 +215,84 @@ public sealed class DiagnosticTests
     public void TQRY007_a_reference_that_is_not_a_guid()
         => Message(Copy("[From<CustomerRow>(nameof(Customer), nameof(CustomerRow.Name))] public string Name { get; init; } = \"\";", "string Customer"), "TQRY007")
             .ShouldContain("the reference 'Customer' must be a Guid or Guid? column of Row");
+
+    // Tarol Atlas 07: [Count<TFrom>] and [Collect<TFrom>] (TQRY008)
+    private const string Referencing = """
+        [Projection("orders")] public sealed partial record OrderRow(Guid Id, Guid Customer, Guid? Payer, Guid[] Watchers, string Code, string? Note, int[] Tags,
+            bool IsOpen, bool? Maybe, int Lines)
+        {
+            [From<Row>(nameof(Customer), nameof(Row.Name))] public string CustomerName { get; init; } = "";
+            [Count<LineRow>(nameof(LineRow.Order))] public int Counted { get; init; }
+            public static OrderRow When(Order.Opened e, RecordedEvent r) => new(r.StreamId, default, null, [], "", null, [], true, null, 0);
+        }
+        [Projection("lines")] public sealed partial record LineRow(Guid Id, Guid Order)
+        { public static LineRow When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, default); }
+        [Projection("order-sums", Sql = true)] public sealed partial record OrderSumRow(Guid Id, Guid Customer);
+
+        """;
+
+    private static string Rollup(string member, string header = "[Projection(\"rows\")]")
+        => Referencing + header + " public sealed partial record Row(Guid Id, string Name)\n{ " + member
+           + "\n public static Row When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, \"\"); }";
+
+    [Fact]
+    public void Rollups_have_no_diagnostics()
+        => Diagnose(Rollup("""
+            [Count<OrderRow>(nameof(OrderRow.Customer), Where = nameof(OrderRow.IsOpen))] [Sort] public int Open { get; init; }
+            [Count<OrderRow>(nameof(OrderRow.Payer))] public int Paid { get; init; }
+            [Count<OrderRow>(nameof(OrderRow.Watchers))] public int Watched { get; init; }
+            [Collect<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Id))] public System.Collections.Generic.IReadOnlyList<Guid> Orders { get; init; } = [];
+            [Collect<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Note))] public string[] Notes { get; init; } = [];
+            [Collect<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Tags))] public int[] Tags { get; init; } = [];
+            """)).ShouldBeEmpty();
+
+    [Theory]
+    // the referencing projection is unknown
+    [InlineData("[Count<Order>(\"Closed\")] public int Orders { get; init; }", "Order is not a [Projection] row, so the referencing projection is unknown")]
+    [InlineData("[Count<OrderSumRow>(nameof(OrderSumRow.Customer))] public int Orders { get; init; }", "OrderSumRow is an SQL projection's row (Sql = true)")]
+    [InlineData("[Count<Row>(nameof(Row.Id))] public int Orders { get; init; }", "a row cannot roll up its own projection's rows")]
+    // the reference member is not a reference column
+    [InlineData("[Count<OrderRow>(nameof(OrderRow.Code))] public int Orders { get; init; }", "OrderRow.Code is no reference column")]
+    [InlineData("[Count<OrderRow>(nameof(OrderRow.Id))] public int Orders { get; init; }", "OrderRow.Id is no reference column")]
+    [InlineData("[Count<OrderRow>(\"Missing\")] public int Orders { get; init; }", "'Missing' is no public member of OrderRow")]
+    // the filter member is not a bool column
+    [InlineData("[Count<OrderRow>(nameof(OrderRow.Customer), Where = nameof(OrderRow.Code))] public int Orders { get; init; }", "the filter OrderRow.Code is no bool column")]
+    [InlineData("[Count<OrderRow>(nameof(OrderRow.Customer), Where = nameof(OrderRow.Maybe))] public int Orders { get; init; }", "the filter OrderRow.Maybe is no bool column")]
+    [InlineData("[Count<OrderRow>(nameof(OrderRow.Customer), Where = \"Missing\")] public int Orders { get; init; }", "the filter OrderRow.Missing is no bool column")]
+    // a rollup type is not supported
+    [InlineData("[Count<OrderRow>(nameof(OrderRow.Customer))] public long Orders { get; init; }", "the rollup type long is not supported: a count is an int member")]
+    [InlineData("[Collect<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Id))] public System.Collections.Generic.List<Guid> Orders { get; init; } = [];", "the rollup type System.Collections.Generic.List<System.Guid> is not supported")]
+    [InlineData("[Collect<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.IsOpen))] public bool[] Open { get; init; } = [];", "the rollup type bool[] is not supported")]
+    [InlineData("[Collect<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Code))] public Guid[] Codes { get; init; } = [];", "OrderRow.Code is string; a collection of System.Guid collects a column of System.Guid")]
+    [InlineData("[Collect<OrderRow>(nameof(OrderRow.Customer), \"Missing\")] public Guid[] Codes { get; init; } = [];", "'Missing' is no public member of OrderRow")]
+    // the member
+    [InlineData("[Count<OrderRow>(nameof(OrderRow.Customer))] public int Orders { get; }", "needs a public init or set accessor")]
+    [InlineData("[Count<OrderRow>(nameof(OrderRow.Customer))] [Count<OrderRow>(nameof(OrderRow.Payer))] public int Orders { get; init; }", "a member holds one rollup")]
+    // chains: a rollup over a rollup is refused
+    [InlineData("[Collect<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Counted))] public int[] Counts { get; init; } = [];", "OrderRow.Counted is itself a rollup")]
+    public void TQRY008_a_rollup_the_store_cannot_keep(string member, string message)
+        => Message(Rollup(member), "TQRY008").ShouldContain(message);
+
+    [Fact]
+    public void TQRY008_a_rollup_on_an_sql_projection()
+        => Message(Referencing + """
+            [Projection("rows", Sql = true)] public sealed partial record Row(Guid Id, string Name)
+            { [Count<OrderRow>(nameof(OrderRow.Customer))] public int Orders { get; init; } }
+            """, "TQRY008").ShouldContain("an SQL projection (Sql = true) writes its rows itself");
+
+    [Fact]
+    public void TQRY008_a_member_that_is_a_copy_and_a_rollup()
+        => Message(Rollup("""
+            [From<OrderRow>(nameof(Name), nameof(OrderRow.Lines))] [Count<OrderRow>(nameof(OrderRow.Customer))] public int Orders { get; init; }
+            """), "TQRY008").ShouldContain("the member is also a copy ([From])");
+
+    [Fact]
+    public void TQRY007_a_copy_of_a_rollup()
+        => Message(Referencing + """
+            [Projection("rows")] public sealed partial record Row(Guid Id, string Name, Guid Order)
+            {
+                [From<OrderRow>(nameof(Order), nameof(OrderRow.Counted))] public int Counted { get; init; }
+                public static Row When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, "", default);
+            }
+            """, "TQRY007").ShouldContain("OrderRow.Counted is a rollup ([Count], [Collect]); it changes without an event of OrderRow, so a copy of it would go stale");
 }

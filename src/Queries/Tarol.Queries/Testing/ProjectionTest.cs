@@ -36,15 +36,16 @@ public sealed class ProjectionTest<TRow>
         ReadModels = Models.Store<TRow>();
         Host = new ProjectionHost<TRow>(feed, ReadModels, options);
         var seen = new HashSet<(string, int)> { (TRow.Name, TRow.Version) };
-        Referenced = [.. TRow.Copies.SelectMany(c => c.Hosts(feed, Models, options, seen))];
+        Referenced = [.. TRow.Copies.SelectMany(c => c.Hosts(feed, Models, options, seen)), .. ProjectionRollups<TRow>.Hosts(feed, Models, options, seen)];
     }
 
     /// <summary>The read stores of the test: the row's and those of the projections it copies from (<see cref="FromAttribute{TFrom}"/>).</summary>
     public InMemoryReadModels Models { get; }
 
     /// <summary>
-    /// The hosts of the projections <typeparamref name="TRow"/> copies from (<see cref="FromAttribute{TFrom}"/>), referenced ones first;
-    /// <see cref="CatchUp"/> runs them before the row's host. Empty for a row without copies.
+    /// The hosts of the projections <typeparamref name="TRow"/> copies from (<see cref="FromAttribute{TFrom}"/>), referenced ones first,
+    /// then of those it rolls up over (<see cref="CountAttribute{TFrom}"/>, <see cref="CollectAttribute{TFrom}"/>);
+    /// <see cref="CatchUp"/> runs them before the row's host. Empty for a row without copies and rollups.
     /// </summary>
     public IReadOnlyList<ProjectionHost> Referenced { get; }
 
@@ -104,13 +105,24 @@ public sealed class ProjectionTest<TRow>
         return this;
     }
 
-    /// <summary>Runs the host until it has read every committed event (first the hosts of <see cref="Referenced"/>).</summary>
+    /// <summary>
+    /// Runs the host until it has read every committed event (first the hosts of <see cref="Referenced"/>), in rounds until none of
+    /// them reads more: a referenced host that copies from the row's projection is held back by it (§21) until it has caught up.
+    /// </summary>
     /// <returns>The number of feed events the row's host read.</returns>
     public async Task<long> CatchUp()
     {
-        foreach (var host in Referenced)
-            await host.CatchUp(CancellationToken.None).ConfigureAwait(false);
-        return await Host.CatchUp(CancellationToken.None).ConfigureAwait(false);
+        long total = 0;
+        while (true)
+        {
+            long round = 0;
+            foreach (var host in Referenced)
+                round += await host.CatchUp(CancellationToken.None).ConfigureAwait(false);
+            var own = await Host.CatchUp(CancellationToken.None).ConfigureAwait(false);
+            total += own;
+            if (round + own == 0)
+                return total;
+        }
     }
 
     /// <summary>The rows of <paramref name="tenant"/> (none by default), ordered by id.</summary>

@@ -39,6 +39,12 @@ A row with a `[From]` copy also gets `CREATE INDEX rm_<name>_v<n>_r<i> ON … (t
 of a referenced stream reads the rows referencing it `FOR UPDATE` and rewrites the copy column and `doc` where the value differs,
 in the batch transaction.
 
+A projection that another one rolls up over (`[Count]`, `[Collect]`, `docs/migration/queries.md` §23) through a single `Guid`
+reference gets `CREATE INDEX rm_<name>_v<n>_ref_<column> ON … (tenant, <column>)` (a list of ids uses its GIN index). Its
+batches, re-folds and deletes recompute the rolled-up rows they referenced before and after with one `SELECT … GROUP BY` per
+rollup, in their transaction, under `pg_advisory_xact_lock(hashtextextended('tarol.rollups:<table>', 0))` per rolled-up table;
+the rolled-up projection's own writes take the same lock and compute their rows' rollups from the referencing table.
+
 `NpgsqlReadModelSchema.Script<TRow>(schema)` returns the script (idempotent) for a migration tool; the host runs it under an
 advisory lock when it starts. Text columns are `COLLATE "C"` so pages sort as in memory.
 

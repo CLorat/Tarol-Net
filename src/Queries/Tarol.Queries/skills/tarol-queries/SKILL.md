@@ -3,7 +3,8 @@ name: tarol-queries
 description: >-
   Use when adding a read model over a Tarol event-sourced application: a [Projection] row record with When(event) methods (and
   Empty(RecordedEvent) for a stream whose first event varies), its ProjectionHost (AddProjections, ProjectionHosts,
-  ReadyWhenCurrent), columns copied from another projection's row ([From<TRow>]), ListQuery pages with ETag, ISqlProjection,
+  ReadyWhenCurrent), columns copied from another projection's row ([From<TRow>]; counts and lists of the rows referencing a
+  row are skill tarol-queries-rollups), ListQuery pages with ETag, ISqlProjection,
   personal data in rows, and testing with ProjectionTest; fixing TQRY001-TQRY004 and TQRY007. HTTP lists and one-row reads
   are skill tarol-list-endpoints. Do not query streams.state, read a projection inside a change, or decompile the package.
 ---
@@ -63,6 +64,8 @@ public sealed partial record ComponentRow(Guid Id, [Sort] string Name, Guid Syst
   hosted nowhere stays at the start. `ProjectionTest<ComponentRow>` hosts `SystemRow` itself.
 * Chains work (a link copying `ComponentRow.SystemName`). A cycle throws at `Add<TRow>()`.
 * An erasure or retention of a referenced stream clears the copy. Adding a `[From]` member needs a new `Version`.
+* The reverse (how many components a system has, which components need this one) is a rollup: `[Count<TRow>]`,
+  `[Collect<TRow>]`, skill `tarol-queries-rollups`. A copy of a rollup is TQRY007.
 
 ## Example
 

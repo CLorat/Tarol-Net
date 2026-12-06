@@ -104,6 +104,19 @@ public sealed partial record ListingRow(Guid Id, string Title, Guid House)
     public static ListingRow When(Listing.Listed e, RecordedEvent r) => new(r.StreamId, e.Title, e.House);
 }
 
+/// <summary>Rollups (queries.md §23): the listings of a house counted and their ids collected.</summary>
+[Projection("house-stats")]
+public sealed partial record HouseStatsRow(Guid Id, string Name)
+{
+    [Count<ListingRow>(nameof(ListingRow.House))]
+    [Sort] public int Listings { get; init; }
+
+    [Collect<ListingRow>(nameof(ListingRow.House), nameof(ListingRow.Id))]
+    public IReadOnlyList<Guid> ListingIds { get; init; } = [];
+
+    public static HouseStatsRow When(House.Founded e, RecordedEvent r) => new(r.StreamId, e.Name);
+}
+
 [JsonSerializable(typeof(Auction.Opened))]
 [JsonSerializable(typeof(Auction.BidPlaced))]
 [JsonSerializable(typeof(Auction.WasClosed))]
@@ -113,4 +126,5 @@ public sealed partial record ListingRow(Guid Id, string Title, Guid House)
 [JsonSerializable(typeof(Listing.Listed))]
 [JsonSerializable(typeof(HouseRow))]
 [JsonSerializable(typeof(ListingRow))]
+[JsonSerializable(typeof(HouseStatsRow))]
 internal sealed partial class SmokeJson : JsonSerializerContext;

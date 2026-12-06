@@ -17,7 +17,7 @@ namespace Tarol.Queries.Npgsql;
 /// transaction.
 /// </summary>
 /// <typeparam name="TRow">The row record; its type must be in the application's <c>JsonSerializerContext</c>.</typeparam>
-public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
+public sealed partial class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
     where TRow : class, IProjection<TRow>
 {
     private readonly NpgsqlDataSource? _db;
@@ -149,6 +149,7 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
                 await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
+        await PrepareRollups(cancellationToken).ConfigureAwait(false);                // §23: the referencing tables and their index
     }
 
     // the table, its upgrade and its indexes, in the caller's transaction
@@ -305,13 +306,17 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
         var copies = ProjectionCopies<TRow>.Any
             ? await ProjectionCopies<TRow>.Load(Models(), batch.Rows, batch.Referenced, cancellationToken).ConfigureAwait(false)
             : null;
-        var rows = copies is null ? batch.Rows : [.. batch.Rows.Select(copies.Apply)];
+        IReadOnlyList<Versioned<TRow>> rows = copies is null ? batch.Rows : [.. batch.Rows.Select(copies.Apply)];
+        var dependents = ProjectionRollups<TRow>.Dependents.Count > 0 && ReadModels is not null;
         var connection = await Db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
             var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             await using (transaction.ConfigureAwait(false))
             {
+                // §23: whether this batch makes the projection current (then every rollup over it is recomputed), read under the row lock
+                var became = dependents && batch.State == ProjectionState.Current
+                    && !await WasCurrent(connection, transaction, cancellationToken).ConfigureAwait(false);
                 // first: the guarded checkpoint move; its row lock makes a concurrent runner wait, then find 0 rows
                 await using (var advance = new NpgsqlCommand(_advance, connection, transaction))
                 {
@@ -325,18 +330,38 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
                 // then the notice: PostgreSQL delivers it after the commit, so a listener never sees a checkpoint before its rows
                 if (_channel is not null)
                     await CheckpointSql.Notify(connection, transaction, _channel, TRow.Name, TRow.Version, batch.To, batch.State, cancellationToken).ConfigureAwait(false);
+                // §23: the rollup lock, the rows as they were (for the dependents), this row's rollups from the referencing rows
+                if (Participates)
+                    await LockRollups(connection, transaction, cancellationToken).ConfigureAwait(false);
+                var before = dependents && rows.Count > 0
+                    ? await LoadIn([.. rows.Select(static r => r.Key)], connection, transaction, cancellationToken).ConfigureAwait(false)
+                    : null;
+                rows = await FillIn(rows, connection, transaction, cancellationToken).ConfigureAwait(false);
+                var changes = new List<(Guid, TRow?, TRow?)>();
                 if (rows.Count > 0)
                 {
                     await using var upsert = new NpgsqlCommand(_upsert, connection, transaction);
                     AddRows(upsert.Parameters, rows);
                     await upsert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                    if (before is not null)
+                        foreach (var row in rows)
+                            if (before.GetValueOrDefault(row.Key) is not { } old || old.Version < row.Version)   // the upsert's own guard
+                                changes.Add((row.Key.Tenant, before.GetValueOrDefault(row.Key)?.Row, row.Row));
                 }
                 // §21: a referenced row changed: re-copy into every row that references it, where the value differs
                 if (copies is not null && batch.Referenced.Count > 0)
                 {
                     var referencing = await Referencing(batch.Referenced, connection, transaction, cancellationToken).ConfigureAwait(false);
-                    await ReplaceIn(referencing.Select(copies.Apply).Where((r, i) => !ReferenceEquals(r, referencing[i])).ToList(), connection, transaction, cancellationToken).ConfigureAwait(false);
+                    var recopied = referencing.Select(copies.Apply).Where((r, i) => !ReferenceEquals(r, referencing[i])).ToList();
+                    await ReplaceIn(recopied, connection, transaction, cancellationToken).ConfigureAwait(false);
+                    if (dependents)
+                    {
+                        var stored = referencing.ToDictionary(static r => r.Key);
+                        changes.AddRange(recopied.Select(r => (r.Key.Tenant, (TRow?)stored[r.Key].Row, (TRow?)r.Row)));
+                    }
                 }
+                if (dependents)
+                    await Touch(changes, became, connection, transaction, cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
                 return true;
             }
@@ -349,6 +374,11 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
         ArgumentNullException.ThrowIfNull(rows);
         if (rows.Count == 0)
             return;
+        if (Participates)
+        {
+            await ReplaceWithRollups(rows, cancellationToken).ConfigureAwait(false);
+            return;
+        }
         await using var command = Db.CreateCommand(_replace);
         AddRows(command.Parameters, rows);
         try
@@ -378,6 +408,8 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
                 IReadOnlyList<Versioned<TRow>> referencing;
                 try
                 {
+                    if (Participates)
+                        await LockRollups(connection, transaction, cancellationToken).ConfigureAwait(false);
                     referencing = await Referencing(referenced, connection, transaction, cancellationToken).ConfigureAwait(false);
                 }
                 catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UndefinedTable)
@@ -386,6 +418,8 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
                 }
                 var cleared = referencing.Select(r => ProjectionCopies<TRow>.Clear(r, set)).Where((r, i) => !ReferenceEquals(r, referencing[i])).ToList();
                 await ReplaceIn(cleared, connection, transaction, cancellationToken).ConfigureAwait(false);
+                var stored = referencing.ToDictionary(static r => r.Key);
+                await Touch([.. cleared.Select(r => (r.Key.Tenant, (TRow?)stored[r.Key].Row, (TRow?)r.Row))], false, connection, transaction, cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
                 return cleared.Count;
             }
@@ -449,7 +483,7 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
     }
 
     private IReadModels Models() => ReadModels ?? throw new InvalidOperationException(
-        $"{typeof(TRow).Name} copies members of other projections' rows ([From]); create its store through NpgsqlReadModels, which reads the referenced rows.");
+        $"{typeof(TRow).Name} copies members of other projections' rows ([From]) or rolls them up ([Count], [Collect]); create its store through NpgsqlReadModels, which reads the other rows.");
 
     /// <inheritdoc />
     public async ValueTask<int> Remove(IReadOnlyCollection<RowKey> keys, CancellationToken cancellationToken)
@@ -457,6 +491,8 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
         ArgumentNullException.ThrowIfNull(keys);
         if (keys.Count == 0)
             return 0;
+        if (ProjectionRollups<TRow>.Dependents.Count > 0 && ReadModels is not null)
+            return await RemoveWithRollups("t.id = k.id", keys, cancellationToken).ConfigureAwait(false);
         await using var command = Db.CreateCommand($"DELETE FROM {Table} t USING unnest($1::uuid[], $2::uuid[]) AS k(tenant, id) WHERE t.tenant = k.tenant AND t.id = k.id");
         command.Parameters.Add(new NpgsqlParameter { Value = keys.Select(static k => k.Tenant).ToArray() });
         command.Parameters.Add(new NpgsqlParameter { Value = keys.Select(static k => k.Id).ToArray() });
@@ -478,6 +514,8 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
             return await Remove(streams, cancellationToken).ConfigureAwait(false);
         if (streams.Count == 0)
             return 0;
+        if (ProjectionRollups<TRow>.Dependents.Count > 0 && ReadModels is not null)
+            return await RemoveWithRollups("t.stream_id = k.id", streams, cancellationToken).ConfigureAwait(false);
         await using var command = Db.CreateCommand($"DELETE FROM {Table} t USING unnest($1::uuid[], $2::uuid[]) AS k(tenant, id) WHERE t.tenant = k.tenant AND t.stream_id = k.id");
         command.Parameters.Add(new NpgsqlParameter { Value = streams.Select(static k => k.Tenant).ToArray() });
         command.Parameters.Add(new NpgsqlParameter { Value = streams.Select(static k => k.Id).ToArray() });

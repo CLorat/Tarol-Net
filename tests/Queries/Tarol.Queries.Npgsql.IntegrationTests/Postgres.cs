@@ -45,7 +45,8 @@ public sealed class Postgres : IAsyncLifetime
     {
         var schema = $"q{Interlocked.Increment(ref _schemas)}_{Environment.ProcessId}";
         var codec = new EventCodec(Json).Add<Auction>().Add<Lot>().Add<LogEntry>().Add<Attendance>().Add<MedicationOrder>().Add<Kennel>()
-            .Add<SoftwareSystem>().Add<Component>().Add<Link>();
+            .Add<SoftwareSystem>().Add<Component>().Add<Link>()
+            .Add<Vendor>().Add<Estate>().Add<Service>().Add<Cable>();
         var store = new NpgsqlAggregateStore(DataSource, codec, TimeProvider.System, new NpgsqlStoreOptions { Schema = schema, NotifyFeed = notifyFeed });
         await store.EnsureSchema(default);
         return new Setup(this, store, new NpgsqlReadModels(DataSource, Json, schema, pushCheckpoints));

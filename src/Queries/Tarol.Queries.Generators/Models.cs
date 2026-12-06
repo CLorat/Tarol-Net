@@ -13,6 +13,13 @@ internal sealed record ColumnModel(string Member, string Column, string Type, st
 /// <summary>One copied member (<c>[From&lt;TFrom&gt;(reference, member)]</c>): the member, the reference member, the referenced row (fully qualified), its member, the value type and the empty value.</summary>
 internal sealed record CopyModel(string Member, string Reference, string From, string FromMember, string ValueType, string Empty);
 
+/// <summary>
+/// One rollup member (<c>[Count&lt;TFrom&gt;(reference)]</c>, <c>[Collect&lt;TFrom&gt;(reference, member)]</c>, Tarol Atlas 07): the member,
+/// the referencing row (fully qualified), its reference member, the collected member (null for a count), the filter member, and the
+/// element type of a collection.
+/// </summary>
+internal sealed record RollupModel(string Member, bool Count, string From, string Reference, string? Of, string? Where, string? Element);
+
 /// <summary>What the source is emitted from: no locations, no symbols, no bodies.</summary>
 internal sealed record ProjectionModel(
     string? Namespace,
@@ -37,6 +44,9 @@ internal sealed record ProjectionModel(
 
     /// <summary>The copied members (<c>[From&lt;TFrom&gt;]</c>, Tarol Atlas 03).</summary>
     public EquatableArray<CopyModel> Copies { get; init; } = new(ImmutableArray<CopyModel>.Empty);
+
+    /// <summary>The rollup members (<c>[Count&lt;TFrom&gt;]</c>, <c>[Collect&lt;TFrom&gt;]</c>, Tarol Atlas 07).</summary>
+    public EquatableArray<RollupModel> Rollups { get; init; } = new(ImmutableArray<RollupModel>.Empty);
 
     public string HintName => (Namespace is null ? "" : Namespace + ".") + string.Join(".", ContainingTypes.Select(static c => c.Substring(c.LastIndexOf(' ') + 1))) + (ContainingTypes.IsEmpty ? "" : ".") + Name + ".Projection.g.cs";
 }

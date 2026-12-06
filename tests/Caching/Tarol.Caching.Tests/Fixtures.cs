@@ -35,6 +35,7 @@ public sealed partial record AuctionRow(Guid Id, string Title, string Seller, [S
 }
 
 [JsonSerializable(typeof(AuctionRow))]
+[JsonSerializable(typeof(TeamRow))]
 public sealed partial class CachingJson : JsonSerializerContext;
 
 /// <summary>The read stores, a counting decorator under the cache, and a writer that moves the checkpoint batch by batch.</summary>

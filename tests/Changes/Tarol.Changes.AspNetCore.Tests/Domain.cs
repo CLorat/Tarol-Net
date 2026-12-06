@@ -232,6 +232,7 @@ public sealed record BidPlacedV1(Guid Auction, decimal Amount, DateTimeOffset At
 [JsonSerializable(typeof(HouseView))]
 [JsonSerializable(typeof(HouseSeasonView))]
 [JsonSerializable(typeof(HouseRow)), JsonSerializable(typeof(CloseAuctionByLink)), JsonSerializable(typeof(AuctionWordsRow))]
+[JsonSerializable(typeof(BidRow)), JsonSerializable(typeof(AuctionBidsRow))]
 [JsonSerializable(typeof(HouseGreeting))]
 [JsonSerializable(typeof(HouseLedger))]
 [JsonSerializable(typeof(Shelf.Started))]
