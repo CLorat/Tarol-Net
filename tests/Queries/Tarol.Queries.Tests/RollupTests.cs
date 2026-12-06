@@ -381,6 +381,23 @@ public sealed class RollupTests
     }
 
     [Fact]
+    public async Task A_pages_ETag_changes_with_a_rollup_and_not_without_a_change()
+    {
+        var test = ProjectionTest<PlatformRow>.Create();
+        var shop = global::Tarol.Queries.Tests.Platform.Create("Webshop");
+        test.Given(shop, A);
+        await test.CatchUp();
+        var before = (await test.Search(Query(A))).GetValueOrThrow().ETag;
+        (await test.Search(Query(A))).GetValueOrThrow().ETag.ShouldBe(before);
+
+        test.Given(global::Tarol.Queries.Tests.Part.Add("api", shop.Id.Value, "go 1"), A);         // the platform's stream is unchanged
+        await test.CatchUp();
+
+        test.Row(shop.Id.Value, A).ShouldNotBeNull().Parts.ShouldBe(1);
+        (await test.Search(Query(A))).GetValueOrThrow().ETag.ShouldNotBe(before);
+    }
+
+    [Fact]
     public async Task A_store_that_cannot_read_the_referencing_rows_is_refused()
     {
         var host = new ProjectionHost<PlatformRow>(new InMemoryAggregateStore(TimeProvider.System), new InMemoryReadModelStore<PlatformRow>());

@@ -161,10 +161,14 @@ public sealed class CopyTests
         test.Given(api, A).Given(ui, A).Given(crmApi, A);
         await test.CatchUp();
         test.Rows(A).Select(r => (r.Name, r.SystemName)).ShouldBe([("shop-api", "Webshop"), ("shop-ui", "Webshop"), ("crm-api", "CRM")], ignoreOrder: true);
+        var before = (await test.Search(Query(A))).GetValueOrThrow().ETag;
 
         shop.Rename("Online shop").IsSuccess.ShouldBeTrue();
         test.Given(shop, A);
         await test.CatchUp();
+
+        // the components' streams did not change, their rows did: the page's ETag hashes the copied column too
+        (await test.Search(Query(A))).GetValueOrThrow().ETag.ShouldNotBe(before);
 
         test.Row(api.Id.Value, A).ShouldNotBeNull().SystemName.ShouldBe("Online shop");
         test.Row(ui.Id.Value, A).ShouldNotBeNull().SystemName.ShouldBe("Online shop");
