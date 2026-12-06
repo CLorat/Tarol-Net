@@ -99,6 +99,7 @@ Tarol.Changes.AspNetCore.EndpointModule.Equals(Tarol.Changes.AspNetCore.Endpoint
 Tarol.Changes.AspNetCore.EndpointModule.Map.get -> System.Func<Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!, string?, Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!>!
 Tarol.Changes.AspNetCore.EndpointModule.Map.init -> void
 Tarol.Changes.AspNetCore.EndpointsTarolBuilderExtensions
+Tarol.Changes.AspNetCore.FindingsEndpoints
 Tarol.Changes.AspNetCore.FromClaimAttribute
 Tarol.Changes.AspNetCore.FromClaimAttribute.FromClaimAttribute(string! type) -> void
 Tarol.Changes.AspNetCore.FromClaimAttribute.Type.get -> string!
@@ -106,6 +107,8 @@ Tarol.Changes.AspNetCore.ICapabilityCheck
 Tarol.Changes.AspNetCore.ICapabilityCheck.Check(Tarol.Changes.AspNetCore.CapabilityRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Kernel.Actor!>>
 Tarol.Changes.AspNetCore.IDeviceGate
 Tarol.Changes.AspNetCore.IDeviceGate.IsActive(string! device, System.Security.Claims.ClaimsPrincipal! user, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Changes.AspNetCore.IFindingScope<TAggregate>
+Tarol.Changes.AspNetCore.IFindingScope<TAggregate>.Scope(Tarol.Changes.ChangeContext context, System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ListScope!>
 Tarol.Changes.AspNetCore.IListScope<TQuery>
 Tarol.Changes.AspNetCore.IListScope<TQuery>.Scope(Tarol.Changes.ChangeContext context, System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ListScope!>
 Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>
@@ -142,6 +145,12 @@ Tarol.Changes.AspNetCore.QueryParameter.Description.init -> void
 Tarol.Changes.AspNetCore.QueryParameter.Equals(Tarol.Changes.AspNetCore.QueryParameter? other) -> bool
 Tarol.Changes.AspNetCore.QueryParameter.Kind.get -> string!
 Tarol.Changes.AspNetCore.QueryParameter.Kind.init -> void
+Tarol.Changes.AspNetCore.QueryParameter.MaxItems.get -> int?
+Tarol.Changes.AspNetCore.QueryParameter.MaxItems.init -> void
+Tarol.Changes.AspNetCore.QueryParameter.Maximum.get -> long?
+Tarol.Changes.AspNetCore.QueryParameter.Maximum.init -> void
+Tarol.Changes.AspNetCore.QueryParameter.Minimum.get -> long?
+Tarol.Changes.AspNetCore.QueryParameter.Minimum.init -> void
 Tarol.Changes.AspNetCore.QueryParameter.Multiple.get -> bool
 Tarol.Changes.AspNetCore.QueryParameter.Multiple.init -> void
 Tarol.Changes.AspNetCore.QueryParameter.Name.get -> string!
@@ -328,6 +337,7 @@ static Tarol.Changes.AspNetCore.DeviceGateExtensions.UseDeviceGate(this Microsof
 static Tarol.Changes.AspNetCore.EndpointModule.operator !=(Tarol.Changes.AspNetCore.EndpointModule? left, Tarol.Changes.AspNetCore.EndpointModule? right) -> bool
 static Tarol.Changes.AspNetCore.EndpointModule.operator ==(Tarol.Changes.AspNetCore.EndpointModule? left, Tarol.Changes.AspNetCore.EndpointModule? right) -> bool
 static Tarol.Changes.AspNetCore.EndpointsTarolBuilderExtensions.AddEndpoints(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Changes.AspNetCore.ChangeEndpointOptions!>? configure = null) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Changes.AspNetCore.FindingsEndpoints.MapTarolFindings(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern = "/findings", string? policy = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
 static Tarol.Changes.AspNetCore.MeEndpoint.MapTarolMe(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern = "/me") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
 static Tarol.Changes.AspNetCore.ModuleEndpointExtensions.ConfigureOpenApi(this System.Collections.Generic.IEnumerable<Tarol.Persistence.TarolModule!>! modules, object! openApiOptions) -> void
 static Tarol.Changes.AspNetCore.ModuleEndpointExtensions.MapModules(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! app, System.Func<Tarol.Persistence.TarolModule!, string?>? names = null) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
