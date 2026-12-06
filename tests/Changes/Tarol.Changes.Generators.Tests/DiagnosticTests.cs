@@ -85,7 +85,7 @@ public sealed class DiagnosticTests
         => Message("""
             public sealed partial record Close(Id<Order> Order, [Read] string Customer) : IChange<Order>
             { public Result Execute(Order o, ChangeContext c) => o.Close(); }
-            """, "TCHG004").ShouldBe("[Read] on 'Customer' of 'Close': it is not an Id<X> of an aggregate");
+            """, "TCHG004").ShouldBe("[Read] on 'Customer' of 'Close': it is not an Id<X> or an Option<Id<X>> of an aggregate");
 
     [Fact]
     public void TCHG004_read_of_the_own_target_only_when_no_other_member_is_the_target()

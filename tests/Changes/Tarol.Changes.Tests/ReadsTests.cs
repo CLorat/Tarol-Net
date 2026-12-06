@@ -1,4 +1,5 @@
 using Tarol.Kernel;
+using Tarol.Options;
 using Tarol.Primitives;
 using Tarol.Results;
 using Tarol.StronglyTypedId;
@@ -97,6 +98,13 @@ public sealed partial record LinkSibling(Id<Kid> Kid, [property: Read] Id<Kid> S
         => context.Read<Kid>(nameof(Sibling)).Vaccinated && !context.TryRead(out Occupancy? _) ? Result.Success() : Error.Conflict("Kid.Unexpected");
 }
 
+/// <summary>N-21: an optional reference: no group reads nothing, a group must exist.</summary>
+public sealed partial record JoinGroup(Id<Kid> Kid, [property: Read] Option<Id<Occupancy>> Group) : IChange<Kid>
+{
+    public Result Execute(Kid kid, ChangeContext context)
+        => context.TryRead(out Occupancy? group) && group.Taken > 1 ? Error.Conflict("Kid.GroupFull") : Result.Success();
+}
+
 internal static class RefusalExtensions
 {
     public static Violation? Refused(this Result<ChangeOutcome> result) => result.TryGetValue(out Violation? violation) ? violation : null;
@@ -157,5 +165,18 @@ public sealed class ReadsTests
         (await test.When(new LinkSibling((Id<Kid>)kid, (Id<Kid>)sibling, (Id<Occupancy>)Guid.CreateVersion7()))).Result.IsSuccess.ShouldBeTrue();
         (await test.When(new LinkSibling((Id<Kid>)kid, (Id<Kid>)Guid.CreateVersion7(), (Id<Occupancy>)Guid.CreateVersion7()))).Result
             .Refused().ShouldBe(Error.UnprocessableEntity("Kid.NotFound", "Sibling"));
+    }
+
+    [Fact]
+    public async Task An_optional_reference_reads_nothing_when_absent_and_must_exist_when_given()
+    {
+        var (test, kid) = Given();
+        var full = Guid.CreateVersion7();
+        test.Given(Occupancy.Count(full, taken: 2));
+
+        (await test.When(new JoinGroup((Id<Kid>)kid, Option.None))).Result.IsSuccess.ShouldBeTrue();
+        (await test.When(new JoinGroup((Id<Kid>)kid, (Id<Occupancy>)full))).Result.Refused().ShouldBe(Error.Conflict("Kid.GroupFull"));
+        (await test.When(new JoinGroup((Id<Kid>)kid, (Id<Occupancy>)Guid.CreateVersion7()))).Result
+            .Refused().ShouldBe(Error.UnprocessableEntity("Occupancy.NotFound", "Group"));
     }
 }

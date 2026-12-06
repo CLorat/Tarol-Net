@@ -6,6 +6,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `[Read]` on an optional reference, `Option<Id<X>>` (N-21 from Tarol-Language): none reads nothing and
+  `context.TryRead<X>(out var x)` answers `false`; an id is loaded like a required one, so a missing X is 422 `X.NotFound`
+  unless `[Read(Optional = true)]`. Before, TCHG004 refused the member, so an optional reference could not be checked. Found by
+  Tarol-Atlas (a link's account, a system's vendor). TCHG004's text now says "an Id<X> or an Option<Id<X>>".
+
 ### Fixed
 
 * OpenAPI: a list of ids (`IReadOnlyList<Id<X>>`, `Id<X>[]`) in an input, a view or a row describes its items (`string`,

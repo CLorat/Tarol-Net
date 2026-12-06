@@ -60,6 +60,15 @@ internal static class Emitter
                     sb.Append(body).Append("    else if (!(await reader.Load(__id").Append(n).Append(", context, cancellationToken)).TryGetValue(out ")
                         .Append(read.Aggregate).Append("? __read").Append(n).Append("))\n");
                 }
+                else if (read.Maybe)
+                {
+                    // N-21: an Option<Id<X>> with no id reads nothing; with one, X must exist unless Optional
+                    sb.Append(body).Append("    if (!").Append(read.IdExpression).Append(".TryGetValue(out ").Append("global::Tarol.StronglyTypedId.Id<").Append(read.Aggregate)
+                        .Append("> __id").Append(n).Append("))\n");
+                    sb.Append(body).Append("        { }\n");
+                    sb.Append(body).Append("    else if (!(await reader.Load(__id").Append(n).Append(", context, cancellationToken)).TryGetValue(out ")
+                        .Append(read.Aggregate).Append("? __read").Append(n).Append("))\n");
+                }
                 else
                 {
                     sb.Append(body).Append("    if (!(await reader.Load(").Append(read.IdExpression).Append(", context, cancellationToken)).TryGetValue(out ")

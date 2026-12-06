@@ -9,6 +9,9 @@ namespace Tarol.Changes;
 /// On an <c>Id&lt;X&gt;</c> member of a change: the pipeline loads that aggregate read-only before <c>Execute</c> and
 /// passes it in <see cref="ChangeContext.Read{T}()"/>. A missing one is <c>Error.UnprocessableEntity("X.NotFound")</c>
 /// (422: the input refers to something that does not exist). It is never written; a rule across two aggregates is a saga.
+/// On an <c>Option&lt;Id&lt;X&gt;&gt;</c> member (an optional reference, N-21): none reads nothing and
+/// <c>context.TryRead&lt;X&gt;(out var x)</c> answers <see langword="false"/>; an id is loaded like a required one, so a missing
+/// aggregate is still 422 unless <see cref="Optional"/>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Parameter | AttributeTargets.Property, Inherited = false)]
 public sealed class ReadAttribute : Attribute

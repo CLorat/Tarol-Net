@@ -28,7 +28,8 @@ description: >-
    Load or start → the aggregate implements `IStartable<T>` (`static T Start(Id<T> id, ChangeContext c)`), the change
    `IOrStart<T>`: a missing target is started, the answer is 201 `{id, version}` (`ChangeOutcome.Created`), and its view before
    the first event shows the started state (ETag `"0"`). Ids from business keys: `Id<T>.Derive("scope", parts…)`. Another aggregate, read-only, for the decision → a `[Read] Id<X>` member and
-   `context.Read<X>()` (missing → 422 `X.NotFound`; `[Read(Optional = true)]` + `context.TryRead(out X? x)`). Without an
+   `context.Read<X>()` (missing → 422 `X.NotFound`; `[Read(Optional = true)]` + `context.TryRead(out X? x)`). An optional
+   reference is `[Read] Option<Id<X>>`: none reads nothing, an id must exist; read it with `context.TryRead(out X? x)`. Without an
    input member: `[Reads<X>]` on the change for a `[PerTenant]` X, `[Reads<X>(SameIdAs = nameof(Member))]` for the X under
    the same Guid (`Optional = true` allowed). Never implement `IHasReads` yourself (TCHG013). A `[Read]` of the target's
    type is fine next to the target member (a sibling). A rule that must *change* two aggregates is a saga, not a change.
