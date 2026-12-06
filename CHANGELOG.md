@@ -6,46 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-* `Tarol.Queries`: findings (Tarol-Language 06): `FindingRule<TRow, TAggregate>` (a finding as the filters and ranges of a list
-  query over a projection row, with `today` as a parameter), `FindingRegistry`, `AddFindings`, `IFindings` / `Findings`,
-  `FindingsQuery`, `FindingsPage`, `Finding`, `FindingSeverity`, `FindingClock`, `FindingValues`, `IFindingAccess`; the
-  skill `tarol-findings`. Strict range bounds `RangeBound.Above` (>) and `RangeBound.Below` (<) in both read stores, and
-  `RangeBounds` (operator and test, one place for both); `FindingAccess.All` and `ProjectionTest<TRow>.Findings` for tests.
-  Upgrade: additive; an existing `RangeFilter` answers as before.
-* `Tarol.Changes.AspNetCore`: `MapTarolFindings` (`GET /findings`: the findings the caller may read, filtered by code,
-  severity, aggregate and id, a list's edge and OpenAPI with the codes as an enum) and `IFindingScope<TAggregate>`.
-* `Tarol.Audit`: the OpenAPI document publishes `MapAudit`'s bounds: `maxItems: 100` on the `target` array
-  (`AuditQuery.MaxTargets`) and `minimum: 1`, `maximum: 200` on `limit` (`AuditQuery.MaxLimit`); they were only in the
-  descriptions (Tarol-Svelte BC-27).
-* `Tarol.Changes.AspNetCore`: `QueryParameter.MaxItems`, `Minimum` and `Maximum`, emitted as `maxItems`, `minimum` and
-  `maximum` in a list entry's query parameter; `null` (the default) emits nothing.
-* Rollup columns in `Tarol.Queries` (Tarol Atlas 07): `[Count<TRow>(reference)]` and `[Collect<TRow>(reference, member)]`
-  on a projection row hold the number of rows of another projection whose reference column (a `Guid` or a list of ids)
-  holds this row's id, or the distinct, sorted values of one of their columns, optionally filtered by a `bool` column
-  (`Where`). Generated descriptors, no reflection, AOT-clean. Kept in step in the writing batch and transaction by either
-  projection's writes (in memory and in PostgreSQL, under an advisory lock per rolled-up table); filterable, sortable and in
-  the OpenAPI document like any column. Rebuild and ordering rules: `docs/migration/queries.md` §23.
-* TQRY008: a rollup the store cannot keep in step. TQRY007 also refuses a copy of a rollup.
-* `ProjectionRollups<TRow>.WaitForSources` and the rollup descriptor types for generated code and stores.
-
-### Changed
-
-* `Tarol.Audit`: in the OpenAPI document, `MapAudit`'s `target` parameter is an array of UUIDs (form, exploded), as the endpoint
-  reads it (up to `AuditQuery.MaxTargets`); it was one `uuid`, so a generated client could pass only one target. Upgrade: a
-  regenerated client types `target` as an array (Tarol-Atlas request Net 05, item 1).
-* A list of a row with rollups answers 503 while a projection it rolls up over builds; `IProjectionPositions.WaitFor`
-  (`Tarol-Read-After`) waits for those projections too.
-* A page's ETag of a row with copies or rollups hashes those columns' values: before, a rename re-copied into the rows left
-  the ETag unchanged and `If-None-Match` answered 304 with the old value. A row read (`IRowQuery`) of such a row never
-  answers 304 (its ETag stays the stream's version).
-* `Tarol.Caching` does not cache pages of a row with rollups.
-* `ProjectionTest<TRow>.CatchUp` runs the hosts in rounds until none reads more, and hosts the projections the row rolls up
-  over.
-* PostgreSQL: the re-fold, delete and retention paths of a projection with rollups, or that one rolls up over, run in one
-  transaction with the recompute; such a projection's table gets an index `rm_<name>_v<n>_ref_<column>` (additive).
-
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
@@ -70,7 +30,52 @@ reference columns (`[From<TRow>]`, TQRY007), set filters from repeated query key
 (98 diagnostics), and the change log's lifecycle rows, OpenAPI description and several targets per query (upgrade: additive, no
 schema change; a same-assembly JSON context with value objects now warns, a `MapAudit` read answers 503 while the log's version
 builds, a repeated `target` now lists every value)). `0.1.0-preview.14` reads optional references (`[Read] Option<Id<X>>`) and
-describes the items of a list of ids in the OpenAPI document (upgrade: additive, no schema change).
+describes the items of a list of ids in the OpenAPI document (upgrade: additive, no schema change). `0.1.0-preview.15` adds findings (`GET /findings`,
+`tarol-findings`) and rollup columns (`[Count]`, `[Collect]`, TQRY008; 99 diagnostics), and publishes the change log's
+`target` as an array with its bounds (upgrade: additive; a projection with rollups, or one that is rolled up over, gets an
+index on its reference column when it is created, and a page of a row with copies or rollups gets a new ETag once).
+
+### In 0.1.0-preview.15: findings (Tarol-Language 06), rollup columns (Tarol Atlas 07), the change log's targets
+
+#### Added
+
+* `Tarol.Queries`: findings (Tarol-Language 06): `FindingRule<TRow, TAggregate>` (a finding as the filters and ranges of a list
+  query over a projection row, with `today` as a parameter), `FindingRegistry`, `AddFindings`, `IFindings` / `Findings`,
+  `FindingsQuery`, `FindingsPage`, `Finding`, `FindingSeverity`, `FindingClock`, `FindingValues`, `IFindingAccess`; the
+  skill `tarol-findings`. Strict range bounds `RangeBound.Above` (>) and `RangeBound.Below` (<) in both read stores, and
+  `RangeBounds` (operator and test, one place for both); `FindingAccess.All` and `ProjectionTest<TRow>.Findings` for tests.
+  Upgrade: additive; an existing `RangeFilter` answers as before.
+* `Tarol.Changes.AspNetCore`: `MapTarolFindings` (`GET /findings`: the findings the caller may read, filtered by code,
+  severity, aggregate and id, a list's edge and OpenAPI with the codes as an enum) and `IFindingScope<TAggregate>`.
+* `Tarol.Audit`: the OpenAPI document publishes `MapAudit`'s bounds: `maxItems: 100` on the `target` array
+  (`AuditQuery.MaxTargets`) and `minimum: 1`, `maximum: 200` on `limit` (`AuditQuery.MaxLimit`); they were only in the
+  descriptions (Tarol-Svelte BC-27).
+* `Tarol.Changes.AspNetCore`: `QueryParameter.MaxItems`, `Minimum` and `Maximum`, emitted as `maxItems`, `minimum` and
+  `maximum` in a list entry's query parameter; `null` (the default) emits nothing.
+* Rollup columns in `Tarol.Queries` (Tarol Atlas 07): `[Count<TRow>(reference)]` and `[Collect<TRow>(reference, member)]`
+  on a projection row hold the number of rows of another projection whose reference column (a `Guid` or a list of ids)
+  holds this row's id, or the distinct, sorted values of one of their columns, optionally filtered by a `bool` column
+  (`Where`). Generated descriptors, no reflection, AOT-clean. Kept in step in the writing batch and transaction by either
+  projection's writes (in memory and in PostgreSQL, under an advisory lock per rolled-up table); filterable, sortable and in
+  the OpenAPI document like any column. Rebuild and ordering rules: `docs/migration/queries.md` §23.
+* TQRY008: a rollup the store cannot keep in step. TQRY007 also refuses a copy of a rollup.
+* `ProjectionRollups<TRow>.WaitForSources` and the rollup descriptor types for generated code and stores.
+
+#### Changed
+
+* `Tarol.Audit`: in the OpenAPI document, `MapAudit`'s `target` parameter is an array of UUIDs (form, exploded), as the endpoint
+  reads it (up to `AuditQuery.MaxTargets`); it was one `uuid`, so a generated client could pass only one target. Upgrade: a
+  regenerated client types `target` as an array (Tarol-Atlas request Net 05, item 1).
+* A list of a row with rollups answers 503 while a projection it rolls up over builds; `IProjectionPositions.WaitFor`
+  (`Tarol-Read-After`) waits for those projections too.
+* A page's ETag of a row with copies or rollups hashes those columns' values: before, a rename re-copied into the rows left
+  the ETag unchanged and `If-None-Match` answered 304 with the old value. A row read (`IRowQuery`) of such a row never
+  answers 304 (its ETag stays the stream's version).
+* `Tarol.Caching` does not cache pages of a row with rollups.
+* `ProjectionTest<TRow>.CatchUp` runs the hosts in rounds until none reads more, and hosts the projections the row rolls up
+  over.
+* PostgreSQL: the re-fold, delete and retention paths of a projection with rollups, or that one rolls up over, run in one
+  transaction with the recompute; such a projection's table gets an index `rm_<name>_v<n>_ref_<column>` (additive).
 
 ### In 0.1.0-preview.14: Tarol-Language N-21, Tarol Atlas's list-of-ids items
 

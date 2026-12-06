@@ -215,7 +215,17 @@ public sealed class NpgsqlReadModelTests(Postgres postgres)
         await setup.Seed(9, TenantA);
         var crashing = new ProjectionHost<AuctionRow>(setup.Store, new CrashingStore(setup.ReadModels.Store<AuctionRow>()));
 
-        await Should.ThrowAsync<InvalidOperationException>(() => crashing.CatchUp(Ct));
+        // The feed shows a commit once no older transaction is open (pg_snapshot_xmin); while a parallel test holds one, a
+        // batch reads nothing and writes no row, so retry like Setup.CatchUp until the events arrive and the write crashes.
+        await Should.ThrowAsync<InvalidOperationException>(async () =>
+        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (waited.Elapsed < TimeSpan.FromSeconds(60))
+            {
+                await crashing.CatchUp(Ct);
+                await Task.Delay(20, Ct);
+            }
+        });
         (await postgres.Scalar($"SELECT count(*) FROM {setup.Schema}.rm_auction_list_v1")).ShouldBe(0L);
 
         await setup.CatchUp(setup.Host<AuctionRow>());

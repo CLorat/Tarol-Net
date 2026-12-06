@@ -1,11 +1,1 @@
 #nullable enable
-Tarol.Changes.AspNetCore.FindingsEndpoints
-Tarol.Changes.AspNetCore.IFindingScope<TAggregate>
-Tarol.Changes.AspNetCore.IFindingScope<TAggregate>.Scope(Tarol.Changes.ChangeContext context, System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ListScope!>
-Tarol.Changes.AspNetCore.QueryParameter.MaxItems.get -> int?
-Tarol.Changes.AspNetCore.QueryParameter.MaxItems.init -> void
-Tarol.Changes.AspNetCore.QueryParameter.Maximum.get -> long?
-Tarol.Changes.AspNetCore.QueryParameter.Maximum.init -> void
-Tarol.Changes.AspNetCore.QueryParameter.Minimum.get -> long?
-Tarol.Changes.AspNetCore.QueryParameter.Minimum.init -> void
-static Tarol.Changes.AspNetCore.FindingsEndpoints.MapTarolFindings(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern = "/findings", string? policy = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
