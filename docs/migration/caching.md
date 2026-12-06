@@ -705,3 +705,14 @@ clears the tenant again after its `Put`, so no such page stays behind. A cache o
 before.
 
 Test: `CachedReadModelsTests.A_replace_during_the_search_does_not_leave_the_page_read_before_it_cached` (fails without the fix).
+
+## 19. Rows with rollups are not cached (Tarol Atlas 07, 2026-12-06)
+
+**Behaviour change.** A row with rollup columns (`[Count<TFrom>]`, `[Collect<TFrom>]`, [queries.md §23](queries.md)) changes in
+the batches of the projections it rolls up over; those batches do not move the row projection's own checkpoint, which is the
+page cache's stamp. `CachedReadModels` therefore passes every `Search` of such a row to the store and caches nothing for it;
+other rows are cached as before. A later step could stamp those pages with the positions of the projections rolled up over too.
+
+Test: `RollupCacheTests.A_list_with_rollups_is_read_from_the_store_every_time` (served the stale count 0 without the change
+**[verified]**).
+

@@ -32,6 +32,7 @@ public sealed class ProjectionHost<TRow> : ProjectionHost
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
+        ProjectionRollups<TRow>.Register();                                         // §23: the referencing writes recompute its rollups
     }
 
     /// <summary>The read store.</summary>
@@ -47,6 +48,9 @@ public sealed class ProjectionHost<TRow> : ProjectionHost
         if (ProjectionCopies<TRow>.Any && _store.ReadModels is null)
             throw new InvalidOperationException($"{typeof(TRow).Name} copies members of other projections' rows ([From]); its store must come from IReadModels "
                 + "(UseInMemoryReadModels, UseNpgsqlReadModels), which reads the referenced rows.");
+        if (ProjectionRollups<TRow>.Any && _store.ReadModels is null)
+            throw new InvalidOperationException($"{typeof(TRow).Name} rolls up the rows of other projections ([Count], [Collect]); its store must come from IReadModels "
+                + "(UseInMemoryReadModels, UseNpgsqlReadModels), which reads the referencing rows.");
         return _store.Prepare(cancellationToken);
     }
 

@@ -373,7 +373,8 @@ public sealed partial class ChangeEndpoints
         }
         var etag = "\"" + found.Version.ToString(CultureInfo.InvariantCulture) + "\"";
         http.Response.Headers.ETag = etag;
-        if (EntityTags.Matches(http.Request.Headers.IfNoneMatch, etag))
+        // the tag is the stream's version; copied and rolled-up columns (queries.md §21, §23) change without one: never 304 then
+        if (!ProjectionCopies<TRow>.Any && !ProjectionRollups<TRow>.Any && EntityTags.Matches(http.Request.Headers.IfNoneMatch, etag))
         {
             http.Response.StatusCode = StatusCodes.Status304NotModified;
             return;

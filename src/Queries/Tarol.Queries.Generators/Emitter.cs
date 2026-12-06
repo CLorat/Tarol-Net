@@ -71,6 +71,27 @@ internal static class Emitter
                 .Append(".Copies => __TarolCopies;\n\n");
         }
 
+        if (!model.Rollups.IsEmpty)
+        {
+            var rollup = "global::Tarol.Queries.ProjectionRollup<" + row;
+            sb.Append(b).Append("private static readonly ").Append(rollup).Append(">[] __TarolRollups =\n").Append(b).Append("[\n");
+            foreach (var r in model.Rollups)
+            {
+                sb.Append(b).Append("    new global::Tarol.Queries.");
+                if (r.Count)
+                    sb.Append("ProjectionCount<").Append(row).Append(", ").Append(r.From).Append(">(").Append(Literal(r.Member)).Append(", ").Append(Literal(r.Reference));
+                else
+                    sb.Append("ProjectionCollect<").Append(row).Append(", ").Append(r.From).Append(", ").Append(r.Element).Append(">(")
+                        .Append(Literal(r.Member)).Append(", ").Append(Literal(r.Reference)).Append(", ").Append(Literal(r.Of!));
+                sb.Append(", ").Append(r.Where is null ? "null" : Literal(r.Where))
+                    .Append(", static r => r.").Append(r.Member)
+                    .Append(", static (r, v) => r with { ").Append(r.Member).Append(" = v }),\n");
+            }
+            sb.Append(b).Append("];\n\n");
+            sb.Append(b).Append("static global::System.Collections.Generic.IReadOnlyList<").Append(rollup).Append(">> ").Append(face)
+                .Append(".Rollups => __TarolRollups;\n\n");
+        }
+
         sb.Append(b).Append("static ").Append(row).Append("? ").Append(face).Append(".Apply(").Append(row)
             .Append("? row, global::Tarol.Primitives.RecordedEvent recorded) => (row, recorded.Event.Event) switch\n");
         sb.Append(b).Append("{\n");

@@ -79,6 +79,20 @@ var byHouse = await listings.Search(new ListQuery(Guid.Empty) { Sort = "house_na
 Check("a copied column follows a rename and sorts ([From])", filledLater && listings.Row(vase.Id.Value)?.HouseName == "Dorotheum Wien"
     && byHouse.TryGetValue(out Page<ListingRow>? houses) && houses.Items.Select(r => r.HouseName).SequenceEqual(["Bonhams", "Dorotheum Wien"]));
 
+// [Count], [Collect]: rollups over the listings, kept in step when a listing is written; ProjectionTest hosts the listings
+var stats = ProjectionTest<HouseStatsRow>.Create();
+var sothebys = House.Found("Sotheby's", start);
+var christies = House.Found("Christie's", start);
+var clock = Listing.List("Clock", sothebys.Id.Value, start);
+var chair = Listing.List("Chair", sothebys.Id.Value, start);
+stats.Given(clock).Given(sothebys).Given(christies).Given(chair);
+await stats.CatchUp();
+var byListings = await stats.Search(new ListQuery(Guid.Empty) { Sort = "listings", Descending = true });
+Check("a count and collected ids over the referencing rows sort ([Count], [Collect])",
+    stats.Row(sothebys.Id.Value) is { Listings: 2 } counted && counted.ListingIds.Order().SequenceEqual(new[] { clock.Id.Value, chair.Id.Value }.Order())
+    && stats.Row(christies.Id.Value) is { Listings: 0, ListingIds.Count: 0 }
+    && byListings.TryGetValue(out Page<HouseStatsRow>? ranked) && ranked.Items.Select(r => r.Listings).SequenceEqual([2, 0]));
+
 // the hosted service with DI, read-your-writes through IProjectionPositions
 var json = new JsonSerializerOptions { TypeInfoResolver = SmokeJson.Default };
 var services = new ServiceCollection();

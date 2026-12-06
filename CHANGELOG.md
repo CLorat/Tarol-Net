@@ -13,12 +13,30 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   descriptions (Tarol-Svelte BC-27).
 * `Tarol.Changes.AspNetCore`: `QueryParameter.MaxItems`, `Minimum` and `Maximum`, emitted as `maxItems`, `minimum` and
   `maximum` in a list entry's query parameter; `null` (the default) emits nothing.
+* Rollup columns in `Tarol.Queries` (Tarol Atlas 07): `[Count<TRow>(reference)]` and `[Collect<TRow>(reference, member)]`
+  on a projection row hold the number of rows of another projection whose reference column (a `Guid` or a list of ids)
+  holds this row's id, or the distinct, sorted values of one of their columns, optionally filtered by a `bool` column
+  (`Where`). Generated descriptors, no reflection, AOT-clean. Kept in step in the writing batch and transaction by either
+  projection's writes (in memory and in PostgreSQL, under an advisory lock per rolled-up table); filterable, sortable and in
+  the OpenAPI document like any column. Rebuild and ordering rules: `docs/migration/queries.md` §23.
+* TQRY008: a rollup the store cannot keep in step. TQRY007 also refuses a copy of a rollup.
+* `ProjectionRollups<TRow>.WaitForSources` and the rollup descriptor types for generated code and stores.
 
 ### Changed
 
 * `Tarol.Audit`: in the OpenAPI document, `MapAudit`'s `target` parameter is an array of UUIDs (form, exploded), as the endpoint
   reads it (up to `AuditQuery.MaxTargets`); it was one `uuid`, so a generated client could pass only one target. Upgrade: a
   regenerated client types `target` as an array (Tarol-Atlas request Net 05, item 1).
+* A list of a row with rollups answers 503 while a projection it rolls up over builds; `IProjectionPositions.WaitFor`
+  (`Tarol-Read-After`) waits for those projections too.
+* A page's ETag of a row with copies or rollups hashes those columns' values: before, a rename re-copied into the rows left
+  the ETag unchanged and `If-None-Match` answered 304 with the old value. A row read (`IRowQuery`) of such a row never
+  answers 304 (its ETag stays the stream's version).
+* `Tarol.Caching` does not cache pages of a row with rollups.
+* `ProjectionTest<TRow>.CatchUp` runs the hosts in rounds until none reads more, and hosts the projections the row rolls up
+  over.
+* PostgreSQL: the re-fold, delete and retention paths of a projection with rollups, or that one rolls up over, run in one
+  transaction with the recompute; such a projection's table gets an index `rm_<name>_v<n>_ref_<column>` (additive).
 
 ## [0.1.0]
 

@@ -1077,6 +1077,188 @@ integration suites were not run: the change touches neither); `dotnet pack -c Re
 the rebase); `eng/aot-smoke.sh` without `TAROL_PG`: 24 apps, 0 IL warnings, all checks passed (the Npgsql database checks
 were not run).
 
+## 23. Rollup columns: computed from the rows that reference a row (Tarol Atlas 07, 2026-12-06)
+
+Request from Tarol Atlas (`CLorat/Tarol-Atlas`, branch `claude/inspiring-newton-c8cinr`,
+`catalogue/docs/upstream/tarol-net-07-rollup-columns.md`): the catalogue's lists need values computed from the rows of
+another projection that **reference** a row, the reverse of a `[From]` copy (§21): how many active components a system has,
+the vendors' systems, the components a component needs and is needed by (links). Without them the browser loads every
+component, counts per system and sorts the page itself, which neither scales nor sorts on the server.
+
+### 23.1 Design: what the value is, when it is written, rebuild and ordering (decided before the code)
+
+A member `[Count<ComponentRow>(nameof(ComponentRow.System), Where = nameof(ComponentRow.IsActive))] public int Components`
+of `SystemRow` is a **rollup**: the number of `ComponentRow` rows of the row's tenant whose `System` column holds the system's
+id and whose `IsActive` column is `true`. `[Collect<TFrom>(reference, member)]` holds the **distinct values** of `member` of
+those rows, sorted like the store sorts (`ColumnValues.Compare`: PostgreSQL's order, ids in `uuid` order); `nameof(TFrom.Id)`
+collects their ids. The reference is a `Guid`/`Guid?` column or a list of ids (`Guid[]`, `IReadOnlyList<Guid>`, a GIN-indexed
+array column): a row counts once for every distinct id it lists. `member` may be a scalar column (nulls skipped) or an array
+column (the union). The rollup is a column like any other: filters, `[Sort]`, ranges, sets, the OpenAPI schema.
+
+**The invariant.** A rollup is a function of the **referencing table as it is now**, not of the feed: unlike a copy it needs
+no feed cap (§21.1 rule 1). It is right when, after every committed write of either table, it equals the function over the
+referencing table's current rows. Three writes keep it:
+
+1. **A write of the referencing projection** (`ComponentRow`: a batch, a re-fold, an erasure, a retention delete, a copy
+   re-fill) recomputes, in its own transaction, every rolled-up row the written rows referenced **before or after**, but only
+   when the reference, the `Where` or the collected column changed (`RollupDependent<TFrom>.Touched`). A move updates both
+   systems; a decommission updates one; a list of vendors that drops one updates that vendor.
+2. **A write of the rolled-up projection** (`SystemRow`) computes the rollups of the rows it writes from the referencing table
+   as it is (`FillIn`), so the order of the two streams in the feed does not matter: a component added before its system is
+   counted when the system's row is written.
+3. **The batch that makes the referencing projection current** (its stored state goes from `Building` to `Current`)
+   recomputes **every** rollup over it once. During a rebuild of the referencing projection the rolled-up rows were computed
+   from its partial table (and an older writer of another version may have written over them); this is the point after which
+   rule 1 suffices.
+
+**Concurrency.** Rules 1 and 2 read one table and write the other. In PostgreSQL's `READ COMMITTED` a component written in a
+transaction that has not committed is invisible to a system's write that computes the count at the same time, while the
+component's own recompute ran before the system's row existed: a lost update. Every participating write therefore takes a
+transaction-scoped advisory lock per rolled-up table (`pg_advisory_xact_lock(hashtextextended('tarol.rollups:' || table, 0))`,
+after the checkpoint advance, in table-name order, so two writers cannot deadlock on them): the system's write waits for the
+component's transaction, then sees it. In memory a `SemaphoreSlim` per `InMemoryReadModels` does the same. Writes of
+projections without rollups and without dependents take no lock.
+
+**Rebuild.** Raising either side's `Version` rebuilds it alone:
+
+* the **rolled-up** projection (`SystemRow` v3) fills each row it writes from the current referencing table (rule 2), and the
+  referencing writes during its build recompute its rows too (the new version's store is the one `IReadModels` returns), so it
+  ends with the same rows;
+* the **referencing** projection (`ComponentRow` v2) recomputes the rows its batches touch while it builds (rule 1) and every
+  rollup over it when it becomes current (rule 3), so the rolled-up rows equal those computed from the complete table.
+  Between the two, lists of the rolled-up projection answer **503**: `IProjectionPositions.Checkpoint<SystemRow>` reports
+  `Building` while a projection it rolls up over builds, and `WaitFor<SystemRow>` (read-your-writes) waits for those
+  projections too, because a change to a component reaches the system's row through the components' write.
+
+**Registry.** The referencing store must know who rolls up over it. `ProjectionRollups<TRow>.Register()` (called by
+`ProjectionHost<TRow>`, `ProjectionsBuilder.Add<TRow>()`, `InMemoryReadModels.Store<TRow>()` and `NpgsqlReadModels.Typed<TRow>()`)
+registers each rollup of `TRow` at `ProjectionRollups<TFrom>.Dependents`: every process that writes either side has both
+types loaded and registers them when it hosts or opens them.
+
+**What was chosen against.** (a) Incrementing a counter on each event: wrong on moves, filters, list references and
+rebuilds, and a collected list cannot be decremented without knowing the other rows. (b) Computing at query time (a SQL
+join): no stored column to index for the sort, and the in-memory store would need a second query engine. (c) An SQL
+projection (`ISqlProjection`): no in-memory store, no `When`, and the user would write the recompute for every case above.
+(d) A feed cap as for copies: the rolled-up row would stop at the referencing projection's checkpoint for no gain, since its
+value does not depend on the order of events.
+
+### 23.2 Deliberate differences from the request and limits
+
+* **The attributes name the referencing row**, as `[From<TRow>]` does: `[Count<ComponentRow>(nameof(ComponentRow.System))]`.
+* **Count and Collect only.** Sum, min and max are not offered (not asked for; the same machinery would carry them).
+* **Unsupported chains are refused, not computed.** A rollup whose reference, `Where` or collected column is itself a rollup
+  of `TFrom` is TQRY008 (its value changes without a write of `TFrom`); a `[From]` copy of a rollup is TQRY007 (the copying
+  projection sees no event when it changes). A rollup over a **copied** column works: the copy's re-fill is a write of the
+  referencing projection (rule 1) **[verified by reading]** (`NpgsqlReadModelStore.Write` touches after the re-copy;
+  `InMemoryReadModelStore.Write` likewise); no test covers this case.
+* **Transitive closures are out of scope** (everything a component depends on, recursively). A later step could add them as
+  a `[Closure<LinkRow>]` computed with a recursive CTE, but the invariant changes: one link changes the closure of every
+  component upstream of it, so rule 1 becomes "recompute every row that reaches the changed one", which can be the whole
+  table. Recommendation: only when the catalogue needs it in a list (filter or sort); for one component's detail page a
+  query endpoint that walks the links is cheaper and needs no framework change.
+* **Npgsql computes in SQL, writes the document in C#.** The values come from one `SELECT … GROUP BY` per rollup
+  (`count(DISTINCT c.id)`, `CROSS JOIN LATERAL unnest(…)` for list references and array columns); the row's `jsonb` is
+  written in C#, as for copies (§21.2), because its property names come from the application's `JsonSerializerOptions`.
+* **Every rolled-up write waits for the advisory lock** of its table while a referencing write holds it. Writes of one
+  pair serialize; other projections are not affected.
+
+### 23.3 Public API (all additions)
+
+| Package | API | Role |
+|---|---|---|
+| `Tarol.Queries` | `CountAttribute<TFrom>(reference)` (`Reference`, `Where`), `CollectAttribute<TFrom>(reference, member)` (`Reference`, `Member`, `Where`) | declare a rollup on a property |
+| | `IProjection<TRow>.Rollups` (static virtual, default empty; generated) | the rollups of a row |
+| | `RollupKind`, `ProjectionRollup<TRow>` (`Member`, `Kind`, `Reference`, `Of`, `Where`, `Column`, `FromName`, `FromVersion`, `ReferenceColumn`, `ReferenceIsArray`, `OfColumn`, `OfIsArray`, `WhereColumn`, `Apply`, `PrepareFrom`), `ProjectionRollup<TRow, TFrom>`, `ProjectionCount<TRow, TFrom>`, `ProjectionCollect<TRow, TFrom, TElement>` (constructors for generated code) | the descriptor of one rollup; delegates, no reflection |
+| | `RollupValues` (`SetCount`, `Add`, `CountOf`, `ValuesOf`) | computed values a store hands to `Apply` |
+| | `RollupDependent<TFrom>` (`Name`, `Version`, `Touched`, `Store`) | a rollup over `TFrom`, seen from the referencing store |
+| | `ProjectionRollups<TRow>` (`Any`, `Dependents`, `Participates`, `Register`, `Touched`, `Apply`, `Checkpoint`, `Sources`, `WaitForSources`) | what the stores, hosts and positions call |
+| `Tarol.Queries.Npgsql` | none (the store and positions changed behaviour only) | |
+| generator | TQRY008 | a rollup the store cannot keep in step |
+
+### 23.4 Behaviour changes
+
+* A row with rollups: `ProjectionHost<TRow>.Prepare` throws `InvalidOperationException` over a store whose `ReadModels` is
+  `null`; its stores fill the rollups of every row they write; `ProjectionPositions.Checkpoint<TRow>` and
+  `NpgsqlProjectionPositions.Checkpoint<TRow>` report `Building` while a projection it rolls up over is not current, so its
+  lists answer 503; `WaitFor<TRow>` waits for those projections too (one level).
+* A projection something rolls up over: its writes recompute the rolled-up rows in the same transaction. In PostgreSQL,
+  `Replace` (an erasure's re-fold), `Remove` and `RemoveStreams` (retention) of such a projection, or of one with rollups, now
+  run in one transaction with the lock and the recompute (before: one statement each); `ClearCopies` takes the lock and
+  recomputes in its transaction; `Write` reads the previous rows of its batch `FOR UPDATE` and, when something rolls up over
+  the projection, the checkpoint's state `FOR UPDATE` to see rule 3.
+* The Npgsql table of a projection something rolls up over through a single `Guid` reference gets an index
+  `rm_<name>_v<n>_ref_<column>` on `(tenant, <column>)`; a list reference uses the array column's GIN index.
+* `ProjectionTest<TRow>` hosts the projections `TRow` rolls up over (and theirs, for their copies), and `CatchUp` now runs
+  the hosts in rounds until none reads anything (before: each host once, referenced first), because rollups and copies may
+  depend on each other in both directions.
+* **A page's ETag** (`ListQueryPlan<TRow>.ToPage`) of a row with copies or rollups hashes those columns' values next to
+  (id, version): they change without a new version of the row's stream. This also fixes a gap of §21: after a system's
+  rename the components' pages kept their ETag, so `If-None-Match` answered 304 with the old name. Rows without copies and
+  rollups keep exactly the tags they had.
+* **A row read** (`IRowQuery<TRow>`, `Tarol.Changes.AspNetCore`) of a row with copies or rollups never answers 304: its
+  `ETag` stays the stream's version (`"<version>"`, which clients use as the version), but that version does not cover the
+  copied or rolled-up columns (the §21 gap again).
+* **`Tarol.Caching`** caches no page of a row with rollups ([caching.md §19](caching.md)): the batches that change it do not
+  move its own checkpoint, the cache's stamp. Copies are unaffected (the copying projection's own batch re-copies).
+* Unchanged: projections without rollups and without dependents write exactly as before (no lock, no extra read).
+
+### 23.5 Tests **[verified]**
+
+| Project | Tests | Covers |
+|---|---:|---|
+| `Tarol.Queries.Tests` | +16 (`RollupTests`), +1 (`RollupSkillExampleTests`), 1 assertion in `CopyTests` (the ETag after a rename) | the descriptors; add, decommission, move (both sides); a component before its system; retention (`Deleted`) and an erasure's re-fold (`Forget`); a link retargeted and removed (`Where`); a list of vendor ids that drops one (and lists one twice); two runners of the referencing projection; filter, sort, range and set on the rollup columns; a rebuild of the components alone while the links stay current and a link is written mid-rebuild; a rebuild of the links alone; recompute-all when the links become current; stale without the recompute (test hook `SkipDependents`); 503 via `ProjectionPositions`; read-after-write waits for the referencing projection; a page's ETag moves with a rollup; a store without `IReadModels`; the skill's example |
+| `Tarol.Queries.Generators.Tests` | +23 | the `rollups` snapshot (a positional and a body count, `Where`, `Collect` of `Id`, of a string over a list reference, of an `int[]` column) and that it compiles without warnings; valid rollups have no diagnostics; TQRY008: 17 cases, an SQL projection, a copy and a rollup on one member; TQRY007: a copy of a rollup |
+| `Tarol.Queries.Npgsql.IntegrationTests` | +13 (`RollupTests`) | the same cases in PostgreSQL 17 (Testcontainers): column and `doc` agree, the `(tenant, estate)` index; erasure; list references; filter, sort, range and set answer like the in-memory store; both sides written concurrently; **the lost-update window** (a deferred constraint trigger holds a component's transaction at commit while the system's row is written); a rebuild of each side alone into another schema; recompute-all; stale without the recompute; 503 via `NpgsqlProjectionPositions` |
+| `Tarol.Changes.AspNetCore.Tests` | +3 (`RollupEndpointTests`) | `GET /auctions/bid-counts?minBids=1` filtered and sorted by a count over the bids (a per-entity projection) with `Tarol-Read-After`; `GET /auction-bids/{auction}` with the previous `If-None-Match` after a bid is 200 with the new count; the OpenAPI document: the count `integer`/`int32`, the collected ids `array` of `string`/`uuid`, the filter parameter and the sort enum |
+| `Tarol.Caching.Tests` | +1 (`RollupCacheTests`) | a list with rollups is read from the store after the referencing projection's batch |
+| AOT smoke | +1 each | `Tarol.Queries.AotSmoke` (in memory) and `Tarol.Queries.Npgsql.AotSmoke` (PostgreSQL): a count and collected ids over the listings, sorted / filtered |
+
+Red without the change **[verified]**, each mechanism switched off on its own:
+
+| Switched off | Failing |
+|---|---|
+| the recompute on a referencing write (in-memory) | 10 of the in-memory `RollupTests` |
+| filling the rollups on a rolled-up write (in-memory) | `A_component_added_before_its_system_…`, `Rebuilding_the_referenced_projection_…`, `A_list_of_ids_that_drops_an_id_…` |
+| recompute-all on becoming current (in-memory) | `A_referencing_projection_that_becomes_current_recomputes_every_rollup_over_it` |
+| the recompute in the Npgsql store (`Touch`) | 10 of the 12 Npgsql `RollupTests` written before the lock test |
+| `FillIn` in the Npgsql store | `A_module_added_before_its_estate_…`, `Rebuilding_the_referenced_projection_…`, `A_list_of_ids_that_drops_an_id_…` |
+| recompute-all in the Npgsql store | `A_referencing_projection_that_becomes_current_recomputes_every_rollup_over_it` |
+| the advisory lock | `An_estate_written_while_a_module_write_is_uncommitted_waits_for_it` (the concurrent test `Both_sides_written_at_the_same_time_…` passed 5 of 5 runs without the lock: it does not prove the lock, the trigger test does) |
+| the rollup and copy columns in the page ETag | `A_pages_ETag_changes_with_a_rollup_and_not_without_a_change`, `CopyTests.Renaming_a_system_renames_it_in_every_component_row` |
+| no 304 for a row with copies or rollups | `A_row_with_rollups_is_never_not_modified` (304 instead of 200) |
+| the cache bypass | `A_list_with_rollups_is_read_from_the_store_every_time` (the stale count 0) |
+| waiting for the referencing projection in `WaitFor` | `A_read_after_a_change_waits_for_the_referencing_projection_too` (the HTTP test passed 3 of 3 without it: the bid host is too fast to show the race) |
+
+### 23.6 Skill evaluation checklist (`tarol-queries-rollups`)
+
+| Task | Expected API | Mistakes to avoid |
+|---|---|---|
+| systems with their number of active components, sortable | `[Count<ComponentRow>(nameof(ComponentRow.System), Where = nameof(ComponentRow.IsActive))] [Sort] public int Components { get; init; }`, a new `Version`, `p.Add<SystemRow>().Add<ComponentRow>()` | a `When(Component.Added)` on `SystemRow` (TQRY003); counting in the client; a `long` count (TQRY008); hosting only the systems |
+| the frameworks of a system's components | `[Collect<ComponentRow>(nameof(ComponentRow.System), nameof(ComponentRow.Frameworks))] public IReadOnlyList<string> Frameworks` | `List<string>` (TQRY008); expecting duplicates or event order |
+| vendors with the systems that list them | `[Count<SystemRow>(nameof(SystemRow.SupportedBy))]`, `[Collect<SystemRow>(nameof(SystemRow.SupportedBy), nameof(SystemRow.Id))]` over an `IReadOnlyList<Guid>` column | a `string` reference; the key `Id` as the reference (TQRY008) |
+| the links into and out of a component | two `[Collect<LinkRow>]` (`Target` → `Source`, `Source` → `Target`) | a closure over the links (not offered); a rollup over a rollup (TQRY008) |
+| show the system's component count on each component | not a copy of the rollup (TQRY007): show it from the systems list, or count the components with the same `System` | |
+| test it without a database | `ProjectionTest<SystemRow>.Create()` (hosts the components) | `new InMemoryReadModelStore<SystemRow>()` (`InvalidOperationException`) |
+
+The skill is a skill of its own (6.4 KB) next to `tarol-queries` (which gains two lines pointing to it): `tarol-queries` is
+already over the 8 KB guide (§21.6).
+
+### 23.7 Suppressions and analyzer configuration
+
+None.
+
+### 23.8 Verification (SDK 11.0.100, 2026-12-06) **[verified]**
+
+On `main` 7379b3d plus this change (before the rebase): `dotnet build Tarol.slnx` 0 warnings, 0 errors; `dotnet format Tarol.slnx
+--verify-no-changes` exit 0; `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"`: **2109 of
+2109**; with Docker: `Tarol.Queries.Npgsql.IntegrationTests` **69 of 69**, `Tarol.Caching.IntegrationTests` **3 of 3**,
+`Tarol.Changes.AspNetCore.IntegrationTests` **3 of 3** (the other integration suites were not run: the change touches neither
+their packages nor what they read); `dotnet pack -c Release` + `eng/verify-packages.sh`: OK (`skills/tarol-queries-rollups/SKILL.md`
+in the package and in the consumer's `project.assets.json`); `eng/aot-smoke.sh` with `TAROL_PG`: **30 apps**, 0 IL warnings
+each, all checks passed. The first commit (in memory) also builds and passes `Tarol.Queries.Tests` on its own. After the
+rebase onto `main` c9acfe0 (an audit OpenAPI change): build 0 warnings, format clean, `Tarol.Changes.AspNetCore.Tests` **170 of
+170**, `Tarol.Queries.Tests` **111 of 111**.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).
