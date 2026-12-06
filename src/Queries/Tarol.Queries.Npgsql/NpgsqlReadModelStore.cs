@@ -608,7 +608,7 @@ public sealed class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
         {
             // a null column fails >= and <=, as in the in-memory store
             parameters.Add(new NpgsqlParameter { Value = value });
-            where.Append(CultureInfo.InvariantCulture, $" AND {NpgsqlReadModelSchema.Quote(column.Name)} {(bound == RangeBound.AtLeast ? ">=" : "<=")} ${parameters.Count}");
+            where.Append(CultureInfo.InvariantCulture, $" AND {NpgsqlReadModelSchema.Quote(column.Name)} {RangeBounds.Operator(bound)} ${parameters.Count}");
         }
         return where.ToString();
     }

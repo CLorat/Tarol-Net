@@ -171,6 +171,31 @@ public static class QueriesTarolBuilderExtensions
     }
 
     /// <summary>
+    /// Registers findings over the read stores (<see cref="IFindings"/>; served by <c>MapTarolFindings</c>): rules a generator
+    /// writes (<see cref="FindingRule{TRow, TAggregate}"/>). Register it in the process that reads; the rows' projections are
+    /// hosted like any (<see cref="AddProjections"/>). Calls add to one registry.
+    /// </summary>
+    /// <example><code>builder.AddFindings(f =&gt; f.Add(LandscapeFindings.Rules));</code></example>
+    /// <param name="builder">The builder.</param>
+    /// <param name="configure">Adds the rules and sets the zone of <c>today</c>.</param>
+    /// <returns>The builder.</returns>
+    public static TarolBuilder AddFindings(this TarolBuilder builder, Action<FindingRegistry> configure)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(configure);
+        var registry = builder.Services.FirstOrDefault(static d => d.ServiceType == typeof(FindingRegistry))?.ImplementationInstance as FindingRegistry;
+        if (registry is null)
+        {
+            registry = new FindingRegistry();
+            builder.Services.AddSingleton(registry);
+            builder.Services.TryAddSingleton<IFindings>(static provider => new Findings(provider.GetRequiredService<FindingRegistry>(),
+                provider.GetRequiredService<IReadModels>(), provider.GetRequiredService<IProjectionPositions>()));
+        }
+        configure(registry);
+        return builder;
+    }
+
+    /// <summary>
     /// Hosts projections in this process (the worker): one <see cref="ProjectionHost"/> per projection, reading the store's
     /// <see cref="IEventFeed"/> and writing to the registered <see cref="IReadModels"/>.
     /// </summary>

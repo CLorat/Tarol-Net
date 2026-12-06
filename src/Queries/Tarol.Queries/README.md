@@ -86,3 +86,5 @@ PostgreSQL read stores provide one.
 
 * Concept: `docs/architecture/queries.md`; decisions QR-1 … QR-7: `docs/migration/queries.md`.
 * Agent skill: `skills/tarol-queries/SKILL.md` (in this package).
+* Findings (a state the domain allows but that should not stay so, read in SQL with `today` as a parameter): skill
+  `skills/tarol-findings/SKILL.md`, [architecture/queries.md §11](https://github.com/CLorat/Tarol-Net/blob/main/docs/architecture/queries.md).

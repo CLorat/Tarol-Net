@@ -235,4 +235,8 @@ public sealed partial record SellerRow(Guid Id, string Seller, [Sort] int Auctio
 [System.Text.Json.Serialization.JsonSerializable(typeof(AttendanceRow))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(MedicationOrder.Ordered))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(MedicationOrderRow))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(Certificate.Issued), TypeInfoPropertyName = "CertificateIssued")]
+[System.Text.Json.Serialization.JsonSerializable(typeof(Certificate.Renewed), TypeInfoPropertyName = "CertificateRenewed")]
+[System.Text.Json.Serialization.JsonSerializable(typeof(Certificate.Revoked), TypeInfoPropertyName = "CertificateRevoked")]
+[System.Text.Json.Serialization.JsonSerializable(typeof(CertificateFindingsRow))]
 public sealed partial class TestJson : System.Text.Json.Serialization.JsonSerializerContext;
