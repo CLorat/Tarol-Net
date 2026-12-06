@@ -10,6 +10,102 @@ Tarol.Queries.CountAttribute<TFrom>.CountAttribute(string! reference) -> void
 Tarol.Queries.CountAttribute<TFrom>.Reference.get -> string!
 Tarol.Queries.CountAttribute<TFrom>.Where.get -> string?
 Tarol.Queries.CountAttribute<TFrom>.Where.set -> void
+Tarol.Queries.Finding
+Tarol.Queries.Finding.<Clone>$() -> Tarol.Queries.Finding!
+Tarol.Queries.Finding.Aggregate.get -> string!
+Tarol.Queries.Finding.Aggregate.init -> void
+Tarol.Queries.Finding.Code.get -> string!
+Tarol.Queries.Finding.Code.init -> void
+Tarol.Queries.Finding.Deconstruct(out string! Code, out Tarol.Queries.FindingSeverity Severity, out string! Aggregate, out System.Guid Id, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Values) -> void
+Tarol.Queries.Finding.Equals(Tarol.Queries.Finding? other) -> bool
+Tarol.Queries.Finding.Finding(string! Code, Tarol.Queries.FindingSeverity Severity, string! Aggregate, System.Guid Id, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Values) -> void
+Tarol.Queries.Finding.Id.get -> System.Guid
+Tarol.Queries.Finding.Id.init -> void
+Tarol.Queries.Finding.Severity.get -> Tarol.Queries.FindingSeverity
+Tarol.Queries.Finding.Severity.init -> void
+Tarol.Queries.Finding.Values.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Tarol.Queries.Finding.Values.init -> void
+Tarol.Queries.FindingAccess
+Tarol.Queries.FindingClock
+Tarol.Queries.FindingClock.Deconstruct(out System.DateOnly Today, out System.DateTimeOffset Now) -> void
+Tarol.Queries.FindingClock.Equals(Tarol.Queries.FindingClock other) -> bool
+Tarol.Queries.FindingClock.FindingClock() -> void
+Tarol.Queries.FindingClock.FindingClock(System.DateOnly Today, System.DateTimeOffset Now) -> void
+Tarol.Queries.FindingClock.Now.get -> System.DateTimeOffset
+Tarol.Queries.FindingClock.Now.init -> void
+Tarol.Queries.FindingClock.Today.get -> System.DateOnly
+Tarol.Queries.FindingClock.Today.init -> void
+Tarol.Queries.FindingRegistry
+Tarol.Queries.FindingRegistry.Add(params System.Collections.Generic.IEnumerable<Tarol.Queries.FindingRule!>! rules) -> Tarol.Queries.FindingRegistry!
+Tarol.Queries.FindingRegistry.FindingRegistry() -> void
+Tarol.Queries.FindingRegistry.MaxFindings.get -> int
+Tarol.Queries.FindingRegistry.MaxFindings.set -> void
+Tarol.Queries.FindingRegistry.Rules.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.FindingRule!>!
+Tarol.Queries.FindingRegistry.TimeZone.get -> System.TimeZoneInfo!
+Tarol.Queries.FindingRegistry.TimeZone.set -> void
+Tarol.Queries.FindingRule
+Tarol.Queries.FindingRule.Aggregate.get -> string!
+Tarol.Queries.FindingRule.Code.get -> string!
+Tarol.Queries.FindingRule<TRow, TAggregate>
+Tarol.Queries.FindingRule<TRow, TAggregate>.FindingRule(string! code, System.Func<Tarol.Queries.FindingClock, Tarol.Queries.ListQuery!, Tarol.Queries.ListQuery!>! select, System.Func<TRow!, System.Guid>! id, System.Func<TRow!, Tarol.Queries.FindingSeverity>! severity, System.Func<TRow!, System.Collections.Generic.IReadOnlyDictionary<string!, string!>!>! values) -> void
+Tarol.Queries.FindingSeverity
+Tarol.Queries.FindingSeverity.Error = 0 -> Tarol.Queries.FindingSeverity
+Tarol.Queries.FindingSeverity.Info = 2 -> Tarol.Queries.FindingSeverity
+Tarol.Queries.FindingSeverity.Warning = 1 -> Tarol.Queries.FindingSeverity
+Tarol.Queries.FindingValues
+Tarol.Queries.Findings
+Tarol.Queries.Findings.Findings(Tarol.Queries.FindingRegistry! registry, Tarol.Queries.IReadModels! models, Tarol.Queries.IProjectionPositions! positions) -> void
+Tarol.Queries.Findings.List(Tarol.Queries.FindingsQuery! query, Tarol.Queries.IFindingAccess! access, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Queries.FindingsPage!>>
+Tarol.Queries.Findings.Registry.get -> Tarol.Queries.FindingRegistry!
+Tarol.Queries.Findings.WaitFor(Tarol.Persistence.GlobalPosition position, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Queries.FindingsPage
+Tarol.Queries.FindingsPage.<Clone>$() -> Tarol.Queries.FindingsPage!
+Tarol.Queries.FindingsPage.Deconstruct(out System.Collections.Generic.IReadOnlyList<Tarol.Queries.Finding!>! Items, out string? Next, out string! ETag, out Tarol.Persistence.GlobalPosition Position, out Tarol.Queries.ProjectionState State, out long? Total) -> void
+Tarol.Queries.FindingsPage.ETag.get -> string!
+Tarol.Queries.FindingsPage.ETag.init -> void
+Tarol.Queries.FindingsPage.Equals(Tarol.Queries.FindingsPage? other) -> bool
+Tarol.Queries.FindingsPage.FindingsPage(System.Collections.Generic.IReadOnlyList<Tarol.Queries.Finding!>! Items, string? Next, string! ETag, Tarol.Persistence.GlobalPosition Position, Tarol.Queries.ProjectionState State, long? Total = null) -> void
+Tarol.Queries.FindingsPage.Items.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.Finding!>!
+Tarol.Queries.FindingsPage.Items.init -> void
+Tarol.Queries.FindingsPage.Next.get -> string?
+Tarol.Queries.FindingsPage.Next.init -> void
+Tarol.Queries.FindingsPage.Position.get -> Tarol.Persistence.GlobalPosition
+Tarol.Queries.FindingsPage.Position.init -> void
+Tarol.Queries.FindingsPage.State.get -> Tarol.Queries.ProjectionState
+Tarol.Queries.FindingsPage.State.init -> void
+Tarol.Queries.FindingsPage.Total.get -> long?
+Tarol.Queries.FindingsPage.Total.init -> void
+Tarol.Queries.FindingsQuery
+Tarol.Queries.FindingsQuery.<Clone>$() -> Tarol.Queries.FindingsQuery!
+Tarol.Queries.FindingsQuery.After.get -> string?
+Tarol.Queries.FindingsQuery.After.init -> void
+Tarol.Queries.FindingsQuery.Aggregates.get -> System.Collections.Generic.IReadOnlyCollection<string!>?
+Tarol.Queries.FindingsQuery.Aggregates.init -> void
+Tarol.Queries.FindingsQuery.Clock.get -> Tarol.Queries.FindingClock
+Tarol.Queries.FindingsQuery.Clock.init -> void
+Tarol.Queries.FindingsQuery.Codes.get -> System.Collections.Generic.IReadOnlyCollection<string!>?
+Tarol.Queries.FindingsQuery.Codes.init -> void
+Tarol.Queries.FindingsQuery.Count.get -> bool
+Tarol.Queries.FindingsQuery.Count.init -> void
+Tarol.Queries.FindingsQuery.Deconstruct(out System.Guid Tenant, out Tarol.Queries.FindingClock Clock) -> void
+Tarol.Queries.FindingsQuery.Equals(Tarol.Queries.FindingsQuery? other) -> bool
+Tarol.Queries.FindingsQuery.FindingsQuery(System.Guid Tenant, Tarol.Queries.FindingClock Clock) -> void
+Tarol.Queries.FindingsQuery.Id.get -> System.Guid?
+Tarol.Queries.FindingsQuery.Id.init -> void
+Tarol.Queries.FindingsQuery.Limit.get -> int
+Tarol.Queries.FindingsQuery.Limit.init -> void
+Tarol.Queries.FindingsQuery.Offset.get -> int?
+Tarol.Queries.FindingsQuery.Offset.init -> void
+Tarol.Queries.FindingsQuery.Severities.get -> System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.FindingSeverity>?
+Tarol.Queries.FindingsQuery.Severities.init -> void
+Tarol.Queries.FindingsQuery.Tenant.get -> System.Guid
+Tarol.Queries.FindingsQuery.Tenant.init -> void
+Tarol.Queries.IFindingAccess
+Tarol.Queries.IFindingAccess.Scope<TAggregate>(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ListScope?>
+Tarol.Queries.IFindings
+Tarol.Queries.IFindings.List(Tarol.Queries.FindingsQuery! query, Tarol.Queries.IFindingAccess! access, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Queries.FindingsPage!>>
+Tarol.Queries.IFindings.Registry.get -> Tarol.Queries.FindingRegistry!
+Tarol.Queries.IFindings.WaitFor(Tarol.Persistence.GlobalPosition position, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 Tarol.Queries.IProjection<TRow>.Rollups.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.ProjectionRollup<TRow!>!>!
 Tarol.Queries.ProjectionCollect<TRow, TFrom, TElement>
 Tarol.Queries.ProjectionCollect<TRow, TFrom, TElement>.ProjectionCollect(string! member, string! reference, string! of, string? where, System.Func<TRow!, System.Collections.Generic.IReadOnlyList<TElement>?>! current, System.Func<TRow!, TElement[]!, TRow!>! with) -> void
@@ -24,6 +120,10 @@ Tarol.Queries.ProjectionRollup<TRow>.Of.get -> string?
 Tarol.Queries.ProjectionRollup<TRow>.Reference.get -> string!
 Tarol.Queries.ProjectionRollup<TRow>.Where.get -> string?
 Tarol.Queries.ProjectionRollups<TRow>
+Tarol.Queries.ProjectionTest<TRow>.Findings(params System.Collections.Generic.IEnumerable<Tarol.Queries.FindingRule!>! rules) -> Tarol.Queries.IFindings!
+Tarol.Queries.RangeBound.Above = 2 -> Tarol.Queries.RangeBound
+Tarol.Queries.RangeBound.Below = 3 -> Tarol.Queries.RangeBound
+Tarol.Queries.RangeBounds
 Tarol.Queries.RollupDependent<TFrom>
 Tarol.Queries.RollupKind
 Tarol.Queries.RollupKind.Collect = 1 -> Tarol.Queries.RollupKind
@@ -34,6 +134,7 @@ Tarol.Queries.RollupValues.CountOf(Tarol.Queries.RowKey key) -> long
 Tarol.Queries.RollupValues.RollupValues() -> void
 Tarol.Queries.RollupValues.SetCount(Tarol.Queries.RowKey key, long count) -> void
 Tarol.Queries.RollupValues.ValuesOf(Tarol.Queries.RowKey key) -> System.Collections.Generic.IReadOnlyCollection<object!>!
+abstract Tarol.Queries.FindingRule.Projection.get -> string!
 abstract Tarol.Queries.ProjectionRollup<TRow>.Apply(Tarol.Queries.RowKey key, TRow! row, Tarol.Queries.RollupValues! values) -> TRow!
 abstract Tarol.Queries.ProjectionRollup<TRow>.FromName.get -> string!
 abstract Tarol.Queries.ProjectionRollup<TRow>.FromVersion.get -> int
@@ -47,6 +148,20 @@ abstract Tarol.Queries.RollupDependent<TFrom>.Name.get -> string!
 abstract Tarol.Queries.RollupDependent<TFrom>.Store(Tarol.Queries.IReadModels! models) -> object!
 abstract Tarol.Queries.RollupDependent<TFrom>.Touched(System.Guid tenant, TFrom? before, TFrom? after, System.Collections.Generic.ISet<Tarol.Queries.RowKey>! touched) -> void
 abstract Tarol.Queries.RollupDependent<TFrom>.Version.get -> int
+const Tarol.Queries.FindingValues.None = "" -> string!
+override Tarol.Queries.Finding.Equals(object? obj) -> bool
+override Tarol.Queries.Finding.GetHashCode() -> int
+override Tarol.Queries.Finding.ToString() -> string!
+~override Tarol.Queries.FindingClock.Equals(object obj) -> bool
+override Tarol.Queries.FindingClock.GetHashCode() -> int
+~override Tarol.Queries.FindingClock.ToString() -> string
+override Tarol.Queries.FindingRule<TRow, TAggregate>.Projection.get -> string!
+override Tarol.Queries.FindingsPage.Equals(object? obj) -> bool
+override Tarol.Queries.FindingsPage.GetHashCode() -> int
+override Tarol.Queries.FindingsPage.ToString() -> string!
+override Tarol.Queries.FindingsQuery.Equals(object? obj) -> bool
+override Tarol.Queries.FindingsQuery.GetHashCode() -> int
+override Tarol.Queries.FindingsQuery.ToString() -> string!
 override Tarol.Queries.ProjectionCollect<TRow, TFrom, TElement>.Apply(Tarol.Queries.RowKey key, TRow! row, Tarol.Queries.RollupValues! values) -> TRow!
 override Tarol.Queries.ProjectionCount<TRow, TFrom>.Apply(Tarol.Queries.RowKey key, TRow! row, Tarol.Queries.RollupValues! values) -> TRow!
 override Tarol.Queries.ProjectionRollup<TRow, TFrom>.FromName.get -> string!
@@ -57,6 +172,25 @@ override Tarol.Queries.ProjectionRollup<TRow, TFrom>.PrepareFrom(Tarol.Queries.I
 override Tarol.Queries.ProjectionRollup<TRow, TFrom>.ReferenceColumn.get -> string!
 override Tarol.Queries.ProjectionRollup<TRow, TFrom>.ReferenceIsArray.get -> bool
 override Tarol.Queries.ProjectionRollup<TRow, TFrom>.WhereColumn.get -> string?
+static Tarol.Queries.Finding.operator !=(Tarol.Queries.Finding? left, Tarol.Queries.Finding? right) -> bool
+static Tarol.Queries.Finding.operator ==(Tarol.Queries.Finding? left, Tarol.Queries.Finding? right) -> bool
+static Tarol.Queries.FindingAccess.All.get -> Tarol.Queries.IFindingAccess!
+static Tarol.Queries.FindingClock.At(System.DateTimeOffset now, System.TimeZoneInfo! zone) -> Tarol.Queries.FindingClock
+static Tarol.Queries.FindingClock.operator !=(Tarol.Queries.FindingClock left, Tarol.Queries.FindingClock right) -> bool
+static Tarol.Queries.FindingClock.operator ==(Tarol.Queries.FindingClock left, Tarol.Queries.FindingClock right) -> bool
+static Tarol.Queries.FindingValues.Name<TEnum>(TEnum value) -> string!
+static Tarol.Queries.FindingValues.Of(System.DateOnly value) -> string!
+static Tarol.Queries.FindingValues.Of(System.DateTimeOffset value) -> string!
+static Tarol.Queries.FindingValues.Of(System.TimeOnly value) -> string!
+static Tarol.Queries.FindingValues.Of(System.TimeSpan value) -> string!
+static Tarol.Queries.FindingValues.Of(bool value) -> string!
+static Tarol.Queries.FindingValues.Of(decimal value) -> string!
+static Tarol.Queries.FindingValues.Of(long value) -> string!
+static Tarol.Queries.FindingValues.Of(string! value) -> string!
+static Tarol.Queries.FindingsPage.operator !=(Tarol.Queries.FindingsPage? left, Tarol.Queries.FindingsPage? right) -> bool
+static Tarol.Queries.FindingsPage.operator ==(Tarol.Queries.FindingsPage? left, Tarol.Queries.FindingsPage? right) -> bool
+static Tarol.Queries.FindingsQuery.operator !=(Tarol.Queries.FindingsQuery? left, Tarol.Queries.FindingsQuery? right) -> bool
+static Tarol.Queries.FindingsQuery.operator ==(Tarol.Queries.FindingsQuery? left, Tarol.Queries.FindingsQuery? right) -> bool
 static Tarol.Queries.ProjectionRollups<TRow>.Any.get -> bool
 static Tarol.Queries.ProjectionRollups<TRow>.Apply(Tarol.Queries.Versioned<TRow!>! row, System.Collections.Generic.IReadOnlyList<Tarol.Queries.RollupValues!>! values) -> Tarol.Queries.Versioned<TRow!>!
 static Tarol.Queries.ProjectionRollups<TRow>.Checkpoint(Tarol.Queries.IReadModels! models, Tarol.Queries.ProjectionCheckpoint own, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ProjectionCheckpoint>
@@ -66,3 +200,6 @@ static Tarol.Queries.ProjectionRollups<TRow>.Register() -> void
 static Tarol.Queries.ProjectionRollups<TRow>.Sources.get -> System.Collections.Generic.IReadOnlyList<(string! Name, int Version)>!
 static Tarol.Queries.ProjectionRollups<TRow>.Touched(System.Collections.Generic.IEnumerable<(System.Guid Tenant, TRow? Before, TRow? After)>! changes) -> System.Collections.Generic.IReadOnlyList<(Tarol.Queries.RollupDependent<TRow!>! Dependent, System.Collections.Generic.IReadOnlySet<Tarol.Queries.RowKey>! Touched)>!
 static Tarol.Queries.ProjectionRollups<TRow>.WaitForSources(Tarol.Queries.IProjectionPositions! positions, Tarol.Persistence.GlobalPosition position, System.TimeSpan timeout, System.TimeProvider! time, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+static Tarol.Queries.QueriesTarolBuilderExtensions.AddFindings(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Queries.FindingRegistry!>! configure) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Queries.RangeBounds.Holds(Tarol.Queries.RangeBound bound, int order) -> bool
+static Tarol.Queries.RangeBounds.Operator(Tarol.Queries.RangeBound bound) -> string!

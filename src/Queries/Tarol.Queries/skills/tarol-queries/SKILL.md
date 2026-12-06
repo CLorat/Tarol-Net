@@ -6,7 +6,7 @@ description: >-
   ReadyWhenCurrent), columns copied from another projection's row ([From<TRow>]; counts and lists of the rows referencing a
   row are skill tarol-queries-rollups), ListQuery pages with ETag, ISqlProjection,
   personal data in rows, and testing with ProjectionTest; fixing TQRY001-TQRY004 and TQRY007. HTTP lists and one-row reads
-  are skill tarol-list-endpoints. Do not query streams.state, read a projection inside a change, or decompile the package.
+  are skill tarol-list-endpoints, findings skill tarol-findings. Do not query streams.state, read a projection inside a change, or decompile the package.
 ---
 # Tarol.Queries: projections and list queries
 

@@ -19,10 +19,17 @@ public enum RangeBound
 
     /// <summary><c>column &lt;= value</c>.</summary>
     AtMost,
+
+    /// <summary><c>column &gt; value</c> (strict; a finding's <c>expires &gt; today</c>).</summary>
+    Above,
+
+    /// <summary><c>column &lt; value</c> (strict; a finding's <c>endOfSupport &lt; today</c>).</summary>
+    Below,
 }
 
 /// <summary>
-/// A range filter on a typed column (TN-44): <c>column &gt;= value</c> or <c>column &lt;= value</c>, in the order PostgreSQL
+/// A range filter on a typed column (TN-44): <c>column &gt;= value</c>, <c>column &lt;= value</c>, or the strict <c>&gt;</c> and
+/// <c>&lt;</c> (<see cref="RangeBound.Above"/>, <see cref="RangeBound.Below"/>), in the order PostgreSQL
 /// sorts the stored type (<see cref="ColumnValues.Compare"/>). A row whose column is <see langword="null"/> never matches,
 /// as in SQL. Two filters on one column (<see cref="RangeBound.AtLeast"/> and <see cref="RangeBound.AtMost"/>) give a closed range.
 /// </summary>
@@ -417,7 +424,7 @@ public sealed class ListQueryPlan<TRow>
             if (column.CompareTo(row.Row, null) == 0)
                 return false; // null never matches a range, as in SQL
             var order = column.CompareTo(row.Row, value);
-            if (bound == RangeBound.AtLeast ? order < 0 : order > 0)
+            if (!RangeBounds.Holds(bound, order))
                 return false;
         }
         return true;
@@ -498,8 +505,8 @@ public sealed class ListQueryPlan<TRow>
                 ?? throw new ArgumentException($"The projection '{TRow.Name}' has no column '{range.Column}'.", nameof(query));
             if (column.IsArray)
                 throw new ArgumentException($"The column '{column.Name}' of '{TRow.Name}' is an array: it takes set filters, not ranges.", nameof(query));
-            if (range.Bound is not (RangeBound.AtLeast or RangeBound.AtMost))
-                throw new ArgumentOutOfRangeException(nameof(query), range.Bound, "A range is bounded AtLeast or AtMost.");
+            if (range.Bound is not (RangeBound.AtLeast or RangeBound.AtMost or RangeBound.Above or RangeBound.Below))
+                throw new ArgumentOutOfRangeException(nameof(query), range.Bound, "A range is bounded AtLeast, AtMost, Above or Below.");
             ranges.Add((column, range.Bound, ColumnValues.Normalize(column.Type, range.Value
                 ?? throw new ArgumentException($"The range filter on '{range.Column}' has no value.", nameof(query)))!));
         }
@@ -514,7 +521,7 @@ public sealed class ListQueryPlan<TRow>
         var hash = sets.Count == 0
             ? Cursor.Hash(filters.Select(static f => (f.Item1.Name, f.Item1.Type, f.Item2)))
             : Cursor.Hash(filters.Select(static f => (f.Item1.Name, f.Item1.Type, f.Item2)), sets.Select(static s => (s.Name, s.Type, s.Values)));
-        foreach (var part in ranges.Select(static r => r.Item1.Name + (r.Item2 == RangeBound.AtLeast ? ">=" : "<=") + ColumnValues.Format(r.Item1.Type, r.Item3))
+        foreach (var part in ranges.Select(static r => r.Item1.Name + RangeBounds.Operator(r.Item2) + ColumnValues.Format(r.Item1.Type, r.Item3))
                      .Order(StringComparer.Ordinal))
             hash = Cursor.Fold(hash, part); // no range: the hash (and every cursor) is the one of before TN-44
         var plan = new ListQueryPlan<TRow>(query, filters, sets, ranges, sort, sortKey, hash, query.Limit);
@@ -604,4 +611,33 @@ public sealed class SetFilterPlan<TRow>
         var lookup = _lookup ??= [.. Values];
         return Column is null ? lookup.Contains(row.Key.Id) : Column.Matches(row.Row, lookup);
     }
+}
+
+/// <summary>The comparison of a <see cref="RangeBound"/>: its SQL operator and its in-memory test, one place for both stores.</summary>
+public static class RangeBounds
+{
+    /// <summary>The SQL operator: <c>&gt;=</c>, <c>&lt;=</c>, <c>&gt;</c> or <c>&lt;</c>.</summary>
+    /// <param name="bound">The bound.</param>
+    /// <returns>The operator.</returns>
+    public static string Operator(RangeBound bound) => bound switch
+    {
+        RangeBound.AtLeast => ">=",
+        RangeBound.AtMost => "<=",
+        RangeBound.Above => ">",
+        RangeBound.Below => "<",
+        _ => throw new ArgumentOutOfRangeException(nameof(bound), bound, "Not a range bound."),
+    };
+
+    /// <summary>Whether a column value whose order against the bound value is <paramref name="order"/> (as <c>CompareTo</c>) passes.</summary>
+    /// <param name="bound">The bound.</param>
+    /// <param name="order">The column value compared with the bound value: negative, zero or positive.</param>
+    /// <returns>Whether it passes.</returns>
+    public static bool Holds(RangeBound bound, int order) => bound switch
+    {
+        RangeBound.AtLeast => order >= 0,
+        RangeBound.AtMost => order <= 0,
+        RangeBound.Above => order > 0,
+        RangeBound.Below => order < 0,
+        _ => throw new ArgumentOutOfRangeException(nameof(bound), bound, "Not a range bound."),
+    };
 }

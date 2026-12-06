@@ -1259,6 +1259,81 @@ each, all checks passed. The first commit (in memory) also builds and passes `Ta
 rebase onto `main` c9acfe0 (an audit OpenAPI change): build 0 warnings, format clean, `Tarol.Changes.AspNetCore.Tests` **170 of
 170**, `Tarol.Queries.Tests` **111 of 111**.
 
+## 24. Findings over projection rows (Tarol-Language 06, 2026-12-06)
+
+Asked by Tarol Atlas through Tarol-Language (`catalogue/docs/upstream/tarol-language-06-findings.md` in Tarol-Atlas):
+findings declared in the model, evaluated by the server, filtered and counted there, typed for clients. Where they are
+evaluated was measured and is a proposal for the owner ([architecture/queries.md §11](../architecture/queries.md), FD-1).
+
+### 24.1 Public API
+
+| Package | API | Role |
+|---|---|---|
+| `Tarol.Queries` | `RangeBound.Above`, `RangeBound.Below` | strict bounds (`>`, `<`): `endOfSupport < today` without an off-by-one day |
+| `Tarol.Queries` | `RangeBounds.Operator`, `RangeBounds.Holds` | a bound's SQL operator and its in-memory test (the two stores share them) |
+| `Tarol.Queries` | `FindingRule`, `FindingRule<TRow, TAggregate>` | a finding: code, the rule's filters and ranges (`select(clock, query)`), the item's id, severity and message values per row |
+| `Tarol.Queries` | `FindingRegistry` (`Add`, `Rules`, `TimeZone`, `MaxFindings`), `QueriesTarolBuilderExtensions.AddFindings` | the application's findings |
+| `Tarol.Queries` | `IFindings`, `Findings`, `FindingsQuery`, `FindingsPage`, `Finding`, `FindingSeverity`, `FindingClock`, `FindingValues`, `IFindingAccess` | reading them |
+| `Tarol.Queries` | `FindingAccess.All` | every finding, unscoped: for tests and jobs that run inside the process, never for a caller |
+| `Tarol.Queries` | `ProjectionTest<TRow>.Findings(rules)` | the findings of a test's rows (generated model tests: `then finding … on … at …`) |
+| `Tarol.Changes.AspNetCore` | `FindingsEndpoints.MapTarolFindings`, `IFindingScope<TAggregate>` | `GET /findings`, and "only my own" for a role whose read grant has a condition |
+
+### 24.2 Behaviour
+
+* `IFindings.List` runs, per rule the filters keep (code, aggregate) and the caller may read (`IFindingAccess`: `null` =
+  none), one list query: the tenant, `id` (a set filter on the row id), the caller's scope, **then** the rule's own filters,
+  sets and ranges (added, never replacing: see 24.3). It pages through the store (200 a page), maps rows to `Finding`s,
+  filters severities, sorts by severity (Error, Warning, Info), aggregate, code, id, and answers a page by offset; the cursor
+  (`next` / `after`) encodes the offset bound to the filters and the day (another filter's cursor is a 400 `after`).
+* More than `MaxFindings` (10,000) in one request: 400 `Findings.TooMany` on field `code`.
+* `FindingsPage.Position` is the lowest checkpoint read; `State` is `Building` while any rule's projection builds (503 +
+  `Retry-After`, `Projection.Building`). `WaitFor` waits for every rule's projection (`Tarol-Read-After`).
+* ETag: FNV-1a over the page's codes, severities, ids and values, the cursor and the total (stable across processes).
+* `MapTarolFindings`: an authenticated caller (401), the tenant from the edge, `today` from the app's `TimeProvider` in
+  `FindingRegistry.TimeZone`; `Read<T>` per aggregate (`CheckList<T>`), then `IFindingScope<T>` if registered; query keys
+  `code`, `severity`, `aggregate` (repeatable, checked against the registry: 400 `Format`), `id`, `after`, `limit`, `offset`,
+  `count`. OpenAPI: `x-tarol-kind: list`, the item schema `{code, severity, aggregate, id, values}` with `code`, `severity`
+  and `aggregate` as enums and `values` as a string map.
+* `MapTarolFindings` needs `FindingRegistry` (`AddFindings`) at map time and resolves the read stores per request, as a list
+  does: a host that only writes its OpenAPI document (no `IReadModels`) maps it.
+* Unchanged: a `RangeFilter` with `AtLeast` / `AtMost` answers and hashes its cursor as before.
+
+### 24.3 Tests **[verified]**
+
+| Project | Tests | What |
+|---|---|---|
+| `Tarol.Queries.Tests` | +9 (`FindingTests`) | `ProjectionTest.Findings` with `FindingAccess.All`; appears after the causing event, goes after the resolving one; changes with `today` only (no row written); a scope and no access hide rows; order and every filter; cursor, count, a foreign cursor, a bad limit, a stable ETag; `MaxFindings`; kebab-case and duplicate codes; strict bounds and `FindingClock.At` across midnight in Berlin |
+| `Tarol.Queries.Npgsql.IntegrationTests` | +5 (`FindingTests`) | the same three behaviours on PostgreSQL; five days answered like the in-memory store; strict bounds in SQL; the measurement (opt-in) |
+| `Tarol.Changes.AspNetCore.Tests` | +5 (`FindingEndpointTests`) | mapping without read stores, and its error without `AddFindings`; read-after, ETag and 304, a close resolves; bidder, reader with a scope, no `Read<Auction>`, another tenant, 401; filters and four field errors at once; the OpenAPI enums |
+
+Red when broken **[verified]**:
+* The first version let a rule's `q with { Filters = … }` **replace** the caller's scope: `Read_access_hides_the_findings_of_rows_the_caller_may_not_read`
+  failed (`bob's` listed to a caller scoped to `ada`). Fixed by adding the rule's filters to the scoped query.
+* Mapping through `IFindings` (which needs `IReadModels`): `Mapping_needs_the_rules_and_not_the_read_stores` fails ("needs
+  AddFindings"), and the Tarol-Language rentals host fails at startup.
+* `RangeBound.Below` evaluated as `<=` (and `<=` in SQL): 4 of 8 in-memory tests and 2 of 5 Npgsql tests fail.
+
+### 24.4 Skill evaluation checklist (`tarol-findings`)
+
+| Task | Expected API | Mistakes to avoid |
+|---|---|---|
+| certificates expiring within 30 days, warning for manual renewal | a `bool` column + `AtLeast`/`AtMost` on `c.Today`; severity function | a `bool` member computed with the clock; a nightly job |
+| a component of a retired system | `[From<SystemRow>]` copy of the state, a computed `bool` | joining in the client; reading the system in a `When` |
+| only the findings of a rider's own rentals | `IFindingScope<Rental>` with `ListScope.Where("rider", sub)` | a row rule (does not run on lists); `ListScope.All` when the caller may see none |
+| a system's page lists its findings | `GET /findings?id=…` | a second evaluation in the view |
+
+### 24.5 Suppressions
+
+None.
+
+### 24.6 Verification (SDK 11.0.100, 2026-12-06)
+
+* `dotnet build Tarol.slnx`: 0 warnings, 0 errors. `dotnet format Tarol.slnx --verify-no-changes`: clean.
+* `dotnet test --solution Tarol.slnx` (Docker, PostgreSQL 17 in Testcontainers): 2,573 tests, 0 failed. The three OpenAPI
+  generator snapshots changed by `FindingSchema` only and were accepted after review.
+* `eng/aot-smoke.sh`: all checks passed, 0 IL warnings.
+* The measurement: `TAROL_MEASURE=1 dotnet test --project tests/Queries/Tarol.Queries.Npgsql.IntegrationTests -- --filter-method "*Measure*"`.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

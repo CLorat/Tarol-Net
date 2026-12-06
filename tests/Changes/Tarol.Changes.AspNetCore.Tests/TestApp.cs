@@ -32,7 +32,7 @@ internal sealed class TestApp : IAsyncDisposable
 
     public static async Task<TestApp> Start(bool problemDetailsService = true, Action<ChangeEndpointOptions>? endpoints = null,
         Action<TarolBuilder>? store = null, bool projections = true, bool search = false, Tarol.Search.ISearchIndex? searchIndex = null,
-        string? corsOrigin = null, bool scopes = true, Action<DeviceGateOptions>? devices = null)
+        string? corsOrigin = null, bool scopes = true, Action<DeviceGateOptions>? devices = null, bool findings = false)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -64,6 +64,11 @@ internal sealed class TestApp : IAsyncDisposable
                 s.Add<Auction>().Add<Payout>().Add<Memo>();
                 s.Projection.Poll = TimeSpan.FromMilliseconds(5);
             }));
+        if (findings)
+        {
+            Tarol.Queries.QueriesTarolBuilderExtensions.AddFindings(tarol, f => f.Add(AuctionFindings.Rules));
+            builder.Services.AddSingleton<IFindingScope<Auction>, ReaderFindingScope>();
+        }
         foreach (var rule in new IAuthorizationHandler[] { new CloseAuctionRule(), new CreateAuctionRule(), new ReadOwnAuction() })
             builder.Services.AddSingleton(rule);
         builder.Services.AddSingleton<Assignments>().AddRelationScope<AssignedAuctions, Assignments>(Tarol.Queries.SetFilter.IdColumn);
@@ -99,6 +104,8 @@ internal sealed class TestApp : IAsyncDisposable
         app.MapGroup("/v1").MapChanges(names: "V1");
         if (search)
             app.MapTarolSearch("/search", "auctions:read");
+        if (findings)
+            app.MapTarolFindings();
         app.MapTarolMe();
         await app.StartAsync(TestContext.Current.CancellationToken);
         return new TestApp(app, app.GetTestClient());

@@ -190,6 +190,35 @@ read-after) in `Tarol.Changes.AspNetCore`. Does not own: the feed and its NOTIFY
 (Changes.AspNetCore, Security), caching (step 13), dropping old versions and lag metrics (step 15). Step 13 ([caching.md](caching.md)) caches list
 pages in the API process, valid while the projection's checkpoint is current (CA-1, CA-5); GET by id stays uncached.
 
+## 11. Findings (Tarol-Atlas / Tarol-Language 06, 2026-12-06)
+
+A **finding** is a state the domain allows but that should not stay that way (a component of a retired system, a
+certificate expiring in 30 days). It is not a guard. Tarol-Language declares findings in the model; Tarol Atlas's
+catalogue had 23 of them, computed in the browser over every list.
+
+**Where a finding is evaluated.** Three options were measured over 100,000 rows of one tenant with 1,000 findings
+(`FindingTests.Measure_where_findings_are_evaluated`, `TAROL_MEASURE=1`; PostgreSQL 17 in Docker, 4 cores, minimum of 5
+runs) **[verified]**:
+
+| Option | What it costs | Right on a later day without a write? |
+|---|---|---|
+| (a) at query time, in SQL: a `bool` column for the clock-free part, ranges on `today` | **18 ms** for every finding with the total; **3 ms** for one item's (`?id=`) | yes: `today` is a parameter |
+| (b) every row read and the condition evaluated in C# (the browser's way; a per-item member over a list) | 644 ms | yes, but 36× slower and every client repeats it |
+| (c) findings kept as rows, re-evaluated by a daily job | 2,144 ms to rewrite every row each day, plus a job, its schedule and its failure mode | no: wrong between runs |
+
+**Proposal (for the owner, FD-1):** (a). A finding is a `FindingRule<TRow, TAggregate>`: filters and ranges of a
+`ListQuery` over a projection row the generator writes, with `today` from `FindingClock`. `IFindings` runs one list query
+per rule, merges and sorts (errors first), and `MapTarolFindings` serves them as a list (`x-tarol-kind: list`). The
+per-item view is the same query with `?id=`: no second evaluation that could disagree. Nothing is stored that today can
+make wrong, and no job exists. A materialized projection (c) stays possible for a finding that must **notify** (an event
+when it appears): that would be a later step on top of (a), not instead of it.
+
+Limits of (a), stated: every finding of a request is read before sorting (bounded by `FindingRegistry.MaxFindings`,
+10,000; then 400 `Findings.TooMany`); the cursor is an offset into that sorted list bound to the filters and the day; a
+condition must split into a clock-free `bool` and ranges on today (Tarol-Language refuses what does not, e.g. `today`
+inside `or`). Reverse questions ("no active link targets it") need the rows that reference a row: Tarol-Net 07 (rollup
+columns); until then the language refuses them.
+
 ## New insights
 
 1. **A per-stream row is idempotent by its stream version.** Skipping events at or below the row's version makes any
