@@ -6,6 +6,16 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `Tarol.Queries`: findings (Tarol-Language 06): `FindingRule<TRow, TAggregate>` (a finding as the filters and ranges of a list
+  query over a projection row, with `today` as a parameter), `FindingRegistry`, `AddFindings`, `IFindings` / `Findings`,
+  `FindingsQuery`, `FindingsPage`, `Finding`, `FindingSeverity`, `FindingClock`, `FindingValues`, `IFindingAccess`; the
+  skill `tarol-findings`. Strict range bounds `RangeBound.Above` (>) and `RangeBound.Below` (<) in both read stores, and
+  `RangeBounds` (operator and test, one place for both). Upgrade: additive; an existing `RangeFilter` answers as before.
+* `Tarol.Changes.AspNetCore`: `MapTarolFindings` (`GET /findings`: the findings the caller may read, filtered by code,
+  severity, aggregate and id, a list's edge and OpenAPI with the codes as an enum) and `IFindingScope<TAggregate>`.
+
 ### Changed
 
 * `Tarol.Audit`: in the OpenAPI document, `MapAudit`'s `target` parameter is an array of UUIDs (form, exploded), as the endpoint
