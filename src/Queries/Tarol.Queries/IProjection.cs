@@ -37,6 +37,13 @@ public interface IProjection<TRow>
     static virtual IReadOnlyList<ProjectionCopy<TRow>> Copies => [];
 
     /// <summary>
+    /// The members computed from the rows of other projections that reference this row (<see cref="CountAttribute{TFrom}"/>,
+    /// <see cref="CollectAttribute{TFrom}"/>, generated; empty by default). The stores recompute them in the batch that changes a
+    /// referencing row and when they write this row (docs/migration/queries.md §23).
+    /// </summary>
+    static virtual IReadOnlyList<ProjectionRollup<TRow>> Rollups => [];
+
+    /// <summary>
     /// Applies one event: the new row (a static <c>When</c> when <paramref name="row"/> is <see langword="null"/>, an instance
     /// <c>When</c> otherwise), the same instance when no <c>When</c> handles the event, or <see langword="null"/> when there is
     /// no row yet and the event does not create one.

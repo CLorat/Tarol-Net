@@ -340,6 +340,27 @@ public static class Cursor
 
     internal static ulong Fold(ulong h, string part) => Fnv(Encoding.UTF8.GetBytes(part), Fnv("~"u8, h));
 
+    /// <summary>
+    /// The version a page's ETag hashes for a row with copies or rollups (§21, §23): those columns change without a new version
+    /// of the row's stream (a rename re-copied, a component counted), so their values are mixed into it.
+    /// </summary>
+    internal static long Stamp<TRow>(long version, TRow row, IReadOnlyList<ProjectionColumn<TRow>> derived)
+        where TRow : class, IProjection<TRow>
+    {
+        var h = Seed;
+        foreach (var column in derived)
+        {
+            var value = column.Value(row);
+            if (value is System.Collections.IEnumerable items and not string)
+                foreach (var item in items)
+                    h = Fnv(Encoding.UTF8.GetBytes(ColumnValues.Format(column.Type, item) + "\u001f"), h);
+            else
+                h = Fnv(value is null ? "\u0001"u8 : Encoding.UTF8.GetBytes(ColumnValues.Format(column.Type, value)), h);
+            h = Fnv("\u001e"u8, h);
+        }
+        return version ^ (long)h;
+    }
+
     private static ulong Fnv(ReadOnlySpan<byte> data, ulong h)
     {
         foreach (var b in data)
@@ -359,6 +380,9 @@ public static class Cursor
 public sealed class ListQueryPlan<TRow>
     where TRow : class, IProjection<TRow>
 {
+    // the copied and rolled-up columns: they change without a new version of the row's stream, so the ETag hashes their values
+    private static readonly ProjectionColumn<TRow>[] Derived = [.. TRow.Copies.Select(static c => c.Column), .. TRow.Rollups.Select(static r => r.Column)];
+
     private ListQueryPlan(ListQuery query, IReadOnlyList<(ProjectionColumn<TRow> Column, object? Value)> filters, IReadOnlyList<SetFilterPlan<TRow>> sets,
         IReadOnlyList<(ProjectionColumn<TRow> Column, RangeBound Bound, object Value)> ranges, ProjectionColumn<TRow>? sort, string sortKey, ulong filterHash, int limit)
     {
@@ -534,7 +558,7 @@ public sealed class ListQueryPlan<TRow>
         for (var i = 0; i < count; i++)
         {
             items[i] = fetched[i].Row;
-            pairs[i] = (fetched[i].Key.Id, fetched[i].Version);
+            pairs[i] = (fetched[i].Key.Id, Derived.Length == 0 ? fetched[i].Version : Cursor.Stamp(fetched[i].Version, fetched[i].Row, Derived));
         }
         string? next = null;
         if (more && count > 0)

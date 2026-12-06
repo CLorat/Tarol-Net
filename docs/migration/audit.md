@@ -91,6 +91,13 @@ the audit, which reads the feed (design §5); it is not built.
   filters are (`QueryParameter.Multiple`); a generated client passes several targets as an array (tarol-svelte
   0.1.0-preview.14's array query values). It was one `uuid` until Tarol-Atlas's request Net 05 (item 1, 2026-12-06): a
   client then wrote the repeated key by hand. `OpenApiAuditTests` checks the array; it fails with the scalar **[verified]**.
+* **Bounds in the document** (Tarol-Svelte BC-27, 2026-12-06): the `target` array has `maxItems: 100`
+  (`AuditQuery.MaxTargets`) and `limit` has `minimum: 1`, `maximum: 200` (`AuditQuery.MaxLimit`), so a client splits many
+  targets by the published maximum instead of a copied 100. Before, both were only in the descriptions. Public API (in
+  `Tarol.Changes.AspNetCore`): `QueryParameter.MaxItems`, `Minimum`, `Maximum` (`init`, default `null`: nothing emitted, so
+  every other list's document is unchanged; the generated transformer sets `maxItems`/`minimum`/`maximum` from them).
+  `OpenApiAuditTests` checks the three; it fails without `MaxItems` on `target` and without the emitter's `maximum`
+  **[verified]**. The generator snapshots `lists`, `openapi` and `topics` changed by those emitter lines only.
 * **Not built:** "the streams whose rows reference this id": the log does not know references; the caller lists the ids.
 * **Tests:** `ChangeLogTests.Several_targets_paged_give_the_rows_of_the_separate_queries_merged`,
   `NpgsqlAuditTests.Several_targets_paged_give_the_rows_of_the_separate_queries_merged`,

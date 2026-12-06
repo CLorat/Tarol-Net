@@ -48,6 +48,12 @@ public sealed class OpenApiAuditTests
         var target = get.GetProperty("parameters")[0];
         target.GetProperty("schema").GetProperty("type").GetString().ShouldBe("array");
         target.GetProperty("schema").GetProperty("items").GetProperty("format").GetString().ShouldBe("uuid");
+        // the server's bounds, so a client splits many targets by the published maximum (Tarol-Svelte BC-27)
+        target.GetProperty("schema").GetProperty("maxItems").GetInt32().ShouldBe(AuditQuery.MaxTargets);
+        var limit = get.GetProperty("parameters")[8];
+        limit.GetProperty("name").GetString().ShouldBe("limit");
+        limit.GetProperty("schema").GetProperty("minimum").GetInt32().ShouldBe(1);
+        limit.GetProperty("schema").GetProperty("maximum").GetInt32().ShouldBe(AuditQuery.MaxLimit);
         get.GetProperty("parameters")[4].GetProperty("schema").GetProperty("enum").EnumerateArray().Select(v => v.GetString())
             .ShouldBe(["Created", "Changed", "Removed", "Read", "Denied"]);
         var page = get.GetProperty("responses").GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema");

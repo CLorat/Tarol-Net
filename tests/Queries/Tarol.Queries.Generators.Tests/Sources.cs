@@ -64,4 +64,38 @@ internal static class Sources
             public static InvoiceRow When(Order.Opened e, RecordedEvent r) => new(r.StreamId, Guid.Empty, null, null);
         }
         """;
+
+    /// <summary>Rollups (Tarol Atlas 07): a count with a filter, a collection of ids over a list of ids, of a column, of an array column, a positional rollup.</summary>
+    public const string Rollups = """
+        using System;
+        using System.Collections.Generic;
+        using Tarol.Primitives;
+        using Tarol.Queries;
+
+        namespace Shop;
+
+        [Projection("customer-list", Version = 2)]
+        public sealed partial record CustomerRow(Guid Id, string Name, [Count<OrderRow>(nameof(OrderRow.Payer))] int Paid)
+        {
+            [Count<OrderRow>(nameof(OrderRow.Customer), Where = nameof(OrderRow.IsOpen))]
+            [Sort] public int OpenOrders { get; init; }
+
+            [Collect<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Id))]
+            public IReadOnlyList<Guid> Orders { get; init; } = [];
+
+            [Collect<OrderRow>(nameof(OrderRow.Watchers), nameof(OrderRow.Code), Where = nameof(OrderRow.IsOpen))]
+            public string[] Watching { get; init; } = [];
+
+            [Collect<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Tags))]
+            public IReadOnlyList<int> Tags { get; init; } = [];
+
+            public static CustomerRow When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, "", 0);
+        }
+
+        [Projection("orders")]
+        public sealed partial record OrderRow(Guid Id, Guid Customer, Guid? Payer, IReadOnlyList<Guid> Watchers, string? Code, int[] Tags, bool IsOpen)
+        {
+            public static OrderRow When(Order.Opened e, RecordedEvent r) => new(r.StreamId, Guid.Empty, null, [], null, [], true);
+        }
+        """;
 }

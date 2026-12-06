@@ -19,6 +19,8 @@ internal static class Discovery
     public const string AttributeName = "Tarol.Queries.ProjectionAttribute";
     private const string SortName = "Tarol.Queries.SortAttribute";
     private const string FromName = "Tarol.Queries.FromAttribute<TFrom>";
+    private const string CountName = "Tarol.Queries.CountAttribute<TFrom>";
+    private const string CollectName = "Tarol.Queries.CollectAttribute<TFrom>";
     private const string RecordedName = "Tarol.Primitives.RecordedEvent";
     private const string DomainEventName = "Tarol.Primitives.DomainEvent";
 
@@ -165,6 +167,26 @@ internal static class Discovery
                 copies.Add(copy!);
         }
 
+        // the rollups (Tarol Atlas 07): [Count<TFrom>(reference)] or [Collect<TFrom>(reference, member)] on a property or its positional parameter
+        var rollups = new List<RollupModel>();
+        foreach (var property in type.GetMembers().OfType<IPropertySymbol>())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var attributes = RollupsOf(property).Concat(parameters.Where(p => p.Name == property.Name).SelectMany(RollupsOf)).ToList();
+            if (attributes.Count == 0)
+                continue;
+            var declared = attributes[0];
+            var count = declared.AttributeClass!.OriginalDefinition.ToDisplayString() == CountName;
+            var (rollup, problem) = attributes.Count > 1
+                ? (null, "a member holds one rollup; declare another member for the second")
+                : Rollup(type, property, declared, count, sql, parameters);
+            if (problem is not null)
+                diagnostics.Add(DiagnosticInfo.Create(Diagnostics.Rollup, LocationInfo.From(declared.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation()
+                    ?? property.Locations.FirstOrDefault() ?? Location.None), count ? "Count" : "Collect", type.Name, property.Name, problem));
+            else
+                rollups.Add(rollup!);
+        }
+
         if (diagnostics.Count > 0)
             return new Discovered(null, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutable()));
         var model = new ProjectionModel(
@@ -178,7 +200,13 @@ internal static class Discovery
             new EquatableArray<WhenModel>(creators.Select(c => c.Model).OrderByDescending(w => w.Depth).ThenBy(w => w.Event, System.StringComparer.Ordinal).ToImmutableArray()),
             new EquatableArray<WhenModel>(updaters.Select(c => c.Model).OrderByDescending(w => w.Depth).ThenBy(w => w.Event, System.StringComparer.Ordinal).ToImmutableArray()),
             new EquatableArray<ColumnModel>(columns.ToImmutableArray()))
-        { HasEmpty = hasEmpty, PerEntity = perEntity, Sql = sql, Copies = new EquatableArray<CopyModel>(copies.ToImmutableArray()) };
+        {
+            HasEmpty = hasEmpty,
+            PerEntity = perEntity,
+            Sql = sql,
+            Copies = new EquatableArray<CopyModel>(copies.ToImmutableArray()),
+            Rollups = new EquatableArray<RollupModel>(rollups.ToImmutableArray()),
+        };
         return new Discovered(model, new EquatableArray<DiagnosticInfo>(ImmutableArray<DiagnosticInfo>.Empty));
     }
 
@@ -299,10 +327,120 @@ internal static class Discovery
         var sourceColumn = Column(source.Type);
         if (sourceColumn is null || sourceColumn.Value.Array || Reserved.Contains(Snake(member)))
             return (null, $"{from.Name}.{member} is no scalar column of {from.Name}");
+        if (IsRollup(from, member))
+            return (null, $"{from.Name}.{member} is a rollup ([Count], [Collect]); it changes without an event of {from.Name}, so a copy of it would go stale");
         if (!SymbolEqualityComparer.IncludeNullability.Equals(source.Type, property.Type))
             return (null, $"{from.Name}.{member} is {source.Type.ToDisplayString()}, the member {property.Type.ToDisplayString()}; the types must be the same");
         var empty = property.Type.SpecialType == SpecialType.System_String && !column.Nullable ? "\"\"" : "default";
         return (new CopyModel(property.Name, reference, from.ToDisplayString(Qualified), member, property.Type.ToDisplayString(QualifiedNullable), empty), null);
+    }
+
+    private static IEnumerable<AttributeData> RollupsOf(ISymbol symbol)
+        => symbol.GetAttributes().Where(static a => a.AttributeClass?.OriginalDefinition.ToDisplayString() is CountName or CollectName);
+
+    /// <summary>Whether <paramref name="member"/> of <paramref name="type"/> is a rollup (on the property or its positional parameter).</summary>
+    private static bool IsRollup(INamedTypeSymbol type, string member)
+        => type.GetMembers(member).OfType<IPropertySymbol>().Any(static p => RollupsOf(p).Any())
+           || type.InstanceConstructors.SelectMany(static c => c.Parameters).Any(p => p.Name == member && RollupsOf(p).Any());
+
+    /// <summary>A public instance property of <paramref name="type"/> with a getter, or null.</summary>
+    private static IPropertySymbol? Readable(INamedTypeSymbol type, string member)
+        => type.GetMembers(member).OfType<IPropertySymbol>()
+            .FirstOrDefault(static p => !p.IsStatic && !p.IsIndexer && p.DeclaredAccessibility == Accessibility.Public && p.GetMethod is not null);
+
+    private static ITypeSymbol Unwrap(ITypeSymbol type)
+        => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n ? n.TypeArguments[0] : type;
+
+    /// <summary>The element of a T[] or IReadOnlyList&lt;T&gt; (null otherwise).</summary>
+    private static ITypeSymbol? ElementOf(ITypeSymbol type)
+        => type switch
+        {
+            IArrayTypeSymbol { Rank: 1 } a => a.ElementType,
+            INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: 1 } list
+                when list.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IReadOnlyList<T>" => list.TypeArguments[0],
+            _ => null,
+        };
+
+    private static bool Collectable(ITypeSymbol element)
+        => element.SpecialType is SpecialType.System_String or SpecialType.System_Int16 or SpecialType.System_Int32 or SpecialType.System_Int64
+           || element.ToDisplayString() == "System.Guid";
+
+    /// <summary>Checks one [Count] or [Collect]; returns its model or why it cannot be kept.</summary>
+    private static (RollupModel? Model, string? Problem) Rollup(INamedTypeSymbol row, IPropertySymbol property, AttributeData attribute, bool count, bool sql,
+        List<IParameterSymbol> parameters)
+    {
+        if (sql)
+            return (null, "an SQL projection (Sql = true) writes its rows itself; compute the rollup in its SQL");
+        if (attribute.AttributeClass is not { TypeArguments.Length: 1 } generic || generic.TypeArguments[0] is not INamedTypeSymbol from
+            || attribute.ConstructorArguments.Length != (count ? 1 : 2)
+            || attribute.ConstructorArguments[0].Value is not string reference
+            || (!count && attribute.ConstructorArguments[1].Value is not string))
+            return (null, count ? "write [Count<TFrom>(nameof(TFrom.Reference))]" : "write [Collect<TFrom>(nameof(TFrom.Reference), nameof(TFrom.Member))]");
+        var of = count ? null : (string)attribute.ConstructorArguments[1].Value!;
+        var where = attribute.NamedArguments.Where(static a => a.Key == "Where").Select(static a => a.Value.Value as string).FirstOrDefault();
+        if (SymbolEqualityComparer.Default.Equals(from, row))
+            return (null, "a row cannot roll up its own projection's rows");
+        var projection = from.GetAttributes().FirstOrDefault(static a => a.AttributeClass?.ToDisplayString() == AttributeName);
+        if (projection is null)
+            return (null, $"{from.Name} is not a [Projection] row, so the referencing projection is unknown");
+        if (projection.NamedArguments.Any(static a => a.Key == "Sql" && a.Value.Value is true))
+            return (null, $"{from.Name} is an SQL projection's row (Sql = true); its rows are written by the application's SQL, which keeps no rollups in step");
+
+        // the member
+        if (FromOf(property) is not null || parameters.Any(p => p.Name == property.Name && FromOf(p) is not null))
+            return (null, "the member is also a copy ([From]); a member is either a copy or a rollup");
+        if (property.SetMethod is null || property.SetMethod.DeclaredAccessibility != Accessibility.Public)
+            return (null, "the member needs a public init or set accessor ({ get; init; })");
+        string? element = null;
+        if (count)
+        {
+            if (property.Type.SpecialType != SpecialType.System_Int32)
+                return (null, $"the rollup type {property.Type.ToDisplayString()} is not supported: a count is an int member");
+        }
+        else
+        {
+            var e = ElementOf(property.Type);
+            if (e is null || property.Type.NullableAnnotation == NullableAnnotation.Annotated || !Collectable(e)
+                || (e.IsReferenceType && e.NullableAnnotation == NullableAnnotation.Annotated))
+                return (null, $"the rollup type {property.Type.ToDisplayString()} is not supported: a collection is an IReadOnlyList<T> or T[] of Guid, string, short, int or long");
+            element = e.ToDisplayString(Qualified);
+        }
+
+        // the reference: a Guid, Guid? or list of Guid column of TFrom, written by its own events
+        var target = Readable(from, reference);
+        if (target is null)
+            return (null, $"'{reference}' is no public member of {from.Name}");
+        if (IsRollup(from, reference))
+            return (null, $"the reference {from.Name}.{reference} is itself a rollup; a rollup reads columns {from.Name}'s own events write");
+        var referenceType = ElementOf(target.Type) ?? Unwrap(target.Type);
+        if (referenceType.ToDisplayString() != "System.Guid" || Reserved.Contains(Snake(reference)) || Column(target.Type) is null)
+            return (null, $"{from.Name}.{reference} is no reference column: a Guid, Guid? or a list of Guid (Guid[], IReadOnlyList<Guid>) holding this row's id");
+
+        // the filter: a non-nullable bool column of TFrom
+        if (where is not null)
+        {
+            var filter = Readable(from, where);
+            if (filter is null || filter.Type.SpecialType != SpecialType.System_Boolean || Reserved.Contains(Snake(where)))
+                return (null, $"the filter {from.Name}.{where} is no bool column: Where names a non-nullable bool member of {from.Name}");
+            if (IsRollup(from, where))
+                return (null, $"the filter {from.Name}.{where} is itself a rollup; a rollup reads columns {from.Name}'s own events write");
+        }
+
+        // the collected member: Id, or a column of T, T? or a list of T
+        if (of is not null)
+        {
+            var source = Readable(from, of);
+            if (source is null)
+                return (null, $"'{of}' is no public member of {from.Name}");
+            if (IsRollup(from, of))
+                return (null, $"{from.Name}.{of} is itself a rollup; a rollup reads columns {from.Name}'s own events write");
+            var sourceElement = ElementOf(source.Type) ?? Unwrap(source.Type);
+            var key = of == "Id" && Snake(of) == "id";
+            if ((!key && (Reserved.Contains(Snake(of)) || Column(source.Type) is null))
+                || sourceElement.ToDisplayString(Qualified) != element)
+                return (null, $"{from.Name}.{of} is {source.Type.ToDisplayString()}; a collection of {element!.Replace("global::", "")} collects a column of {element.Replace("global::", "")}, its nullable type or a list of it");
+        }
+        return (new RollupModel(property.Name, count, from.ToDisplayString(Qualified), reference, of, where, element), null);
     }
 
     private static bool HasSort(ISymbol symbol) => symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == SortName);

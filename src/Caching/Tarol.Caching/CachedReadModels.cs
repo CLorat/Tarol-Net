@@ -106,6 +106,10 @@ public sealed class CachedReadModels : IReadModels
         public async ValueTask<Result<Page<TRow>>> Search(ListQuery query, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(query);
+            // a row with rollups (queries.md §23) changes in the batches of the projections it rolls up over, which leave its own
+            // checkpoint, the cache's stamp, where it was: it is not cached
+            if (ProjectionRollups<TRow>.Any)
+                return await inner.Search(query, cancellationToken).ConfigureAwait(false);
             var planned = ListQueryPlan<TRow>.Create(query);
             if (!planned.TryGetValue(out ListQueryPlan<TRow>? plan))
                 return await inner.Search(query, cancellationToken).ConfigureAwait(false);       // the store answers Invalid itself

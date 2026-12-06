@@ -81,3 +81,38 @@ public sealed record SellerTotals(string? Seller, SellerTotalSort Sort = SellerT
 /// <summary>One seller's total.</summary>
 [Endpoint("GET /seller-totals/{id}", Policy = "auctions:read")]
 public sealed record SellerTotal(Guid Id) : IRowQuery<SellerTotalRow>;
+
+/// <summary>Tarol Atlas 07 (queries.md §23): one row per bid, referencing its auction.</summary>
+[Projection("bid-list", PerEntity = true)]
+public sealed partial record BidRow(Guid Id, Guid Auction, string Bidder, decimal Amount)
+{
+    public static BidRow When(Bid.Placed e, RecordedEvent r) => new(r.Event.EntityId, r.StreamId, e.Bidder, e.Amount);
+}
+
+/// <summary>The auctions with their bids rolled up: a count (an integer) and the bids' ids (an array of uuid).</summary>
+[Projection("auction-bids")]
+public sealed partial record AuctionBidsRow(Guid Id, string Title, string Seller)
+{
+    [Count<BidRow>(nameof(BidRow.Auction))]
+    [Sort] public int BidCount { get; init; }
+
+    [Collect<BidRow>(nameof(BidRow.Auction), nameof(BidRow.Id))]
+    public IReadOnlyList<Guid> BidIds { get; init; } = [];
+
+    public static AuctionBidsRow When(Auction.Opened e, RecordedEvent r) => new(r.StreamId, e.Title, e.Seller);
+}
+
+public enum BidCountSort
+{
+    [Descending] BidCount,
+    Id,
+}
+
+/// <summary>The auctions with at least some bids, the most bid on first: a filter and a sort on a rollup column.</summary>
+[Endpoint("GET /auctions/bid-counts", Policy = "auctions:read")]
+public sealed record AuctionBidCounts([AtLeast(nameof(AuctionBidsRow.BidCount))] int? MinBids, BidCountSort Sort = BidCountSort.BidCount)
+    : IQuery<AuctionBidsRow>;
+
+/// <summary>One auction's bid counts: the row's ETag is its stream's version, which a new bid does not change.</summary>
+[Endpoint("GET /auction-bids/{auction}", Policy = "auctions:read")]
+public sealed record AuctionBidsById(Guid Auction) : IRowQuery<AuctionBidsRow>;

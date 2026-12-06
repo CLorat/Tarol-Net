@@ -30,6 +30,7 @@ public sealed class ProjectionsBuilder
         if (TRow.Sql)
             throw new InvalidOperationException($"The rows of '{TRow.Name}' v{TRow.Version} are written by an ISqlProjection<{typeof(TRow).Name}> (Sql = true): add that projection, not the row.");
         ProjectionCopies<TRow>.ThrowOnCycle();
+        ProjectionRollups<TRow>.Register();                                         // §23: before any host of a referencing projection writes
         Once(TRow.Name, TRow.Version);
         Services.AddSingleton(provider => new ProjectionHost<TRow>(
             provider.GetRequiredService<IEventFeed>(),

@@ -51,12 +51,23 @@ public sealed class ProjectionPositions : IProjectionPositions
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromMilliseconds(5);
 
     /// <inheritdoc />
-    public ValueTask<ProjectionCheckpoint> Checkpoint<TRow>(CancellationToken cancellationToken)
+    /// <remarks>A row with rollups (<see cref="CountAttribute{TFrom}"/>) is building while a projection it rolls up over is (§23).</remarks>
+    public async ValueTask<ProjectionCheckpoint> Checkpoint<TRow>(CancellationToken cancellationToken)
         where TRow : class, IProjection<TRow>
-        => _readModels.Store<TRow>().Checkpoint(cancellationToken);
+        => await ProjectionRollups<TRow>.Checkpoint(_readModels, await _readModels.Store<TRow>().Checkpoint(cancellationToken).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
+    /// <remarks>A row with rollups waits for the projections it rolls up over too (queries.md §23).</remarks>
     public async ValueTask<bool> WaitFor<TRow>(GlobalPosition position, TimeSpan timeout, CancellationToken cancellationToken)
+        where TRow : class, IProjection<TRow>
+    {
+        var start = _time.GetTimestamp();
+        return await Own<TRow>(position, timeout, cancellationToken).ConfigureAwait(false)
+            && await ProjectionRollups<TRow>.WaitForSources(this, position, timeout - _time.GetElapsedTime(start), _time, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask<bool> Own<TRow>(GlobalPosition position, TimeSpan timeout, CancellationToken cancellationToken)
         where TRow : class, IProjection<TRow>
     {
         foreach (var host in _hosts)

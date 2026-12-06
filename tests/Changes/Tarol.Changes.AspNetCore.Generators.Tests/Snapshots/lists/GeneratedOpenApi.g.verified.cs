@@ -525,7 +525,7 @@ public static class GeneratedOpenApi
                     Schema = QuerySchema(parameter),
                 };
                 if (parameter.Multiple)                         // N-19: a set filter; an array in the query is form, exploded by default (?tags=a&tags=b)
-                    added.Schema = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Array, Items = added.Schema };
+                    added.Schema = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Array, Items = added.Schema, MaxItems = parameter.MaxItems };
                 operation.Parameters.Add(added);
             }
             operation.Parameters.Add(new global::Microsoft.OpenApi.OpenApiParameter
@@ -750,6 +750,10 @@ public static class GeneratedOpenApi
             "uuid" or "date-time" or "date" or "time" => Text(format: parameter.Kind),
             _ => Text(),
         };
+        if (parameter.Minimum is { } minimum)
+            schema.Minimum = minimum.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+        if (parameter.Maximum is { } maximum)
+            schema.Maximum = maximum.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
         if (parameter.Values.Count > 0)
             schema.Enum = global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(parameter.Values,
                 static v => (global::System.Text.Json.Nodes.JsonNode)global::System.Text.Json.Nodes.JsonValue.Create(v)!));

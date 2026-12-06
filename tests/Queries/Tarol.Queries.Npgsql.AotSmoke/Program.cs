@@ -118,6 +118,19 @@ else
         await new ProjectionHost<ListingRow>(store, readModels.Store<ListingRow>()).CatchUp(default);
         var listed = await readModels.Store<ListingRow>().Find(new RowKey(Guid.Empty, vase.Id.Value), default);
         Check("a copied column in the read table follows a rename ([From])", listed?.Row.HouseName == "Dorotheum Wien");
+
+        // [Count], [Collect]: computed in SQL from the listings table, kept in step in the listings' batch transaction
+        var stats = readModels.Store<HouseStatsRow>();
+        await new ProjectionHost<HouseStatsRow>(store, stats).CatchUp(default);
+        var lamp = Listing.List("Lamp", dorotheum.Id.Value, start);
+        _ = await store.Append(lamp, 0, context, Option.None, default);
+        await new ProjectionHost<HouseRow>(store, readModels.Store<HouseRow>()).CatchUp(default);
+        await new ProjectionHost<ListingRow>(store, readModels.Store<ListingRow>()).CatchUp(default);
+        var house = await stats.Find(new RowKey(Guid.Empty, dorotheum.Id.Value), default);
+        var ranked = await stats.Search(new ListQuery(Guid.Empty) { Ranges = [new RangeFilter("listings", RangeBound.AtLeast, 2)] }, default);
+        Check("a count and collected ids from the referencing table, filtered in SQL ([Count], [Collect])",
+            house?.Row is { Listings: 2 } row && row.ListingIds.Order().SequenceEqual(new[] { vase.Id.Value, lamp.Id.Value }.Order())
+            && ranked.TryGetValue(out Page<HouseStatsRow>? statsPage) && statsPage.Items.Count == 1);
     }
     finally
     {

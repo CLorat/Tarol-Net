@@ -73,20 +73,41 @@ public sealed partial class NpgsqlProjectionPositions : IProjectionPositions, IA
     internal bool IsStarted => _listener is not null;
 
     /// <inheritdoc />
+    /// <remarks>A row with rollups (<see cref="CountAttribute{TFrom}"/>) is building while a projection it rolls up over is (queries.md §23).</remarks>
     public async ValueTask<ProjectionCheckpoint> Checkpoint<TRow>(CancellationToken cancellationToken)
         where TRow : class, IProjection<TRow>
     {
         Start();
-        var entry = EntryOf(TRow.Name, TRow.Version);
+        var checkpoint = await Known(TRow.Name, TRow.Version, cancellationToken).ConfigureAwait(false);
+        if (checkpoint.State != ProjectionState.Current)
+            return checkpoint;
+        foreach (var (name, version) in ProjectionRollups<TRow>.Sources)
+            if ((await Known(name, version, cancellationToken).ConfigureAwait(false)).State != ProjectionState.Current)
+                return checkpoint with { State = ProjectionState.Building };
+        return checkpoint;
+    }
+
+    private async ValueTask<ProjectionCheckpoint> Known(string name, int version, CancellationToken cancellationToken)
+    {
+        var entry = EntryOf(name, version);
         if (entry.TryGet(out var checkpoint, out _))
             return checkpoint;
-        entry.Advance(await Read(TRow.Name, TRow.Version, cancellationToken).ConfigureAwait(false));
+        entry.Advance(await Read(name, version, cancellationToken).ConfigureAwait(false));
         entry.TryGet(out checkpoint, out _);
         return checkpoint;
     }
 
     /// <inheritdoc />
+    /// <remarks>A row with rollups waits for the projections it rolls up over too (queries.md §23).</remarks>
     public async ValueTask<bool> WaitFor<TRow>(GlobalPosition position, TimeSpan timeout, CancellationToken cancellationToken)
+        where TRow : class, IProjection<TRow>
+    {
+        var start = _time.GetTimestamp();
+        return await Own<TRow>(position, timeout, cancellationToken).ConfigureAwait(false)
+            && await ProjectionRollups<TRow>.WaitForSources(this, position, timeout - _time.GetElapsedTime(start), _time, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask<bool> Own<TRow>(GlobalPosition position, TimeSpan timeout, CancellationToken cancellationToken)
         where TRow : class, IProjection<TRow>
     {
         foreach (var host in _hosts)
