@@ -44,6 +44,10 @@ public sealed class OpenApiAuditTests
             ("target", "query"), ("actor", "query"), ("streamType", "query"), ("field", "query"), ("kind", "query"), ("from", "query"), ("to", "query"),
             ("after", "query"), ("limit", "query"), ("Tarol-Read-After", "header"),
         ]);
+        // a repeated target lists several objects' rows: an array of UUIDs (form, exploded by default; Tarol-Net 05, Tarol-Atlas)
+        var target = get.GetProperty("parameters")[0];
+        target.GetProperty("schema").GetProperty("type").GetString().ShouldBe("array");
+        target.GetProperty("schema").GetProperty("items").GetProperty("format").GetString().ShouldBe("uuid");
         get.GetProperty("parameters")[4].GetProperty("schema").GetProperty("enum").EnumerateArray().Select(v => v.GetString())
             .ShouldBe(["Created", "Changed", "Removed", "Read", "Denied"]);
         var page = get.GetProperty("responses").GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema");
