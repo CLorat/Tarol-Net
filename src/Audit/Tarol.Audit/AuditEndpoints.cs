@@ -46,7 +46,7 @@ public static class AuditEndpoints
     /// <summary>The query-string parameters, as the OpenAPI document lists them.</summary>
     private static readonly QueryParameter[] Parameters =
     [
-        new("target", "uuid", [], $"One object's rows (the entity of an entity event, else the stream); repeat it for several objects in one list (at most {AuditQuery.MaxTargets})") { Multiple = true },
+        new("target", "uuid", [], $"One object's rows (the entity of an entity event, else the stream); repeat it for several objects in one list (at most {AuditQuery.MaxTargets})") { Multiple = true, MaxItems = AuditQuery.MaxTargets },
         new("actor", "string", [], "One actor's rows (its id)"),
         new("streamType", "string", [], "One aggregate type's rows"),
         new("field", "string", [], "One field's rows"),
@@ -54,7 +54,7 @@ public static class AuditEndpoints
         new("from", "date-time", [], "Rows recorded at or after this time (RFC 3339)"),
         new("to", "date-time", [], "Rows recorded at or before this time (RFC 3339)"),
         new("after", "string", [], "The cursor of the previous page (its next)"),
-        new("limit", "int32", [], $"The page size (1 to {AuditQuery.MaxLimit}, default 50)"),
+        new("limit", "int32", [], $"The page size (1 to {AuditQuery.MaxLimit}, default 50)") { Minimum = 1, Maximum = AuditQuery.MaxLimit },
     ];
 
     /// <summary>The problem codes the entry answers (the OpenAPI document's <c>x-tarol-errors</c>).</summary>

@@ -153,6 +153,15 @@ public sealed record QueryParameter(string Name, string Kind, IReadOnlyList<stri
     /// <summary>A set filter (N-19): the key is repeated for several values (<c>?tags=a&amp;tags=b</c>; OpenAPI <c>type: array</c>,
     /// <c>style: form</c>, <c>explode: true</c>).</summary>
     public bool Multiple { get; init; }
+
+    /// <summary>The most values a <see cref="Multiple"/> parameter takes (OpenAPI <c>maxItems</c> on the array), or <see langword="null"/>.</summary>
+    public int? MaxItems { get; init; }
+
+    /// <summary>The least value of an <c>"int32"</c>, <c>"int64"</c> or <c>"number"</c> parameter (OpenAPI <c>minimum</c>), or <see langword="null"/>.</summary>
+    public long? Minimum { get; init; }
+
+    /// <summary>The greatest value of an <c>"int32"</c>, <c>"int64"</c> or <c>"number"</c> parameter (OpenAPI <c>maximum</c>), or <see langword="null"/>.</summary>
+    public long? Maximum { get; init; }
 }
 
 /// <summary>A route value of an entry.</summary>

@@ -8,6 +8,11 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ### Added
 
+* `Tarol.Audit`: the OpenAPI document publishes `MapAudit`'s bounds: `maxItems: 100` on the `target` array
+  (`AuditQuery.MaxTargets`) and `minimum: 1`, `maximum: 200` on `limit` (`AuditQuery.MaxLimit`); they were only in the
+  descriptions (Tarol-Svelte BC-27).
+* `Tarol.Changes.AspNetCore`: `QueryParameter.MaxItems`, `Minimum` and `Maximum`, emitted as `maxItems`, `minimum` and
+  `maximum` in a list entry's query parameter; `null` (the default) emits nothing.
 * Rollup columns in `Tarol.Queries` (Tarol Atlas 07): `[Count<TRow>(reference)]` and `[Collect<TRow>(reference, member)]`
   on a projection row hold the number of rows of another projection whose reference column (a `Guid` or a list of ids)
   holds this row's id, or the distinct, sorted values of one of their columns, optionally filtered by a `bool` column
