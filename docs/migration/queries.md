@@ -1092,6 +1092,8 @@ evaluated was measured and is a proposal for the owner ([architecture/queries.md
 | `Tarol.Queries` | `FindingRule`, `FindingRule<TRow, TAggregate>` | a finding: code, the rule's filters and ranges (`select(clock, query)`), the item's id, severity and message values per row |
 | `Tarol.Queries` | `FindingRegistry` (`Add`, `Rules`, `TimeZone`, `MaxFindings`), `QueriesTarolBuilderExtensions.AddFindings` | the application's findings |
 | `Tarol.Queries` | `IFindings`, `Findings`, `FindingsQuery`, `FindingsPage`, `Finding`, `FindingSeverity`, `FindingClock`, `FindingValues`, `IFindingAccess` | reading them |
+| `Tarol.Queries` | `FindingAccess.All` | every finding, unscoped: for tests and jobs that run inside the process, never for a caller |
+| `Tarol.Queries` | `ProjectionTest<TRow>.Findings(rules)` | the findings of a test's rows (generated model tests: `then finding … on … at …`) |
 | `Tarol.Changes.AspNetCore` | `FindingsEndpoints.MapTarolFindings`, `IFindingScope<TAggregate>` | `GET /findings`, and "only my own" for a role whose read grant has a condition |
 
 ### 23.2 Behaviour
@@ -1110,19 +1112,23 @@ evaluated was measured and is a proposal for the owner ([architecture/queries.md
   `code`, `severity`, `aggregate` (repeatable, checked against the registry: 400 `Format`), `id`, `after`, `limit`, `offset`,
   `count`. OpenAPI: `x-tarol-kind: list`, the item schema `{code, severity, aggregate, id, values}` with `code`, `severity`
   and `aggregate` as enums and `values` as a string map.
+* `MapTarolFindings` needs `FindingRegistry` (`AddFindings`) at map time and resolves the read stores per request, as a list
+  does: a host that only writes its OpenAPI document (no `IReadModels`) maps it.
 * Unchanged: a `RangeFilter` with `AtLeast` / `AtMost` answers and hashes its cursor as before.
 
 ### 23.3 Tests **[verified]**
 
 | Project | Tests | What |
 |---|---|---|
-| `Tarol.Queries.Tests` | +8 (`FindingTests`) | appears after the causing event, goes after the resolving one; changes with `today` only (no row written); a scope and no access hide rows; order and every filter; cursor, count, a foreign cursor, a bad limit, a stable ETag; `MaxFindings`; kebab-case and duplicate codes; strict bounds and `FindingClock.At` across midnight in Berlin |
+| `Tarol.Queries.Tests` | +9 (`FindingTests`) | `ProjectionTest.Findings` with `FindingAccess.All`; appears after the causing event, goes after the resolving one; changes with `today` only (no row written); a scope and no access hide rows; order and every filter; cursor, count, a foreign cursor, a bad limit, a stable ETag; `MaxFindings`; kebab-case and duplicate codes; strict bounds and `FindingClock.At` across midnight in Berlin |
 | `Tarol.Queries.Npgsql.IntegrationTests` | +5 (`FindingTests`) | the same three behaviours on PostgreSQL; five days answered like the in-memory store; strict bounds in SQL; the measurement (opt-in) |
-| `Tarol.Changes.AspNetCore.Tests` | +4 (`FindingEndpointTests`) | read-after, ETag and 304, a close resolves; bidder, reader with a scope, no `Read<Auction>`, another tenant, 401; filters and four field errors at once; the OpenAPI enums |
+| `Tarol.Changes.AspNetCore.Tests` | +5 (`FindingEndpointTests`) | mapping without read stores, and its error without `AddFindings`; read-after, ETag and 304, a close resolves; bidder, reader with a scope, no `Read<Auction>`, another tenant, 401; filters and four field errors at once; the OpenAPI enums |
 
 Red when broken **[verified]**:
 * The first version let a rule's `q with { Filters = … }` **replace** the caller's scope: `Read_access_hides_the_findings_of_rows_the_caller_may_not_read`
   failed (`bob's` listed to a caller scoped to `ada`). Fixed by adding the rule's filters to the scoped query.
+* Mapping through `IFindings` (which needs `IReadModels`): `Mapping_needs_the_rules_and_not_the_read_stores` fails ("needs
+  AddFindings"), and the Tarol-Language rentals host fails at startup.
 * `RangeBound.Below` evaluated as `<=` (and `<=` in SQL): 4 of 8 in-memory tests and 2 of 5 Npgsql tests fail.
 
 ### 23.4 Skill evaluation checklist (`tarol-findings`)

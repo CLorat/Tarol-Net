@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Tarol.Queries;
 using static Tarol.Changes.AspNetCore.Tests.TestApp;
 
 namespace Tarol.Changes.AspNetCore.Tests;
@@ -81,6 +84,18 @@ public sealed class FindingEndpointTests : IAsyncLifetime
         var fields = JsonElement.Parse(bad.Body).GetProperty("errors").EnumerateObject().Select(e => e.Name).Order().ToArray();
         fields.ShouldBe(["aggregate", "code", "id", "severity"]);
         (await Findings("?after=garbage", Alice)).Status.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Mapping_needs_the_rules_and_not_the_read_stores()
+    {
+        // an app that only writes its OpenAPI document has no read stores: they are resolved per request, as a list's are
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Services.AddSingleton(new FindingRegistry().Add(AuctionFindings.Rules));
+        await using var app = builder.Build();
+        app.MapTarolFindings().ShouldNotBeNull();
+        Should.Throw<InvalidOperationException>(() => WebApplication.CreateSlimBuilder().Build().MapTarolFindings())
+            .Message.ShouldContain("AddFindings");
     }
 
     [Fact]

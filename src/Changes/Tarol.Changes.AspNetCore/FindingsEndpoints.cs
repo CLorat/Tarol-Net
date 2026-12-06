@@ -56,7 +56,7 @@ public static class FindingsEndpoints
     public static IEndpointConventionBuilder MapTarolFindings(this IEndpointRouteBuilder endpoints, string pattern = "/findings", string? policy = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        var registry = endpoints.ServiceProvider.GetService<IFindings>()?.Registry
+        var registry = endpoints.ServiceProvider.GetService<FindingRegistry>()
                        ?? throw new InvalidOperationException("MapTarolFindings needs AddFindings(f => f.Add(…)) on the Tarol builder.");
         var codes = registry.Rules.Select(static r => r.Code).Order(StringComparer.Ordinal).ToArray();
         var aggregates = registry.Rules.Select(static r => r.Aggregate).Distinct().Order(StringComparer.Ordinal).ToArray();

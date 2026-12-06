@@ -235,6 +235,23 @@ public static class FindingValues
     public const string None = "";
 }
 
+/// <summary>Ready-made <see cref="IFindingAccess"/> answers for callers in process.</summary>
+public static class FindingAccess
+{
+    /// <summary>
+    /// Every finding of every aggregate: for a job, a notification or a test that reads findings without a caller. Never pass it
+    /// for a request: the HTTP edge (<c>MapTarolFindings</c>) answers per caller.
+    /// </summary>
+    public static IFindingAccess All { get; } = new AllAccess();
+
+    private sealed class AllAccess : IFindingAccess
+    {
+        public ValueTask<ListScope?> Scope<TAggregate>(CancellationToken cancellationToken)
+            where TAggregate : AggregateRoot<TAggregate>, IAggregateRoot<TAggregate>
+            => ValueTask.FromResult<ListScope?>(ListScope.All);
+    }
+}
+
 /// <summary>Who may see which findings: answered per aggregate by the HTTP edge (<c>Read&lt;T&gt;</c> and an optional scope).</summary>
 public interface IFindingAccess
 {

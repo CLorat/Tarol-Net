@@ -136,5 +136,25 @@ public sealed class ProjectionTest<TRow>
     /// <returns>The page, or the <see cref="Invalid"/> a bad cursor, limit or offset gives.</returns>
     public ValueTask<Result<Page<TRow>>> Search(ListQuery query) => ReadModels.Search(query, CancellationToken.None);
 
+    /// <summary>
+    /// The findings of <paramref name="rules"/> over this test's read stores (rules over <typeparamref name="TRow"/>, or over a row it
+    /// copies from). Run <see cref="CatchUp"/> first; list with <see cref="FindingAccess.All"/> and the clock of the case.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// await rows.CatchUp();
+    /// var page = (await rows.Findings(CertificateFindings.Rules).List(
+    ///     new FindingsQuery(tenant.Value, FindingClock.At(now, TimeZoneInfo.Utc)), FindingAccess.All, ct)).GetValueOrThrow();
+    /// </code>
+    /// </example>
+    /// <param name="rules">The rules.</param>
+    /// <returns>The findings.</returns>
+    public IFindings Findings(params IEnumerable<FindingRule> rules)
+    {
+        var registry = new FindingRegistry();
+        registry.Add(rules);
+        return new Findings(registry, Models, new ProjectionPositions(Models, [.. Referenced, Host], _time));
+    }
+
     private static Guid TenantOf(Option<Id<ITenant>> tenant) => tenant.TryGetValue(out Id<ITenant> id) ? id.Value : Guid.Empty;
 }

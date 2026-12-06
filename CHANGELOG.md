@@ -12,7 +12,8 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   query over a projection row, with `today` as a parameter), `FindingRegistry`, `AddFindings`, `IFindings` / `Findings`,
   `FindingsQuery`, `FindingsPage`, `Finding`, `FindingSeverity`, `FindingClock`, `FindingValues`, `IFindingAccess`; the
   skill `tarol-findings`. Strict range bounds `RangeBound.Above` (>) and `RangeBound.Below` (<) in both read stores, and
-  `RangeBounds` (operator and test, one place for both). Upgrade: additive; an existing `RangeFilter` answers as before.
+  `RangeBounds` (operator and test, one place for both); `FindingAccess.All` and `ProjectionTest<TRow>.Findings` for tests.
+  Upgrade: additive; an existing `RangeFilter` answers as before.
 * `Tarol.Changes.AspNetCore`: `MapTarolFindings` (`GET /findings`: the findings the caller may read, filtered by code,
   severity, aggregate and id, a list's edge and OpenAPI with the codes as an enum) and `IFindingScope<TAggregate>`.
 

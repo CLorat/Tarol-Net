@@ -127,6 +127,21 @@ public sealed class FindingTests
     }
 
     [Fact]
+    public async Task A_projection_test_lists_the_findings_of_its_rows_for_every_caller_in_process()
+    {
+        var test = ProjectionTest<CertificateFindingsRow>.Create();
+        test.Given(Certificate.Issue("shop", "ada", Today.AddDays(3), Renewal.Manual), A);
+        test.Given(Certificate.Issue("blog", "bob", Today.AddDays(-1), Renewal.Automatic), A);
+        await test.CatchUp();
+
+        var clock = FindingClock.At(new DateTimeOffset(Today, new TimeOnly(12, 0), TimeSpan.Zero), TimeZoneInfo.Utc);
+        var page = (await test.Findings(CertificateFindings.Rules).List(new FindingsQuery(TenantA.Value, clock), FindingAccess.All, Ct)).GetValueOrThrow();
+
+        page.Items.Select(f => $"{f.Code} {f.Values["certificate"]}").ShouldBe(["certificate-expired blog", "certificate-expiring shop"]);
+        (await FindingAccess.All.Scope<Certificate>(Ct)).ShouldBe(ListScope.All);
+    }
+
+    [Fact]
     public async Task A_time_dependent_finding_changes_with_today_and_not_otherwise()
     {
         var (test, findings) = Create();
