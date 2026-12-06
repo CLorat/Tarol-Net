@@ -49,10 +49,11 @@ description: >-
    `Id<T>`, enums, `T?`/`Option<T>` of them go through the JSON options: list them in your `JsonSerializerContext`
    (with value objects of the same assembly: metadata-only and `ValueObjectJson.Options(context)`, see AOT).
 9. **Lifecycles.** `[Lifecycle]` on a state enum, `[To(...)]` on each state with outgoing edges (initial = member 0
-   or `[Lifecycle(Initial = nameof(X))]`). Generated `<Enum>Lifecycle` (nested `Auction.Status` → `AuctionStatusLifecycle`):
-   `Initial`, `Diagram`, `IsEdge`, `IsTerminal`, `Edges`, and `state.CanTransitionTo(to)` / `state.RequireTransitionTo(to)`
+   or `[Lifecycle(Initial = nameof(X))]`); `[Entry]` on a member lets a creation also start there (proposed or raised).
+   Generated `<Enum>Lifecycle` (nested `Auction.Status` → `AuctionStatusLifecycle`):
+   `Initial`, `Entries`, `IsEntry`, `Diagram`, `IsEdge`, `IsTerminal`, `Edges`, and `state.CanTransitionTo(to)` / `state.RequireTransitionTo(to)`
    (`Error.Conflict("<Enum>.NotAllowed", "<From> -> <To>")`) to guard behaviours; `On` just assigns. A step no `[To]`
-   allows, or a new root/entity not in `Initial` (`(new) -> X`), is caught live and `Prepare` returns
+   allows, or a new root/entity in no entry state (`(new) -> X`), is caught live and `Prepare` returns
    `Error.Internal("Lifecycle.ForbiddenStep", …)` before the invariants. Replay and `ReadState` never check. Optional
    `[Transition<T>(from, to)]` on an event labels the edge. A switch naming every state needs no `_` arm (TPRMSPR01).
    Stored by name: a state name is forever; a new member changes `StateSchema`.
@@ -201,7 +202,7 @@ in your `JsonSerializerContext` with a unique name each, or System.Text.Json's g
 | `[Transient]` member assigned from the event in `On` | TPRM027: drop `[Transient]` (it is state) or only reset it |
 | `[To(3)]`; unreachable state; `[To(A)] A` | TPRM016; TPRM017, TPRM018 (Warnings) |
 | `[Lifecycle, Flags]`, aliased members, bad `Initial`, private nested enum | TPRM019 |
-| `[To]` without `[Lifecycle]`; `[Transition]` that is no `[To]` edge | TPRM020; TPRM021 |
+| `[To]` or `[Entry]` without `[Lifecycle]`; `[Transition]` that is no `[To]` edge | TPRM020; TPRM021 |
 | state no `On` assigns; `On` not assigning its `[Transition]`'s `To` | TPRM022; TPRM023 (Warnings) |
 | calling/overriding `ApplyLive`, `ApplyRaised`, `ForbiddenStep` | TPRM015 |
 | a member type missing from the JSON context | `NotSupportedException` from `WriteState`/`ReadState` naming the member |

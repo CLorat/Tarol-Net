@@ -119,12 +119,12 @@ internal static class Diagnostics
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
         description: "[To] lists the states a lifecycle state may change to: members of the same [Lifecycle] enum, such as [To(Closed, Cancelled)]. Attribute arguments cannot be typed by the enum, so the generator checks them.");
 
-    /// <summary>TPRM017: a state that no path from the initial state reaches.</summary>
+    /// <summary>TPRM017: a state that no path from the initial state or an <c>[Entry]</c> state reaches.</summary>
     public static readonly DiagnosticDescriptor Unreachable = new(
         "TPRM017", "State is unreachable",
-        "State '{0}' of '{1}' cannot be reached from the initial state '{2}'",
+        "State '{0}' of '{1}' cannot be reached from its entry states '{2}'",
         Category, DiagnosticSeverity.Warning, isEnabledByDefault: true,
-        description: "No chain of [To] edges leads from the initial state to this state, so a live step can never enter it. Add the missing [To], or remove the state once no stored event or state row uses its name (a stored state name is forever).");
+        description: "No chain of [To] edges leads from the initial state or an [Entry] state to this state, so neither a creation nor a live step can enter it. Add the missing [To], mark it [Entry] when a creation may start in it, or remove the state once no stored event or state row uses its name (a stored state name is forever).");
 
     /// <summary>TPRM018: a self-loop or an edge declared twice.</summary>
     public static readonly DiagnosticDescriptor RedundantEdge = new(
@@ -142,10 +142,10 @@ internal static class Diagnostics
 
     /// <summary>TPRM020: <c>[To]</c> on a member of an enum without <c>[Lifecycle]</c>.</summary>
     public static readonly DiagnosticDescriptor ToWithoutLifecycle = new(
-        "TPRM020", "[To] outside a lifecycle",
-        "[To] on '{0}' has no effect: '{1}' has no [Lifecycle]",
+        "TPRM020", "[To] or [Entry] outside a lifecycle",
+        "{2} on '{0}' has no effect: '{1}' has no [Lifecycle]",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
-        description: "[To] declares edges of a lifecycle. Without [Lifecycle] on the enum nothing is generated or checked; add [Lifecycle] or remove [To].");
+        description: "[To] declares edges of a lifecycle and [Entry] a state a creation may start in. Without [Lifecycle] on the enum nothing is generated or checked; add [Lifecycle] or remove the attribute.");
 
     /// <summary>TPRM021: a <c>[Transition]</c> on an event that is not a declared edge.</summary>
     public static readonly DiagnosticDescriptor TransitionNotAnEdge = new(

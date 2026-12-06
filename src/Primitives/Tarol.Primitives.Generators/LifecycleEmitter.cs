@@ -13,7 +13,9 @@ internal static class LifecycleEmitter
     /// <summary>The Mermaid <c>stateDiagram-v2</c>: initial state, every edge (labelled with its <c>[Transition]</c> events), terminal states.</summary>
     public static string Diagram(LifecycleModel m)
     {
-        var sb = new StringBuilder("stateDiagram-v2\n    [*] --> ").Append(m.Initial).Append('\n');
+        var sb = new StringBuilder("stateDiagram-v2\n");
+        foreach (var entry in m.Entries)
+            sb.Append("    [*] --> ").Append(entry).Append('\n');
         foreach (var edge in m.Edges)
         {
             sb.Append("    ").Append(edge.From).Append(" --> ").Append(edge.To);
@@ -44,8 +46,17 @@ internal static class LifecycleEmitter
             sb.Append("/// ").Append(line.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")).Append('\n');
         sb.Append("/// </code></remarks>\n");
         sb.Append(m.Accessibility).Append(" static class ").Append(m.Class).Append("\n{\n");
-        sb.Append("    /// <summary>The initial state: a created root or entity must be in it after its creation event.</summary>\n");
+        sb.Append("    /// <summary>The initial state: a created root or entity is in it after its creation event, or in another of the <see cref=\"Entries\"/>.</summary>\n");
         sb.Append("    public const ").Append(t).Append(" Initial = ").Append(t).Append('.').Append(m.Initial).Append(";\n\n");
+        sb.Append("    /// <summary>True when a created root or entity may start in <paramref name=\"state\"/>: the initial state or an <c>[Entry]</c> state.</summary>\n");
+        sb.Append("    /// <param name=\"state\">The state after the creation event.</param>\n");
+        sb.Append("    /// <returns>Whether a creation may enter it.</returns>\n");
+        sb.Append("    public static bool IsEntry(").Append(t).Append(" state) => state is ")
+            .Append(string.Join(" or ", m.Entries.Select(x => t + "." + x))).Append(";\n\n");
+        sb.Append("    /// <summary>The entry states: the initial state, then the <c>[Entry]</c> states in declaration order.</summary>\n");
+        sb.Append("    public static global::System.ReadOnlySpan<").Append(t).Append("> Entries => s_entries;\n\n");
+        sb.Append("    private static readonly ").Append(t).Append("[] s_entries = [")
+            .Append(string.Join(", ", m.Entries.Select(x => t + "." + x))).Append("];\n\n");
         sb.Append("    /// <summary>The lifecycle as a Mermaid state diagram (edges labelled with their <c>[Transition]</c> events).</summary>\n");
         sb.Append("    public const string Diagram = ").Append(SymbolDisplay.FormatLiteral(diagram, true)).Append(";\n\n");
         sb.Append("    /// <summary>True when <paramref name=\"to\"/> is a declared edge from <paramref name=\"from\"/>.</summary>\n");

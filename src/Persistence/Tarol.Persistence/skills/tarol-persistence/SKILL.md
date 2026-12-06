@@ -32,7 +32,8 @@ description: >-
    assert on `Recorded` (`RecordedEvent.Context`, `RecordedAt`, `Event.Version`) and `History<T>(id, tenant)`.
 7. **Outbox** (`IOutbox`, both stores): `InMemoryStoreOptions { Reactions = GeneratedReactions.Set }` writes one row per
    (event, reaction) in the commit; `store.Outbox.Claim` returns heads (oldest per stream and reaction; scheduled ones by
-   due time), then `Complete`, `Retry(row, at, reason)` or `Bury(row, reason)`; all `false` after a lost lease.
+   due time), then `Complete`, `Retry(row, at, reason)` or `Bury(row, reason)`; all `false` after a lost lease. Due times
+   are the store's clock; leases and `at` the `InfrastructureTime` option's (`UseInfrastructureTime`, N-24; default the same).
 8. **Job rows** (`IJobRows`, `store.Jobs`): written for the job host of `Tarol.Jobs` (skill `tarol-jobs`); application code
    only reads them (`Rows`, `DeadJobs`, `Overdue`) and re-drives (`Redrive(id)`). Times are whole seconds.
 

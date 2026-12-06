@@ -63,7 +63,7 @@ namespace Catalogue
             if (stream.Version == 1)
             {
                 var __state0 = __Life_State(this);
-                if (__state0 != global::Catalogue.ComponentState.Active)
+                if (!global::Catalogue.ComponentStateLifecycle.IsEntry(__state0))
                     ForbiddenStep(new global::Tarol.Primitives.LifecycleViolation("Component.State", global::Tarol.Primitives.LifecycleViolation.New, __state0.ToString(), stream.Event.GetType().Name));
             }
         }

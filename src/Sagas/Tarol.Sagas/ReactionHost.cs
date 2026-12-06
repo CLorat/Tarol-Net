@@ -27,7 +27,7 @@ public sealed partial class ReactionHost : BackgroundService
     /// <param name="outbox">The store's outbox.</param>
     /// <param name="rows">What runs the rows: the application's reactions, or <see cref="OutboxRows"/> with publications and effects.</param>
     /// <param name="pipeline">The pipeline the reactions run through.</param>
-    /// <param name="time">The clock.</param>
+    /// <param name="time">Business time: the key retention. Polling, leases and backoffs run on <see cref="ReactionOptions.InfrastructureTime"/> (N-24).</param>
     /// <param name="options">Workers, policy and key purge.</param>
     /// <param name="logger">The logger of the workers and the purge.</param>
     /// <param name="meters">Creates the workers' meter (<see cref="ReactionWorker.MeterName"/>); <see langword="null"/> = a shared meter.</param>
@@ -76,7 +76,7 @@ public sealed partial class ReactionHost : BackgroundService
                 }
                 if (total > 0)
                     Purged(_log, total, olderThan);
-                await Task.Delay(_options.PurgeEvery, _time, stoppingToken).ConfigureAwait(false);
+                await Task.Delay(_options.PurgeEvery, _options.InfrastructureTime ?? _time, stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -87,7 +87,7 @@ public sealed partial class ReactionHost : BackgroundService
                 PurgeFailed(_log, e);
                 try
                 {
-                    await Task.Delay(_options.PurgeEvery, _time, stoppingToken).ConfigureAwait(false);
+                    await Task.Delay(_options.PurgeEvery, _options.InfrastructureTime ?? _time, stoppingToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -134,6 +134,7 @@ public static class ReactionServiceCollectionExtensions
         services.AddHostedService(static provider =>
         {
             var options = provider.GetRequiredService<ReactionOptions>();
+            options.InfrastructureTime ??= InfrastructureClock.Of(provider);      // N-24: UseInfrastructureTime, else business time
             if (options.PurgeKeys is null && provider.GetService<IMaintenanceHost>() is null && provider.GetService<IIdempotencyKeyPurge>() is { } purge)
                 options.PurgeKeys = purge.PurgeKeys;                                // the store's, unless a job host runs it once per cluster (J-9)
             // other packages register row handlers (Tarol.Messaging: publications, effects); one worker runs them all

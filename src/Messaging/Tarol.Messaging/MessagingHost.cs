@@ -203,7 +203,7 @@ public sealed class MessagingBuilder
     /// <summary>Uses the in-process <see cref="InMemoryTransport"/> (tests, single-process apps).</summary>
     /// <returns>This.</returns>
     public MessagingBuilder UseInMemoryTransport()
-        => UseTransport(static provider => new InMemoryTransport(provider.GetRequiredService<TimeProvider>()));
+        => UseTransport(static provider => new InMemoryTransport(InfrastructureClock.Of(provider)));
 
     /// <summary>Keeps dead letters in a store of your choice (<c>Tarol.Messaging.Npgsql</c> adds the database table).</summary>
     /// <param name="deadLetters">Creates the store once.</param>
@@ -290,7 +290,7 @@ public static class MessagingTarolBuilderExtensions
                 provider.GetRequiredService<MessageConsumers>()));
         if (consumers.Consumers.Count > 0)
             services.AddHostedService(static provider => new MessagingHost(provider.GetRequiredService<IMessageTransport>(),
-                provider.GetRequiredService<MessageConsumers>(), provider.GetRequiredService<TimeProvider>(), provider.GetService<ILogger<MessagingHost>>()));
+                provider.GetRequiredService<MessageConsumers>(), InfrastructureClock.Of(provider), provider.GetService<ILogger<MessagingHost>>()));
         return builder;
     }
 

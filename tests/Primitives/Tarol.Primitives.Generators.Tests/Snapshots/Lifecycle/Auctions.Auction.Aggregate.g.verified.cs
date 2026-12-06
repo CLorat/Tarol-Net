@@ -73,13 +73,13 @@ namespace Auctions
             if (stream.Version == 1)
             {
                 var __state0 = __Life_Status(this);
-                if (__state0 != global::Auctions.AuctionStatus.Open)
+                if (!global::Auctions.AuctionStatusLifecycle.IsEntry(__state0))
                     ForbiddenStep(new global::Tarol.Primitives.LifecycleViolation("Auction.Status", global::Tarol.Primitives.LifecycleViolation.New, __state0.ToString(), stream.Event.GetType().Name));
                 var __state1 = __Life_Payout(this);
-                if (__state1 != global::Auctions.Payout.None)
+                if (!global::Auctions.PayoutLifecycle.IsEntry(__state1))
                     ForbiddenStep(new global::Tarol.Primitives.LifecycleViolation("Auction.Payout", global::Tarol.Primitives.LifecycleViolation.New, __state1.ToString(), stream.Event.GetType().Name));
                 var __state2 = __Life_Stage(this);
-                if (__state2 != global::Auctions.Auction.Phase.Early)
+                if (!global::Auctions.AuctionPhaseLifecycle.IsEntry(__state2))
                     ForbiddenStep(new global::Tarol.Primitives.LifecycleViolation("Auction.Stage", global::Tarol.Primitives.LifecycleViolation.New, __state2.ToString(), stream.Event.GetType().Name));
             }
         }
@@ -105,7 +105,7 @@ namespace Auctions
                     if (__live)
                     {
                         var __state0 = __Life0_Status(entity);
-                        if (__state0 != global::Auctions.BidStatus.Active)
+                        if (!global::Auctions.BidStatusLifecycle.IsEntry(__state0))
                             ForbiddenStep(new global::Tarol.Primitives.LifecycleViolation("Bid.Status", global::Tarol.Primitives.LifecycleViolation.New, __state0.ToString(), stream.Event.GetType().Name));
                     }
                     return;

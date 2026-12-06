@@ -487,5 +487,30 @@ New tests:
 | "Make sure a forgotten guard can never corrupt history" | nothing: the generated step check; test with `AggregateChanges.Prepare(x) == Error.Internal("Lifecycle.ForbiddenStep", "…")` | an invariant comparing old and new state; calling `ForbiddenStep` (TPRM015) |
 | "Old events contain a step that is forbidden today" | nothing: replay and `ReadState` never check | removing or renaming the state (old rows and events stop loading); a `throw` in `On` |
 | "Start in Draft, which is not the first member" | `[Lifecycle(Initial = nameof(Status.Draft))]`, the creation event's `On` assigns `Draft` | leaving the field at value 0 (reported as `(new) -> X`) |
+| "It is proposed by the system or raised by a person" (two entry states) | `[Entry]` on the second: `{ [To(Confirmed)] Proposed, [Entry, To(Confirmed)] Raised, Confirmed }`, each creation event's `On` assigns its state | one state plus an origin field; a transition `Proposed -> Raised` that never happens |
 | "A switch over the states" | a `switch` naming every state, no `_` arm (TPRMSPR01) | `_ => throw …` (hides a new state; CS8509 would have reported it) |
 | "Add a state" | a new member with its `[To]` edges and an event whose `On` assigns it | forgetting the event (TPRM022), or the edge (TPRM017) |
+
+## 10. Several entry states (N-26, 2026-12-06)
+
+Asked by Tarol-Language (`docs/framework-changes.md` there, N-26). ThermoSphere's deviation is proposed by the system or
+raised by QA: two states in its domain (EVT-28, EVT-29). A lifecycle had one initial state, so a creation in the other
+was a `ForbiddenStep` and the state, reached by no edge, TPRM017. The model used one `Waiting` state and an origin field.
+
+**Public API additions.** `EntryAttribute` (`[Entry]` on a lifecycle member); the generated `<Enum>Lifecycle` gains
+`IsEntry(state)` and `Entries` (the initial state first, then the `[Entry]` states in declaration order).
+
+**Behaviour changes.**
+- The live creation check accepts any entry state: `(new) -> X` is reported only when X is neither the initial state nor
+  an `[Entry]` (it compared with `Initial` before; it calls `IsEntry` now, so an aggregate no longer depends on which state
+  is initial, and renaming it regenerates only the lifecycle class).
+- TPRM017 counts reachability from every entry state; its message names them. TPRM020 also reports `[Entry]` on an enum
+  without `[Lifecycle]` (its title and message name the attribute).
+- The diagram starts with `[*] --> X` for every entry state.
+
+Without `[Entry]` nothing changes but the generated text of the check (`!XLifecycle.IsEntry(s)` for `s != X.Initial`).
+
+Tests: `LifecycleTests.A_Root_May_Start_In_Any_Entry_State` (fails with the old check) and
+`The_Generated_Lifecycle_Lists_The_Entry_States`; `LifecycleDiagnosticTests.TPRM017_Counts_From_Every_Entry_State`,
+`TPRM020_Entry_Without_Lifecycle`; `IncrementalityTests.Renaming_The_Initial_State_Regenerates_Only_Its_Lifecycle_Class`;
+the Lifecycle and Unique snapshots.

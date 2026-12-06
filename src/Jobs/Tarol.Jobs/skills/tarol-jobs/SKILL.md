@@ -25,7 +25,8 @@ description: >-
 3. **Register in the worker**: `.AddJobs(j => j.Add(GeneratedJobs.Set).Add<SettleEndedAuctions>("15 2 * * *", o => o.TimeZone = "Europe/Vienna"),
    o => o.Workers = 2)` after `UseNpgsqlStore(…)` (or `UseInMemoryStore()`). One `AddJobs` call; several assemblies:
    `JobSet.Combine(a, b)`. An interval: `.Add<TJob>(Schedule.Every(TimeSpan.FromMinutes(5)))` (not in `[Scheduled]`).
-   `JobHostOptions`: `Workers` 2, `PollInterval` 1 s, `Lease` 1 min, `TenantSyncEvery` 1 h. `JobOptions.Grace` is a
+   `JobHostOptions`: `Workers` 2, `PollInterval` 1 s, `Lease` 1 min, `TenantSyncEvery` 1 h, `InfrastructureTime` (leases,
+   backoffs, polling; `UseInfrastructureTime`, N-24; occurrences stay on business time). `JobOptions.Grace` is a
    `TimeSpan`, `Policy` a `DeliveryPolicy` (`Tarol.Sagas`). Any number of processes may run it: every occurrence commits once.
 4. **Cron** is 5-field Unix (Vixie): `min hour day-of-month month day-of-week`, lists, ranges, steps, `JAN`/`MON`, weekday
    7 = Sunday; day-of-month and day-of-week both restricted = **either**. No seconds, no `L W # ?`. Intervals:

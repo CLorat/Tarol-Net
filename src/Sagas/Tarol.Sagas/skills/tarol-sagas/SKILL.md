@@ -20,7 +20,8 @@ description: >-
    With the one registration: `services.AddTarol(…).WithReactions(GeneratedReactions.Set).UseNpgsqlStore(cs).AddReactionWorker()`
    (the store's key purge is used; with `AddJobs` it is the system job `tarol.purge-keys`, once per cluster). `Verdict` and `Delivery.Classify` live in `Tarol.Changes`.
 3. **Failures** (C-9): any `Error.Conflict`, a `NotFound`, a missing `[Read]` (422), an unavailable dependency or an
-   exception → retry after 1 s, 2 s, 4 s … 5 min; after 10 attempts → dead letter. `Invalid`, `Forbidden`,
+   exception → retry after 1 s, 2 s, 4 s … 5 min (a first `Stream.VersionConflict`: after 50 ms ± 50 %, `ConflictDelay`);
+   after 10 attempts → dead letter. `Invalid`, `Forbidden`,
    `Unauthorized`, `Gone` → dead letter at once. A retried row holds back the later rows of its stream for that
    reaction; a dead letter does not. A human reads `outbox.DeadLetters(max, ct)` and calls `outbox.Redrive(id, ct)`.
 4. **A saga is an aggregate.** Its id is the id of what it is about (`(Id<Settlement>)auctionId`), its steps are
@@ -44,6 +45,10 @@ description: >-
 11. **Rules with versioned parameters** (legal ages, deadlines): keep them in an aggregate (`RuleProfile`, one per tenant or
    global), read it with `[Read]`, and store the parameter value used **on the event** (`DueOn`), so a later profile does
    not change an old decision.
+12. **Two clocks** (N-24): business time (`TimeProvider`) stamps events and makes scheduled rows due; leases, backoffs and
+   polling run on `builder.UseInfrastructureTime(TimeProvider.System)` when registered. A test or training host that
+   pauses or jumps its business clock registers it, so retries do not stall and a jump expires no running lease. Before
+   its next step it waits until `IOutbox.Due` is 0: a backoff runs on real time, not with the jump.
 
 ## Example
 

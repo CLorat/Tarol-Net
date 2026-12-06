@@ -5,6 +5,8 @@ using Tarol.Changes;
 using Tarol.Kernel;
 using Tarol.Options;
 using Tarol.Persistence;
+using Tarol.Primitives;
+using Tarol.Results;
 
 namespace Tarol.Sagas.Tests;
 
@@ -123,6 +125,94 @@ public sealed class WorkerTests
         buried.Verdict.ShouldBe(Verdict.Bury);
         buried.Reason.GetValueOrThrow().ShouldStartWith("InvalidOperationException: No reaction named 'RenamedAway'");
         (await store.Outbox.DeadLetters(10, Ct)).ShouldHaveSingleItem().Reaction.ShouldBe("RenamedAway");
+    }
+
+    // N-24: a store and a worker on two clocks; the business clock stands still, as in a paused training installation
+    private static (InMemoryAggregateStore Store, ChangePipeline Pipeline, OperationContext Alice) TwoClocks(TimeProvider business, TimeProvider infrastructure,
+        IOutboxReactions reactions)
+    {
+        var store = new InMemoryAggregateStore(business, new InMemoryStoreOptions
+        {
+            StateOptions = AppJson.Default.Options,
+            Reactions = reactions,
+            InfrastructureTime = infrastructure,
+        });
+        return (store, new ChangePipeline(store, business), OperationContext.Start(Actor.User("alice"), Option.None, business));
+    }
+
+    [Fact]
+    public async Task A_retry_waits_on_the_infrastructure_clock_while_business_time_stands_still()
+    {
+        var business = new Clock(new DateTimeOffset(2026, 11, 15, 9, 0, 0, TimeSpan.Zero));
+        var infrastructure = new Clock(new DateTimeOffset(2026, 12, 6, 14, 0, 0, TimeSpan.Zero));
+        var (store, pipeline, alice) = TwoClocks(business, infrastructure, OutboxReactions.From(e => e is Auction.Opened ? Ghost : ReadOnlySpan<string>.Empty));
+        (await store.Append(Auction.Create("alice", 100, business.Now), 0, alice, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+        var worker = new ReactionWorker(store.Outbox, GeneratedReactions.Set, pipeline, business,
+            new ReactionOptions { InfrastructureTime = infrastructure, Policy = new DeliveryPolicy { MaxAttempts = 3 } });
+
+        (await worker.RunOnce(Ct)).ShouldHaveSingleItem().Verdict.ShouldBe(Verdict.Retry);
+        (await worker.RunOnce(Ct)).ShouldBeEmpty();                                     // backing off
+        (await store.Outbox.OldestDue(Ct)).IsNone.ShouldBeTrue();                       // a backoff is not a backlog
+        (await store.Outbox.Due(Ct)).ShouldBe(1);                                       // but it has not run: not quiet yet
+        infrastructure.Now += TimeSpan.FromSeconds(5);                                  // only the infrastructure moves
+
+        (await worker.RunOnce(Ct)).ShouldHaveSingleItem().Row.Attempts.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]      // lost the race for its stream: the winner committed, the first retry comes at once (N-25)
+    [InlineData(false, 0)]     // a conflict of the domain waits the full first delay
+    public async Task A_first_version_conflict_retries_after_a_short_delay(bool versionConflict, int doneAfter80Ms)
+    {
+        var business = new Clock(new DateTimeOffset(2026, 11, 15, 9, 0, 0, TimeSpan.Zero));
+        var infrastructure = new Clock(new DateTimeOffset(2026, 12, 6, 14, 0, 0, TimeSpan.Zero));
+        var racing = new RacingRows(versionConflict ? StoreErrors.VersionConflict(3, 4) : Error.Conflict("Auction.NotSettled"));
+        var (store, pipeline, alice) = TwoClocks(business, infrastructure, racing);
+        (await store.Append(Auction.Create("alice", 100, business.Now), 0, alice, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+        var worker = new ReactionWorker(store.Outbox, racing, pipeline, business, new ReactionOptions { InfrastructureTime = infrastructure });
+
+        (await worker.RunOnce(Ct)).ShouldHaveSingleItem().Verdict.ShouldBe(Verdict.Retry);
+        (await worker.RunOnce(Ct)).ShouldBeEmpty();
+        infrastructure.Now += TimeSpan.FromMilliseconds(80);                            // ConflictDelay 50 ms ± 50 %
+
+        (await worker.RunOnce(Ct)).Count(a => a.Verdict == Verdict.Done).ShouldBe(doneAfter80Ms);
+    }
+
+    /// <summary>A reaction to every opened auction that fails once with the given conflict, then succeeds.</summary>
+    private sealed class RacingRows(Error first) : IOutboxRowHandler
+    {
+        private static readonly string[] Rows = ["race"];
+        private int _runs;
+
+        public IReadOnlyList<string> Names => Rows;
+
+        public ReadOnlySpan<string> ReactionsTo(DomainEvent domainEvent) => domainEvent is Auction.Opened ? Rows : ReadOnlySpan<string>.Empty;
+
+        public DateTimeOffset? DueAt(DomainEvent domainEvent, string reaction) => null;
+
+        public bool IsScheduled(string reaction) => false;
+
+        public string ActivityName(string reaction) => "race";
+
+        public ValueTask<Result<ChangeOutcome>> Run(ChangePipeline pipeline, string reaction, RecordedEvent recorded, CancellationToken cancellationToken)
+            => ValueTask.FromResult<Result<ChangeOutcome>>(Interlocked.Increment(ref _runs) == 1 ? first : new ChangeOutcome(recorded.StreamId, recorded.Event.Version, 0));
+    }
+
+    [Fact]
+    public async Task A_jump_of_business_time_leaves_a_running_lease_alone()
+    {
+        var business = new Clock(new DateTimeOffset(2026, 11, 15, 9, 0, 0, TimeSpan.Zero));
+        var infrastructure = new Clock(new DateTimeOffset(2026, 12, 6, 14, 0, 0, TimeSpan.Zero));
+        var (store, _, alice) = TwoClocks(business, infrastructure, GeneratedReactions.Set);
+        _ = await Won(store, alice, business);
+        var running = await store.Outbox.Claim(10, TimeSpan.FromSeconds(30), Ct);
+        running.ShouldNotBeEmpty();
+
+        business.Now += TimeSpan.FromHours(2);                                          // the scenario jumps ahead
+
+        (await store.Outbox.Claim(10, TimeSpan.FromSeconds(30), Ct)).ShouldBeEmpty();   // the leases still hold
+        infrastructure.Now += TimeSpan.FromSeconds(31);
+        (await store.Outbox.Claim(10, TimeSpan.FromSeconds(30), Ct)).Count.ShouldBe(running.Count);
     }
 
     [Fact]
@@ -255,6 +345,7 @@ public sealed class WorkerTests
         attempts.Count.ShouldBe(2);
         outbox.Cancellable.ShouldBe([false, false]);                           // Complete got no cancellable token
         (await store.Outbox.Pending(Ct)).ShouldBe(1);                          // only the 3-day deadline
+        (await store.Outbox.Due(Ct)).ShouldBe(0);                              // not due yet: quiet
     }
 
     [Fact]

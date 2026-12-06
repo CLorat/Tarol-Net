@@ -36,7 +36,7 @@ public sealed class ProjectionsBuilder
             provider.GetRequiredService<IEventFeed>(),
             provider.GetRequiredService<IReadModels>().Store<TRow>(),
             Options(configure),
-            provider.GetService<TimeProvider>(),
+            InfrastructureClock.Of(provider),
             provider.GetService<ILogger<ProjectionHost<TRow>>>(),
             provider.GetService<IFeedSignal>(),
             provider.GetService<IProjectionGate>(),
@@ -131,7 +131,7 @@ public sealed class ProjectionsBuilder
                     provider.GetService<ISqlProjectionStore>()
                         ?? throw new InvalidOperationException($"The SQL projection '{projection.Name}' needs a store that runs SQL: UseNpgsqlReadModels()."),
                     options,
-                    provider.GetService<TimeProvider>(),
+                    InfrastructureClock.Of(provider),
                     provider.GetService<ILogger<SqlProjectionHost>>(),
                     provider.GetService<IFeedSignal>(),
                     provider.GetService<IProjectionGate>(),
@@ -167,7 +167,7 @@ public static class QueriesTarolBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.TryAddSingleton<IProjectionPositions>(static provider => new ProjectionPositions(
-            provider.GetRequiredService<IReadModels>(), provider.GetServices<ProjectionHost>(), provider.GetService<TimeProvider>()));
+            provider.GetRequiredService<IReadModels>(), provider.GetServices<ProjectionHost>(), InfrastructureClock.Of(provider)));
         return builder;
     }
 

@@ -41,15 +41,22 @@ public sealed class Postgres : IAsyncLifetime
     public string NewSchema() => $"t{Interlocked.Increment(ref _schemas)}_{Environment.ProcessId}";
 
     /// <summary>A store on <paramref name="schema"/>, not ensured.</summary>
-    public NpgsqlAggregateStore Upgraded(string schema, TimeProvider? time = null, StoreLookups? lookups = null, IOutboxReactions? reactions = null)
-        => new(DataSource, Codec(), time ?? TimeProvider.System, new NpgsqlStoreOptions { Schema = schema, Lookups = lookups ?? new StoreLookups(), Reactions = reactions });
+    public NpgsqlAggregateStore Upgraded(string schema, TimeProvider? time = null, StoreLookups? lookups = null, IOutboxReactions? reactions = null,
+        TimeProvider? infrastructure = null)
+        => new(DataSource, Codec(), time ?? TimeProvider.System, new NpgsqlStoreOptions
+        {
+            Schema = schema,
+            Lookups = lookups ?? new StoreLookups(),
+            Reactions = reactions,
+            InfrastructureTime = infrastructure,
+        });
 
     /// <summary>A store on a fresh schema created by the version 1 script and then upgraded by <c>EnsureSchema</c>.</summary>
-    public async Task<NpgsqlAggregateStore> UpgradedIsolatedStore(TimeProvider time, IOutboxReactions? reactions = null)
+    public async Task<NpgsqlAggregateStore> UpgradedIsolatedStore(TimeProvider time, IOutboxReactions? reactions = null, TimeProvider? infrastructure = null)
     {
         var schema = NewSchema();
         await Execute(NpgsqlSchema.Script(schema));
-        var store = Upgraded(schema, time, reactions: reactions);
+        var store = Upgraded(schema, time, reactions: reactions, infrastructure: infrastructure);
         await store.EnsureSchema(default);
         return store;
     }
@@ -100,7 +107,7 @@ public sealed class Postgres : IAsyncLifetime
 
     /// <summary>A store on a fresh schema of its own, created, with outbox rows for <paramref name="reactions"/>.</summary>
     public async Task<NpgsqlAggregateStore> IsolatedStore(TimeProvider time, IOutboxReactions? reactions, StoreLookups? lookups = null, EventCodec? codec = null,
-        bool notify = false)
+        bool notify = false, TimeProvider? infrastructure = null)
     {
         var store = new NpgsqlAggregateStore(DataSource, codec ?? Codec(), time, new NpgsqlStoreOptions
         {
@@ -108,6 +115,7 @@ public sealed class Postgres : IAsyncLifetime
             Lookups = lookups ?? new StoreLookups(),
             Reactions = reactions,
             Notify = notify,
+            InfrastructureTime = infrastructure,
         });
         await store.EnsureSchema(default);
         return store;

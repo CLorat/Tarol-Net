@@ -78,7 +78,8 @@ var loaded = AggregateState.Read(gallery.Id, state, options);   // Option<Galler
   the graph once. Generated `AuctionStatusLifecycle`: `Initial`, a Mermaid `Diagram` (edges labelled by
   `[Transition<AuctionStatus>(from, to)]` on events), `IsEdge`, `IsTerminal`, `Edges`, and the guards
   `status.CanTransitionTo(to)` and `status.RequireTransitionTo(to)` (`Error.Conflict("AuctionStatus.NotAllowed", "Closed -> Closed")`).
-  A step no `[To]` allows (a forgotten guard), or a new root or entity that is not in its initial state, is caught on
+  `[Entry]` on a member lets a new root or entity also start there (`IsEntry`, `Entries`).
+  A step no `[To]` allows (a forgotten guard), or a new root or entity that is not in an entry state, is caught on
   the live path and returned by `AggregateChanges.Prepare` before the invariants:
   `Error.Internal("Lifecycle.ForbiddenStep", "Auction.Status: Settled -> Open by Reopened")`. 0 bytes on the valid path;
   replay and state loads never check, so old history loads. A `switch` naming every state needs no `_` arm.

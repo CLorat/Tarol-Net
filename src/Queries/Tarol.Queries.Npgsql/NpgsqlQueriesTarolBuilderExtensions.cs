@@ -69,20 +69,20 @@ public static class NpgsqlQueriesTarolBuilderExtensions
             var store = provider.GetService<NpgsqlAggregateStore>();
             var listen = options.Listen ?? store?.NotifiesFeed ?? false;
             return new FeedSignalSlot(listen
-                ? new NpgsqlFeedSignal(dataSource(provider), store?.FeedChannel ?? NpgsqlReadModelSchema.DefaultSchema + "_feed", provider.GetService<TimeProvider>())
+                ? new NpgsqlFeedSignal(dataSource(provider), store?.FeedChannel ?? NpgsqlReadModelSchema.DefaultSchema + "_feed", InfrastructureClock.Of(provider))
                 : null);
         });
         builder.Services.TryAddSingleton<IFeedSignal>(static provider => (IFeedSignal?)provider.GetRequiredService<FeedSignalSlot>().Signal ?? NoSignal.Instance);
         if (options.SingleRunner)
             builder.Services.TryAddSingleton<IProjectionGate>(provider => new NpgsqlProjectionGate(dataSource(provider),
-                provider.GetRequiredService<NpgsqlReadModels>().Schema, provider.GetService<TimeProvider>()));
+                provider.GetRequiredService<NpgsqlReadModels>().Schema, InfrastructureClock.Of(provider)));
         builder.Services.AddSingleton(new OperationsSignal(OperationsSignals.Meter, OperationsSignals.ProjectionsLag, "s",
             "Feed head time minus the time of each projection's checkpoint (its newest version).", static (provider, ct) => ProjectionLag(provider, ct)));
         if (push)
         {
             builder.Services.TryAddSingleton(provider => new NpgsqlProjectionPositions(dataSource(provider),
                 provider.GetRequiredService<NpgsqlReadModels>().Schema, provider.GetServices<ProjectionHost>(),
-                provider.GetService<TimeProvider>(), provider.GetService<ILogger<NpgsqlProjectionPositions>>()));
+                InfrastructureClock.Of(provider), provider.GetService<ILogger<NpgsqlProjectionPositions>>()));
             builder.Services.TryAddSingleton<IProjectionPositions>(static provider => provider.GetRequiredService<NpgsqlProjectionPositions>());
             // the LISTEN starts with the first read: before it nothing is down; after it, a lost connection is (reconnecting)
             builder.Services.AddSingleton(new ReadinessCheck("checkpoint-listen", static provider =>

@@ -61,9 +61,10 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IEventFeed, IDataP
             throw new ArgumentException("A key store needs a codec: sealing happens in the event codec.", nameof(options));
         _stateOptions = options.StateOptions ?? options.Codec?.Options;
         _lookupDefinitions = options.Lookups ?? new StoreLookups();
-        _outbox = options.Reactions is { } reactions ? new InMemoryOutbox(time, reactions) : null;
-        _outboxPort = _outbox ?? new InMemoryOutbox(time, OutboxReactions.From(static _ => ReadOnlySpan<string>.Empty));
-        Jobs = new InMemoryJobRows(time);
+        var infrastructure = options.InfrastructureTime ?? time;
+        _outbox = options.Reactions is { } reactions ? new InMemoryOutbox(time, infrastructure, reactions) : null;
+        _outboxPort = _outbox ?? new InMemoryOutbox(time, infrastructure, OutboxReactions.From(static _ => ReadOnlySpan<string>.Empty));
+        Jobs = new InMemoryJobRows(time, infrastructure);
     }
 
     /// <summary>The outbox: rows of <see cref="InMemoryStoreOptions.Reactions"/>, written in each commit (empty without reactions).</summary>

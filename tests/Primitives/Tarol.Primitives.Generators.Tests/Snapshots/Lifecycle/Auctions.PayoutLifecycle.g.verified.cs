@@ -12,8 +12,18 @@ namespace Auctions;
 /// </code></remarks>
 public static class PayoutLifecycle
 {
-    /// <summary>The initial state: a created root or entity must be in it after its creation event.</summary>
+    /// <summary>The initial state: a created root or entity is in it after its creation event, or in another of the <see cref="Entries"/>.</summary>
     public const global::Auctions.Payout Initial = global::Auctions.Payout.None;
+
+    /// <summary>True when a created root or entity may start in <paramref name="state"/>: the initial state or an <c>[Entry]</c> state.</summary>
+    /// <param name="state">The state after the creation event.</param>
+    /// <returns>Whether a creation may enter it.</returns>
+    public static bool IsEntry(global::Auctions.Payout state) => state is global::Auctions.Payout.None;
+
+    /// <summary>The entry states: the initial state, then the <c>[Entry]</c> states in declaration order.</summary>
+    public static global::System.ReadOnlySpan<global::Auctions.Payout> Entries => s_entries;
+
+    private static readonly global::Auctions.Payout[] s_entries = [global::Auctions.Payout.None];
 
     /// <summary>The lifecycle as a Mermaid state diagram (edges labelled with their <c>[Transition]</c> events).</summary>
     public const string Diagram = "stateDiagram-v2\n    [*] --> None\n    None --> Due\n    Due --> [*]\n";

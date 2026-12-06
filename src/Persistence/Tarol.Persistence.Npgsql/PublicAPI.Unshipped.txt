@@ -1,1 +1,4 @@
 #nullable enable
+Tarol.Persistence.Npgsql.NpgsqlOutbox.Due(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long>!
+Tarol.Persistence.Npgsql.NpgsqlStoreOptions.InfrastructureTime.get -> System.TimeProvider?
+Tarol.Persistence.Npgsql.NpgsqlStoreOptions.InfrastructureTime.init -> void

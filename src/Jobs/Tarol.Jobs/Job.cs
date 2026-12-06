@@ -144,6 +144,13 @@ public sealed class JobHostOptions
     /// <summary>How often the rows of per-tenant jobs are synced with the <see cref="ITenantDirectory"/> (default 1 hour).</summary>
     public TimeSpan TenantSyncEvery { get; set; } = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// The clock of leases, heartbeats, retry backoffs and polling (N-24); <see langword="null"/> = business time. <c>AddJobs</c>
+    /// sets the container's <see cref="Tarol.Persistence.InfrastructureClock"/> (<c>UseInfrastructureTime</c>). Business time
+    /// still decides which occurrence is due.
+    /// </summary>
+    public TimeProvider? InfrastructureTime { get; set; }
+
     internal void Validate()
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(Workers, 1, nameof(Workers));

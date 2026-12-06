@@ -38,7 +38,8 @@ public sealed class InMemoryOutboxContractTests : OutboxContract
 /// <summary>The job rows contract on the in-memory store (step 14A).</summary>
 public sealed class InMemoryJobRowsContractTests : JobRowsContract
 {
-    protected override Task<IJobRows> Create(TimeProvider time) => Task.FromResult(new InMemoryAggregateStore(time).Jobs);
+    protected override Task<IJobRows> Create(TimeProvider time, TimeProvider? infrastructure = null)
+        => Task.FromResult(new InMemoryAggregateStore(time, new InMemoryStoreOptions { InfrastructureTime = infrastructure }).Jobs);
 }
 
 /// <summary>The unique-key claims on the in-memory store (C-16).</summary>

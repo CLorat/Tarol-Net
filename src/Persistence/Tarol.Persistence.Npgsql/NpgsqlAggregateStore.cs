@@ -84,8 +84,8 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IEventFeed, IIdempot
         _schemaLockTimeout = options.SchemaLockTimeout;
         _keys = options.Keys;
         FeedChannel = options.Schema + "_feed";
-        Outbox = new NpgsqlOutbox(dataSource, codec, time, options.Schema, options.Reactions, options.Notify, options.Keys);
-        Jobs = new NpgsqlJobRows(dataSource, time, options.Schema);
+        Outbox = new NpgsqlOutbox(dataSource, codec, time, options.InfrastructureTime ?? time, options.Schema, options.Reactions, options.Notify, options.Keys);
+        Jobs = new NpgsqlJobRows(dataSource, time, options.InfrastructureTime ?? time, options.Schema);
     }
 
     /// <summary>The job rows (<c>jobs</c>, <c>jobs_dead</c>; step 14): one row per (tenant, job), claimed by the job host.</summary>
