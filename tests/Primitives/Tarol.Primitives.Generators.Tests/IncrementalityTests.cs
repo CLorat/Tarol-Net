@@ -125,12 +125,13 @@ public class IncrementalityTests
     }
 
     [Fact]
-    public void Renaming_The_Initial_State_Regenerates_The_Aggregate()
+    public void Renaming_The_Initial_State_Regenerates_Only_Its_Lifecycle_Class()
     {
+        // the creation check asks the lifecycle class (IsEntry, N-26), so the aggregate does not depend on the initial state
         var (driver, compilation) = Lifecycles();
         var edited = Edit(driver, compilation, 1, Status.Replace("[Lifecycle]", "[Lifecycle(Initial = nameof(Lot.Sold))]", StringComparison.Ordinal).Replace("[To(Sold)] Listed, Sold", "Listed, [To(Listed)] Sold", StringComparison.Ordinal));
-        Incrementality.RegeneratedOutputs(edited).Count.ShouldBe(2);
-        edited.Generated("Auction.Aggregate.g.cs").ShouldContain("global::Auctions.Lot.Sold)");
+        Incrementality.RegeneratedOutputs(edited).Count.ShouldBe(1);
+        edited.Generated("LotLifecycle.g.cs").ShouldContain("IsEntry(global::Auctions.Lot state) => state is global::Auctions.Lot.Sold;");
     }
 
     [Fact]

@@ -106,6 +106,11 @@ public sealed class AggregateGenerator : IIncrementalGenerator
                 static (ctx, _) => LifecycleDiscovery.ToWithoutLifecycle(ctx.TargetSymbol, ctx.TargetNode))
             .Where(static d => d is not null);
         context.RegisterSourceOutput(orphans, static (spc, d) => spc.ReportDiagnostic(d!.ToDiagnostic()));
+        var orphanEntries = context.SyntaxProvider.ForAttributeWithMetadataName(LifecycleDiscovery.EntryAttribute,
+                static (node, _) => node is EnumMemberDeclarationSyntax,
+                static (ctx, _) => LifecycleDiscovery.ToWithoutLifecycle(ctx.TargetSymbol, ctx.TargetNode, "[Entry]"))
+            .Where(static d => d is not null);
+        context.RegisterSourceOutput(orphanEntries, static (spc, d) => spc.ReportDiagnostic(d!.ToDiagnostic()));
 
         var transitions = context.SyntaxProvider.ForAttributeWithMetadataName(LifecycleDiscovery.TransitionAttribute,
                 static (node, _) => node is TypeDeclarationSyntax,

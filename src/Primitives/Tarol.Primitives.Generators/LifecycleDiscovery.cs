@@ -27,6 +27,7 @@ internal sealed record LifecycleModel(
     string HintName,
     string Accessibility,
     string Initial,
+    EquatableArray<string> Entries,
     EquatableArray<string> States,
     EquatableArray<LifecycleEdge> Edges,
     EquatableArray<LifecycleLabel> Labels,
@@ -49,6 +50,7 @@ internal static class LifecycleDiscovery
 {
     public const string LifecycleAttribute = "Tarol.Primitives.LifecycleAttribute";
     public const string ToAttribute = "Tarol.Primitives.ToAttribute";
+    public const string EntryAttribute = "Tarol.Primitives.EntryAttribute";
     public const string TransitionAttribute = "Tarol.Primitives.TransitionAttribute`1";
 
     public static bool IsLifecycle(ITypeSymbol? type)
@@ -110,6 +112,12 @@ internal static class LifecycleDiscovery
         if (initialArgument is not null && members.All(m => m.Name != initialArgument))
             diagnostics.Add(DiagnosticInfo.Create(Diagnostics.UnusableLifecycle, location, name, $"Initial = \"{initialArgument}\" names no member"));
 
+        // the initial state first, then every [Entry] state in declaration order (N-26)
+        var entries = new List<string> { initial };
+        foreach (var member in members.Where(static m => m.GetAttributes().Any(static a => Symbols.Is(a.AttributeClass, "EntryAttribute"))))
+            if (!entries.Contains(member.Name))
+                entries.Add(member.Name);
+
         var edges = new List<LifecycleEdge>();
         foreach (var member in members)
         {
@@ -143,10 +151,10 @@ internal static class LifecycleDiscovery
             }
         }
 
-        // Reachability from the initial state, only for a declaration without errors (one diagnostic per misuse).
+        // Reachability from the entry states, only for a declaration without errors (one diagnostic per misuse).
         if (diagnostics.All(static d => d.Id is not ("TPRM016" or "TPRM019")))
         {
-            var reached = new HashSet<string>(System.StringComparer.Ordinal) { initial };
+            var reached = new HashSet<string>(entries, System.StringComparer.Ordinal);
             var queue = new Queue<string>(reached);
             while (queue.Count > 0)
             {
@@ -157,24 +165,25 @@ internal static class LifecycleDiscovery
             }
 
             foreach (var member in members.Where(m => byValue[m.ConstantValue!] == m.Name && !reached.Contains(m.Name)))
-                diagnostics.Add(DiagnosticInfo.Create(Diagnostics.Unreachable, Discovery.LocationOf(member), member.Name, name, initial));
+                diagnostics.Add(DiagnosticInfo.Create(Diagnostics.Unreachable, Discovery.LocationOf(member), member.Name, name, string.Join("', '", entries)));
         }
 
         var ns = type.ContainingNamespace is { IsGlobalNamespace: false } n ? n.ToDisplayString() : null;
         var @class = prefix + name + "Lifecycle";
         return new LifecycleModel(
             Symbols.FullName(type), ns, name, @class, (ns is null ? "" : ns + ".") + @class + ".g.cs", accessibility, initial,
+            new EquatableArray<string>(entries.ToImmutableArray()),
             new EquatableArray<string>(members.Where(m => byValue[m.ConstantValue!] == m.Name).Select(static m => m.Name).ToImmutableArray()),
             new EquatableArray<LifecycleEdge>(edges.ToImmutableArray()),
             default,
             new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutableArray()));
     }
 
-    /// <summary>TPRM020: <c>[To]</c> on a member of an enum without <c>[Lifecycle]</c>.</summary>
-    public static DiagnosticInfo? ToWithoutLifecycle(ISymbol member, SyntaxNode node)
+    /// <summary>TPRM020: <c>[To]</c> or <c>[Entry]</c> on a member of an enum without <c>[Lifecycle]</c>.</summary>
+    public static DiagnosticInfo? ToWithoutLifecycle(ISymbol member, SyntaxNode node, string attribute = "[To]")
         => IsLifecycle(member.ContainingType)
             ? null
-            : DiagnosticInfo.Create(Diagnostics.ToWithoutLifecycle, LocationInfo.From(node.GetLocation()), member.Name, member.ContainingType.Name);
+            : DiagnosticInfo.Create(Diagnostics.ToWithoutLifecycle, LocationInfo.From(node.GetLocation()), member.Name, member.ContainingType.Name, attribute);
 
     /// <summary>The <c>[Transition]</c> labels on one event type, or TPRM021 for those that are not a declared edge.</summary>
     public static ImmutableArray<(LifecycleLabel? Label, DiagnosticInfo? Diagnostic)> Labels(INamedTypeSymbol type, ImmutableArray<AttributeData> attributes, CancellationToken ct)
@@ -233,7 +242,7 @@ internal static class LifecycleDiscovery
             if (!model.IsValid)
                 continue;
             var member = (ISymbol?)field.AssociatedSymbol ?? field;
-            list.Add((field, member, new LifecycleField(field.Name, member.Name, Symbols.FullName(e), model.ClassFullName, Symbols.FullName(e) + "." + model.Initial)));
+            list.Add((field, member, new LifecycleField(field.Name, member.Name, Symbols.FullName(e), model.ClassFullName)));
         }
 
         return list;

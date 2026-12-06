@@ -44,6 +44,10 @@ public class LifecycleDiagnosticTests
     public void TPRM017_Follows_A_Named_Initial_State()
         => WithEnum("[Lifecycle(Initial = nameof(Running))] public enum Status { [To(Running)] New, [To(Done)] Running, Done }").ShouldBe(["TPRM017", "TPRM022"]);
 
+    [Fact]
+    public void TPRM017_Counts_From_Every_Entry_State()
+        => WithEnum("[Lifecycle] public enum Status { [To(Running)] New, [To(Done)] Running, Done, [Entry, To(Done)] Imported }").ShouldBe(["TPRM022"]);
+
     [Theory]
     [InlineData("[Lifecycle] public enum Status { [To(Running, Running)] New, [To(Done)] Running, Done }")]
     [InlineData("[Lifecycle] public enum Status { [To(Running)][To(Running)] New, [To(Done)] Running, Done }")]
@@ -77,6 +81,10 @@ public class LifecycleDiagnosticTests
     [Fact]
     public void TPRM020_To_Without_Lifecycle()
         => Ids("public enum Plain { [To(Two)] One, Two }").ShouldBe(["TPRM020"]);
+
+    [Fact]
+    public void TPRM020_Entry_Without_Lifecycle()
+        => Ids("public enum Plain { One, [Entry] Two }").ShouldBe(["TPRM020"]);
 
     [Theory]
     [InlineData("[Transition<Status>(Status.New, Status.Done)] public sealed record Skipped : Job.Event;")]           // not an edge

@@ -72,7 +72,7 @@ internal sealed partial class Emitter
         Close();
     }
 
-    /// <summary>After a creation event, on the live path only: every lifecycle field must hold its initial state (L-4).</summary>
+    /// <summary>After a creation event, on the live path only: every lifecycle field must hold an entry state, the initial one or an <c>[Entry]</c> (L-4, N-26).</summary>
     private void EmitCreationCheck(TypeModel type, string owner, string condition)
     {
         if (type.LifecycleFields.Count == 0)
@@ -83,7 +83,7 @@ internal sealed partial class Emitter
         foreach (var f in type.LifecycleFields)
         {
             Line($"var __state{n} = {LifeAccessor(type, f)}({owner});");
-            Line($"if (__state{n} != {f.Initial})");
+            Line($"if (!{f.Class}.IsEntry(__state{n}))");
             Line($"    ForbiddenStep(new {Violation}({Literal(type.Name + "." + f.Member)}, {Violation}.New, __state{n}.ToString(), stream.Event.GetType().Name));");
             n++;
         }

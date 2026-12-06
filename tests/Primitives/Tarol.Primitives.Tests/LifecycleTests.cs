@@ -189,6 +189,25 @@ public class LifecycleTests
         => AggregateChanges.Prepare(Ticket.FileWithoutState("Printer")).ShouldBe(Forbidden("Ticket.Status: (new) -> Archived by Noted"));
 
     [Fact]
+    public void A_Root_May_Start_In_Any_Entry_State()
+    {
+        Commit(Deviation.Propose()).State.ShouldBe(DeviationState.Proposed);
+        Commit(Deviation.Raise()).State.ShouldBe(DeviationState.Raised);
+        AggregateChanges.Prepare(Deviation.ConfirmAtOnce()).ShouldBe(Forbidden("Deviation.State: (new) -> Confirmed by ConfirmedAtOnce"));
+    }
+
+    [Fact]
+    public void The_Generated_Lifecycle_Lists_The_Entry_States()
+    {
+        DeviationStateLifecycle.Initial.ShouldBe(DeviationState.Proposed);
+        DeviationStateLifecycle.Entries.ToArray().ShouldBe([DeviationState.Proposed, DeviationState.Raised]);
+        DeviationStateLifecycle.IsEntry(DeviationState.Raised).ShouldBeTrue();
+        DeviationStateLifecycle.IsEntry(DeviationState.Confirmed).ShouldBeFalse();
+        TicketStatusLifecycle.Entries.ToArray().ShouldBe([TicketStatus.Draft]);
+        DeviationStateLifecycle.Diagram.ShouldStartWith("stateDiagram-v2\n    [*] --> Proposed\n    [*] --> Raised\n");
+    }
+
+    [Fact]
     public void An_Entity_Created_In_Another_State_Is_Reported()
     {
         var auction = OpenWithBids();
