@@ -82,6 +82,8 @@ loop:  rows = outbox.Claim(batch 32, lease 1 min)                         ← he
 
 * **Backoff** (S-13): 1 s, 2 s, 4 s … capped at 5 min, ±20 % jitter derived from (row id, attempt) so tests can predict
   it; 10 attempts ≈ 12 minutes before the dead letter **[verified]** (curve 0.9, 2.0, 4.1, 8.1, 17.5, 28, 53, 106, 209, 293 s).
+  A first attempt that lost a `Stream.VersionConflict` retries after `ConflictDelay` (50 ms ± 50 %) instead (N-25): the
+  winner has committed, and reactions that fan in on one stream conflict with each other all the time.
 * **Dead letter** (S-5, DL-B): the row moves to `outbox_dead` in one statement (`DELETE … RETURNING` + `INSERT`), so it
   leaves the head order and the next row of its stream runs **[verified]**. Re-drive inserts a new outbox row (new id,
   behind the rows that waited meanwhile) **[verified]**; the port lists dead letters (`DeadLetters`) and re-drives one

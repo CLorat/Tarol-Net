@@ -5,6 +5,8 @@ using Tarol.Changes;
 using Tarol.Kernel;
 using Tarol.Options;
 using Tarol.Persistence;
+using Tarol.Primitives;
+using Tarol.Results;
 
 namespace Tarol.Sagas.Tests;
 
@@ -155,6 +157,45 @@ public sealed class WorkerTests
         infrastructure.Now += TimeSpan.FromSeconds(5);                                  // only the infrastructure moves
 
         (await worker.RunOnce(Ct)).ShouldHaveSingleItem().Row.Attempts.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]      // lost the race for its stream: the winner committed, the first retry comes at once (N-25)
+    [InlineData(false, 0)]     // a conflict of the domain waits the full first delay
+    public async Task A_first_version_conflict_retries_after_a_short_delay(bool versionConflict, int doneAfter80Ms)
+    {
+        var business = new Clock(new DateTimeOffset(2026, 11, 15, 9, 0, 0, TimeSpan.Zero));
+        var infrastructure = new Clock(new DateTimeOffset(2026, 12, 6, 14, 0, 0, TimeSpan.Zero));
+        var racing = new RacingRows(versionConflict ? StoreErrors.VersionConflict(3, 4) : Error.Conflict("Auction.NotSettled"));
+        var (store, pipeline, alice) = TwoClocks(business, infrastructure, racing);
+        (await store.Append(Auction.Create("alice", 100, business.Now), 0, alice, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+        var worker = new ReactionWorker(store.Outbox, racing, pipeline, business, new ReactionOptions { InfrastructureTime = infrastructure });
+
+        (await worker.RunOnce(Ct)).ShouldHaveSingleItem().Verdict.ShouldBe(Verdict.Retry);
+        (await worker.RunOnce(Ct)).ShouldBeEmpty();
+        infrastructure.Now += TimeSpan.FromMilliseconds(80);                            // ConflictDelay 50 ms ± 50 %
+
+        (await worker.RunOnce(Ct)).Count(a => a.Verdict == Verdict.Done).ShouldBe(doneAfter80Ms);
+    }
+
+    /// <summary>A reaction to every opened auction that fails once with the given conflict, then succeeds.</summary>
+    private sealed class RacingRows(Error first) : IOutboxRowHandler
+    {
+        private static readonly string[] Rows = ["race"];
+        private int _runs;
+
+        public IReadOnlyList<string> Names => Rows;
+
+        public ReadOnlySpan<string> ReactionsTo(DomainEvent domainEvent) => domainEvent is Auction.Opened ? Rows : ReadOnlySpan<string>.Empty;
+
+        public DateTimeOffset? DueAt(DomainEvent domainEvent, string reaction) => null;
+
+        public bool IsScheduled(string reaction) => false;
+
+        public string ActivityName(string reaction) => "race";
+
+        public ValueTask<Result<ChangeOutcome>> Run(ChangePipeline pipeline, string reaction, RecordedEvent recorded, CancellationToken cancellationToken)
+            => ValueTask.FromResult<Result<ChangeOutcome>>(Interlocked.Increment(ref _runs) == 1 ? first : new ChangeOutcome(recorded.StreamId, recorded.Event.Version, 0));
     }
 
     [Fact]

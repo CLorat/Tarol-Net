@@ -45,6 +45,20 @@ public sealed class PolicyTests
     }
 
     [Fact]
+    public void A_first_version_conflict_backs_off_fifty_milliseconds_with_wide_jitter()
+    {
+        var policy = new DeliveryPolicy();
+
+        var delays = Enumerable.Range(1, 200).Select(row => policy.Backoff(row, 1, versionConflict: true).TotalMilliseconds).ToList();
+        delays.ShouldAllBe(d => d >= 25 && d <= 75);
+        (delays.Max() - delays.Min()).ShouldBeGreaterThan(40);                                    // the losers of one race spread out
+        policy.Backoff(42, 2, versionConflict: true).ShouldBe(policy.Backoff(42, 2));             // later attempts back off as usual
+        policy.Backoff(42, 1).TotalSeconds.ShouldBeInRange(0.8, 1.2);                             // other conflicts too
+        new DeliveryPolicy { ConflictDelay = TimeSpan.FromSeconds(10), MaxDelay = TimeSpan.FromSeconds(1) }.Backoff(1, 1, true).ShouldBeLessThanOrEqualTo(TimeSpan.FromSeconds(1.5));
+        Should.Throw<ArgumentOutOfRangeException>(() => new DeliveryPolicy { ConflictDelay = TimeSpan.Zero });
+    }
+
+    [Fact]
     public void The_defaults_are_ten_attempts_one_second_and_five_minutes()
     {
         var policy = new DeliveryPolicy();

@@ -782,3 +782,25 @@ Tests:
 - `NpgsqlOutboxTests.Leases_and_backoffs_run_on_the_infrastructure_clock_while_business_time_stands_still`.
 - `Due` counts a backing-off row there and in `WorkerTests`; it leaves out a deadline scheduled days ahead
   (`WorkerTests`, `SagaIntegrationTests`).
+
+## 22. N-25: a short first retry after a version conflict (2026-12-06)
+
+Asked by Tarol-Language (`docs/framework-changes.md` there, N-25). ThermoSphere's readings of every sensor on an asset
+fan in on one aggregate's stream; parallel reactions on it fail with `Stream.VersionConflict` and each loser waited the full
+first delay (1 s) although the winner had already committed.
+
+**Public API additions.** `DeliveryPolicy.ConflictDelay` (default 50 ms) and `DeliveryPolicy.Backoff(rowId, attempt,
+versionConflict)`.
+
+**Behaviour change.** The reaction worker retries a row whose first attempt failed with `Stream.VersionConflict` after
+`ConflictDelay` with ±50 % jitter (25–75 ms), derived from (row, attempt) like the other backoffs, so the losers of one race
+spread out. Later attempts and every other failure, including a conflict of the domain such as `Auction.NotSettled`, back
+off from `FirstDelay` as before, so a stream that stays hot does not use up `MaxAttempts` in a second. Message consumers and
+jobs are unchanged (they use `Backoff(rowId, attempt)`).
+
+Not chosen: running the reactions of one target stream in order. The worker does not know a reaction's target stream before
+it runs (a factory computes it from the event), and ordering by source stream already holds.
+
+Tests: `PolicyTests.A_first_version_conflict_backs_off_fifty_milliseconds_with_wide_jitter`;
+`WorkerTests.A_first_version_conflict_retries_after_a_short_delay` (a version conflict runs again 80 ms later, a domain
+conflict does not; the first case fails when the worker does not pass the conflict).

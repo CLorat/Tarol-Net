@@ -190,12 +190,16 @@ public sealed partial class ReactionWorker
 
         Verdict verdict;
         string? reason = null;
+        var versionConflict = false;
         try
         {
             var result = await _rows.RunPositioned(_pipeline, row.Reaction, row.Event, cancellationToken).ConfigureAwait(false);
             verdict = DeliveryPolicy.Classify(result);
             if (result.TryGetValue(out Violation? violation))
+            {
                 reason = Describe(violation);
+                versionConflict = violation is Error { Type: ErrorType.Conflict, Code: StoreErrors.VersionConflictCode };
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -217,7 +221,7 @@ public sealed partial class ReactionWorker
         var kept = verdict switch
         {
             Verdict.Done => await _outbox.Complete(row, CancellationToken.None).ConfigureAwait(false),
-            Verdict.Retry => await _outbox.Retry(row, _infrastructure.GetUtcNow() + _options.Policy.Backoff(row.Id, row.Attempts), reason ?? "", CancellationToken.None)
+            Verdict.Retry => await _outbox.Retry(row, _infrastructure.GetUtcNow() + _options.Policy.Backoff(row.Id, row.Attempts, versionConflict), reason ?? "", CancellationToken.None)
                 .ConfigureAwait(false),
             _ => await _outbox.Bury(row, reason ?? "", CancellationToken.None).ConfigureAwait(false),
         };
