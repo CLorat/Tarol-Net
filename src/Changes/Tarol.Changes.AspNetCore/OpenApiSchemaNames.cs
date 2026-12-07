@@ -10,7 +10,8 @@ namespace Tarol.Changes.AspNetCore;
 /// <summary>
 /// The schema names of an OpenAPI document (TN-22, Tatalu FB-INT-1): the generated <c>AddTarolEndpoints</c> wraps the
 /// options' <c>CreateSchemaReferenceId</c> once per document with <see cref="Name"/>, so that two different types with the same
-/// name fail instead of overwriting each other's schema, <see cref="OpenApiSchemaNameAttribute"/> pins a name, and
+/// name fail instead of overwriting each other's schema (except two ids of aggregates with one name, whose schemas are the same),
+/// <see cref="OpenApiSchemaNameAttribute"/> pins a name, and
 /// <c>Option&lt;T&gt;</c> is no component of its own (it is written in place as <c>T</c> or <c>null</c>).
 /// </summary>
 /// <remarks>The package does not reference the OpenAPI packages; the options are passed as <see cref="object"/>.</remarks>
@@ -51,7 +52,7 @@ public static class OpenApiSchemaNames
         var name = Pinned(component) ?? (component.IsGenericType && component.GetGenericArguments().Any(HasPinnedName) ? Generic(component) : proposed);
         var names = Documents.GetValue(openApiOptions, static _ => new ConcurrentDictionary<string, Type>(StringComparer.Ordinal));
         var owner = names.GetOrAdd(name, component);
-        if (owner != component)
+        if (owner != component && !SameId(owner, component))
         {
             throw new InvalidOperationException(
                 $"The OpenAPI schema name '{name}' belongs to two types: '{owner.FullName}' and '{type.FullName}'. One schema would overwrite the other "
@@ -60,6 +61,16 @@ public static class OpenApiSchemaNames
 
         return name;
     }
+
+    /// <summary>
+    /// Two ids of aggregates with one name are one schema: an id's schema is a uuid with its aggregate's name (<c>x-tarol-id</c>)
+    /// and nothing else, so neither overwrites the other's rules. A contracts project's marker of an aggregate (another context
+    /// names <c>Id&lt;Contracts.Rentals.Rental&gt;</c>) and the aggregate's own <c>Id&lt;Rental&gt;</c> are one id to a client.
+    /// </summary>
+    private static bool SameId(Type a, Type b)
+        => IsId(a) && IsId(b) && a.GetGenericArguments()[0].Name == b.GetGenericArguments()[0].Name;
+
+    private static bool IsId(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Tarol.StronglyTypedId.Id<>);
 
     private static string? Pinned(Type type) => type.GetCustomAttribute<OpenApiSchemaNameAttribute>(inherit: false)?.Name;
 

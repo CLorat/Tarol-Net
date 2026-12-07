@@ -631,3 +631,15 @@ packages):
   component (before: `{}`); `JsonElement` and `JsonObject` are unchanged. Generator snapshots `lists`, `openapi`, `topics` accepted.
 * **Tests**: `OpenApiAuditTests.The_change_log_is_a_list_entry_with_a_typed_row` checks the component and that every component has
   a `type`, `anyOf` or `oneOf`; without the change it fails **[verified]**.
+
+## 34. Ids of two aggregates with one name are one schema (Tarol-Language D-46)
+
+* **Finding**: Tarol-Language puts a marker class per aggregate into the contracts project of a solution's contexts; another
+  context names a rental as `Id<Rentals.Contracts.Rentals.Rental>`, the owner as `Id<Rentals.Rental>`. A host of both contexts
+  failed its document: ASP.NET proposes `IdOfRental` for both, and the name registry (TN-22) saw two types **[verified]**
+  (Tarol-Language `examples/rentals`, `eng/client.sh`).
+* **Change**: `OpenApiSchemaNames.Name` registers two `Id<T>` whose `T` has the same name under one component. An id's schema is
+  `{type: string, format: uuid, x-tarol-id: <T's name>}` and nothing else, so neither overwrites the other's rules, and the
+  client brands both alike. Any other two types of one name still fail. **Public API**: none.
+* **Test**: `ModuleTests.Ids_of_two_aggregates_with_one_name_are_one_schema_and_ids_of_two_names_two`; before the change the
+  second id threw (as `Two_types_with_one_name_fail_and_name_both` shows for any two types) **[verified by reading]**.
