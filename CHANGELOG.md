@@ -37,7 +37,37 @@ index on its reference column when it is created, and a page of a row with copie
 Atlas needs, Tarol-Language#15) has a Tarol-Net release of its version (lockstep, D-37 there). `0.1.0-preview.17` is the same code
 again, cut for tarol-svelte `0.1.0-preview.17` (a change form of a view with a list, CLorat/Tarol-Svelte#83) and
 `@clorat/tarol` of the same version. `0.1.0-preview.18` adds an infrastructure clock for leases, backoffs and polling, entry states for a
-creation, and a shorter retry of a reaction's first version conflict (upgrade: additive, no schema change).
+creation, and a shorter retry of a reaction's first version conflict (upgrade: additive, no schema change). `0.1.0-preview.19` adds what
+contexts of one solution need to work together (Tarol-Language D-46): a view that asks another context, a consumer that fans
+out or skips, an event published with its aggregate's state, ids of two aggregates of one name in one OpenAPI document
+(upgrade: additive, no schema change; tarol-svelte has no `0.1.0-preview.18`, so this is the version all three parts share
+again).
+
+### In 0.1.0-preview.19: contexts of one solution (Tarol-Language D-46)
+
+#### Added
+
+* `Tarol.Changes.AspNetCore`: `IView<TAggregate, TSelf>.From(aggregate, ViewContext, CancellationToken)`, an asynchronous
+  factory with the request's services (`ViewContext.Services`) and abort token, so a view can ask another context through a
+  port; the generator awaits it and answers with an ETag by content, as for a contextual view. Views with the older
+  factories generate the same code as before.
+* `Tarol.Messaging`: a `[Consumes]` factory may return `TChange?` (nothing to do) or `IEnumerable<TChange>` (fan-out); each
+  element runs with its own key (`MessageScope.ForElement`), so a redelivery commits each element once.
+* `Tarol.Messaging`: a `[Publishes<T>]` method may take the event's aggregate as its last parameter: the worker loads the
+  aggregate as it was right after the event and maps it with the event (`PublicationInfo.NeedsState`,
+  `StatePublicationMapper`, `PublicationSet.StateAt`). Assemblies without such a publication get the same generated code.
+* `Tarol.Persistence`: `IAggregateHistory.LoadAt(id, version, …)`, an aggregate as it was after one of its events (the stored
+  state when the event is the stream's last, else a replay up to it), implemented by the in-memory and Npgsql stores. A new
+  interface, so readers implemented outside Tarol keep compiling.
+* Docs: a contracts project shared by the contexts of one solution ([docs/migration/messaging.md](docs/migration/messaging.md)).
+
+#### Fixed
+
+* OpenAPI: ids of two aggregates with one name (`Id<Rental>` and `Id<Contracts.Rentals.Rental>`) are one schema; the name
+  registry refused the document. Any other two types of one name still fail.
+* `InMemoryTransport` counts a delivery as pending until it is acknowledged (it stopped counting when a handler claimed it,
+  so a simulation's clock could move while the handler ran), and a handler that threw no longer loses the rest of its run
+  (Tarol-Language N-31).
 
 ### In 0.1.0-preview.18: the infrastructure clock, entry states, the conflict delay
 

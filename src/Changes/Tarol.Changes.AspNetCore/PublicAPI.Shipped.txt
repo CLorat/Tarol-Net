@@ -114,6 +114,7 @@ Tarol.Changes.AspNetCore.IListScope<TQuery>.Scope(Tarol.Changes.ChangeContext co
 Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>
 Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>.From(TAggregate! aggregate) -> TSelf
 Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>.From(TAggregate! aggregate, Tarol.Changes.AspNetCore.ViewContext context) -> TSelf
+Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>.From(TAggregate! aggregate, Tarol.Changes.AspNetCore.ViewContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<TSelf>
 Tarol.Changes.AspNetCore.MeEndpoint
 Tarol.Changes.AspNetCore.ModuleEndpointExtensions
 Tarol.Changes.AspNetCore.OpenApiModule
@@ -228,6 +229,8 @@ Tarol.Changes.AspNetCore.ViewContext.Now.get -> System.DateTimeOffset
 Tarol.Changes.AspNetCore.ViewContext.Now.init -> void
 Tarol.Changes.AspNetCore.ViewContext.Operation.get -> Tarol.Kernel.OperationContext!
 Tarol.Changes.AspNetCore.ViewContext.Operation.init -> void
+Tarol.Changes.AspNetCore.ViewContext.Services.get -> System.IServiceProvider?
+Tarol.Changes.AspNetCore.ViewContext.Services.init -> void
 Tarol.Changes.AspNetCore.ViewContext.ViewContext() -> void
 Tarol.Changes.AspNetCore.ViewContext.ViewContext(Tarol.Kernel.OperationContext! Operation, System.DateTimeOffset Now) -> void
 Tarol.Changes.AspNetCore.WebhookAttribute

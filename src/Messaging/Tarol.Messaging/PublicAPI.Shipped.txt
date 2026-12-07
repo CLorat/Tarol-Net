@@ -204,12 +204,14 @@ Tarol.Messaging.MessagePublisher.ActivityName(string! reaction) -> string!
 Tarol.Messaging.MessagePublisher.DueAt(Tarol.Primitives.DomainEvent! domainEvent, string! reaction) -> System.DateTimeOffset?
 Tarol.Messaging.MessagePublisher.IsScheduled(string! reaction) -> bool
 Tarol.Messaging.MessagePublisher.MessagePublisher(Tarol.Messaging.PublicationSet! set, Tarol.Messaging.IMessageTransport! transport, System.Text.Json.JsonSerializerOptions! json, Microsoft.Extensions.Logging.ILogger? logger = null, System.Diagnostics.Metrics.IMeterFactory? meters = null) -> void
+Tarol.Messaging.MessagePublisher.MessagePublisher(Tarol.Messaging.PublicationSet! set, Tarol.Messaging.IMessageTransport! transport, System.Text.Json.JsonSerializerOptions! json, Tarol.Persistence.IAggregateHistory? history, Microsoft.Extensions.Logging.ILogger? logger = null, System.Diagnostics.Metrics.IMeterFactory? meters = null) -> void
 Tarol.Messaging.MessagePublisher.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Tarol.Messaging.MessagePublisher.Publications.get -> Tarol.Messaging.PublicationSet!
 Tarol.Messaging.MessagePublisher.ReactionsTo(Tarol.Primitives.DomainEvent! domainEvent) -> System.ReadOnlySpan<string!>
 Tarol.Messaging.MessagePublisher.Run(Tarol.Changes.ChangePipeline! pipeline, string! reaction, Tarol.Primitives.RecordedEvent! recorded, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Changes.ChangeOutcome>>
 Tarol.Messaging.MessagePublisher.RunPositioned(Tarol.Changes.ChangePipeline! pipeline, string! reaction, Tarol.Persistence.PositionedEvent! positioned, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Changes.ChangeOutcome>>
 Tarol.Messaging.MessageScope
+Tarol.Messaging.MessageScope.ForElement(string! element) -> Tarol.Changes.ChangeOptions
 Tarol.Messaging.MessageScope.MessageScope(Tarol.Kernel.OperationContext! operation, Tarol.Changes.ChangeOptions options, System.Text.Json.JsonSerializerOptions! json) -> void
 Tarol.Messaging.MessageScope.Operation.get -> Tarol.Kernel.OperationContext!
 Tarol.Messaging.MessageScope.Options.get -> Tarol.Changes.ChangeOptions
@@ -333,6 +335,8 @@ Tarol.Messaging.PublicationInfo.EventTypes.get -> System.Collections.Generic.IRe
 Tarol.Messaging.PublicationInfo.EventTypes.init -> void
 Tarol.Messaging.PublicationInfo.Name.get -> string!
 Tarol.Messaging.PublicationInfo.Name.init -> void
+Tarol.Messaging.PublicationInfo.NeedsState.get -> bool
+Tarol.Messaging.PublicationInfo.NeedsState.init -> void
 Tarol.Messaging.PublicationInfo.PublicationInfo(string! Name, string! Contract, int Version) -> void
 Tarol.Messaging.PublicationInfo.Stream.get -> string?
 Tarol.Messaging.PublicationInfo.Stream.init -> void
@@ -344,8 +348,10 @@ Tarol.Messaging.PublicationSet.DueAt(Tarol.Primitives.DomainEvent! domainEvent, 
 Tarol.Messaging.PublicationSet.Find(string! name) -> Tarol.Messaging.PublicationInfo?
 Tarol.Messaging.PublicationSet.IsScheduled(string! reaction) -> bool
 Tarol.Messaging.PublicationSet.Map(string! name, Tarol.Primitives.RecordedEvent! recorded, System.Text.Json.JsonSerializerOptions! json) -> byte[]?
+Tarol.Messaging.PublicationSet.Map(string! name, Tarol.Primitives.RecordedEvent! recorded, Tarol.Persistence.IAggregateHistory? history, System.Text.Json.JsonSerializerOptions! json, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<byte[]?>
 Tarol.Messaging.PublicationSet.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Tarol.Messaging.PublicationSet.PublicationSet(System.Collections.Generic.IReadOnlyList<Tarol.Messaging.PublicationInfo!>! publications, Tarol.Persistence.ReactionTable! table, Tarol.Messaging.PublicationMapper! mapper) -> void
+Tarol.Messaging.PublicationSet.PublicationSet(System.Collections.Generic.IReadOnlyList<Tarol.Messaging.PublicationInfo!>! publications, Tarol.Persistence.ReactionTable! table, Tarol.Messaging.StatePublicationMapper! mapper) -> void
 Tarol.Messaging.PublicationSet.Publications.get -> System.Collections.Generic.IReadOnlyList<Tarol.Messaging.PublicationInfo!>!
 Tarol.Messaging.PublicationSet.ReactionsTo(Tarol.Primitives.DomainEvent! domainEvent) -> System.ReadOnlySpan<string!>
 Tarol.Messaging.PublicationSet.Topics.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -360,6 +366,7 @@ Tarol.Messaging.SourceTrust.AllowsAnyTenant.get -> bool
 Tarol.Messaging.SourceTrust.AnyTenant() -> Tarol.Messaging.SourceTrust!
 Tarol.Messaging.SourceTrust.SourceTrust() -> void
 Tarol.Messaging.SourceTrust.Tenants(params Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>[]! tenants) -> Tarol.Messaging.SourceTrust!
+Tarol.Messaging.StatePublicationMapper
 Tarol.Messaging.Subscription
 Tarol.Messaging.Subscription.<Clone>$() -> Tarol.Messaging.Subscription!
 Tarol.Messaging.Subscription.Concurrency.get -> int
@@ -457,8 +464,10 @@ static Tarol.Messaging.PublicationInfo.operator ==(Tarol.Messaging.PublicationIn
 static Tarol.Messaging.PublicationSet.Combine(params Tarol.Messaging.PublicationSet![]! sets) -> Tarol.Messaging.PublicationSet!
 static Tarol.Messaging.PublicationSet.Empty.get -> Tarol.Messaging.PublicationSet!
 static Tarol.Messaging.PublicationSet.Serialize<T>(T? value, System.Text.Json.JsonSerializerOptions! json) -> byte[]?
+static Tarol.Messaging.PublicationSet.StateAt<T>(Tarol.Persistence.IAggregateHistory? history, Tarol.Primitives.RecordedEvent! recorded, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<T!>
 static Tarol.Messaging.Subscription.operator !=(Tarol.Messaging.Subscription? left, Tarol.Messaging.Subscription? right) -> bool
 static Tarol.Messaging.Subscription.operator ==(Tarol.Messaging.Subscription? left, Tarol.Messaging.Subscription? right) -> bool
 virtual Tarol.Messaging.ConsumerRunner.Invoke(string! consumer, Tarol.Changes.ChangePipeline! pipeline, Tarol.Messaging.Message! message, Tarol.Messaging.MessageScope! scope, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Messaging.ConsumerRun>
 virtual Tarol.Messaging.MessageHandler.Invoke(Tarol.Messaging.Incoming! incoming, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Messaging.Handled>
 virtual Tarol.Messaging.PublicationMapper.Invoke(string! publication, Tarol.Primitives.RecordedEvent! recorded, System.Text.Json.JsonSerializerOptions! json) -> byte[]?
+virtual Tarol.Messaging.StatePublicationMapper.Invoke(string! publication, Tarol.Primitives.RecordedEvent! recorded, Tarol.Persistence.IAggregateHistory? history, System.Text.Json.JsonSerializerOptions! json, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<byte[]?>

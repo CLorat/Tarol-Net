@@ -133,6 +133,8 @@ Tarol.Persistence.GlobalPosition.Position.get -> long
 Tarol.Persistence.GlobalPosition.Position.init -> void
 Tarol.Persistence.GlobalPosition.Transaction.get -> ulong
 Tarol.Persistence.GlobalPosition.Transaction.init -> void
+Tarol.Persistence.IAggregateHistory
+Tarol.Persistence.IAggregateHistory.LoadAt<T>(Tarol.StronglyTypedId.Id<T!> id, long version, Tarol.Kernel.OperationContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<T!>>
 Tarol.Persistence.IAggregateReader
 Tarol.Persistence.IAggregateReader.Find<T>(string! lookup, string! key, Tarol.Kernel.OperationContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<Tarol.StronglyTypedId.Id<T!>>>
 Tarol.Persistence.IAggregateReader.Load<T>(Tarol.StronglyTypedId.Id<T!> id, Tarol.Kernel.OperationContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<T!>>
@@ -252,6 +254,7 @@ Tarol.Persistence.InMemoryAggregateStore.InMemoryAggregateStore(System.TimeProvi
 Tarol.Persistence.InMemoryAggregateStore.InMemoryAggregateStore(System.TimeProvider! time, Tarol.Persistence.InMemoryStoreOptions! options) -> void
 Tarol.Persistence.InMemoryAggregateStore.Jobs.get -> Tarol.Persistence.IJobRows!
 Tarol.Persistence.InMemoryAggregateStore.Load<T>(Tarol.StronglyTypedId.Id<T!> id, Tarol.Kernel.OperationContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<T!>>
+Tarol.Persistence.InMemoryAggregateStore.LoadAt<T>(Tarol.StronglyTypedId.Id<T!> id, long version, Tarol.Kernel.OperationContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<T!>>
 Tarol.Persistence.InMemoryAggregateStore.Loads.get -> int
 Tarol.Persistence.InMemoryAggregateStore.Outbox.get -> Tarol.Persistence.IOutbox!
 Tarol.Persistence.InMemoryAggregateStore.PurgeAudit(System.DateTimeOffset olderThan, int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
