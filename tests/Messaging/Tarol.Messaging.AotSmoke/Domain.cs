@@ -34,12 +34,12 @@ public sealed partial record CreditAccount(Guid Account, Amount Amount) : ILoads
     public Result Execute(Account account, ChangeContext context) => account.Credit(Amount.Value);
 }
 
-public sealed record AccountCreditedV1(Guid Account, decimal Amount);
+public sealed record AccountCreditedV1(Guid Account, decimal Amount, decimal Balance);
 
 public static class Publications
 {
     [Publishes<Account.Credited>("smoke.account-credited", 1)]
-    public static AccountCreditedV1 Credited(Account.Credited e, RecordedEvent r) => new(r.StreamId, e.Amount);
+    public static AccountCreditedV1 Credited(Account.Credited e, RecordedEvent r, Account account) => new(r.StreamId, e.Amount, account.Balance);
 }
 
 public sealed class Notifier

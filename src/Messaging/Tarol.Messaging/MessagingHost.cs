@@ -271,7 +271,8 @@ public static class MessagingTarolBuilderExtensions
             builder.WithOutboxRows(publications);
             services.AddSingleton(publications);
             services.AddSingleton<IOutboxRowHandler>(provider => new MessagePublisher(provider.GetRequiredService<PublicationSet>(),
-                provider.GetRequiredService<IMessageTransport>(), json, provider.GetService<ILogger<MessagePublisher>>(),
+                provider.GetRequiredService<IMessageTransport>(), json, provider.GetService<IAggregateStore>() as IAggregateHistory,
+                provider.GetService<ILogger<MessagePublisher>>(),
                 provider.GetService<IMeterFactory>()));
         }
         if (messaging.Effects.Names.Count > 0)

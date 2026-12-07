@@ -80,12 +80,12 @@ internal static class Discovery
             if (domainEvent is null)
                 why = "the event type is not known";
             else if (!method.IsStatic || method.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal) || method.IsGenericMethod
-                     || method.Parameters.Length is < 1 or > 2 || Hidden(method.ContainingType))
-                why = "the publication is a public or internal static method of a visible type, taking the event, or the event and the RecordedEvent";
+                     || method.Parameters.Length is < 1 or > 3 || Hidden(method.ContainingType))
+                why = "the publication is a public or internal static method of a visible type, taking the event, then optionally the RecordedEvent, then optionally the event's aggregate";
             else if (!SymbolEqualityComparer.Default.Equals(method.Parameters[0].Type, domainEvent))
                 why = $"the first parameter is the event, {domainEvent.Name}";
-            else if (method.Parameters.Length == 2 && method.Parameters[1].Type.ToDisplayString() != "Tarol.Primitives.RecordedEvent")
-                why = "the second parameter is the RecordedEvent (Tarol.Primitives.RecordedEvent)";
+            else if (Shape(method, domainEvent) is { Why: { } badShape })
+                why = badShape;
             else if (method.ReturnsVoid || method.ReturnType is not INamedTypeSymbol { TypeKind: TypeKind.Class } returned || returned.SpecialType == SpecialType.System_String
                      || returned.IsAbstract || returned.IsGenericType && returned.ToDisplayString().StartsWith("System.Threading.Tasks.", StringComparison.Ordinal))
                 why = "the publication returns the contract record, a class (null publishes nothing)";
@@ -98,10 +98,12 @@ internal static class Discovery
             for (var b = domainEvent!.BaseType; b is not null && b.SpecialType != SpecialType.System_Object; b = b.BaseType)
                 bases.Add(b.ToDisplayString(Fq));
             var record = method.ReturnType.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(Fq);
+            var shape = Shape(method, domainEvent);
             var model = new PublicationModel(contract, version, domainEvent.ToDisplayString(Fq), new EquatableArray<string>(bases.ToImmutable()),
-                record, method.ContainingType.ToDisplayString(Fq), method.Name, method.Parameters.Length == 2, location)
+                record, method.ContainingType.ToDisplayString(Fq), method.Name, shape.TakesRecorded, location)
             {
                 Stream = StreamOf(domainEvent),
+                State = shape.State,
             };
             results.Add(new PublicationResult(model, null));
         }
@@ -144,18 +146,44 @@ internal static class Discovery
     }
 
     /// <summary>
-    /// The aggregate whose stream the event belongs to (BC-25): the root of the nearest base declared by
-    /// <c>AggregateRoot&lt;TSelf&gt;</c> (<c>Event</c>) or <c>Entity&lt;TRoot, TSelf&gt;</c> (<c>Event</c>, <c>Created</c>,
-    /// <c>CreatedIn&lt;T&gt;</c>, <c>Deleted</c>); <see langword="null"/> for an event that derives from neither (not known statically).
+    /// The parameters after the event: <c>RecordedEvent</c>, then the event's aggregate (the root of its stream), each optional;
+    /// the aggregate is passed as it was right after the event.
     /// </summary>
-    private static string? StreamOf(INamedTypeSymbol domainEvent)
+    private static (bool TakesRecorded, string? State, string? Why) Shape(IMethodSymbol method, INamedTypeSymbol domainEvent)
+    {
+        var rest = method.Parameters.Skip(1).ToList();
+        var recorded = rest.Count > 0 && rest[0].Type.ToDisplayString() == "Tarol.Primitives.RecordedEvent";
+        if (recorded)
+            rest.RemoveAt(0);
+        if (rest.Count == 0)
+            return (recorded, null, null);
+        if (rest.Count > 1)
+            return (recorded, null, "the parameters are the event, then optionally the RecordedEvent (Tarol.Primitives.RecordedEvent), then optionally the event's aggregate");
+        var root = RootOf(domainEvent);
+        if (root is null)
+            return (recorded, null, $"the last parameter is the event's aggregate, but {domainEvent.Name} is not an event of an aggregate root or entity");
+        if (!SymbolEqualityComparer.Default.Equals(rest[0].Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated), root))
+            return (recorded, null, method.Parameters.Length == 2 && rest[0].Type is not INamedTypeSymbol { TypeKind: TypeKind.Class }
+                ? "the second parameter is the RecordedEvent (Tarol.Primitives.RecordedEvent) or the event's aggregate, " + root.Name
+                : $"the last parameter is the event's aggregate, {root.Name} (the root of its stream), passed as it was right after the event");
+        return (recorded, root.ToDisplayString(Fq), null);
+    }
+
+    private static INamedTypeSymbol? RootOf(INamedTypeSymbol domainEvent)
     {
         for (var b = domainEvent.BaseType; b is not null && b.SpecialType != SpecialType.System_Object; b = b.BaseType)
             if (b.ContainingType is { IsGenericType: true, TypeArguments.Length: > 0 } owner
                 && owner.OriginalDefinition.ToDisplayString() is "Tarol.Primitives.AggregateRoot<TSelf>" or "Tarol.Primitives.Entity<TRoot, TSelf>")
-                return owner.TypeArguments[0] is INamedTypeSymbol root and not IErrorTypeSymbol ? root.Name : null;
+                return owner.TypeArguments[0] as INamedTypeSymbol is { } root and not IErrorTypeSymbol ? root : null;
         return null;
     }
+
+    /// <summary>
+    /// The aggregate whose stream the event belongs to (BC-25): the root of the nearest base declared by
+    /// <c>AggregateRoot&lt;TSelf&gt;</c> (<c>Event</c>) or <c>Entity&lt;TRoot, TSelf&gt;</c> (<c>Event</c>, <c>Created</c>,
+    /// <c>CreatedIn&lt;T&gt;</c>, <c>Deleted</c>); <see langword="null"/> for an event that derives from neither (not known statically).
+    /// </summary>
+    private static string? StreamOf(INamedTypeSymbol domainEvent) => RootOf(domainEvent)?.Name;
 
     private static bool Hidden(INamedTypeSymbol type)
     {

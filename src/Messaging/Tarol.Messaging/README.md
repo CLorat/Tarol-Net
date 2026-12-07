@@ -42,6 +42,10 @@ public static class Publications                           // the outward anti-c
 {
     [Publishes<Auction.Settled>("artflow.auction-settled", 1)]
     public static AuctionSettledV1 SettledV1(Auction.Settled e, RecordedEvent r) => new(r.StreamId, e.Price);
+
+    // with the sender's state: the auction as it was right after the event (loaded by the worker, IAggregateHistory)
+    [Publishes<Auction.Noted>("artflow.auction-noted", 1)]
+    public static AuctionNotedV1 Noted(Auction.Noted e, RecordedEvent r, Auction auction) => new(r.StreamId, e.N, auction.Notes);
 }
 
 public sealed class SendReceipt(IMailer mailer) : IEffect<Auction.PaymentRecorded>

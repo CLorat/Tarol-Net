@@ -57,6 +57,14 @@ public sealed class PublicationGeneratorTests
         => string.Join("\n", GeneratorTestHost.Diagnose(Sources.Publications).Select(d => d.ToString())).ShouldBeEmpty();
 
     [Fact]
+    public void Publications_with_the_aggregates_state_get_an_async_map_that_loads_it_first()
+        => Snapshot.Match("publications-state", GeneratorTestHost.Run(GeneratorTestHost.Compile(GeneratorTestHost.Domain, Sources.StatePublications)));
+
+    [Fact]
+    public void The_generated_publications_with_state_compile_without_warnings()
+        => string.Join("\n", GeneratorTestHost.Diagnose(Sources.StatePublications).Select(d => d.ToString())).ShouldBeEmpty();
+
+    [Fact]
     public void The_stream_is_the_root_of_an_entity_event_and_absent_for_a_free_event()     // BC-25
     {
         const string source = """
@@ -141,6 +149,11 @@ public sealed class PublicationDiagnosticTests
     [InlineData("public PaidV1 Map(Order.PaymentRecorded e) => new(Guid.Empty, e.Amount);", "public or internal static method")]
     [InlineData("private static PaidV1 Map(Order.PaymentRecorded e) => new(Guid.Empty, e.Amount);", "public or internal static method")]
     [InlineData("public static PaidV1 Map(Order.PaymentRecorded e, int extra) => new(Guid.Empty, e.Amount);", "the second parameter is the RecordedEvent")]
+    [InlineData("public static PaidV1 Map(Order.PaymentRecorded e, Order o) => new(o.Id.Value, o.Paid);", null)]
+    [InlineData("public static PaidV1 Map(Order.PaymentRecorded e, RecordedEvent r, Order o) => new(r.StreamId, o.Paid);", null)]
+    [InlineData("public static PaidV1 Map(Order.PaymentRecorded e, Order o, RecordedEvent r) => new(r.StreamId, o.Paid);", "then optionally the event's aggregate")]
+    [InlineData("public static PaidV1 Map(Order.PaymentRecorded e, RecordedEvent r, PaidV1 o) => o;", "the last parameter is the event's aggregate, Order")]
+    [InlineData("public static PaidV1 Map(Order.PaymentRecorded e, RecordedEvent r, Order o, int extra) => new(r.StreamId, o.Paid);", "public or internal static method")]
     [InlineData("public static PaidV1 Map(Order.Opened e) => new(Guid.Empty, 0);", "the first parameter is the event, PaymentRecorded")]
     [InlineData("public static decimal Map(Order.PaymentRecorded e) => e.Amount;", "returns the contract record, a class")]
     [InlineData("public static string Map(Order.PaymentRecorded e) => \"\";", "returns the contract record, a class")]

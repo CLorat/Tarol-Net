@@ -10,6 +10,7 @@ using Tarol.Changes;
 using Tarol.Persistence;
 using Tarol.Primitives;
 using Tarol.Results;
+using Tarol.StronglyTypedId;
 
 namespace Tarol.Messaging;
 
@@ -29,8 +30,10 @@ namespace Tarol.Messaging;
 /// </code>
 /// </example>
 /// <remarks>
-/// The method is <c>public static</c> (or <c>internal</c>), takes <c>(TEvent)</c> or <c>(TEvent, RecordedEvent)</c> and returns
-/// a class, the contract record; returning <see langword="null"/> publishes nothing for that event (TMSG004). One method
+/// The method is <c>public static</c> (or <c>internal</c>), takes <c>(TEvent)</c> or <c>(TEvent, RecordedEvent)</c>, optionally
+/// followed by the event's aggregate (<c>(TEvent, TRoot)</c>, <c>(TEvent, RecordedEvent, TRoot)</c>): the aggregate as it was
+/// right after the event (<see cref="Tarol.Persistence.IAggregateHistory"/>), so the contract can carry the sender's state. It
+/// returns a class, the contract record; returning <see langword="null"/> publishes nothing for that event (TMSG004). One method
 /// per (contract, version) in an assembly (TMSG005). The store writes one outbox row
 /// <c>publish:&lt;contract&gt;@&lt;version&gt;</c> per publication in the commit (M-10); the reaction worker maps and publishes
 /// it, at least once, in version order per stream. The message id is the event id.
@@ -77,6 +80,12 @@ public sealed record PublicationInfo(string Name, string Contract, int Version)
     /// </summary>
     public string? Stream { get; init; }
 
+    /// <summary>
+    /// The mapping method takes the aggregate as it was right after the event, so the publisher loads it
+    /// (<see cref="Tarol.Persistence.IAggregateHistory"/>) before it maps.
+    /// </summary>
+    public bool NeedsState { get; init; }
+
     /// <summary>The row name of a publication: <c>publish:&lt;contract&gt;@&lt;version&gt;</c>.</summary>
     /// <param name="contract">The contract.</param>
     /// <param name="version">The contract version.</param>
@@ -96,6 +105,19 @@ public sealed record PublicationInfo(string Name, string Contract, int Version)
 public delegate byte[]? PublicationMapper(string publication, RecordedEvent recorded, JsonSerializerOptions json);
 
 /// <summary>
+/// Maps and serializes the event of a row for a publication whose mapping method may take the aggregate as it was right after
+/// the event; <see langword="null"/> = this event is not published.
+/// </summary>
+/// <param name="publication">The row name.</param>
+/// <param name="recorded">The committed event.</param>
+/// <param name="history">Loads the aggregate at the event's version; <see langword="null"/> when the publisher has no store.</param>
+/// <param name="json">The application's JSON options (its source-generated context lists the contract records, TMSG006).</param>
+/// <param name="cancellationToken">Cancels the load.</param>
+/// <returns>The contract's JSON, or <see langword="null"/>.</returns>
+public delegate ValueTask<byte[]?> StatePublicationMapper(string publication, RecordedEvent recorded, IAggregateHistory? history,
+    JsonSerializerOptions json, CancellationToken cancellationToken);
+
+/// <summary>
 /// The publications of an application: each assembly with <see cref="PublishesAttribute{TEvent}"/> methods has a generated
 /// <c>GeneratedPublications.Set</c>; <see cref="Combine"/> joins several. It is the store's table of publication rows;
 /// <see cref="MessagePublisher"/> runs them.
@@ -103,7 +125,7 @@ public delegate byte[]? PublicationMapper(string publication, RecordedEvent reco
 public sealed class PublicationSet : IOutboxReactions
 {
     private readonly Dictionary<string, PublicationInfo> _byName;
-    private readonly Dictionary<string, PublicationMapper> _mappers;
+    private readonly Dictionary<string, StatePublicationMapper> _mappers;
     private readonly ReactionTable[] _tables;
 
     /// <summary>Creates the set of one assembly. Called by generated code.</summary>
@@ -113,6 +135,17 @@ public sealed class PublicationSet : IOutboxReactions
     /// <exception cref="ArgumentException">A name is listed twice or does not match its contract and version.</exception>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public PublicationSet(IReadOnlyList<PublicationInfo> publications, ReactionTable table, PublicationMapper mapper)
+        : this(publications, table, Wrap(mapper))
+    {
+    }
+
+    /// <summary>Creates the set of one assembly whose mapping methods may take the aggregate's state. Called by generated code.</summary>
+    /// <param name="publications">The publications.</param>
+    /// <param name="table">The publication rows per event (static arrays).</param>
+    /// <param name="mapper">The map (row name, event, history) → contract JSON.</param>
+    /// <exception cref="ArgumentException">A name is listed twice or does not match its contract and version.</exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public PublicationSet(IReadOnlyList<PublicationInfo> publications, ReactionTable table, StatePublicationMapper mapper)
     {
         ArgumentNullException.ThrowIfNull(publications);
         ArgumentNullException.ThrowIfNull(table);
@@ -132,7 +165,13 @@ public sealed class PublicationSet : IOutboxReactions
         Publications = [.. publications];
     }
 
-    private PublicationSet(Dictionary<string, PublicationInfo> byName, Dictionary<string, PublicationMapper> mappers, ReactionTable[] tables)
+    private static StatePublicationMapper Wrap(PublicationMapper mapper)
+    {
+        ArgumentNullException.ThrowIfNull(mapper);
+        return (publication, recorded, _, json, _) => ValueTask.FromResult(mapper(publication, recorded, json));
+    }
+
+    private PublicationSet(Dictionary<string, PublicationInfo> byName, Dictionary<string, StatePublicationMapper> mappers, ReactionTable[] tables)
     {
         _byName = byName;
         _mappers = mappers;
@@ -160,7 +199,7 @@ public sealed class PublicationSet : IOutboxReactions
     {
         ArgumentNullException.ThrowIfNull(sets);
         var byName = new Dictionary<string, PublicationInfo>(StringComparer.Ordinal);
-        var mappers = new Dictionary<string, PublicationMapper>(StringComparer.Ordinal);
+        var mappers = new Dictionary<string, StatePublicationMapper>(StringComparer.Ordinal);
         foreach (var set in sets)
         {
             ArgumentNullException.ThrowIfNull(set, nameof(sets));
@@ -188,15 +227,61 @@ public sealed class PublicationSet : IOutboxReactions
     /// <param name="recorded">The committed event.</param>
     /// <param name="json">The application's JSON options.</param>
     /// <returns>The contract's JSON; <see langword="null"/> when the mapping method returned <see langword="null"/>.</returns>
-    /// <exception cref="InvalidOperationException">No publication has that name, or the JSON options do not know its record.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// No publication has that name, the JSON options do not know its record, or its mapping method takes the aggregate's state
+    /// (<see cref="PublicationInfo.NeedsState"/>: use the overload with an <see cref="IAggregateHistory"/>).
+    /// </exception>
     public byte[]? Map(string name, RecordedEvent recorded, JsonSerializerOptions json)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (Find(name) is { NeedsState: true })
+            throw new InvalidOperationException($"The publication '{name}' maps the aggregate's state: map it with an IAggregateHistory.");
+        var mapped = Map(name, recorded, null, json, CancellationToken.None);
+        return mapped.IsCompletedSuccessfully ? mapped.Result : mapped.AsTask().GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// Maps <paramref name="recorded"/> for the publication <paramref name="name"/>, loading the aggregate as it was right after
+    /// the event when the mapping method takes it.
+    /// </summary>
+    /// <param name="name">The row name.</param>
+    /// <param name="recorded">The committed event.</param>
+    /// <param name="history">Loads the aggregate at the event's version (the store); <see langword="null"/> for publications without state.</param>
+    /// <param name="json">The application's JSON options.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The contract's JSON; <see langword="null"/> when the mapping method returned <see langword="null"/>.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// No publication has that name, the JSON options do not know its record, the publication needs the state and
+    /// <paramref name="history"/> is <see langword="null"/>, or the aggregate has no stream at the event's version.
+    /// </exception>
+    public ValueTask<byte[]?> Map(string name, RecordedEvent recorded, IAggregateHistory? history, JsonSerializerOptions json,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(recorded);
         ArgumentNullException.ThrowIfNull(json);
         return _mappers.TryGetValue(name, out var mapper)
-            ? mapper(name, recorded, json)
+            ? mapper(name, recorded, history, json, cancellationToken)
             : throw new InvalidOperationException($"No publication named '{name}' is registered (removed, or its contract version changed).");
+    }
+
+    /// <summary>Loads the aggregate of <paramref name="recorded"/> as it was right after the event (called by generated code).</summary>
+    /// <typeparam name="T">The aggregate type.</typeparam>
+    /// <param name="history">The store; <see langword="null"/> throws.</param>
+    /// <param name="recorded">The committed event.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The aggregate at the event's version.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="history"/> is <see langword="null"/>, or the stream has no such version.</exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static async ValueTask<T> StateAt<T>(IAggregateHistory? history, RecordedEvent recorded, CancellationToken cancellationToken)
+        where T : AggregateRoot<T>, IAggregateRoot<T>
+    {
+        ArgumentNullException.ThrowIfNull(recorded);
+        if (history is null)
+            throw new InvalidOperationException($"A publication maps {typeof(T).Name}'s state, but the publisher has no store that implements IAggregateHistory.");
+        var loaded = await history.LoadAt((Id<T>)recorded.StreamId, recorded.Event.Version, recorded.Context, cancellationToken).ConfigureAwait(false);
+        return loaded.TryGetValue(out T? aggregate) ? aggregate
+            : throw new InvalidOperationException($"{typeof(T).Name} {recorded.StreamId} has no version {recorded.Event.Version.ToString(CultureInfo.InvariantCulture)} in the event's tenant.");
     }
 
     /// <summary>Serializes a contract record through the application's JSON (source-generated metadata; called by generated code).</summary>
@@ -259,6 +344,7 @@ public sealed partial class MessagePublisher : IOutboxRowHandler
     private readonly PublicationSet _set;
     private readonly IMessageTransport _transport;
     private readonly JsonSerializerOptions _json;
+    private readonly IAggregateHistory? _history;
     private readonly ILogger _log;
     private readonly Lock _gate = new();
     private readonly Counter<long> _published;
@@ -271,6 +357,22 @@ public sealed partial class MessagePublisher : IOutboxRowHandler
     /// <param name="logger">Logs skipped publications; <see langword="null"/> = none.</param>
     /// <param name="meters">Creates the meter <see cref="MessageConsumers.MeterName"/>; <see langword="null"/> = a shared meter.</param>
     public MessagePublisher(PublicationSet set, IMessageTransport transport, JsonSerializerOptions json, ILogger? logger = null, IMeterFactory? meters = null)
+        : this(set, transport, json, null, logger, meters)
+    {
+    }
+
+    /// <summary>Creates the publisher of publications that may map the aggregate's state.</summary>
+    /// <param name="set">The publications (<c>GeneratedPublications.Set</c>, or <see cref="PublicationSet.Combine"/>).</param>
+    /// <param name="transport">The transport.</param>
+    /// <param name="json">The application's JSON options (its source-generated context lists the contract records).</param>
+    /// <param name="history">
+    /// Loads the aggregate at the event's version for publications with <see cref="PublicationInfo.NeedsState"/> (the store);
+    /// <see langword="null"/> = such a row fails, is retried and then dead.
+    /// </param>
+    /// <param name="logger">Logs skipped publications; <see langword="null"/> = none.</param>
+    /// <param name="meters">Creates the meter <see cref="MessageConsumers.MeterName"/>; <see langword="null"/> = a shared meter.</param>
+    public MessagePublisher(PublicationSet set, IMessageTransport transport, JsonSerializerOptions json, IAggregateHistory? history,
+        ILogger? logger = null, IMeterFactory? meters = null)
     {
         ArgumentNullException.ThrowIfNull(set);
         ArgumentNullException.ThrowIfNull(transport);
@@ -278,6 +380,7 @@ public sealed partial class MessagePublisher : IOutboxRowHandler
         _set = set;
         _transport = transport;
         _json = json;
+        _history = history;
         _log = logger ?? NullLogger.Instance;
         _published = (meters?.Create(MessageConsumers.MeterName) ?? MessageConsumers.SharedMeter)
             .CreateCounter<long>("tarol.messages.published", "{message}", "Publications handed to the transport, by contract and outcome (published, skipped, failed).");
@@ -327,7 +430,7 @@ public sealed partial class MessagePublisher : IOutboxRowHandler
         var info = _set.Find(reaction)
             ?? throw new InvalidOperationException($"No publication named '{reaction}' is registered (removed, or its contract version changed).");
         var done = new ChangeOutcome(recorded.StreamId, recorded.Event.Version, 0);
-        if (_set.Map(reaction, recorded, _json) is not { } data)
+        if (await _set.Map(reaction, recorded, _history, _json, cancellationToken).ConfigureAwait(false) is not { } data)
         {
             NotPublished(_log, info.Contract, info.Version, recorded.EventId);
             _published.Add(1, new TagList { { "tarol.contract", info.Contract }, { "tarol.outcome", "skipped" } });

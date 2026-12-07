@@ -78,6 +78,7 @@ await two.Transport.Publish(sample, default);
 var steps = await two.Drain();
 var credited = two["smoke"].Store.Recorded.Single();
 Check("published from the outbox", two.Transport.Published is [_, { Type: "smoke.account-credited", Source: "smoke" } m] && m.Id == credited.EventId);
+Check("published with the account's state", System.Text.Json.JsonSerializer.Deserialize(two.Transport.Published[1].Data.Span, SmokeJson.Default.AccountCreditedV1) is { Amount: 5m, Balance: 5m });
 Check("effect keyed by the event id", Notifiers.Test.Keys is [var key] && key == credited.EventId.ToString("N") && steps.Count(s => s.Row is not null) == 2);
 
 // the hosted reaction worker publishes and runs the effect from DI
@@ -98,6 +99,8 @@ while ((workerTransport.Published.Count < 2 || notifier.Keys.Count == 0) && wait
     await Task.Delay(20);
 await workerHost.StopAsync();
 Check("hosted publication and effect", workerTransport.Published.Count == 2 && notifier.Keys.Count == 1);
+Check("hosted publication loads the state", workerTransport.Published.Count == 2
+    && System.Text.Json.JsonSerializer.Deserialize(workerTransport.Published[1].Data.Span, SmokeJson.Default.AccountCreditedV1) is { Balance: 5m });
 
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
 return failures == 0 ? 0 : 1;

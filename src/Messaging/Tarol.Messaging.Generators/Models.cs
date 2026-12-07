@@ -22,9 +22,12 @@ internal sealed record PublicationModel(string Contract, int Version, string Eve
     /// <summary>The simple name of the aggregate whose stream the event belongs to, if known statically (BC-25).</summary>
     public string? Stream { get; init; }
 
+    /// <summary>The aggregate the mapping method takes as it was right after the event (fully qualified), or <see langword="null"/>.</summary>
+    public string? State { get; init; }
+
     public bool Equals(PublicationModel? other) => other is not null && Contract == other.Contract && Version == other.Version && Event == other.Event
         && EventBases.Equals(other.EventBases) && Record == other.Record && Type == other.Type && Method == other.Method && TakesRecorded == other.TakesRecorded
-        && Stream == other.Stream;
+        && Stream == other.Stream && State == other.State;
 
     public override int GetHashCode() => (Contract, Version, Event, Method).GetHashCode();
 }
