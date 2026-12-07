@@ -14,9 +14,12 @@ description: >-
 ## Rules
 
 1. **A consumer is a change with a `[Consumes]` factory** per contract version: `public static TChange From(TPayload m)`
-   or `From(TPayload m, Message envelope)`, returning its change. It maps and does nothing else; the pipeline validates
+   or `From(TPayload m, Message envelope)`, returning its change, `TChange?` (`null` = nothing to do) or
+   `IEnumerable<TChange>` (one run per element, keyed by message id and element target). It maps and does nothing else; the pipeline validates
    the result (an `Invalid` is buried at attempt 1). The payload record is **this** app's own record of the contract
-   (no shared contract package); list it in the app's `JsonSerializerContext` (TMSG006).
+   (no shared contract package between systems); list it in the app's `JsonSerializerContext` (TMSG006). Exception:
+   the bounded contexts of **one** solution and release may share one `<App>.Contracts` project of records (each
+   context its own prefix, its own project and module; never across separately deployed systems).
 2. **Contracts are `<system>.<name>`** (`billing.invoice-paid`), the prefix is the system that owns it (TMSG003). The
    prefix is the source you trust; the transport's permissions decide who may publish under it.
 3. **Register**: `services.AddTarol(AppJson.Default, …).Use…Store(…).AddMessaging("<app>", m => m.Consume(GeneratedConsumers.Set)
@@ -77,7 +80,9 @@ public sealed partial record RecordPayment(Id<Auction> Auction, string Invoice, 
 ## Publications and effects
 
 9. **Publish with a mapping method**: `[Publishes<TEvent>("<own system>.<name>", v)]` on a `static` method `(TEvent)` or
-   `(TEvent, RecordedEvent)` returning the contract record (a class in the JSON context; `null` = not published). Never
+   `(TEvent, RecordedEvent)`, optionally followed by the event's aggregate `TRoot` (the root of its stream, as it was
+   right after the event; loaded by replay if later events exist), returning the contract record (a class in the JSON
+   context; `null` = not published). Use the state to enrich the contract instead of copying it into the event. Never
    publish the domain event itself. One record per contract version (TMSG005); v2 is a second method. Several events may
    feed one contract version with the same record (a live "this conversation changed" topic): one method per event.
 10. **Rows, not sends**: the commit writes `publish:<contract>@<version>` rows; the reaction worker publishes them at
@@ -141,7 +146,8 @@ test["billing"].Store.Recorded.Count(r => r.Event.Event is Invoice.Issued).Shoul
 | `t.AnyTenant()` for an outside partner | the partner can write into every tenant: list its tenants |
 | a `Conflict` for a message that was already handled | retried until it is a dead letter: return `Result.Success()` |
 | I/O, a clock read or a lookup in `From` | not deterministic on redelivery: load in the change (`ILoads<T>`, `[Read]`) |
-| `[Publishes<T>]` on an instance or private method, a parameter that is not the event or `RecordedEvent`, returning a struct or string | TMSG004 |
+| `[Publishes<T>]` on an instance or private method, a parameter that is not the event, `RecordedEvent` or the event's root (in that order), returning a struct or string | TMSG004 |
+| a publication taking the aggregate with a store that is not `IAggregateHistory` (both Tarol stores are) | the row fails, retries, `outbox_dead` |
 | two records for one contract version, or two methods for one event; contracts of two prefixes in one assembly | TMSG005 (error; warning) |
 | `Publish(…)` without `AddReactionWorker()` in any process | rows pile up in the outbox, nothing leaves |
 | sending an e-mail or calling an API in `Execute` or a reaction | not effect-once: use an `IEffect<T>` with its key |

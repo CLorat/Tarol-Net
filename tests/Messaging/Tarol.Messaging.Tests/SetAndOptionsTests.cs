@@ -13,6 +13,7 @@ public sealed class SetAndOptionsTests
     public void The_generated_set_lists_one_consumer_per_change_with_its_contracts()
         => GeneratedConsumers.Set.Consumers.Select(c => (c.Name, string.Join(",", c.Topics))).ShouldBe([
             ("IssueInvoice", "artflow.auction-settled"),
+            ("NoteFromBilling", "billing.auction-noted,billing.auctions-noted"),
             ("RecordPayment", "billing.invoice-paid"),
             ("Sales", "artflow.auction-settled")]);
 
@@ -21,7 +22,7 @@ public sealed class SetAndOptionsTests
     {
         var other = new ConsumerSet([new ConsumerInfo("Refund", ["billing.refunded"])], Nothing);
 
-        ConsumerSet.Combine(GeneratedConsumers.Set, other).Consumers.Select(c => c.Name).ShouldBe(["IssueInvoice", "RecordPayment", "Sales", "Refund"]);
+        ConsumerSet.Combine(GeneratedConsumers.Set, other).Consumers.Select(c => c.Name).ShouldBe(["IssueInvoice", "NoteFromBilling", "RecordPayment", "Sales", "Refund"]);
         Should.Throw<InvalidOperationException>(() => ConsumerSet.Combine(other, new ConsumerSet([new ConsumerInfo("Refund", ["x.y"])], Nothing)))
             .Message.ShouldContain("'Refund' is declared in two assemblies");
     }

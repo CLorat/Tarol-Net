@@ -38,7 +38,7 @@ public sealed class SkillExampleTests
 
         attempts.Single().Verdict.ShouldBe(Verdict.Done);
         test.Load(auction.Id).Paid.ShouldBe(150m);
-        services.BuildServiceProvider().GetRequiredService<MessageConsumers>().Subscriptions.Count.ShouldBe(3);
+        services.BuildServiceProvider().GetRequiredService<MessageConsumers>().Subscriptions.Count.ShouldBe(4);
     }
 
     [Fact]

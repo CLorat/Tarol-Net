@@ -1295,6 +1295,120 @@ None.
 `dotnet format --verify-no-changes`, `Tarol.Messaging.SignalR.AotSmoke` published with Native AOT (0 IL warnings, 8 of 8
 checks), `eng/verify-packages.sh` (OK). The Docker integration suites were not run.
 
+## 31. Publishing with the sender's state; a contracts project shared by contexts (Tarol-Language D-46, 2026-12-07)
+
+The owner decided that bounded contexts talk only through contracts, each context its own project, all sharing one
+`<App>.Contracts` project (Tarol-Language `docs/decisions.md` D-46). Contract events are separate records mapped from a
+domain event and **enriched with the sender's state**, so receivers need no copies just to learn context.
+
+### 31.1 What an application writes
+
+```csharp
+public static class Publications
+{
+    [Publishes<QualityEvent.Ended>("quality-events.quality-event-ended", 1)]
+    public static QualityEventEndedV1 Ended(QualityEvent.Ended e, RecordedEvent r, QualityEvent qualityEvent)
+        => new(r.StreamId, qualityEvent.Flow, qualityEvent.Goods, e.End);
+}
+```
+
+The last parameter is the event's aggregate (the root of its stream, also for an entity's event), as it was right after the
+event. `(TEvent, TRoot)` and `(TEvent, RecordedEvent, TRoot)` are allowed; anything else stays TMSG004.
+
+### 31.2 Decisions
+
+| Question | Decision | Why |
+|---|---|---|
+| Which state | the aggregate as it was right after the event, not the current one | a row is published later and retried: the current state would map different bytes per attempt and leak later changes into an earlier message |
+| How it is loaded | at publish time by the reaction worker, `IAggregateHistory.LoadAt(id, version)`: the stored state when the event is the stream's last (one read, the usual case), else a replay of the history up to the event | no schema change (the outbox row stays a name); mapping in the commit would need a payload column and the intermediate states of a multi-event commit |
+| Where `LoadAt` lives | a new interface `IAggregateHistory` in `Tarol.Persistence`, implemented by both stores | `IAggregateReader` is implemented outside Tarol; adding a member would break those implementations |
+| Publisher without a store | the row throws, is retried and then dead | a misconfiguration must be visible, not a message without its state |
+| Sync `PublicationSet.Map` | stays; throws for a publication that needs state | the async overload takes the history |
+| Shared contracts project | allowed between the bounded contexts of **one** solution and release; each context its own prefix, project and module | they ship together, so the record can't drift; between separately deployed systems each side still owns its records |
+
+### 31.3 Public API (generated: `PublicAPI.Unshipped.txt`) and behaviour
+
+`Tarol.Persistence`: **new** `IAggregateHistory.LoadAt<T>(Id<T>, long version, OperationContext, CancellationToken)`;
+`InMemoryAggregateStore` implements it. `Tarol.Persistence.Npgsql`: `NpgsqlAggregateStore.LoadAt<T>`.
+
+`Tarol.Messaging`: **new** delegate `StatePublicationMapper`; `PublicationSet(…, StatePublicationMapper)`;
+`PublicationSet.Map(name, recorded, IAggregateHistory?, json, ct)`; `PublicationSet.StateAt<T>` (generated code);
+`PublicationInfo.NeedsState`; `MessagePublisher(set, transport, json, IAggregateHistory?, logger, meters)`.
+**Behaviour**: `AddMessaging(…).Publish(…)` passes the registered `IAggregateStore` as the history when it implements
+`IAggregateHistory`; `MessagingTest` passes its in-memory store. `PublicationSet.Map(name, recorded, json)` throws
+`InvalidOperationException` for a publication with `NeedsState`. Nothing changes for publications without state: the
+generator writes the same code as before for an assembly without them (the existing snapshot is unchanged).
+
+`Tarol.Messaging.Generators`: TMSG004 accepts the aggregate as the last parameter and names it in its message; an assembly
+with at least one such publication gets an async map (`switch` statement) that loads the state before it maps.
+
+### 31.4 Tests **[verified]**
+
+* Generator: snapshot `publications-state` (an async map, `NeedsState = true`, a publication without state in the same
+  set); the generated code compiles without warnings; TMSG004 cases: `(e, Order)`, `(e, r, Order)` accepted;
+  `(e, Order, r)`, a parameter that is not the root, four parameters refused.
+* `PublicationTests.A_publication_maps_the_aggregate_as_it_was_right_after_the_event_not_as_it_is_now`: five notes commit
+  before anything is published; the five messages carry 1…5 notes, the aggregate has 5. **Fails when broken**: with
+  `LoadAt` returning the current state this test fails (checked).
+* `A_publication_with_state_and_no_store_to_load_it_is_retried_then_dead`: the sync `Map` and the async `Map` without a
+  history throw; `NeedsState` set only for the publication that takes state.
+* The store contract (`StoreContract.LoadAt_gives_the_aggregate_as_it_was_right_after_one_of_its_events`) runs against the
+  in-memory store and PostgreSQL (3 runs, Testcontainers): the first event, a middle one, the last one, a version beyond the
+  stream, another tenant, a missing stream, version 0.
+* `One_stream_publishes_in_version_order_with_two_worker_loops` now publishes with state from two worker loops.
+* AOT smoke (`Tarol.Messaging.AotSmoke`): `AccountCreditedV1` carries the account's balance, through `MessagingTest` and
+  through the hosted worker with DI; **0 IL warnings**, all checks pass.
+
+### 31.5 Skill evaluation checklist (`tarol-messaging`, changed; `tarol-application-layout`, changed)
+
+| Task given to an agent | Expected API | Mistakes to avoid |
+|---|---|---|
+| a contract event should carry the sender's flow and goods that the domain event does not | add the aggregate as the mapping method's last parameter and read it | adding the fields to the domain event only to publish them; loading the aggregate in the method |
+| split two bounded contexts of one app into projects | `<App>.Contracts` (records, ports), `<App>.<Context>` each referencing only Contracts, the host referencing all | a context referencing another context's project; one shared module |
+| two separately deployed systems exchange a contract | each owns its record | a shared contract package between systems |
+
+### 31.6 Suppressions and analyzer configuration
+
+None.
+
+### 31.7 Verification (SDK 11.0.100, 2026-12-07) **[verified]**
+
+`dotnet build Tarol.slnx` (0 warnings), all unit tests without Docker (2145 passed), `Tarol.Messaging.Generators.Tests`
+(51), the store contract's `LoadAt` case against PostgreSQL (Testcontainers, 3 passed), `Tarol.Messaging.AotSmoke`
+published with Native AOT (0 IL warnings, all checks pass), `dotnet format --verify-no-changes`, `eng/verify-packages.sh`.
+
+## 32. A consumer that fans out or has nothing to do (Tarol-Language N-28, 2026-12-07)
+
+ThermoSphere's contexts react to each other's contract events (D-46), and some of those reactions fan out over a list the
+message carries (a reading judged for several profiled goods) or skip it. Reactions could (R-1, R-2); consumers could not.
+
+* A `[Consumes]` factory may return `TChange?` (`null`: the message is done, `ChangeOutcome.Skipped`) or
+  `IEnumerable<TChange>` (or a type implementing it): each element runs with the key (tenant, `consumer:<name>`,
+  `<message id>:<element>`), the element being the change's target or its position (`ReactionSet.Element`), exactly as a
+  reaction's fan-out. The first failure fails the message; its redelivery replays the elements that committed.
+* **New** `MessageScope.ForElement(string element)`. TMSG001's message names the three return shapes. A factory returning
+  the change is generated as before (existing snapshots unchanged).
+* Tests **[verified]**: `A_fan_out_factory_runs_one_change_per_element_and_a_redelivery_commits_none_again` (fails when
+  `ForElement` returns the message's key: checked), `A_factory_that_returns_null_has_nothing_to_do`, snapshot
+  `consumers-fan-out`, TMSG001 cases (`Pay?`, `IEnumerable<Pay>`, `List<Pay>` accepted, `IEnumerable<object>` refused).
+  Five tests listing this assembly's consumers name the new one. AOT smoke: a fan-out over two accounts, redelivered once
+  (0 IL warnings).
+* Skill `tarol-messaging` rule 1 names the shapes. Evaluation: "a message lists several orders to update" → a factory
+  returning `IEnumerable<TChange>`, not a hand-written loop over the pipeline nor one change that loads several aggregates.
+
+## 33. The in-memory transport counts a delivery until it is acknowledged (Tarol-Language N-31, 2026-12-07)
+
+ThermoSphere's mock environment moves the product's clock only once everything the last step set off has run: it read
+`IOutbox.Due` (N-25). With its bounded contexts talking through contract events (Tarol-Language D-46) the work also waits in the
+transport, where `InMemoryTransport.Pending` took a delivery off the count as soon as a handler claimed it: while the handler
+ran, the count read 0 and the clock moved on before the change committed.
+
+* Behaviour change: `InMemoryTransport.Pending` counts the deliveries being handled too, until the handler answers, like the
+  PostgreSQL bus's rows (`NpgsqlBus.Pending`, `Backlog`). No public API change.
+* Fix: when a handler throws, the deliveries of that run it had not reached come back as well, in publish order. Before, only
+  the one that threw came back (with a new due time) and the rest of the run was lost.
+* Tests **[verified]**: `A_delivery_counts_as_pending_until_its_handler_acknowledged_it` (fails on the old count: checked), `A_handler_that_throws_gives_back_the_deliveries_it_had_not_reached` (fails on the old code: 3 was lost).
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

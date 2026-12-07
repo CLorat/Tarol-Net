@@ -64,6 +64,43 @@ public sealed class ConsumerTests
     }
 
     [Fact]
+    public async Task A_fan_out_factory_runs_one_change_per_element_and_a_redelivery_commits_none_again()
+    {
+        var test = Test();
+        var auctions = Enumerable.Range(0, 3).Select(_ => Auction.Open(Start)).ToArray();
+        foreach (var auction in auctions)
+            test.Given(auction);
+        var message = test.Message("billing.auctions-noted", 1, new AuctionsNotedV1([.. auctions.Select(a => a.Id.Value)], 7), ShopJson.Default.AuctionsNotedV1);
+        await test.Send(message);
+        await test.Send(message);
+
+        var attempts = await test.Drain();
+
+        attempts.Select(a => a.Verdict).ShouldBe([Verdict.Done, Verdict.Done]);
+        attempts[0].Outcome!.Value.Events.ShouldBe(3);
+        attempts[1].Outcome!.Value.Replayed.ShouldBeTrue();
+        foreach (var auction in auctions)
+            test.Load(auction.Id).Notes.ShouldBe(1);
+        test.Store.Recorded.Count(r => r.Event.Event is Auction.Noted).ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task A_factory_that_returns_null_has_nothing_to_do()
+    {
+        var test = Test();
+        var auction = Auction.Open(Start);
+        test.Given(auction);
+        await test.Send(test.Message("billing.auction-noted", 1, new BillingNotedV1(auction.Id.Value, 0), ShopJson.Default.BillingNotedV1));
+        await test.Send(test.Message("billing.auction-noted", 1, new BillingNotedV1(auction.Id.Value, 2), ShopJson.Default.BillingNotedV1));
+
+        var attempts = await test.Drain();
+
+        attempts.Select(a => a.Verdict).ShouldBe([Verdict.Done, Verdict.Done]);
+        attempts[0].Outcome!.Value.Skipped.ShouldBeTrue();
+        test.Load(auction.Id).Notes.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_redelivered_message_replays_by_its_key_and_writes_nothing()
     {
         var test = Test();

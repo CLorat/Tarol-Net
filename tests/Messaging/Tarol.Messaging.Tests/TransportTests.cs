@@ -80,6 +80,45 @@ public sealed class TransportTests
     }
 
     [Fact]
+    public async Task A_delivery_counts_as_pending_until_its_handler_acknowledged_it()
+    {
+        var transport = new InMemoryTransport(TimeProvider.System);
+        await transport.Prepare([], [new Subscription("a.One", ["x.t"])], TestContext.Current.CancellationToken);
+        await transport.Publish(M("x.t", 1), TestContext.Current.CancellationToken);
+        await transport.Publish(M("x.t", 2), TestContext.Current.CancellationToken);
+        var seen = new List<int>();
+        MessageHandler look = (_, _) =>
+        {
+            seen.Add(transport.Pending);
+            return ValueTask.FromResult(new Handled(Ack.Ack));
+        };
+
+        await transport.RunDue("a.One", look, TestContext.Current.CancellationToken);
+
+        seen.ShouldBe([2, 1]);                    // N-31: the one being handled still counts
+        transport.Pending.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_handler_that_throws_gives_back_the_deliveries_it_had_not_reached()
+    {
+        var transport = new InMemoryTransport(TimeProvider.System);
+        await transport.Prepare([], [new Subscription("a.One", ["x.t"])], TestContext.Current.CancellationToken);
+        for (var i = 1; i <= 3; i++)
+            await transport.Publish(M("x.t", i), TestContext.Current.CancellationToken);
+        var calls = 0;
+        MessageHandler breakOnSecond = (_, _) => ++calls == 2 ? throw new InvalidOperationException("broken") : ValueTask.FromResult(new Handled(Ack.Ack));
+
+        await Should.ThrowAsync<InvalidOperationException>(() => transport.RunDue("a.One", breakOnSecond, TestContext.Current.CancellationToken));
+
+        transport.Pending.ShouldBe(2);
+        var rest = new List<int>();
+        await transport.RunDue("a.One", Record(rest), TestContext.Current.CancellationToken);
+        rest.ShouldBe([2, 3]);
+        transport.Pending.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task Consume_delivers_what_is_published_while_it_runs_and_stops_on_cancellation()
     {
         var transport = new InMemoryTransport(TimeProvider.System);

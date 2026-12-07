@@ -48,6 +48,16 @@ await test.Send(test.Message("payments.paid", 1, new PaidV1(account, 5m), SmokeJ
 var attempts = await test.Drain();
 Check("consumed, replayed, invalid buried", attempts is [{ Verdict: Verdict.Done, Outcome.Replayed: false }, { Verdict: Verdict.Done, Outcome.Replayed: true }, { Verdict: Verdict.Bury }]);
 Check("balance", test.Load((Id<Account>)account).Balance == 5m);
+
+// a fan-out factory: one change per account, each with its own key; a redelivery commits nothing again
+var many = MessageTest.At(DateTimeOffset.UnixEpoch, GeneratedConsumers.Set, SmokeJson.Default.Options, "smoke").Trust("billing");
+Guid[] accounts = [Guid.CreateVersion7(), Guid.CreateVersion7()];
+var paidMany = many.Message("billing.paid-many", 1, new PaidManyV1(accounts, 3m), SmokeJson.Default.PaidManyV1);
+await many.Send(paidMany);
+await many.Send(paidMany);
+var manyAttempts = await many.Drain();
+Check("fan-out consumed once per account", manyAttempts is [{ Verdict: Verdict.Done, Outcome.Events: 2 }, { Verdict: Verdict.Done, Outcome.Replayed: true }]
+    && accounts.All(a => many.Load((Id<Account>)a).Balance == 3m));
 Check("consumer context", test.Store.Recorded.Single().Context.Actor.ToString() == "System:Consumers.CreditAccount (for test-sender)");
 
 // the hosted consumers on the in-memory transport
@@ -78,6 +88,7 @@ await two.Transport.Publish(sample, default);
 var steps = await two.Drain();
 var credited = two["smoke"].Store.Recorded.Single();
 Check("published from the outbox", two.Transport.Published is [_, { Type: "smoke.account-credited", Source: "smoke" } m] && m.Id == credited.EventId);
+Check("published with the account's state", System.Text.Json.JsonSerializer.Deserialize(two.Transport.Published[1].Data.Span, SmokeJson.Default.AccountCreditedV1) is { Amount: 5m, Balance: 5m });
 Check("effect keyed by the event id", Notifiers.Test.Keys is [var key] && key == credited.EventId.ToString("N") && steps.Count(s => s.Row is not null) == 2);
 
 // the hosted reaction worker publishes and runs the effect from DI
@@ -98,6 +109,8 @@ while ((workerTransport.Published.Count < 2 || notifier.Keys.Count == 0) && wait
     await Task.Delay(20);
 await workerHost.StopAsync();
 Check("hosted publication and effect", workerTransport.Published.Count == 2 && notifier.Keys.Count == 1);
+Check("hosted publication loads the state", workerTransport.Published.Count == 2
+    && System.Text.Json.JsonSerializer.Deserialize(workerTransport.Published[1].Data.Span, SmokeJson.Default.AccountCreditedV1) is { Balance: 5m });
 
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
 return failures == 0 ? 0 : 1;

@@ -7,8 +7,15 @@ namespace Tarol.Messaging.Generators;
 internal sealed record ConsumerModel(string Name, string Contract, int Version, string Payload, string Change, string Method, bool TakesMessage,
     LocationInfo? Location)
 {
+    /// <summary>0: the change; 1: the change or null (nothing to do); 2: several changes (a fan-out, one key per element).</summary>
+    public int Returns { get; init; }
+
+    /// <summary>The aggregate of <c>IChange&lt;T&gt;</c>, whose target keys each element of a fan-out; <see langword="null"/> for a creation.</summary>
+    public string? Target { get; init; }
+
     public bool Equals(ConsumerModel? other) => other is not null && Name == other.Name && Contract == other.Contract && Version == other.Version
-        && Payload == other.Payload && Change == other.Change && Method == other.Method && TakesMessage == other.TakesMessage;
+        && Payload == other.Payload && Change == other.Change && Method == other.Method && TakesMessage == other.TakesMessage
+        && Returns == other.Returns && Target == other.Target;
 
     public override int GetHashCode() => (Name, Contract, Version, Change).GetHashCode();
 }
@@ -22,9 +29,12 @@ internal sealed record PublicationModel(string Contract, int Version, string Eve
     /// <summary>The simple name of the aggregate whose stream the event belongs to, if known statically (BC-25).</summary>
     public string? Stream { get; init; }
 
+    /// <summary>The aggregate the mapping method takes as it was right after the event (fully qualified), or <see langword="null"/>.</summary>
+    public string? State { get; init; }
+
     public bool Equals(PublicationModel? other) => other is not null && Contract == other.Contract && Version == other.Version && Event == other.Event
         && EventBases.Equals(other.EventBases) && Record == other.Record && Type == other.Type && Method == other.Method && TakesRecorded == other.TakesRecorded
-        && Stream == other.Stream;
+        && Stream == other.Stream && State == other.State;
 
     public override int GetHashCode() => (Contract, Version, Event, Method).GetHashCode();
 }

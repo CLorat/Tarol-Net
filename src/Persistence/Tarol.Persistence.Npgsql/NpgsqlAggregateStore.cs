@@ -41,7 +41,7 @@ namespace Tarol.Persistence.Npgsql;
 /// (<see cref="NpgsqlSlimDataSourceBuilder"/>: <c>EnableArrays()</c>).
 /// </para>
 /// </remarks>
-public sealed class NpgsqlAggregateStore : IAggregateStore, IEventFeed, IIdempotencyKeyPurge, IDataProtectionStore, IStreamIds, IUniqueClaims
+public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, IEventFeed, IIdempotencyKeyPurge, IDataProtectionStore, IStreamIds, IUniqueClaims
 {
     private static readonly Guid NoTenant = Guid.Empty;
     private readonly NpgsqlDataSource _db;
@@ -182,6 +182,25 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IEventFeed, IIdempot
 
             var history = await ReadStream(connection, tenant, type, id.Value, cancellationToken).ConfigureAwait(false);
             return Replay(id, history);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<Option<T>> LoadAt<T>(Id<T> id, long version, OperationContext context, CancellationToken cancellationToken)
+        where T : AggregateRoot<T>, IAggregateRoot<T>
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentOutOfRangeException.ThrowIfLessThan(version, 1);
+        var current = await Load(id, context, cancellationToken).ConfigureAwait(false);
+        if (!current.TryGetValue(out T? aggregate) || aggregate.Version < version)
+            return Option.None;
+        if (aggregate.Version == version)
+            return aggregate;                                                        // the usual case: the event is the stream's last
+        var connection = await _db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using (connection.ConfigureAwait(false))
+        {
+            var history = await ReadStream(connection, TenantOf(context.Tenant), _codec.StreamTypeOf<T>(), id.Value, cancellationToken).ConfigureAwait(false);
+            return T.Rehydrate(id, history.AsSpan(0, (int)Math.Min(version, history.Length)));
         }
     }
 

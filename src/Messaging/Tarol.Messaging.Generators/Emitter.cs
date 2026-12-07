@@ -49,9 +49,20 @@ internal static class Emitter
                 sb.Append("                var ").Append(local).Append(" = scope.Payload<").Append(model.Payload).Append(">(message.Data);\n");
                 sb.Append("                if (").Append(local).Append(" is null)\n");
                 sb.Append("                    return global::Tarol.Messaging.ConsumerRun.Not(global::Tarol.Messaging.Mapped.Malformed);   // the data does not match its contract\n");
-                sb.Append("                return new(global::Tarol.Messaging.Mapped.Ran, await pipeline.Run(").Append(model.Change).Append('.').Append(model.Method)
-                    .Append('(').Append(local).Append(model.TakesMessage ? ", message" : "").Append("), scope.Operation, scope.Options, cancellationToken)")
-                    .Append(".ConfigureAwait(false));\n            }\n");
+                var call = model.Change + "." + model.Method + "(" + local + (model.TakesMessage ? ", message" : "") + ")";
+                if (model.Returns == 1)
+                    sb.Append("                return new(global::Tarol.Messaging.Mapped.Ran, ").Append(call)
+                        .Append(" is { } change ? await pipeline.Run(change, scope.Operation, scope.Options, cancellationToken).ConfigureAwait(false) : await global::Tarol.Changes.ReactionSet.Skip().ConfigureAwait(false));\n            }\n");
+                else if (model.Returns == 2)
+                {
+                    var target = model.Target is null ? "global::System.Guid.Empty" : "((global::Tarol.Changes.IChange<" + model.Target + ">)change).Target.Value";
+                    sb.Append("                return new(global::Tarol.Messaging.Mapped.Ran, await global::Tarol.Changes.ReactionSet.Each(").Append(call)
+                        .Append(", (change, index) => pipeline.Run(change, scope.Operation,\n                    scope.ForElement(global::Tarol.Changes.ReactionSet.Element(")
+                        .Append(target).Append(", index)), cancellationToken)).ConfigureAwait(false));\n            }\n");
+                }
+                else
+                    sb.Append("                return new(global::Tarol.Messaging.Mapped.Ran, await pipeline.Run(").Append(call)
+                        .Append(", scope.Operation, scope.Options, cancellationToken)").Append(".ConfigureAwait(false));\n            }\n");
             }
             foreach (var contract in group.Select(c => c.Contract).Distinct().OrderBy(c => c, System.StringComparer.Ordinal))
                 sb.Append("            case (").Append(Literal(group.Key)).Append(", ").Append(Literal(contract))
@@ -106,6 +117,8 @@ internal static class Emitter
             var streams = group.Select(q => q.Stream).Distinct().ToList();
             if (streams.Count == 1 && streams[0] is { } stream)
                 sb.Append(", Stream = ").Append(Literal(stream));
+            if (group.Any(q => q.State is not null))
+                sb.Append(", NeedsState = true");
             sb.Append(" },\n");
         }
         sb.Append("    };\n\n");
@@ -118,6 +131,25 @@ internal static class Emitter
             sb.Append("        ").Append(events[i].Event).Append(" => On").Append(i.ToString(CultureInfo.InvariantCulture)).Append(",\n");
         sb.Append("        _ => global::System.ReadOnlySpan<string>.Empty,\n    };\n\n");
 
+        if (sorted.Any(p => p.State is not null))
+        {
+            // a mapping method takes the aggregate as it was right after the event: the map loads it first (IAggregateHistory)
+            sb.Append("    private static async global::System.Threading.Tasks.ValueTask<byte[]?> Map(string publication, global::Tarol.Primitives.RecordedEvent recorded,\n");
+            sb.Append("        global::Tarol.Persistence.IAggregateHistory? history, global::System.Text.Json.JsonSerializerOptions json, global::System.Threading.CancellationToken cancellationToken)\n    {\n");
+            sb.Append("        switch (publication, recorded.Event.Event)\n        {\n");
+            foreach (var p in sorted)
+            {
+                sb.Append("            case (").Append(constant[p.Name]).Append(", ").Append(p.Event).Append(" e):\n");
+                sb.Append("                return global::Tarol.Messaging.PublicationSet.Serialize<").Append(p.Record).Append(">(").Append(p.Type).Append('.').Append(p.Method)
+                    .Append("(e").Append(p.TakesRecorded ? ", recorded" : "");
+                if (p.State is { } state)
+                    sb.Append(", await global::Tarol.Messaging.PublicationSet.StateAt<").Append(state).Append(">(history, recorded, cancellationToken).ConfigureAwait(false)");
+                sb.Append("), json);\n");
+            }
+            sb.Append("            default:\n                throw new global::System.InvalidOperationException($\"The publication '{publication}' does not map {recorded.Event.Event.GetType().Name}.\");\n");
+            sb.Append("        }\n    }\n}\n");
+            return sb.ToString();
+        }
         sb.Append("    private static byte[]? Map(string publication, global::Tarol.Primitives.RecordedEvent recorded, global::System.Text.Json.JsonSerializerOptions json)\n");
         sb.Append("        => (publication, recorded.Event.Event) switch\n        {\n");
         foreach (var p in sorted)

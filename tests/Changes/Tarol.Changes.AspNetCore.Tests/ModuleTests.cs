@@ -457,6 +457,17 @@ public sealed class OpenApiSchemaNameTests
     }
 
     [Fact]
+    public void Ids_of_two_aggregates_with_one_name_are_one_schema_and_ids_of_two_names_two()
+    {
+        // a contracts project's marker of an aggregate (D-46) and the aggregate: both schemas are a uuid with x-tarol-id "Card"
+        var options = new object();
+        OpenApiSchemaNames.Name(options, typeof(Tarol.StronglyTypedId.Id<First.Card>), "IdOfCard").ShouldBe("IdOfCard");
+        OpenApiSchemaNames.Name(options, typeof(Tarol.StronglyTypedId.Id<Second.Card>), "IdOfCard").ShouldBe("IdOfCard");
+        // anything else of one name is still two types
+        Should.Throw<InvalidOperationException>(() => OpenApiSchemaNames.Name(options, typeof(List<First.Card>), "IdOfCard"));
+    }
+
+    [Fact]
     public void A_pinned_name_an_option_and_a_generic_of_a_pinned_type()
     {
         var options = new object();

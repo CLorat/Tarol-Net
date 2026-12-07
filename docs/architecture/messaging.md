@@ -103,6 +103,11 @@ public static class Publications
   reactions; the **reaction worker runs them**: claim, head per (stream, publication) so one stream's messages leave in
   version order, backoff, lease, `outbox_dead`, links **[verified]** (publications registered as `ReactionSet` runners;
   the implementation gives the worker a row handler instead of the trick).
+* **With the sender's state** (2026-12-07, Tarol-Language D-46): a mapping method may take the event's aggregate as its
+  last parameter, `(TEvent[, RecordedEvent], TRoot)`. The worker loads it as it was right after the event
+  (`IAggregateHistory.LoadAt`: the stored state when the event is the stream's last, else a replay up to its version), so a
+  retry maps the same bytes and the contract can carry context the event does not, without copying it into the event
+  **[verified]** (`A_publication_maps_the_aggregate_as_it_was_right_after_the_event_not_as_it_is_now`, both stores' contract).
 * **Message id** = the event id, the same for every contract version of one event: a consumer that reads v1 and v2
   commits once **[verified]**. A broker's dedup id must be (event, contract, version): JetStream's `Nats-Msg-Id` is unique
   per stream, so the event id alone drops v2 of a dual publish **[verified]**.
@@ -130,6 +135,12 @@ public static class Publications
 
 Each side owns its contract records (no shared contract package): billing's `AuctionSettledV1` has fewer members than
 ArtFlow's and deserializes the same bytes **[verified]**.
+
+**Bounded contexts of one solution** (2026-12-07, Tarol-Language D-46) may share one `<App>.Contracts` project of contract
+records: they are built, tested and released together, so a shared record cannot drift between sender and receiver. Each
+context stays its own project and module, publishes under its own prefix (`quality-events.…`), and references only
+Contracts; the host combines their `GeneratedPublications.Set` and `GeneratedConsumers.Set` and trusts each prefix. Between
+separately deployed systems the rule above holds: each side owns its records.
 
 ## 6. Transports (M-1, M-4, M-14)
 

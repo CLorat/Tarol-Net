@@ -676,7 +676,7 @@ public sealed partial class ChangeEndpoints
         if (contextual)
         {
             http.Items[ViewVersionKey] = aggregate.Version - aggregate.UncommittedChanges.Length;
-            http.Items[ViewContextKey] = new ViewContext(context, _time.GetUtcNow());
+            http.Items[ViewContextKey] = new ViewContext(context, _time.GetUtcNow()) { Services = http.RequestServices };
             return aggregate;
         }
         var etag = $"\"{aggregate.Version - aggregate.UncommittedChanges.Length}\"";      // "0" for a started, unstored one

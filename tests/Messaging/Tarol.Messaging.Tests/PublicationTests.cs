@@ -226,6 +226,39 @@ public sealed class PublicationTests
     }
 
     [Fact]
+    public async Task A_publication_maps_the_aggregate_as_it_was_right_after_the_event_not_as_it_is_now()
+    {
+        var test = MessagingTest.At(Start).System("artflow", ShopJson.Default.Options, o => o.Publications = GeneratedPublications.Set);
+        var artflow = test["artflow"];
+        var auction = Auction.Open(Start);
+        artflow.Given(auction);
+        for (var n = 1; n <= 5; n++)
+            (await artflow.When(new NoteAuction(auction.Id, n))).IsSuccess.ShouldBeTrue();     // all five commit before anything is published
+
+        await test.Drain();
+
+        var notes = test.Transport.Published.Where(m => m.Type == "artflow.auction-noted")
+            .Select(m => System.Text.Json.JsonSerializer.Deserialize(m.Data.Span, ShopJson.Default.AuctionNotedV1)!).ToArray();
+        notes.Select(m => (m.N, m.Notes)).ShouldBe([(1, 1), (2, 2), (3, 3), (4, 4), (5, 5)]);
+        artflow.Load(auction.Id).Notes.ShouldBe(5);
+    }
+
+    [Fact]
+    public async Task A_publication_with_state_and_no_store_to_load_it_is_retried_then_dead()
+    {
+        var context = OperationContext.Start(Actor.User("alice"), Option.None, TimeProvider.System);
+        var stream = Guid.CreateVersion7();
+        var recorded = new Tarol.Primitives.RecordedEvent(stream, new Tarol.Primitives.StreamEvent(1, stream, Guid.Empty, new Auction.Noted(1)), Guid.CreateVersion7(), Start, context);
+
+        Should.Throw<InvalidOperationException>(() => GeneratedPublications.Set.Map("publish:artflow.auction-noted@1", recorded, ShopJson.Default.Options))
+            .Message.ShouldContain("IAggregateHistory");
+        (await Should.ThrowAsync<InvalidOperationException>(async () => await GeneratedPublications.Set.Map("publish:artflow.auction-noted@1", recorded, null,
+            ShopJson.Default.Options, TestContext.Current.CancellationToken))).Message.ShouldContain("no store that implements IAggregateHistory");
+        GeneratedPublications.Set.Find("publish:artflow.auction-noted@1")!.NeedsState.ShouldBeTrue();
+        GeneratedPublications.Set.Find("publish:artflow.auction-settled@1")!.NeedsState.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task A_dual_publish_commits_once_and_a_v1_only_consumer_buries_v2()
     {
         var test = Systems(artflow: o => o.Publications = DualSettled(), billing: o => o.Publications = BillingPublications(dual: true));

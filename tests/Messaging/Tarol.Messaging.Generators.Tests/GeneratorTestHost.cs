@@ -174,4 +174,52 @@ internal static class Sources
             public static OrderShippedV1 Shipped(Order.Shipped e) => new(e.Carrier);
         }
         """;
+
+    /// <summary>Publications whose mapping methods take the aggregate as it was right after the event.</summary>
+    public const string StatePublications = GeneratorTestHost.Usings + """
+        namespace Shop;
+
+        public sealed record OrderPaidV1(Guid Order, decimal Amount, decimal Total);
+        public sealed record OrderOpenedV1(Guid Order);
+        public sealed record OrderNotedV1(string Note);
+
+        public partial class Order
+        {
+            public Result Note(string note) => Raise(new Noted(note));
+            public sealed record Noted(string Note) : Event;
+            private void On(Noted e) { }
+        }
+
+        public static class Publications
+        {
+            [Publishes<Order.PaymentRecorded>("shop.order-paid", 1)]
+            public static OrderPaidV1 PaidV1(Order.PaymentRecorded e, RecordedEvent r, Order order) => new(r.StreamId, e.Amount, order.Paid);
+
+            [Publishes<Order.Opened>("shop.order-opened", 1)]
+            public static OrderOpenedV1 Opened(Order.Opened e, Order order) => new(order.Id.Value);
+
+            [Publishes<Order.Noted>("shop.order-noted", 1)]
+            public static OrderNotedV1 Noted(Order.Noted e) => new(e.Note);
+        }
+        """;
+
+    /// <summary>A fan-out consumer (one change per element) and one that may have nothing to do.</summary>
+    public const string FanOutConsumers = GeneratorTestHost.Usings + """
+        namespace Shop;
+
+        public sealed record PaidManyV1(Guid[] Orders, decimal Amount);
+        public sealed record MaybePaidV1(Guid Order, decimal Amount);
+
+        public sealed partial record PayEach(Id<Order> Order, decimal Amount) : IChange<Order>
+        {
+            [Consumes("billing.paid-many", 1)]
+            public static System.Collections.Generic.IEnumerable<PayEach> From(PaidManyV1 m) => System.Linq.Enumerable.Select(m.Orders, o => new PayEach((Id<Order>)o, m.Amount));
+
+            [Consumes("billing.maybe-paid", 1)]
+            public static PayEach? From(MaybePaidV1 m) => m.Amount == 0 ? null : new((Id<Order>)m.Order, m.Amount);
+
+            public Result Execute(Order order, ChangeContext context) => order.Pay(Amount);
+        }
+
+        """;
 }

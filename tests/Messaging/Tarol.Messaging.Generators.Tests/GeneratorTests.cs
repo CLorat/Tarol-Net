@@ -11,6 +11,14 @@ public sealed class GeneratorTests
         => Snapshot.Match("consumers", GeneratorTestHost.Run(GeneratorTestHost.Compile(GeneratorTestHost.Domain, Sources.Consumers)));
 
     [Fact]
+    public void A_fan_out_factory_runs_each_element_with_its_own_key_and_a_null_is_nothing_to_do()
+        => Snapshot.Match("consumers-fan-out", GeneratorTestHost.Run(GeneratorTestHost.Compile(GeneratorTestHost.Domain, Sources.FanOutConsumers)));
+
+    [Fact]
+    public void The_generated_fan_out_compiles_without_warnings()
+        => string.Join("\n", GeneratorTestHost.Diagnose(Sources.FanOutConsumers).Select(d => d.ToString())).ShouldBeEmpty();
+
+    [Fact]
     public void The_generated_code_compiles_without_warnings()
         => string.Join("\n", GeneratorTestHost.Diagnose(Sources.Consumers).Select(d => d.ToString())).ShouldBeEmpty();
 
@@ -55,6 +63,14 @@ public sealed class PublicationGeneratorTests
     [Fact]
     public void The_generated_publications_compile_without_warnings()
         => string.Join("\n", GeneratorTestHost.Diagnose(Sources.Publications).Select(d => d.ToString())).ShouldBeEmpty();
+
+    [Fact]
+    public void Publications_with_the_aggregates_state_get_an_async_map_that_loads_it_first()
+        => Snapshot.Match("publications-state", GeneratorTestHost.Run(GeneratorTestHost.Compile(GeneratorTestHost.Domain, Sources.StatePublications)));
+
+    [Fact]
+    public void The_generated_publications_with_state_compile_without_warnings()
+        => string.Join("\n", GeneratorTestHost.Diagnose(Sources.StatePublications).Select(d => d.ToString())).ShouldBeEmpty();
 
     [Fact]
     public void The_stream_is_the_root_of_an_entity_event_and_absent_for_a_free_event()     // BC-25
@@ -141,6 +157,11 @@ public sealed class PublicationDiagnosticTests
     [InlineData("public PaidV1 Map(Order.PaymentRecorded e) => new(Guid.Empty, e.Amount);", "public or internal static method")]
     [InlineData("private static PaidV1 Map(Order.PaymentRecorded e) => new(Guid.Empty, e.Amount);", "public or internal static method")]
     [InlineData("public static PaidV1 Map(Order.PaymentRecorded e, int extra) => new(Guid.Empty, e.Amount);", "the second parameter is the RecordedEvent")]
+    [InlineData("public static PaidV1 Map(Order.PaymentRecorded e, Order o) => new(o.Id.Value, o.Paid);", null)]
+    [InlineData("public static PaidV1 Map(Order.PaymentRecorded e, RecordedEvent r, Order o) => new(r.StreamId, o.Paid);", null)]
+    [InlineData("public static PaidV1 Map(Order.PaymentRecorded e, Order o, RecordedEvent r) => new(r.StreamId, o.Paid);", "then optionally the event's aggregate")]
+    [InlineData("public static PaidV1 Map(Order.PaymentRecorded e, RecordedEvent r, PaidV1 o) => o;", "the last parameter is the event's aggregate, Order")]
+    [InlineData("public static PaidV1 Map(Order.PaymentRecorded e, RecordedEvent r, Order o, int extra) => new(r.StreamId, o.Paid);", "public or internal static method")]
     [InlineData("public static PaidV1 Map(Order.Opened e) => new(Guid.Empty, 0);", "the first parameter is the event, PaymentRecorded")]
     [InlineData("public static decimal Map(Order.PaymentRecorded e) => e.Amount;", "returns the contract record, a class")]
     [InlineData("public static string Map(Order.PaymentRecorded e) => \"\";", "returns the contract record, a class")]
@@ -256,6 +277,10 @@ public sealed class DiagnosticTests
     [InlineData("public static Pay From(PaidV1 m, int extra) => new((Id<Order>)m.Order, m.Amount);", "the second parameter is the Message")]
     [InlineData("public static Pay From(int amount) => new(default, amount);", "the contract record is a class")]
     [InlineData("public static object From(PaidV1 m) => new Pay((Id<Order>)m.Order, m.Amount);", "returns its change, Pay")]
+    [InlineData("public static Pay? From(PaidV1 m) => m.Amount == 0 ? null : new((Id<Order>)m.Order, m.Amount);", null)]
+    [InlineData("public static System.Collections.Generic.IEnumerable<Pay> From(PaidV1 m) => [new((Id<Order>)m.Order, m.Amount)];", null)]
+    [InlineData("public static System.Collections.Generic.List<Pay> From(PaidV1 m) => [new((Id<Order>)m.Order, m.Amount)];", null)]
+    [InlineData("public static System.Collections.Generic.IEnumerable<object> From(PaidV1 m) => [];", "or IEnumerable<Pay> (one run per element)")]
     public void TMSG001_the_factory_is_a_public_static_From(string factory, string? message)
     {
         var body = "public sealed partial record Pay(Id<Order> Order, decimal Amount) : IChange<Order> { [Consumes(\"billing.paid\", 1)] " + factory + Pay;

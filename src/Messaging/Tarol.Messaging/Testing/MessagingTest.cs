@@ -197,7 +197,7 @@ public sealed class MessagingSystem
             Reactions = OutboxReactions.Combine(options.Reactions, options.Publications, options.Effects),
         });
         Pipeline = new ChangePipeline(Store, clock);
-        Publisher = new MessagePublisher(options.Publications, options.PublishThrough?.Invoke(transport) ?? transport, json);
+        Publisher = new MessagePublisher(options.Publications, options.PublishThrough?.Invoke(transport) ?? transport, json, Store);
         var rows = OutboxRows.Combine(options.Reactions, Publisher, options.Effects);
         Worker = new ReactionWorker(Store.Outbox, new SkipGiven(rows, _given), Pipeline, clock, new ReactionOptions { Policy = options.Policy });
         DeadLetters = new InMemoryMessageDeadLetters(clock);

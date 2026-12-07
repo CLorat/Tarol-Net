@@ -631,3 +631,30 @@ packages):
   component (before: `{}`); `JsonElement` and `JsonObject` are unchanged. Generator snapshots `lists`, `openapi`, `topics` accepted.
 * **Tests**: `OpenApiAuditTests.The_change_log_is_a_list_entry_with_a_typed_row` checks the component and that every component has
   a `type`, `anyOf` or `oneOf`; without the change it fails **[verified]**.
+
+## 34. Ids of two aggregates with one name are one schema (Tarol-Language D-46)
+
+* **Finding**: Tarol-Language puts a marker class per aggregate into the contracts project of a solution's contexts; another
+  context names a rental as `Id<Rentals.Contracts.Rentals.Rental>`, the owner as `Id<Rentals.Rental>`. A host of both contexts
+  failed its document: ASP.NET proposes `IdOfRental` for both, and the name registry (TN-22) saw two types **[verified]**
+  (Tarol-Language `examples/rentals`, `eng/client.sh`).
+* **Change**: `OpenApiSchemaNames.Name` registers two `Id<T>` whose `T` has the same name under one component. An id's schema is
+  `{type: string, format: uuid, x-tarol-id: <T's name>}` and nothing else, so neither overwrites the other's rules, and the
+  client brands both alike. Any other two types of one name still fail. **Public API**: none.
+* **Test**: `ModuleTests.Ids_of_two_aggregates_with_one_name_are_one_schema_and_ids_of_two_names_two`; before the change the
+  second id threw (as `Two_types_with_one_name_fail_and_name_both` shows for any two types) **[verified by reading]**.
+
+## 35. A view that asks another bounded context (Tarol-Language D-46, N-32)
+
+* **Finding**: a contract query (D-46) is answered by the context that owns the data, through a port in the contracts
+  project. A view that shows another context's data next to its aggregate's, as ThermoSphere's temperature report does with
+  its logistics flow's quality events (gap 64), had no way to reach a service or to wait: `From(aggregate)` and
+  `From(aggregate, ViewContext)` are synchronous and see no services **[verified by reading]**.
+* **Change**: `IView<TAggregate, TSelf>` gains `static virtual ValueTask<TSelf> From(TAggregate, ViewContext, CancellationToken)`
+  (default: the contextual factory) and `ViewContext.Services`, the request's services. The generator awaits it when a view
+  declares it, with the request's abort token, and answers with an ETag by content as for a contextual view. A view declares
+  exactly one of the three factories; two are TWEB002. Views with the older factories generate the same code as before.
+  **Public API**: `IView<TAggregate, TSelf>.From(TAggregate, ViewContext, CancellationToken)`, `ViewContext.Services` (get, init).
+* **Test**: `PerTenantTests.A_view_that_asks_another_context_answers_what_it_says_now_with_an_ETag_by_content` (304 on the same
+  answer, a new ETag once the other context's answer changed) and `DiagnosticTests.TWEB002_only_changes_and_views_are_entries`
+  (two factories) **[verified]**. The generator snapshots are unchanged.

@@ -66,6 +66,13 @@ internal static class Emitter
             sb.Append("        where TView : global::Tarol.Changes.AspNetCore.IView<TAggregate, TView>\n");
             sb.Append("        => TView.From(aggregate, context);\n");
         }
+        if (entries.Any(static e => e.Asking))
+        {
+            sb.Append("\n    private static global::System.Threading.Tasks.ValueTask<TView> ViewOf<TAggregate, TView>(TAggregate aggregate, global::Tarol.Changes.AspNetCore.ViewContext context, global::System.Threading.CancellationToken cancellationToken)\n");
+            sb.Append("        where TAggregate : global::Tarol.Primitives.AggregateRoot<TAggregate>, global::Tarol.Primitives.IAggregateRoot<TAggregate>\n");
+            sb.Append("        where TView : global::Tarol.Changes.AspNetCore.IView<TAggregate, TView>\n");
+            sb.Append("        => TView.From(aggregate, context, cancellationToken);\n");
+        }
         sb.Append("}\n");
         return sb.ToString();
     }
@@ -205,7 +212,10 @@ internal static class Emitter
             sb.Append("        var aggregate = await web.Load<").Append(e.Aggregate).Append(">(http, route_").Append(id.Name).Append(start).Append(tail).Append(");\n");
         }
         sb.Append("        if (aggregate is null)\n            return;                                                     // 404, 403, 401 or 304 written\n");
-        if (e.Contextual)
+        if (e.Asking)                                   // N-32: it asks other bounded contexts
+            sb.Append("        await web.WriteContextView(http, await ViewOf<").Append(e.Aggregate).Append(", ").Append(e.FullName)
+              .Append(">(aggregate, ").Append(Web).Append(".ViewContextOf(http), http.RequestAborted));\n    }\n");
+        else if (e.Contextual)
             sb.Append("        await web.WriteContextView(http, ViewOf<").Append(e.Aggregate).Append(", ").Append(e.FullName)
               .Append(">(aggregate, ").Append(Web).Append(".ViewContextOf(http)));\n    }\n");
         else

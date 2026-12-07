@@ -21,7 +21,7 @@ namespace Tarol.Persistence;
 /// store does. Without them, and for <c>[LoadByReplay]</c> aggregates, loads replay the history. With a codec, events go
 /// through JSON on every append. Streams are keyed by (tenant, <c>T.StreamType</c>, id). Thread-safe.
 /// </remarks>
-public sealed class InMemoryAggregateStore : IAggregateStore, IEventFeed, IDataProtectionStore, IStreamIds, IUniqueClaims
+public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory, IEventFeed, IDataProtectionStore, IStreamIds, IUniqueClaims
 {
     private readonly TimeProvider _time;
     private readonly JsonSerializerOptions? _stateOptions;
@@ -178,6 +178,27 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IEventFeed, IDataP
             }
         }
         return T.Rehydrate(id, await Events(stream, tenant, T.StreamType).ConfigureAwait(false));
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<Option<T>> LoadAt<T>(Id<T> id, long version, OperationContext context, CancellationToken cancellationToken)
+        where T : AggregateRoot<T>, IAggregateRoot<T>
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentOutOfRangeException.ThrowIfLessThan(version, 1);
+        var current = await Load(id, context, cancellationToken).ConfigureAwait(false);
+        if (!current.TryGetValue(out T? aggregate) || aggregate.Version < version)
+            return Option.None;
+        if (aggregate.Version == version)
+            return aggregate;
+        Stream? stream;
+        var tenant = TenantOf(context.Tenant);
+        lock (_gate)
+            _streams.TryGetValue(new StreamKey(tenant, T.StreamType, id.Value), out stream);
+        if (stream is null)
+            return Option.None;
+        var history = await Events(stream, tenant, T.StreamType).ConfigureAwait(false);
+        return T.Rehydrate(id, history.AsSpan(0, (int)version));
     }
 
     private async ValueTask<byte[]> OpenState(Guid tenant, byte[] state, CancellationToken cancellationToken)
