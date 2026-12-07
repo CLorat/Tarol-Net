@@ -57,6 +57,26 @@ public abstract class StoreContract
     public async Task A_missing_stream_is_None() => (await Store.Load(Id<Member>.New(Time), Alice, Ct)).IsNone.ShouldBeTrue();
 
     [Fact]
+    public async Task LoadAt_gives_the_aggregate_as_it_was_right_after_one_of_its_events()     // a publication with state
+    {
+        var history = (IAggregateHistory)Store;
+        var member = NewMember("a@x");
+        member.Earn(5).IsSuccess.ShouldBeTrue();
+        await Committed(member);
+        member.Earn(7).IsSuccess.ShouldBeTrue();
+        member.ChangeEmail("b@x");
+        await Committed(member, 2);
+
+        (await history.LoadAt(member.Id, 1, Alice, Ct)).GetValueOrThrow().ShouldSatisfyAllConditions(m => m.Points.ShouldBe(0), m => m.Version.ShouldBe(1));
+        (await history.LoadAt(member.Id, 3, Alice, Ct)).GetValueOrThrow().ShouldSatisfyAllConditions(m => m.Points.ShouldBe(12), m => m.Email.ShouldBe("a@x"));
+        (await history.LoadAt(member.Id, 4, Alice, Ct)).GetValueOrThrow().ShouldSatisfyAllConditions(m => m.Email.ShouldBe("b@x"), m => m.Version.ShouldBe(4));
+        (await history.LoadAt(member.Id, 5, Alice, Ct)).IsNone.ShouldBeTrue();
+        (await history.LoadAt(member.Id, 1, OtherTenant, Ct)).IsNone.ShouldBeTrue();
+        (await history.LoadAt(Id<Member>.New(Time), 1, Alice, Ct)).IsNone.ShouldBeTrue();
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(async () => await history.LoadAt(member.Id, 0, Alice, Ct));
+    }
+
+    [Fact]
     public async Task An_aggregate_with_children_round_trips()
     {
         var member = NewMember("a@x");

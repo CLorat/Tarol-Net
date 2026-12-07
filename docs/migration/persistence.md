@@ -870,3 +870,12 @@ None.
 --solution Tarol.slnx` with Docker (PostgreSQL 17 by Testcontainers), on main after #153: **2533 passed, 0 failed**; `eng/aot-smoke.sh` with
 `TAROL_PG`: 30 apps, 0 IL warnings each, all checks pass (broker and search-engine checks skip without their services);
 `eng/verify-packages.sh`: OK (27 package consumers).
+
+## 29. The aggregate as it was after one of its events (Tarol-Language D-46, 2026-12-07)
+
+**New** `IAggregateHistory.LoadAt<T>(id, version, context, ct)`, implemented by `InMemoryAggregateStore` and
+`NpgsqlAggregateStore`: the stored state when `version` is the stream's current version, otherwise a replay of the
+history up to `version`; `None` for a missing stream, another tenant or a version the stream has not reached. A new
+interface rather than a member of `IAggregateReader`, so readers implemented outside Tarol keep compiling. Used by
+publications that map the sender's state ([messaging.md](messaging.md) §31); tested by the shared store contract against
+both stores **[verified]**. No schema change.
