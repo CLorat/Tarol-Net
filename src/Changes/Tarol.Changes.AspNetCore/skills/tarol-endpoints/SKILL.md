@@ -28,6 +28,8 @@ description: >-
 6. **GET by id is a view**, never the aggregate: `[Endpoint("GET /auctions/{auction}")]` on a record implementing
    `IView<Auction, TSelf>` with `static TSelf From(Auction)`; grant `Read<Auction>`. A view for its reader (the actor, the
    day): `static TSelf From(Auction aggregate, ViewContext context)` (`context.Operation.Actor`, `context.Now`; ETag by content).
+   A view that asks another bounded context: `static ValueTask<TSelf> From(Auction a, ViewContext context, CancellationToken ct)`
+   resolves a contract query's port from `context.Services` (ETag by content). One factory per view, else TWEB002.
    A member named `From`: implement the factory explicitly (`static V IView<A, V>.From(A a)`).
 7. **Lists over projections** are `[Endpoint("GET …")]` on an `IQuery<TRow>` record: see the skill `tarol-list-endpoints`
    (filters, `Sort` enum, `[FromClaim]`, `IListScope<TQuery>` with `RequiresScope = true` for rows the caller may see,

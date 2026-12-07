@@ -71,6 +71,7 @@ internal sealed class TestApp : IAsyncDisposable
         }
         foreach (var rule in new IAuthorizationHandler[] { new CloseAuctionRule(), new CreateAuctionRule(), new ReadOwnAuction() })
             builder.Services.AddSingleton(rule);
+        builder.Services.AddSingleton<Street>();
         builder.Services.AddSingleton<Assignments>().AddRelationScope<AssignedAuctions, Assignments>(Tarol.Queries.SetFilter.IdColumn);
         builder.Services.AddSingleton<IDeviceGate, EndedDevices>();
         builder.Services.AddSingleton<ICapabilityCheck, LinkCheck>();

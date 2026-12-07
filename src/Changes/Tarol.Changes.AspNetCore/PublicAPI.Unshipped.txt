@@ -1,1 +1,4 @@
 #nullable enable
+Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>.From(TAggregate! aggregate, Tarol.Changes.AspNetCore.ViewContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<TSelf>
+Tarol.Changes.AspNetCore.ViewContext.Services.get -> System.IServiceProvider?
+Tarol.Changes.AspNetCore.ViewContext.Services.init -> void

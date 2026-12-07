@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using static Tarol.Changes.AspNetCore.Tests.TestApp;
 
 namespace Tarol.Changes.AspNetCore.Tests;
@@ -131,6 +132,27 @@ public sealed class PerTenantTests : IAsyncLifetime
             .ShouldBe(HttpStatusCode.NotModified);
         (await _app.Get("/house/greeting", Bob, h => h.IfNoneMatch.Add(new System.Net.Http.Headers.EntityTagHeaderValue(alice.ETag!)))).Status
             .ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task A_view_that_asks_another_context_answers_what_it_says_now_with_an_ETag_by_content()
+    {
+        // N-32 (Tarol-Language D-46): From(aggregate, ViewContext, CancellationToken) asks a port from the request's services
+        (await _app.Post("/house", """{"name":"Alice's"}""", Alice)).Status.ShouldBe(HttpStatusCode.Created);
+
+        var first = await _app.Get("/house/street", Alice);
+        first.Status.ShouldBe(HttpStatusCode.OK, first.Body);
+        JsonElement.Parse(first.Body).GetProperty("neighbours")[0].GetString().ShouldBe("Alice's next door, move 0");
+        JsonElement.Parse(first.Body).GetProperty("reader").GetString().ShouldBe("alice");
+        (await _app.Get("/house/street", Alice, h => h.IfNoneMatch.Add(new System.Net.Http.Headers.EntityTagHeaderValue(first.ETag!)))).Status
+            .ShouldBe(HttpStatusCode.NotModified);
+
+        _app.App.Services.GetRequiredService<Street>().Moved = 1;                 // the other context changed; this house did not
+        var second = await _app.Get("/house/street", Alice, h => h.IfNoneMatch.Add(new System.Net.Http.Headers.EntityTagHeaderValue(first.ETag!)));
+        second.Status.ShouldBe(HttpStatusCode.OK);
+        JsonElement.Parse(second.Body).GetProperty("neighbours")[0].GetString().ShouldBe("Alice's next door, move 1");
+        second.ETag.ShouldStartWith("\"1-");
+        second.ETag.ShouldNotBe(first.ETag);
     }
 
     [Fact]

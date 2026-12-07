@@ -172,6 +172,27 @@ public sealed record HouseGreeting(string Name, string Reader) : IView<House, Ho
     public static HouseGreeting From(House house, ViewContext context) => new(house.Name, context.Operation.Actor.Id);
 }
 
+/// <summary>A view that asks another bounded context (N-32, Tarol-Language D-46): the port comes from the request's services.</summary>
+[Endpoint("GET /house/street")]
+public sealed record HouseStreet(string Name, IReadOnlyList<string> Neighbours, string Reader) : IView<House, HouseStreet>
+{
+    public static async ValueTask<HouseStreet> From(House house, ViewContext context, CancellationToken cancellationToken)
+        => new(house.Name, await ((Street)context.Services!.GetService(typeof(Street))!).Neighbours(house.Name, cancellationToken), context.Operation.Actor.Id);
+}
+
+/// <summary>Another context's answer, as a contract query's port would give it; <see cref="Moved"/> changes it.</summary>
+public sealed class Street
+{
+    public int Moved { get; set; }
+
+    public async ValueTask<IReadOnlyList<string>> Neighbours(string name, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        cancellationToken.ThrowIfCancellationRequested();
+        return [$"{name} next door, move {Moved}"];
+    }
+}
+
 /// <summary>A restricted view (TN-43, VA-2, Tatalu FB-F01.1-6: tax and bank only for the caregiver): its own grant.</summary>
 [Endpoint("GET /house/ledger", Restricted = true)]
 public sealed record HouseLedger(Guid Id, string Name) : IView<House, HouseLedger>
@@ -234,6 +255,7 @@ public sealed record BidPlacedV1(Guid Auction, decimal Amount, DateTimeOffset At
 [JsonSerializable(typeof(HouseRow)), JsonSerializable(typeof(CloseAuctionByLink)), JsonSerializable(typeof(AuctionWordsRow))]
 [JsonSerializable(typeof(BidRow)), JsonSerializable(typeof(AuctionBidsRow))]
 [JsonSerializable(typeof(HouseGreeting))]
+[JsonSerializable(typeof(HouseStreet))]
 [JsonSerializable(typeof(HouseLedger))]
 [JsonSerializable(typeof(Shelf.Started))]
 [JsonSerializable(typeof(Shelf.Shelved))]

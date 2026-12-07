@@ -256,6 +256,13 @@ public sealed class DiagnosticTests
         Message("""
             [Endpoint("GET /items/{item}")] public partial class Item : AggregateRoot<Item> { public sealed record Made : Event; private void On(Made e) { } }
             """, "TWEB002").ShouldContain("stored state is not an API");
+        Message("""
+            [Endpoint("GET /orders/{id}")] public sealed record V(Guid Id) : IView<Order, V>
+            {
+                public static V From(Order o) => new(o.Id.Value);
+                public static System.Threading.Tasks.ValueTask<V> From(Order o, ViewContext c, System.Threading.CancellationToken t) => System.Threading.Tasks.ValueTask.FromResult(new V(o.Id.Value));
+            }
+            """, "TWEB002").ShouldContain("a view declares one factory");
     }
 
     [Fact]

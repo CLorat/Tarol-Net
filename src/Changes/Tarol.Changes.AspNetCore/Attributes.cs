@@ -89,7 +89,7 @@ public interface IView<TAggregate, TSelf>
     where TAggregate : AggregateRoot<TAggregate>, IAggregateRoot<TAggregate>
     where TSelf : IView<TAggregate, TSelf>
 {
-    /// <summary>Builds the view from the loaded (and authorized) aggregate. Implement this or the overload with a <see cref="ViewContext"/>.</summary>
+    /// <summary>Builds the view from the loaded (and authorized) aggregate. Implement this or one of the overloads with a <see cref="ViewContext"/>.</summary>
     /// <param name="aggregate">The aggregate.</param>
     /// <returns>The view.</returns>
     static virtual TSelf From(TAggregate aggregate)
@@ -104,12 +104,31 @@ public interface IView<TAggregate, TSelf>
     /// <param name="context">Who reads, and when.</param>
     /// <returns>The view.</returns>
     static virtual TSelf From(TAggregate aggregate, ViewContext context) => TSelf.From(aggregate);
+
+    /// <summary>
+    /// Builds the view for the reader and asks what it shows of other bounded contexts (N-32, Tarol-Language D-46: a contract
+    /// query's port, resolved from <see cref="ViewContext.Services"/>). Its ETag is a contextual view's (VA-1b): what the other
+    /// contexts answer changes without a new version of this aggregate.
+    /// </summary>
+    /// <param name="aggregate">The aggregate.</param>
+    /// <param name="context">Who reads, when, and the request's services.</param>
+    /// <param name="cancellationToken">The request's abort.</param>
+    /// <returns>The view.</returns>
+    static virtual ValueTask<TSelf> From(TAggregate aggregate, ViewContext context, CancellationToken cancellationToken)
+        => ValueTask.FromResult(TSelf.From(aggregate, context));
 }
 
 /// <summary>What a view built for its reader gets (TN-43, VA-1): the operation (actor, tenant) and the request's time.</summary>
 /// <param name="Operation">Who reads, for which tenant.</param>
 /// <param name="Now">The time of the request, read once from the application's <see cref="TimeProvider"/>.</param>
-public readonly record struct ViewContext(Tarol.Kernel.OperationContext Operation, DateTimeOffset Now);
+public readonly record struct ViewContext(Tarol.Kernel.OperationContext Operation, DateTimeOffset Now)
+{
+    /// <summary>
+    /// The request's services, for a view that asks another bounded context (N-32): set by the endpoint, <see langword="null"/>
+    /// for a context built elsewhere (a test).
+    /// </summary>
+    public IServiceProvider? Services { get; init; }
+}
 
 /// <summary>What the generator knows about an entry, as endpoint metadata (read by the generated OpenAPI transformers).</summary>
 /// <param name="Kind">"change", "creation", "view", "list", "search" or "webhook" (the OpenAPI document's <c>x-tarol-kind</c>).</param>
