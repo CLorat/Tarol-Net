@@ -1,10 +1,1 @@
 #nullable enable
-Tarol.Messaging.MessagePublisher.MessagePublisher(Tarol.Messaging.PublicationSet! set, Tarol.Messaging.IMessageTransport! transport, System.Text.Json.JsonSerializerOptions! json, Tarol.Persistence.IAggregateHistory? history, Microsoft.Extensions.Logging.ILogger? logger = null, System.Diagnostics.Metrics.IMeterFactory? meters = null) -> void
-Tarol.Messaging.MessageScope.ForElement(string! element) -> Tarol.Changes.ChangeOptions
-Tarol.Messaging.PublicationInfo.NeedsState.get -> bool
-Tarol.Messaging.PublicationInfo.NeedsState.init -> void
-Tarol.Messaging.PublicationSet.Map(string! name, Tarol.Primitives.RecordedEvent! recorded, Tarol.Persistence.IAggregateHistory? history, System.Text.Json.JsonSerializerOptions! json, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<byte[]?>
-Tarol.Messaging.PublicationSet.PublicationSet(System.Collections.Generic.IReadOnlyList<Tarol.Messaging.PublicationInfo!>! publications, Tarol.Persistence.ReactionTable! table, Tarol.Messaging.StatePublicationMapper! mapper) -> void
-Tarol.Messaging.StatePublicationMapper
-static Tarol.Messaging.PublicationSet.StateAt<T>(Tarol.Persistence.IAggregateHistory? history, Tarol.Primitives.RecordedEvent! recorded, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<T!>
-virtual Tarol.Messaging.StatePublicationMapper.Invoke(string! publication, Tarol.Primitives.RecordedEvent! recorded, Tarol.Persistence.IAggregateHistory? history, System.Text.Json.JsonSerializerOptions! json, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<byte[]?>
