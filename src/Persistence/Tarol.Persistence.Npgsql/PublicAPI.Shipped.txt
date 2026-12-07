@@ -77,6 +77,7 @@ Tarol.Persistence.Npgsql.NpgsqlOutbox.DeadLetters(Tarol.Persistence.DeadLetterQu
 Tarol.Persistence.Npgsql.NpgsqlOutbox.DeadLetters(int max, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.DeadLetter!>!>!
 Tarol.Persistence.Npgsql.NpgsqlOutbox.Discard(long id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 Tarol.Persistence.Npgsql.NpgsqlOutbox.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Tarol.Persistence.Npgsql.NpgsqlOutbox.Due(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long>!
 Tarol.Persistence.Npgsql.NpgsqlOutbox.OldestDue(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Tarol.Options.Option<System.DateTimeOffset>>!
 Tarol.Persistence.Npgsql.NpgsqlOutbox.Pending(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long>!
 Tarol.Persistence.Npgsql.NpgsqlOutbox.Purge(System.DateTimeOffset olderThan, int max, string! actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
@@ -106,6 +107,8 @@ Tarol.Persistence.Npgsql.NpgsqlSchemaUpgrader.NpgsqlSchemaUpgrader(Npgsql.Npgsql
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.<Clone>$() -> Tarol.Persistence.Npgsql.NpgsqlStoreOptions!
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.Equals(Tarol.Persistence.Npgsql.NpgsqlStoreOptions? other) -> bool
+Tarol.Persistence.Npgsql.NpgsqlStoreOptions.InfrastructureTime.get -> System.TimeProvider?
+Tarol.Persistence.Npgsql.NpgsqlStoreOptions.InfrastructureTime.init -> void
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.Keys.get -> Tarol.Persistence.IKeyStore?
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.Keys.init -> void
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.Lookups.get -> Tarol.Persistence.StoreLookups!

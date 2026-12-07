@@ -206,6 +206,7 @@ Tarol.Persistence.IOutbox.Complete(Tarol.Persistence.OutboxRow! row, System.Thre
 Tarol.Persistence.IOutbox.DeadLetters(Tarol.Persistence.DeadLetterQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.DeadLetter!>!>!
 Tarol.Persistence.IOutbox.DeadLetters(int max, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.DeadLetter!>!>!
 Tarol.Persistence.IOutbox.Discard(long id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+Tarol.Persistence.IOutbox.Due(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long>!
 Tarol.Persistence.IOutbox.OldestDue(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Tarol.Options.Option<System.DateTimeOffset>>!
 Tarol.Persistence.IOutbox.Pending(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long>!
 Tarol.Persistence.IOutbox.Redrive(long id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
@@ -278,6 +279,8 @@ Tarol.Persistence.InMemoryStoreOptions.Codec.get -> Tarol.Persistence.EventCodec
 Tarol.Persistence.InMemoryStoreOptions.Codec.init -> void
 Tarol.Persistence.InMemoryStoreOptions.Equals(Tarol.Persistence.InMemoryStoreOptions? other) -> bool
 Tarol.Persistence.InMemoryStoreOptions.InMemoryStoreOptions() -> void
+Tarol.Persistence.InMemoryStoreOptions.InfrastructureTime.get -> System.TimeProvider?
+Tarol.Persistence.InMemoryStoreOptions.InfrastructureTime.init -> void
 Tarol.Persistence.InMemoryStoreOptions.Keys.get -> Tarol.Persistence.IKeyStore?
 Tarol.Persistence.InMemoryStoreOptions.Keys.init -> void
 Tarol.Persistence.InMemoryStoreOptions.Lookups.get -> Tarol.Persistence.StoreLookups!
@@ -286,6 +289,9 @@ Tarol.Persistence.InMemoryStoreOptions.Reactions.get -> Tarol.Persistence.IOutbo
 Tarol.Persistence.InMemoryStoreOptions.Reactions.init -> void
 Tarol.Persistence.InMemoryStoreOptions.StateOptions.get -> System.Text.Json.JsonSerializerOptions?
 Tarol.Persistence.InMemoryStoreOptions.StateOptions.init -> void
+Tarol.Persistence.InfrastructureClock
+Tarol.Persistence.InfrastructureClock.InfrastructureClock(System.TimeProvider! time) -> void
+Tarol.Persistence.InfrastructureClock.Time.get -> System.TimeProvider!
 Tarol.Persistence.JobRow
 Tarol.Persistence.JobRow.<Clone>$() -> Tarol.Persistence.JobRow!
 Tarol.Persistence.JobRow.Attempts.get -> int
@@ -617,6 +623,7 @@ Tarol.Persistence.TarolBuilder.Reactions.get -> Tarol.Persistence.IOutboxReactio
 Tarol.Persistence.TarolBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 Tarol.Persistence.TarolBuilder.TarolBuilder(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Text.Json.JsonSerializerOptions! json, Tarol.Persistence.EventCodec! codec) -> void
 Tarol.Persistence.TarolBuilder.UseInMemoryStore(Tarol.Persistence.StoreLookups? lookups = null) -> Tarol.Persistence.TarolBuilder!
+Tarol.Persistence.TarolBuilder.UseInfrastructureTime(System.TimeProvider! time) -> Tarol.Persistence.TarolBuilder!
 Tarol.Persistence.TarolBuilder.UseStore<TStore>(System.Func<System.IServiceProvider!, TStore!>! factory, System.Func<TStore!, Tarol.Persistence.IOutbox!>! outbox) -> Tarol.Persistence.TarolBuilder!
 Tarol.Persistence.TarolBuilder.UseStore<TStore>(System.Func<System.IServiceProvider!, TStore!>! factory, System.Func<TStore!, Tarol.Persistence.IOutbox!>! outbox, System.Func<TStore!, Tarol.Persistence.IJobRows!>! jobs) -> Tarol.Persistence.TarolBuilder!
 Tarol.Persistence.TarolBuilder.WithOutboxRows(Tarol.Persistence.IOutboxReactions! rows) -> Tarol.Persistence.TarolBuilder!
@@ -838,6 +845,7 @@ static Tarol.Persistence.IdempotencyKey.operator ==(Tarol.Persistence.Idempotenc
 static Tarol.Persistence.InMemoryKeyStore.Create(System.TimeProvider? time = null) -> Tarol.Persistence.InMemoryKeyStore!
 static Tarol.Persistence.InMemoryStoreOptions.operator !=(Tarol.Persistence.InMemoryStoreOptions? left, Tarol.Persistence.InMemoryStoreOptions? right) -> bool
 static Tarol.Persistence.InMemoryStoreOptions.operator ==(Tarol.Persistence.InMemoryStoreOptions? left, Tarol.Persistence.InMemoryStoreOptions? right) -> bool
+static Tarol.Persistence.InfrastructureClock.Of(System.IServiceProvider! services) -> System.TimeProvider!
 static Tarol.Persistence.JobRow.operator !=(Tarol.Persistence.JobRow? left, Tarol.Persistence.JobRow? right) -> bool
 static Tarol.Persistence.JobRow.operator ==(Tarol.Persistence.JobRow? left, Tarol.Persistence.JobRow? right) -> bool
 static Tarol.Persistence.JobSchedule.operator !=(Tarol.Persistence.JobSchedule? left, Tarol.Persistence.JobSchedule? right) -> bool

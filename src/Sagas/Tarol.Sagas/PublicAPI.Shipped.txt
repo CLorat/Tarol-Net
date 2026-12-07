@@ -2,6 +2,9 @@
 Tarol.Sagas.DeliveryPolicy
 Tarol.Sagas.DeliveryPolicy.<Clone>$() -> Tarol.Sagas.DeliveryPolicy!
 Tarol.Sagas.DeliveryPolicy.Backoff(long rowId, int attempt) -> System.TimeSpan
+Tarol.Sagas.DeliveryPolicy.Backoff(long rowId, int attempt, bool versionConflict) -> System.TimeSpan
+Tarol.Sagas.DeliveryPolicy.ConflictDelay.get -> System.TimeSpan
+Tarol.Sagas.DeliveryPolicy.ConflictDelay.init -> void
 Tarol.Sagas.DeliveryPolicy.DeliveryPolicy() -> void
 Tarol.Sagas.DeliveryPolicy.Equals(Tarol.Sagas.DeliveryPolicy? other) -> bool
 Tarol.Sagas.DeliveryPolicy.FirstDelay.get -> System.TimeSpan
@@ -28,6 +31,8 @@ Tarol.Sagas.ReactionHost.ReactionHost(Tarol.Persistence.IOutbox! outbox, Tarol.C
 Tarol.Sagas.ReactionOptions
 Tarol.Sagas.ReactionOptions.Batch.get -> int
 Tarol.Sagas.ReactionOptions.Batch.set -> void
+Tarol.Sagas.ReactionOptions.InfrastructureTime.get -> System.TimeProvider?
+Tarol.Sagas.ReactionOptions.InfrastructureTime.set -> void
 Tarol.Sagas.ReactionOptions.KeyRetention.get -> System.TimeSpan
 Tarol.Sagas.ReactionOptions.KeyRetention.set -> void
 Tarol.Sagas.ReactionOptions.Lease.get -> System.TimeSpan
