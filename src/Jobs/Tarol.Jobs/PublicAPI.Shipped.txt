@@ -26,6 +26,8 @@ Tarol.Jobs.JobAttempt.Verdict.init -> void
 Tarol.Jobs.JobHost
 Tarol.Jobs.JobHost.Jobs.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Tarol.Jobs.JobHostOptions
+Tarol.Jobs.JobHostOptions.InfrastructureTime.get -> System.TimeProvider?
+Tarol.Jobs.JobHostOptions.InfrastructureTime.set -> void
 Tarol.Jobs.JobHostOptions.JobHostOptions() -> void
 Tarol.Jobs.JobHostOptions.Lease.get -> System.TimeSpan
 Tarol.Jobs.JobHostOptions.Lease.set -> void

@@ -6,21 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-* `TarolBuilder.UseInfrastructureTime(TimeProvider)`: leases, retry backoffs and polling run on a clock of their own, so a
-  simulation can stop business time without stopping the workers (`InfrastructureClock`; `InfrastructureTime` on the store,
-  job and reaction options). `IOutbox.Due` counts the reactions due by business time. Without it nothing changes
-  ([docs/migration/sagas.md](docs/migration/sagas.md)).
-* `[Entry]` on lifecycle states: a creation may start in any marked state, not only the first
-  ([docs/migration/state-transitions.md](docs/migration/state-transitions.md)).
-* `DeliveryPolicy.ConflictDelay` (default 50 ms) and `DeliveryPolicy.Backoff(rowId, attempt, versionConflict)`.
-
-### Changed
-
-* A reaction's first version conflict is retried after `ConflictDelay` instead of the regular backoff, so a hot stream's
-  reactions no longer wait a second each (upgrade: no schema change).
-
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
@@ -51,7 +36,25 @@ describes the items of a list of ids in the OpenAPI document (upgrade: additive,
 index on its reference column when it is created, and a page of a row with copies or rollups gets a new ETag once). `0.1.0-preview.16` is the same code as `0.1.0-preview.15`, cut so that `@clorat/tarol` `0.1.0-preview.16` (findings Tarol
 Atlas needs, Tarol-Language#15) has a Tarol-Net release of its version (lockstep, D-37 there). `0.1.0-preview.17` is the same code
 again, cut for tarol-svelte `0.1.0-preview.17` (a change form of a view with a list, CLorat/Tarol-Svelte#83) and
-`@clorat/tarol` of the same version.
+`@clorat/tarol` of the same version. `0.1.0-preview.18` adds an infrastructure clock for leases, backoffs and polling, entry states for a
+creation, and a shorter retry of a reaction's first version conflict (upgrade: additive, no schema change).
+
+### In 0.1.0-preview.18: the infrastructure clock, entry states, the conflict delay
+
+#### Added
+
+* `TarolBuilder.UseInfrastructureTime(TimeProvider)`: leases, retry backoffs and polling run on a clock of their own, so a
+  simulation can stop business time without stopping the workers (`InfrastructureClock`; `InfrastructureTime` on the store,
+  job and reaction options). `IOutbox.Due` counts the reactions due by business time. Without it nothing changes
+  ([docs/migration/sagas.md](docs/migration/sagas.md)).
+* `[Entry]` on lifecycle states: a creation may start in any marked state, not only the first
+  ([docs/migration/state-transitions.md](docs/migration/state-transitions.md)).
+* `DeliveryPolicy.ConflictDelay` (default 50 ms) and `DeliveryPolicy.Backoff(rowId, attempt, versionConflict)`.
+
+#### Changed
+
+* A reaction's first version conflict is retried after `ConflictDelay` instead of the regular backoff, so a hot stream's
+  reactions no longer wait a second each (upgrade: no schema change).
 
 ### In 0.1.0-preview.15: findings (Tarol-Language 06), rollup columns (Tarol Atlas 07), the change log's targets
 

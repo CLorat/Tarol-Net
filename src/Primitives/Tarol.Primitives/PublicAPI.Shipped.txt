@@ -85,6 +85,8 @@ Tarol.Primitives.EntitySet<TEntity>.GetEnumerator() -> System.Collections.Generi
 Tarol.Primitives.EntitySet<TEntity>.TryGet(Tarol.StronglyTypedId.Id<TEntity> id, out TEntity entity) -> bool
 Tarol.Primitives.EntitySet<TEntity>.this[Tarol.StronglyTypedId.Id<TEntity> id].get -> TEntity
 Tarol.Primitives.EntitySet<TEntity>.this[int index].get -> TEntity
+Tarol.Primitives.EntryAttribute
+Tarol.Primitives.EntryAttribute.EntryAttribute() -> void
 Tarol.Primitives.EventAudit
 Tarol.Primitives.EventAudit.<Clone>$() -> Tarol.Primitives.EventAudit!
 Tarol.Primitives.EventAudit.Deconstruct(out bool Excluded, out bool Removed, out System.Collections.Generic.IReadOnlyList<Tarol.Primitives.AuditMember!>! NotAudited, out Tarol.Primitives.AuditMember? Time) -> void
