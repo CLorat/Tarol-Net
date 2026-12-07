@@ -1396,6 +1396,19 @@ message carries (a reading judged for several profiled goods) or skip it. Reacti
 * Skill `tarol-messaging` rule 1 names the shapes. Evaluation: "a message lists several orders to update" → a factory
   returning `IEnumerable<TChange>`, not a hand-written loop over the pipeline nor one change that loads several aggregates.
 
+## 33. The in-memory transport counts a delivery until it is acknowledged (Tarol-Language N-31, 2026-12-07)
+
+ThermoSphere's mock environment moves the product's clock only once everything the last step set off has run: it read
+`IOutbox.Due` (N-25). With its bounded contexts talking through contract events (Tarol-Language D-46) the work also waits in the
+transport, where `InMemoryTransport.Pending` took a delivery off the count as soon as a handler claimed it: while the handler
+ran, the count read 0 and the clock moved on before the change committed.
+
+* Behaviour change: `InMemoryTransport.Pending` counts the deliveries being handled too, until the handler answers, like the
+  PostgreSQL bus's rows (`NpgsqlBus.Pending`, `Backlog`). No public API change.
+* Fix: when a handler throws, the deliveries of that run it had not reached come back as well, in publish order. Before, only
+  the one that threw came back (with a new due time) and the rest of the run was lost.
+* Tests **[verified]**: `A_delivery_counts_as_pending_until_its_handler_acknowledged_it` (fails on the old count: checked), `A_handler_that_throws_gives_back_the_deliveries_it_had_not_reached` (fails on the old code: 3 was lost).
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

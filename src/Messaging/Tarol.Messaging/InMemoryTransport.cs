@@ -13,6 +13,7 @@ public sealed class InMemoryTransport : IMessageTransport
     private readonly List<Message> _published = [];
     private TaskCompletionSource _signal = NewSignal();
     private long _sequence;
+    private int _handling;
 
     /// <summary>Creates the transport.</summary>
     /// <param name="time">The clock of due times.</param>
@@ -35,13 +36,17 @@ public sealed class InMemoryTransport : IMessageTransport
         }
     }
 
-    /// <summary>How many deliveries wait (due or not) across all subscriptions.</summary>
+    /// <summary>
+    /// How many deliveries are not acknowledged yet across all subscriptions: waiting (due or not, retries included) or being
+    /// handled. Like the PostgreSQL bus's rows, a delivery counts until its handler acknowledged it, so 0 means everything
+    /// published so far has run (N-31: a simulation waits for it before it moves its clock).
+    /// </summary>
     public int Pending
     {
         get
         {
             lock (_gate)
-                return _queues.Values.Sum(static q => q.Count);
+                return _queues.Values.Sum(static q => q.Count) + _handling;
         }
     }
 
@@ -120,9 +125,11 @@ public sealed class InMemoryTransport : IMessageTransport
             due = [.. queue.Where(d => d.DueAt <= now).OrderBy(static d => d.DueAt).ThenBy(static d => d.Sequence)];
             foreach (var delivery in due)
                 queue.Remove(delivery);
+            _handling += due.Count;
         }
-        foreach (var delivery in due)
+        for (var i = 0; i < due.Count; i++)
         {
+            var delivery = due[i];
             Handled handled;
             try
             {
@@ -131,20 +138,25 @@ public sealed class InMemoryTransport : IMessageTransport
             }
             catch
             {
-                Requeue(subscription, delivery with { DueAt = _time.GetUtcNow() });  // nothing is lost when a handler breaks its contract
+                // nothing is lost when a handler breaks its contract: this one and the ones not handled yet come back, in order
+                lock (_gate)
+                {
+                    _handling -= due.Count - i;
+                    _queues[subscription].AddRange(due.Skip(i));
+                }
+                Wake();
                 throw;
             }
+            lock (_gate)
+            {
+                _handling--;
+                if (handled.Ack == Ack.Retry)
+                    _queues[subscription].Add(delivery with { Attempt = delivery.Attempt + 1, DueAt = _time.GetUtcNow() + handled.RetryAfter });
+            }
             if (handled.Ack == Ack.Retry)
-                Requeue(subscription, delivery with { Attempt = delivery.Attempt + 1, DueAt = _time.GetUtcNow() + handled.RetryAfter });
+                Wake();
         }
         return due.Count;
-    }
-
-    private void Requeue(string subscription, Delivery delivery)
-    {
-        lock (_gate)
-            _queues[subscription].Add(delivery);
-        Wake();
     }
 
     private void Wake()
