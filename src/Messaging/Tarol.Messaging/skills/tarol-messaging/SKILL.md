@@ -14,7 +14,8 @@ description: >-
 ## Rules
 
 1. **A consumer is a change with a `[Consumes]` factory** per contract version: `public static TChange From(TPayload m)`
-   or `From(TPayload m, Message envelope)`, returning its change. It maps and does nothing else; the pipeline validates
+   or `From(TPayload m, Message envelope)`, returning its change, `TChange?` (`null` = nothing to do) or
+   `IEnumerable<TChange>` (one run per element, keyed by message id and element target). It maps and does nothing else; the pipeline validates
    the result (an `Invalid` is buried at attempt 1). The payload record is **this** app's own record of the contract
    (no shared contract package between systems); list it in the app's `JsonSerializerContext` (TMSG006). Exception:
    the bounded contexts of **one** solution and release may share one `<App>.Contracts` project of records (each

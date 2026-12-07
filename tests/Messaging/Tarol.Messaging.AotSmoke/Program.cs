@@ -48,6 +48,16 @@ await test.Send(test.Message("payments.paid", 1, new PaidV1(account, 5m), SmokeJ
 var attempts = await test.Drain();
 Check("consumed, replayed, invalid buried", attempts is [{ Verdict: Verdict.Done, Outcome.Replayed: false }, { Verdict: Verdict.Done, Outcome.Replayed: true }, { Verdict: Verdict.Bury }]);
 Check("balance", test.Load((Id<Account>)account).Balance == 5m);
+
+// a fan-out factory: one change per account, each with its own key; a redelivery commits nothing again
+var many = MessageTest.At(DateTimeOffset.UnixEpoch, GeneratedConsumers.Set, SmokeJson.Default.Options, "smoke").Trust("billing");
+Guid[] accounts = [Guid.CreateVersion7(), Guid.CreateVersion7()];
+var paidMany = many.Message("billing.paid-many", 1, new PaidManyV1(accounts, 3m), SmokeJson.Default.PaidManyV1);
+await many.Send(paidMany);
+await many.Send(paidMany);
+var manyAttempts = await many.Drain();
+Check("fan-out consumed once per account", manyAttempts is [{ Verdict: Verdict.Done, Outcome.Events: 2 }, { Verdict: Verdict.Done, Outcome.Replayed: true }]
+    && accounts.All(a => many.Load((Id<Account>)a).Balance == 3m));
 Check("consumer context", test.Store.Recorded.Single().Context.Actor.ToString() == "System:Consumers.CreditAccount (for test-sender)");
 
 // the hosted consumers on the in-memory transport

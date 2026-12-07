@@ -1377,6 +1377,25 @@ None.
 (51), the store contract's `LoadAt` case against PostgreSQL (Testcontainers, 3 passed), `Tarol.Messaging.AotSmoke`
 published with Native AOT (0 IL warnings, all checks pass), `dotnet format --verify-no-changes`, `eng/verify-packages.sh`.
 
+## 32. A consumer that fans out or has nothing to do (Tarol-Language N-28, 2026-12-07)
+
+ThermoSphere's contexts react to each other's contract events (D-46), and some of those reactions fan out over a list the
+message carries (a reading judged for several profiled goods) or skip it. Reactions could (R-1, R-2); consumers could not.
+
+* A `[Consumes]` factory may return `TChange?` (`null`: the message is done, `ChangeOutcome.Skipped`) or
+  `IEnumerable<TChange>` (or a type implementing it): each element runs with the key (tenant, `consumer:<name>`,
+  `<message id>:<element>`), the element being the change's target or its position (`ReactionSet.Element`), exactly as a
+  reaction's fan-out. The first failure fails the message; its redelivery replays the elements that committed.
+* **New** `MessageScope.ForElement(string element)`. TMSG001's message names the three return shapes. A factory returning
+  the change is generated as before (existing snapshots unchanged).
+* Tests **[verified]**: `A_fan_out_factory_runs_one_change_per_element_and_a_redelivery_commits_none_again` (fails when
+  `ForElement` returns the message's key: checked), `A_factory_that_returns_null_has_nothing_to_do`, snapshot
+  `consumers-fan-out`, TMSG001 cases (`Pay?`, `IEnumerable<Pay>`, `List<Pay>` accepted, `IEnumerable<object>` refused).
+  Five tests listing this assembly's consumers name the new one. AOT smoke: a fan-out over two accounts, redelivered once
+  (0 IL warnings).
+* Skill `tarol-messaging` rule 1 names the shapes. Evaluation: "a message lists several orders to update" → a factory
+  returning `IEnumerable<TChange>`, not a hand-written loop over the pipeline nor one change that loads several aggregates.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

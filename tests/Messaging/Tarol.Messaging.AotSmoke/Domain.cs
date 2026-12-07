@@ -22,11 +22,15 @@ public partial class Account : AggregateRoot<Account>
 }
 
 public sealed record PaidV1(Guid Account, decimal Amount);
+public sealed record PaidManyV1(IReadOnlyList<Guid> Accounts, decimal Amount);
 
 public sealed partial record CreditAccount(Guid Account, Amount Amount) : ILoads<Account>, IValidatable
 {
     [Consumes("billing.paid", 1)]
     public static CreditAccount From(PaidV1 m) => new(m.Account, new Amount(m.Amount));
+
+    [Consumes("billing.paid-many", 1)]
+    public static IEnumerable<CreditAccount> From(PaidManyV1 m) => m.Accounts.Select(a => new CreditAccount(a, new Amount(m.Amount)));
 
     public async ValueTask<Result<Account>> Load(Tarol.Persistence.IAggregateReader reader, ChangeContext context, CancellationToken cancellationToken)
         => (await reader.Load((Id<Account>)Account, context.Operation, cancellationToken)).TryGetValue(out Account? found) ? found : Smoke.Account.Open(Account);
@@ -72,6 +76,7 @@ public sealed class Notify(Notifier notifier) : IEffect<Account.Credited>
 }
 
 [JsonSerializable(typeof(PaidV1))]
+[JsonSerializable(typeof(PaidManyV1))]
 [JsonSerializable(typeof(AccountCreditedV1))]
 [JsonSerializable(typeof(Account.Credited))]
 public sealed partial class SmokeJson : JsonSerializerContext;

@@ -43,8 +43,8 @@ internal static class Discovery
                 why = "the second parameter is the Message (Tarol.Messaging.Message)";
             else if (method.Parameters[0].Type is not { IsReferenceType: true })
                 why = "the contract record is a class (a record)";
-            else if (!SymbolEqualityComparer.Default.Equals(method.ReturnType, change))
-                why = $"the factory returns its change, {change.Name}";
+            else if (Returns(method.ReturnType, change) < 0)
+                why = $"the factory returns its change, {change.Name}, {change.Name}? (nothing to do) or IEnumerable<{change.Name}> (one run per element)";
             else if (!change.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() is "Tarol.Changes.IChange<T>" or "Tarol.Changes.ICreation<T>"))
                 why = $"{change.Name} is not a change (IChange<T> or ICreation<T>)";
             else if (name.Length == 0 || name.Any(c => !(char.IsLetterOrDigit(c) || c == '_' || c == '-')))
@@ -52,10 +52,33 @@ internal static class Discovery
             results.Add(why is not null
                 ? new ConsumerResult(null, DiagnosticInfo.Create(Diagnostics.BadFactory, location, contract, versionText, method.Name, why))
                 : new ConsumerResult(new ConsumerModel(name, contract, version, method.Parameters[0].Type.ToDisplayString(Fq), change.ToDisplayString(Fq),
-                    method.Name, method.Parameters.Length == 2, location), null));
+                    method.Name, method.Parameters.Length == 2, location)
+                {
+                    Returns = Returns(method.ReturnType, change),
+                    Target = TargetOf(change),
+                }, null));
         }
         return results.ToImmutable();
     }
+
+    // 0: the change; 1: the change or null (nothing to do); 2: several changes (IEnumerable<T> or a type implementing it); -1: neither
+    private static int Returns(ITypeSymbol type, INamedTypeSymbol change)
+    {
+        if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
+            return SymbolEqualityComparer.Default.Equals(nullable.TypeArguments[0], change) ? 1 : -1;
+        if (SymbolEqualityComparer.Default.Equals(type, change))
+            return type.NullableAnnotation == NullableAnnotation.Annotated ? 1 : 0;
+        if (type.SpecialType == SpecialType.System_String)
+            return -1;
+        static bool IsEnumerableOf(ITypeSymbol t, INamedTypeSymbol change) => t is INamedTypeSymbol named
+            && named.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T
+            && SymbolEqualityComparer.Default.Equals(named.TypeArguments[0].WithNullableAnnotation(NullableAnnotation.NotAnnotated), change);
+        return IsEnumerableOf(type, change) || type.AllInterfaces.Any(i => IsEnumerableOf(i, change)) ? 2 : -1;
+    }
+
+    // the aggregate T of IChange<T>, whose Target keys each element of a fan-out; null for a creation
+    private static string? TargetOf(INamedTypeSymbol change)
+        => change.AllInterfaces.FirstOrDefault(i => i.OriginalDefinition.ToDisplayString() == "Tarol.Changes.IChange<T>")?.TypeArguments[0].ToDisplayString(Fq);
 
     public static ImmutableArray<PublicationResult> Publications(GeneratorAttributeSyntaxContext context, CancellationToken ct)
     {

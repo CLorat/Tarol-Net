@@ -202,4 +202,24 @@ internal static class Sources
             public static OrderNotedV1 Noted(Order.Noted e) => new(e.Note);
         }
         """;
+
+    /// <summary>A fan-out consumer (one change per element) and one that may have nothing to do.</summary>
+    public const string FanOutConsumers = GeneratorTestHost.Usings + """
+        namespace Shop;
+
+        public sealed record PaidManyV1(Guid[] Orders, decimal Amount);
+        public sealed record MaybePaidV1(Guid Order, decimal Amount);
+
+        public sealed partial record PayEach(Id<Order> Order, decimal Amount) : IChange<Order>
+        {
+            [Consumes("billing.paid-many", 1)]
+            public static System.Collections.Generic.IEnumerable<PayEach> From(PaidManyV1 m) => System.Linq.Enumerable.Select(m.Orders, o => new PayEach((Id<Order>)o, m.Amount));
+
+            [Consumes("billing.maybe-paid", 1)]
+            public static PayEach? From(MaybePaidV1 m) => m.Amount == 0 ? null : new((Id<Order>)m.Order, m.Amount);
+
+            public Result Execute(Order order, ChangeContext context) => order.Pay(Amount);
+        }
+
+        """;
 }

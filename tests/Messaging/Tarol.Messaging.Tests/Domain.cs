@@ -85,6 +85,8 @@ public sealed record AuctionSettledV2(Guid Auction, MoneyV2 Price);
 /// <summary>Carries the sender's state: the auction's number of notes right after this one.</summary>
 public sealed record AuctionNotedV1(Guid Auction, int N, int Notes);
 public sealed record PaymentRecordedV1(Guid Auction, string Invoice, decimal Amount);
+public sealed record AuctionsNotedV1(IReadOnlyList<Guid> Auctions, int N);
+public sealed record BillingNotedV1(Guid Auction, int N);
 
 // ── publications: this assembly is ArtFlow's side, it publishes under one prefix (TMSG005) ─────────────────────────────────
 
@@ -164,6 +166,18 @@ public sealed partial record RecordPayment(Id<Auction> Auction, string Invoice, 
     public Result Execute(Auction auction, ChangeContext context) => auction.RecordPayment(Invoice, Amount);
 }
 
+/// <summary>A fan-out consumer (one change per auction, each with its own key) and a factory that may have nothing to do.</summary>
+public sealed partial record NoteFromBilling(Id<Auction> Auction, int N) : IChange<Auction>
+{
+    [Consumes("billing.auctions-noted", 1)]
+    public static IEnumerable<NoteFromBilling> From(AuctionsNotedV1 m) => m.Auctions.Select(a => new NoteFromBilling((Id<Auction>)a, m.N));
+
+    [Consumes("billing.auction-noted", 1)]
+    public static NoteFromBilling? From(BillingNotedV1 m) => m.N == 0 ? null : new((Id<Auction>)m.Auction, m.N);
+
+    public Result Execute(Auction auction, ChangeContext context) => auction.Note(N);
+}
+
 /// <summary>A creation validated by the pipeline: a price below 1 is Invalid (buried at attempt 1).</summary>
 public sealed partial record IssueInvoice(Guid Auction, Amount Amount) : ICreation<Invoice>, IValidatable
 {
@@ -193,6 +207,8 @@ public sealed partial record RecordSale(Guid Ledger, decimal Price) : ILoads<Led
 [JsonSerializable(typeof(AuctionSettledV2))]
 [JsonSerializable(typeof(AuctionNotedV1))]
 [JsonSerializable(typeof(PaymentRecordedV1))]
+[JsonSerializable(typeof(AuctionsNotedV1))]
+[JsonSerializable(typeof(BillingNotedV1))]
 [JsonSerializable(typeof(Auction.Noted))]
 [JsonSerializable(typeof(Auction.Opened))]
 [JsonSerializable(typeof(Auction.Settled))]

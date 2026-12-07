@@ -11,6 +11,14 @@ public sealed class GeneratorTests
         => Snapshot.Match("consumers", GeneratorTestHost.Run(GeneratorTestHost.Compile(GeneratorTestHost.Domain, Sources.Consumers)));
 
     [Fact]
+    public void A_fan_out_factory_runs_each_element_with_its_own_key_and_a_null_is_nothing_to_do()
+        => Snapshot.Match("consumers-fan-out", GeneratorTestHost.Run(GeneratorTestHost.Compile(GeneratorTestHost.Domain, Sources.FanOutConsumers)));
+
+    [Fact]
+    public void The_generated_fan_out_compiles_without_warnings()
+        => string.Join("\n", GeneratorTestHost.Diagnose(Sources.FanOutConsumers).Select(d => d.ToString())).ShouldBeEmpty();
+
+    [Fact]
     public void The_generated_code_compiles_without_warnings()
         => string.Join("\n", GeneratorTestHost.Diagnose(Sources.Consumers).Select(d => d.ToString())).ShouldBeEmpty();
 
@@ -269,6 +277,10 @@ public sealed class DiagnosticTests
     [InlineData("public static Pay From(PaidV1 m, int extra) => new((Id<Order>)m.Order, m.Amount);", "the second parameter is the Message")]
     [InlineData("public static Pay From(int amount) => new(default, amount);", "the contract record is a class")]
     [InlineData("public static object From(PaidV1 m) => new Pay((Id<Order>)m.Order, m.Amount);", "returns its change, Pay")]
+    [InlineData("public static Pay? From(PaidV1 m) => m.Amount == 0 ? null : new((Id<Order>)m.Order, m.Amount);", null)]
+    [InlineData("public static System.Collections.Generic.IEnumerable<Pay> From(PaidV1 m) => [new((Id<Order>)m.Order, m.Amount)];", null)]
+    [InlineData("public static System.Collections.Generic.List<Pay> From(PaidV1 m) => [new((Id<Order>)m.Order, m.Amount)];", null)]
+    [InlineData("public static System.Collections.Generic.IEnumerable<object> From(PaidV1 m) => [];", "or IEnumerable<Pay> (one run per element)")]
     public void TMSG001_the_factory_is_a_public_static_From(string factory, string? message)
     {
         var body = "public sealed partial record Pay(Id<Order> Order, decimal Amount) : IChange<Order> { [Consumes(\"billing.paid\", 1)] " + factory + Pay;

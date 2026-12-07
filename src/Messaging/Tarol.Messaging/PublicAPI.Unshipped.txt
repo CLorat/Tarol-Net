@@ -1,5 +1,6 @@
 #nullable enable
 Tarol.Messaging.MessagePublisher.MessagePublisher(Tarol.Messaging.PublicationSet! set, Tarol.Messaging.IMessageTransport! transport, System.Text.Json.JsonSerializerOptions! json, Tarol.Persistence.IAggregateHistory? history, Microsoft.Extensions.Logging.ILogger? logger = null, System.Diagnostics.Metrics.IMeterFactory? meters = null) -> void
+Tarol.Messaging.MessageScope.ForElement(string! element) -> Tarol.Changes.ChangeOptions
 Tarol.Messaging.PublicationInfo.NeedsState.get -> bool
 Tarol.Messaging.PublicationInfo.NeedsState.init -> void
 Tarol.Messaging.PublicationSet.Map(string! name, Tarol.Primitives.RecordedEvent! recorded, Tarol.Persistence.IAggregateHistory? history, System.Text.Json.JsonSerializerOptions! json, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<byte[]?>

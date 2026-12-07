@@ -105,6 +105,21 @@ public sealed class MessageScope
     /// <summary>The key (tenant, <c>consumer:&lt;name&gt;</c>, message id).</summary>
     public ChangeOptions Options { get; }
 
+    /// <summary>
+    /// The options of one element of a fan-out factory (<c>IEnumerable&lt;TChange&gt;</c>): the key (tenant, <c>consumer:&lt;name&gt;</c>,
+    /// message id and element), so a redelivered message commits each element once and runs only the ones that did not commit.
+    /// </summary>
+    /// <param name="element">The element: its target or position (<c>ReactionSet.Element</c>).</param>
+    /// <returns>The options.</returns>
+    /// <exception cref="InvalidOperationException">The scope has no key.</exception>
+    public ChangeOptions ForElement(string element)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(element);
+        if (!Options.Key.TryGetValue(out Tarol.Persistence.IdempotencyKey key))
+            throw new InvalidOperationException("The consumer's scope has no key to derive an element's key from.");
+        return Options with { Key = new Tarol.Persistence.IdempotencyKey(key.Tenant, key.Scope, key.Key + ":" + element) };
+    }
+
     /// <summary>The contract record from the data, through the application's JSON; <see langword="null"/> when it does not match.</summary>
     /// <typeparam name="T">The consumer's own record of the contract version.</typeparam>
     /// <param name="data">The body.</param>

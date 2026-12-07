@@ -7,8 +7,15 @@ namespace Tarol.Messaging.Generators;
 internal sealed record ConsumerModel(string Name, string Contract, int Version, string Payload, string Change, string Method, bool TakesMessage,
     LocationInfo? Location)
 {
+    /// <summary>0: the change; 1: the change or null (nothing to do); 2: several changes (a fan-out, one key per element).</summary>
+    public int Returns { get; init; }
+
+    /// <summary>The aggregate of <c>IChange&lt;T&gt;</c>, whose target keys each element of a fan-out; <see langword="null"/> for a creation.</summary>
+    public string? Target { get; init; }
+
     public bool Equals(ConsumerModel? other) => other is not null && Name == other.Name && Contract == other.Contract && Version == other.Version
-        && Payload == other.Payload && Change == other.Change && Method == other.Method && TakesMessage == other.TakesMessage;
+        && Payload == other.Payload && Change == other.Change && Method == other.Method && TakesMessage == other.TakesMessage
+        && Returns == other.Returns && Target == other.Target;
 
     public override int GetHashCode() => (Name, Contract, Version, Change).GetHashCode();
 }

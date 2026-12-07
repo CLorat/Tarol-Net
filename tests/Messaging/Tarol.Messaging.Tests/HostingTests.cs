@@ -45,7 +45,7 @@ public sealed class HostingTests
         await host.StopAsync(TestContext.Current.CancellationToken);
 
         feed.Recorded.Select(r => r.Event.Event.GetType().Name).Order().ShouldBe(["Issued", "SaleRecorded"]);
-        host.Services.GetRequiredService<MessageConsumers>().Subscriptions.Select(s => s.Name).ShouldBe(["shop.IssueInvoice", "shop.RecordPayment", "shop.Sales"]);
+        host.Services.GetRequiredService<MessageConsumers>().Subscriptions.Select(s => s.Name).ShouldBe(["shop.IssueInvoice", "shop.NoteFromBilling", "shop.RecordPayment", "shop.Sales"]);
     }
 
     private static MessageConsumers Consumers() => new(GeneratedConsumers.Set,
@@ -62,7 +62,7 @@ public sealed class HostingTests
             consumers.Run(transport, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
 
         failure.Message.ShouldBe("the broker closed shop.RecordPayment");
-        transport.Stopped.Order().ShouldBe(["shop.IssueInvoice", "shop.Sales"]);           // the healthy ones were stopped, not left running
+        transport.Stopped.Order().ShouldBe(["shop.IssueInvoice", "shop.NoteFromBilling", "shop.Sales"]);           // the healthy ones were stopped, not left running
     }
 
     [Fact]
