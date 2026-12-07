@@ -13,7 +13,9 @@ description: >-
 
 1. **One project = one bounded context = one Tarol module** (`[assembly: GenerateTarolModule("…")]` in `<Context>.Module.cs`).
    Generators ignore folders and file names, so the layout is free inside a project. Never move code to another project as
-   part of a layout change: that is another module.
+   part of a layout change: that is another module. Contexts of one solution and release may share an `<App>.Contracts`
+   project (a folder per context: contract records, query ports and their rows, commands) that references no context;
+   each context references only it, the host references all. No project cycles.
 2. **One folder per aggregate**, named as its plural (`MediaItems/`). `Shared/` holds types no single aggregate owns;
    `Contracts/` holds what exists for other contexts (published topics, ports they call, helpers no aggregate owns);
    `Projections/` rows built only from other contexts' events. At the root: `<Context>.Module.cs`, `<Context>.Json.cs`,
