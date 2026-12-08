@@ -24,6 +24,20 @@ public sealed class UpgradedJobRowsContractTests(Postgres postgres) : JobRowsCon
         => (await postgres.UpgradedIsolatedStore(time, infrastructure: infrastructure)).Jobs;
 }
 
+/// <summary>The users directory contract on PostgreSQL (S-15, table user_names of schema version 6), a schema per test.</summary>
+[Trait("Category", "Integration")]
+public sealed class NpgsqlUserNamesContractTests(Postgres postgres) : UserNamesContract
+{
+    protected override async Task<IUserNames> Create() => (await postgres.IsolatedStore(TimeProvider.System, (IOutboxReactions?)null)).Users;
+}
+
+/// <summary>The users directory contract on upgraded version 1 schemas (version 6 adds user_names).</summary>
+[Trait("Category", "Integration")]
+public sealed class UpgradedUserNamesContractTests(Postgres postgres) : UserNamesContract
+{
+    protected override async Task<IUserNames> Create() => (await postgres.UpgradedIsolatedStore(TimeProvider.System)).Users;
+}
+
 /// <summary>What only the PostgreSQL rows can show: racing claimers, the stored precision, crashes, concurrent syncs.</summary>
 [Trait("Category", "Integration")]
 public sealed class NpgsqlJobRowsTests(Postgres postgres)

@@ -101,10 +101,17 @@ public sealed class TarolBuilder
     }
 
     /// <summary>The in-memory store (tests, prototypes): <see cref="IAggregateStore"/>, <see cref="IAggregateReader"/>,
-    /// <see cref="IEventFeed"/>, <see cref="IOutbox"/> and <see cref="IJobRows"/>.</summary>
+    /// <see cref="IEventFeed"/>, <see cref="IOutbox"/>, <see cref="IJobRows"/> and, unless one is registered, the users
+    /// directory (<see cref="IUserNames"/>, an <see cref="InMemoryUserNames"/>).</summary>
     /// <param name="lookups">The unique lookups, if any.</param>
     /// <returns>The builder.</returns>
     public TarolBuilder UseInMemoryStore(StoreLookups? lookups = null)
+    {
+        Services.TryAddSingleton<IUserNames>(new InMemoryUserNames());
+        return UseInMemoryStoreCore(lookups);
+    }
+
+    private TarolBuilder UseInMemoryStoreCore(StoreLookups? lookups)
         => UseStore(provider => new InMemoryAggregateStore(provider.GetRequiredService<TimeProvider>(), new InMemoryStoreOptions
         {
             Codec = Codec,

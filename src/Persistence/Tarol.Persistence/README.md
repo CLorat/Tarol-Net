@@ -98,6 +98,15 @@ one outbox row per (event, reaction), and `store.Outbox` (`IOutbox`) serves them
 Each returns `false` after a lost lease. The in-memory outbox follows the same rules, so tests see event → reaction →
 change → its reactions with a fake clock; the worker is `Tarol.Sagas`.
 
+## Users directory
+
+`IUserNames` (S-15) keeps the display name of each user id per tenant, so a UI shows a person's name where an event recorded
+their id: `Record(tenant, id, name, ct)` (insert or replace; ids up to `UserNames.MaxIdLength` 255, names up to
+`UserNames.MaxNameLength` 200 characters), `Find(tenant, ids, ct)` (the known ones; unknown ids are left out) and
+`Forget(tenant, id, ct)` (an erasure). `UseInMemoryStore` registers an `InMemoryUserNames` unless one is registered;
+`Tarol.Persistence.Npgsql` stores them in `user_names`. `Tarol.Changes.AspNetCore` records them from the token's claims and
+serves `GET /users` (`AddUserNames`, skill `tarol-user-names`).
+
 ## Job rows
 
 `IJobRows` (`store.Jobs` here, `NpgsqlJobRows` in `Tarol.Persistence.Npgsql`) holds one row per (tenant, job): the cursor of

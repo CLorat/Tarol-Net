@@ -63,6 +63,8 @@ public static class NpgsqlTarolBuilderExtensions
                 InfrastructureTime = configured.InfrastructureTime ?? InfrastructureClock.Of(provider),
             }, provider.GetService<ILoggerFactory>()?.CreateLogger<NpgsqlAggregateStore>());
         }, static store => store.Outbox, static store => store.Jobs);
+        // S-15: the users directory in the store's schema, unless the application registered one
+        builder.Services.TryAddSingleton<IUserNames>(static provider => provider.GetRequiredService<NpgsqlAggregateStore>().Users);
         foreach (var signal in NpgsqlStoreSignals.All)
             builder.Services.AddSingleton(signal);
         builder.Services.AddSingleton<IDeadLetterRetention>(static provider => provider.GetRequiredService<NpgsqlAggregateStore>().Outbox);
