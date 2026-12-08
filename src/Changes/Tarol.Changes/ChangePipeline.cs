@@ -73,6 +73,12 @@ public sealed partial class ChangePipeline
         _duration = meter.CreateHistogram<double>("tarol.changes.duration", "s", "Duration of a pipeline run, commit included.");
     }
 
+    /// <summary>
+    /// The application's services, for reading reactions (N-8: a factory that takes an <see cref="IReactionReader{TSelf}"/>):
+    /// set by <c>AddTarol</c>; <see langword="null"/> for a pipeline built by hand, which runs no reading reaction.
+    /// </summary>
+    public IServiceProvider? Services { get; init; }
+
     /// <summary>The outcome tag of a run's result (<c>tarol.outcome</c>).</summary>
     /// <param name="result">The result.</param>
     /// <returns><c>committed</c>, <c>conflict</c>, <c>invalid</c>, <c>denied</c>, <c>not_found</c> or <c>error</c>.</returns>

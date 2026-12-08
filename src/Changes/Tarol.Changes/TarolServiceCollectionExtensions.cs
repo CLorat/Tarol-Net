@@ -96,7 +96,8 @@ public static class TarolServiceCollectionExtensions
         services.AddSingleton(new TarolModules(modules));
         services.AddSingleton(static provider => new ChangePipeline(provider.GetRequiredService<IAggregateStore>(),
             provider.GetRequiredService<TimeProvider>(), provider.GetService<IChangeAuthorization>(),
-            provider.GetService<ILogger<ChangePipeline>>(), provider.GetService<IMeterFactory>()));
+            provider.GetService<ILogger<ChangePipeline>>(), provider.GetService<IMeterFactory>())
+        { Services = provider });
         return builder;
     }
 
