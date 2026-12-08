@@ -116,3 +116,14 @@ public sealed record AuctionBidCounts([AtLeast(nameof(AuctionBidsRow.BidCount))]
 /// <summary>One auction's bid counts: the row's ETag is its stream's version, which a new bid does not change.</summary>
 [Endpoint("GET /auction-bids/{auction}", Policy = "auctions:read")]
 public sealed record AuctionBidsById(Guid Auction) : IRowQuery<AuctionBidsRow>;
+
+/// <summary>An enum only a row uses, first as an optional column (Tarol Atlas upstream Net 7).</summary>
+public enum Mood { Calm, Busy }
+
+/// <summary>Tarol Atlas upstream Net 7: a row with an optional enum column before the same enum as a required one.</summary>
+[Projection("auction-moods", Sql = true, Aggregate = typeof(Auction))]
+public sealed partial record AuctionMoodRow(Guid Id, Mood? Previous, Mood Mood);
+
+/// <summary>The auctions' moods.</summary>
+[Endpoint("GET /auction-moods", Policy = "auctions:read")]
+public sealed record AuctionMoods(Mood? Mood) : IQuery<AuctionMoodRow>;
