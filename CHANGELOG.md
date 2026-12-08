@@ -21,6 +21,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   `TimeoutException` and a retry). New: `ChangePipeline.Services`, `ChangeTestOptions.Services`, `ReactionSet.RunPositioned`,
   `PositionedReactionRunner`; TCHG006 has new messages; a creation cannot read. `ReactionSet.Run` now forwards the feed position
   (`GlobalPosition.Start` without one). Skill `tarol-reactions` ([docs/migration/changes.md](docs/migration/changes.md) §20).
+* `Tarol.Queries`, `Tarol.Messaging.SignalR`: findings changed, pushed to the UI (N-10). `AddUiEvents(…, e => e.FindingsChanged())`
+  publishes the empty `FindingsChanged` on `<app>.findings-changed` to a tenant's subscribers when a projection a finding reads
+  (`FindingRule.Reads`) wrote rows of the tenant in this process: the first at once, a burst as one more at the end of the
+  interval (default 1 s), with the batch's position. Findings that only the clock changes are not told: clients keep their timer.
+  New in `Tarol.Queries`: `IProjectionObserver`, `ProjectionWritten`, `ProjectionHost.Observers` (set from DI by
+  `AddProjections`), `FindingRule.Reads`. `Tarol.Messaging.SignalR` now references `Tarol.Queries`
+  ([docs/migration/messaging.md](docs/migration/messaging.md) §34). Upgrade: additive, no schema change.
 
 ## [0.1.0]
 

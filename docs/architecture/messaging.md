@@ -222,6 +222,16 @@ optional. **Presence**: `e.Presence(name, of: keyedTopic)` makes the hub list wh
 on a presence topic of its own (the whole list, `UiPresence`, on join and leave and to a new watcher; authorized as any keyed
 topic; per node).
 
+### 10.2 Findings changed (Tarol-Language N-10, [migration/messaging.md](../migration/messaging.md) §34)
+
+Findings are read, never stored (queries.md §11), so nothing commits "a finding appeared". What does commit is the projection
+row a finding reads. `e.FindingsChanged()` registers the application event `<app>.findings-changed` and an
+`IProjectionObserver` (Tarol.Queries): after a projection host wrote a batch that changed rows of a projection some
+`FindingRule.Reads`, the hub sends the empty `FindingsChanged` to the subscribers of each tenant whose rows changed, the first
+at once and the rest of a burst as one at the end of the interval (1 s), with the batch's position for `Tarol-Read-After`.
+The client re-reads the findings: the access check stays the read's. A finding that changes with the clock alone has no write
+and so no message; clients keep a timer. Per process, like presence.
+
 ## 11. What Messaging owns, and what it does not
 
 Owns: the envelope, the transport port and its four implementations, consumers (attribute, generated switch, host,

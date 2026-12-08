@@ -1409,6 +1409,81 @@ ran, the count read 0 and the clock moved on before the change committed.
   the one that threw came back (with a new due time) and the rest of the run was lost.
 * Tests **[verified]**: `A_delivery_counts_as_pending_until_its_handler_acknowledged_it` (fails on the old count: checked), `A_handler_that_throws_gives_back_the_deliveries_it_had_not_reached` (fails on the old code: 3 was lost).
 
+## 34. Findings changed: the UI hears of a new finding at once (Tarol-Language N-10, ThermoSphere gap 48, 2026-12-08)
+
+ThermoSphere's alerts are findings (`GET /findings`, read at query time, queries.md §11); tarol-svelte's ScreenApp counted them
+by re-reading every 15 s. A finding that a write causes now reaches the browser as soon as its projection has the write.
+
+### 34.1 What an application writes
+
+```csharp
+builder.Services.AddUiEvents("thermosphere", AppJson.Default, e =>
+{
+    e.FindingsChanged();                                    // thermosphere.findings-changed, at most once a second per tenant
+    e.Rules.Subscribe("thermosphere.findings-changed");     // any signed-in user: the message carries no row data
+});
+app.MapMessageHub();                                        // with the bearer token read from ?access_token= on the hub's path
+```
+
+The projections run in the same process (`AddProjections`, `AddFindings`); nothing else changes. The client re-reads
+`GET /findings` on the message (tarol-svelte: ScreenApp's `findings.live`), with `Tarol-Read-After` at its `position`.
+
+### 34.2 Decisions
+
+| Question | Decision | Why |
+|---|---|---|
+| Where the bridge lives | `Tarol.Messaging.SignalR` references `Tarol.Queries`; `Tarol.Queries` gets a hook (`IProjectionObserver`) and knows nothing of SignalR | no cycle: `Tarol.Queries` depends on `Tarol.Persistence` only, which `Tarol.Messaging.SignalR` already had through `Tarol.Messaging` → `Tarol.Sagas` → `Tarol.Changes`. `Tarol.Changes.AspNetCore` would have dragged SignalR into every HTTP app |
+| What triggers it | a written projection batch that changed rows of a projection a rule reads (`FindingRule.Reads`: its row's, and those its rollups count over) | the finding is evaluated when read; "rows changed" is the cheapest correct signal. A copy (`[From]`) is refreshed by the row's own host, so its tenants are told by it |
+| What it carries | `FindingsChanged` (an empty record), per tenant, and the batch's position | no row data: which findings changed, and whether the caller may see them, is the re-read's answer (`Read<T>`, `IFindingScope<T>`) |
+| How often | the first change of a quiet tenant at once, the rest of a burst as one message at the end of the interval (default 1 s, the infrastructure clock), with the highest position | a rebuild or a burst of readings must not turn into a message per batch; the leading edge keeps "at once" |
+| Findings that change with the clock | not told: no write happens. The client keeps its timer | a job that evaluated them would bring back option (c) of queries.md §11 |
+| Scale-out | per process, like presence: only the process that runs the projection's batch publishes (with a gate, the runner) | no backplane; a client on another node keeps the timer |
+
+### 34.3 Public API (generated: `PublicAPI.Unshipped.txt`) and behaviour
+
+`Tarol.Queries`: **new** `IProjectionObserver` (`Written(ProjectionWritten)`), record `ProjectionWritten(Projection, Version,
+Tenants, Position, State)`, `ProjectionHost.Observers { get; init; }`, `FindingRule.Reads` (abstract; the rule's own
+projection first). **Behaviour**: `ProjectionsBuilder.Add<TRow>` and `Add(ISqlProjection)` give every host the
+`IProjectionObserver`s in DI. A host tells them after the checkpoint moved, for a written batch with changed rows only; a row
+host names the tenants of its changed and referenced (copy) rows, an SQL host the tenants of the batch's events when it
+reported rows. An observer that throws is logged (event 12012) and the projection goes on. Without observers nothing changes.
+
+`Tarol.Messaging.SignalR`: **new** `UiEventsBuilder.FindingsChanged(string name = "findings-changed", TimeSpan? every = null)`
+and record `FindingsChanged`. It registers an application event (version 1, not keyed; in `x-tarol-topics` with the schema
+`FindingsChanged`), an `IProjectionObserver` that publishes it, and the record's JSON in the HTTP JSON options. The package
+now references `Tarol.Queries`. An application may publish `FindingsChanged` itself (`IUiEvents.Publish`), e.g. after a job.
+
+### 34.4 Tests **[verified]**
+
+| Project | Tests | What |
+|---|---|---|
+| `Tarol.Queries.Tests` | +5 (`ProjectionObserverTests`) | a batch names the tenants of the rows it changed and not those of another stream type's events; a batch without changed rows tells nobody; a failing observer stops neither the projection nor the next observer; `AddProjections` gives hosts the observers in DI; `Reads` of a rule with rollups |
+| `Tarol.Messaging.SignalR.Tests` | +4 (`FindingsChangedTests`) | a real projection host, hub and .NET clients: the first write reaches the tenant's subscriber at once with the position, not another tenant's; two more writes within the interval arrive as one message after `FakeTimeProvider.Advance(1 s)`, with the latest position; a projection no finding reads sends nothing; registration, `x-tarol-topics`, a second registration and a bad interval refused; the application's own publish |
+| `Tarol.Messaging.SignalR.AotSmoke` | +1 check | the empty message through the hub, none for a projection no finding reads; 0 IL warnings |
+
+Red when broken **[verified]**: without the host's call to its observers, 3 of 5 `ProjectionObserverTests` and the end-to-end
+test fail (no message within 15 s); without the interval (every change sent at once) the end-to-end test fails (3 messages
+where 1 is held back).
+
+### 34.5 Skill evaluation checklist (`tarol-findings`, `tarol-messaging-signalr`, changed)
+
+| Task given to an agent | Expected API | Mistakes to avoid |
+|---|---|---|
+| the findings count in the menu should update as soon as an alert is raised | `AddUiEvents(…, e => e.FindingsChanged())`, a subscribe rule, `MapMessageHub`; the client re-reads on the topic | publishing the finding rows in the message; a projection or job that stores findings to notify; polling faster |
+| a finding that depends on `today` (a certificate expiring) should appear at midnight | keep the client's timer, or publish `FindingsChanged` from a job of the app | expecting the push to tell a change no write caused |
+| several web nodes | the push reaches the clients of the node that runs the projections; others keep the timer | promising every client a push without a backplane |
+
+### 34.6 Suppressions and analyzer configuration
+
+None.
+
+### 34.7 Verification (SDK 11.0.100, 2026-12-08) **[verified]**
+
+`dotnet build Tarol.slnx` (0 warnings, 0 errors), `dotnet format Tarol.slnx --verify-no-changes`, all tests without Docker
+(2,188 passed), `Tarol.Queries.Npgsql.IntegrationTests` with Docker (74 passed: the hosts' write path with no observers),
+`eng/aot-smoke.sh` (every smoke app, 0 IL warnings, all checks pass), `dotnet pack` and `eng/verify-packages.sh` (OK).
+The other Docker integration suites were not run for this step.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).
