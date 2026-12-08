@@ -283,17 +283,30 @@ public static class GeneratedOpenApi
     /// <summary>
     /// An enum as the application's JSON options write it (TN-33, Tatalu FB-4, FB-F02.3-2): names with a string enum converter
     /// (an attribute, <c>UseStringEnumConverter</c> or one on the options, also for BCL enums such as <c>DayOfWeek</c>), as
-    /// the converter's naming policy writes them; otherwise an integer.
+    /// the converter's naming policy writes them; otherwise an integer. <c>E?</c> is the component of <c>E</c> (BC-29) and
+    /// its members only: ASP.NET adds <c>null</c> to the enum of <c>E?</c>, and whichever of <c>E?</c> and <c>E</c> came first
+    /// was the shared component, so every use of <c>E</c> read as nullable (Tarol Atlas upstream Net 7). The member is
+    /// nullable in place: <c>oneOf: [{type: null}, {$ref: E}]</c>.
     /// </summary>
     private static void Enums(global::Microsoft.OpenApi.OpenApiSchema schema, global::Microsoft.AspNetCore.OpenApi.OpenApiSchemaTransformerContext context)
     {
         var type = context.JsonTypeInfo.Type;
-        if (!type.IsEnum || context.JsonTypeInfo.Kind != global::System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.None)
+        var underlying = global::System.Nullable.GetUnderlyingType(type);
+        var members = underlying ?? type;
+        if (!members.IsEnum || context.JsonTypeInfo.Kind != global::System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.None)
             return;
-        var names = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonNode>();
-        foreach (var value in global::System.Enum.GetValuesAsUnderlyingType(type))
+        if (underlying is not null)
         {
-            var written = global::System.Text.Json.JsonSerializer.SerializeToNode(global::System.Enum.ToObject(type, value), context.JsonTypeInfo);
+            schema.Enum = schema.Enum is { } listed
+                ? global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Where(listed, static v => v is not null && v.GetValueKind() != global::System.Text.Json.JsonValueKind.Null))
+                : null;
+            if (schema.Type is { } nullable)
+                schema.Type = nullable & ~global::Microsoft.OpenApi.JsonSchemaType.Null;
+        }
+        var names = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonNode>();
+        foreach (var value in global::System.Enum.GetValuesAsUnderlyingType(members))
+        {
+            var written = global::System.Text.Json.JsonSerializer.SerializeToNode(global::System.Enum.ToObject(members, value), context.JsonTypeInfo);
             if (written is not global::System.Text.Json.Nodes.JsonValue text || text.GetValueKind() != global::System.Text.Json.JsonValueKind.String)
                 return;                                                   // numbers: the schema ASP.NET wrote stays
             names.Add(text);

@@ -41,7 +41,18 @@ creation, and a shorter retry of a reaction's first version conflict (upgrade: a
 contexts of one solution need to work together (Tarol-Language D-46): a view that asks another context, a consumer that fans
 out or skips, an event published with its aggregate's state, ids of two aggregates of one name in one OpenAPI document
 (upgrade: additive, no schema change; tarol-svelte has no `0.1.0-preview.18`, so this is the version all three parts share
-again).
+again). `0.1.0-preview.20` fixes `null` in the OpenAPI component of an enum that a row uses as optional
+(upgrade: the document changes, answers don't), for Tarol-Language's rollup columns and tarol-svelte's round 2 of Tarol Atlas's
+requests of the same version.
+
+### In 0.1.0-preview.20: an optional enum in the OpenAPI document
+
+#### Fixed
+
+* `Tarol.Changes.AspNetCore` OpenAPI (Tarol Atlas upstream Net 7): a row, input or view member `E?` of an enum no longer
+  puts `null` into the shared component of `E` (`{enum: [..., null]}`), which made a typed client read every use of `E` as
+  nullable. The component keeps its members; the member is `oneOf [{type: null}, {$ref E}]` in place
+  ([docs/migration/client-contract.md](docs/migration/client-contract.md) §36). Upgrade: the document changes, answers don't.
 
 ### In 0.1.0-preview.19: contexts of one solution (Tarol-Language D-46)
 

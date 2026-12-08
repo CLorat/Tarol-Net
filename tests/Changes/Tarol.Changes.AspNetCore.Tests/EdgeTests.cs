@@ -147,6 +147,30 @@ public sealed class EdgeTests
     }
 
     [Fact]
+    public async Task An_optional_enum_column_is_nullable_in_place_and_the_enum_has_only_its_members()
+    {
+        // Tarol Atlas upstream Net 7: AuctionMoodRow(Mood? Previous, Mood Mood); ASP.NET wrote Mood? as the shared component
+        // {enum: ["Calm", "Busy", null]}, so a typed client read the required mood as nullable too
+        await using var app = await Start();
+
+        var root = JsonElement.Parse((await app.Get("/openapi/v1.json", Nobody)).Body);
+        var schemas = root.GetProperty("components").GetProperty("schemas");
+        var mood = schemas.GetProperty("Mood");
+        var row = schemas.GetProperty("AuctionMoodRow");
+
+        mood.GetProperty("type").GetString().ShouldBe("string");
+        mood.GetProperty("enum").EnumerateArray().Select(e => e.ValueKind == JsonValueKind.Null ? null : e.GetString()).ShouldBe(["Calm", "Busy"]);
+        row.GetProperty("properties").GetProperty("mood").GetProperty("$ref").GetString().ShouldBe("#/components/schemas/Mood");
+        var previous = row.GetProperty("properties").GetProperty("previous").GetProperty("oneOf");
+        previous[0].GetProperty("type").GetString().ShouldBe("null");
+        previous[1].GetProperty("$ref").GetString().ShouldBe("#/components/schemas/Mood");
+        row.GetProperty("required").EnumerateArray().Select(r => r.GetString()).ShouldBe(["id", "previous", "mood"], ignoreOrder: true);
+        var filter = root.GetProperty("paths").GetProperty("/auction-moods").GetProperty("get").GetProperty("parameters")[0];
+        filter.GetProperty("name").GetString().ShouldBe("mood");
+        filter.GetProperty("schema").GetProperty("enum").EnumerateArray().Select(e => e.ValueKind == JsonValueKind.Null ? null : e.GetString()).ShouldBe(["Calm", "Busy"]);
+    }
+
+    [Fact]
     public async Task Every_rule_carrying_schema_has_its_rules_for_the_client()            // BC-4
     {
         await using var app = await Start();
