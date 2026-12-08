@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Tarol.Kernel;
 using Tarol.Options;
+using Tarol.Queries;
 using Tarol.StronglyTypedId;
 
 namespace Tarol.Messaging.SignalR;
@@ -50,12 +51,14 @@ public sealed class UiEvent
 public sealed class UiEventsBuilder
 {
     private readonly JsonSerializerContext _json;
+    private readonly IServiceCollection _services;
 
-    internal UiEventsBuilder(string application, JsonSerializerContext json, UiPushOptions hub)
+    internal UiEventsBuilder(string application, JsonSerializerContext json, UiPushOptions hub, IServiceCollection services)
     {
         Application = application;
         _json = json;
         Hub = hub;
+        _services = services;
     }
 
     /// <summary>The application: the prefix of every topic and the <see cref="PushedMessage.Sender"/> of every message.</summary>
@@ -115,6 +118,50 @@ public sealed class UiEventsBuilder
             throw new InvalidOperationException($"'{tracked}' has the presence topic '{known.Topic}' already.");
         Hub.Add(new UiEvent(topic, 1, keyed: true, typeof(UiPresence),
             static data => JsonSerializer.SerializeToElement((UiPresence)data, UiPresenceJson.Default.UiPresence), tracked));
+        return this;
+    }
+
+    /// <summary>
+    /// Registers the topic <c>&lt;application&gt;.<paramref name="name"/></c> (<see cref="Tarol.Messaging.SignalR.FindingsChanged"/>):
+    /// the server publishes one to a tenant's subscribers when a projection that a registered finding reads
+    /// (<see cref="FindingRule.Reads"/>, <c>AddFindings</c>) has written rows of the tenant in this process, at most once per
+    /// <paramref name="every"/> per tenant (the first at once, the rest of a burst as one at the end of the interval). Its
+    /// <see cref="PushedMessage.Position"/> is the last batch's position: a client re-reads <c>GET /findings</c> with
+    /// <c>Tarol-Read-After</c>. No row data is sent, and the caller's access is checked by the re-read, not by the message.
+    /// </summary>
+    /// <remarks>
+    /// A finding that changes with the clock alone (a range on <c>today</c> or <c>now</c>: a sensor silent for an hour) changes
+    /// without a write, so no message tells it: keep re-reading on a timer too. Only the process that runs the projections
+    /// publishes (no backplane): host the hub there, or keep the timer for clients of other nodes. Who may subscribe is the
+    /// rules' decision (<see cref="Rules"/>), as for any topic.
+    /// </remarks>
+    /// <param name="name">The name (default <c>findings-changed</c>).</param>
+    /// <param name="every">The shortest time between two messages to one tenant (default one second; the infrastructure's
+    /// clock, <see cref="Tarol.Persistence.InfrastructureClock"/>).</param>
+    /// <returns>This.</returns>
+    /// <exception cref="ArgumentException">The name is not valid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="every"/> is not positive.</exception>
+    /// <exception cref="InvalidOperationException">The topic, or <see cref="Tarol.Messaging.SignalR.FindingsChanged"/>, is registered already.</exception>
+    /// <example>
+    /// <code>
+    /// builder.Services.AddUiEvents("artflow", AppJson.Default, e =&gt;
+    /// {
+    ///     e.FindingsChanged();                                           // artflow.findings-changed
+    ///     e.Rules.Subscribe("artflow.findings-changed");
+    /// });
+    /// </code>
+    /// </example>
+    public UiEventsBuilder FindingsChanged(string name = "findings-changed", TimeSpan? every = null)
+    {
+        var interval = every ?? TimeSpan.FromSeconds(1);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(interval, TimeSpan.Zero, nameof(every));
+        var topic = TopicOf(name);
+        var uiEvent = new UiEvent(topic, 1, keyed: false, typeof(FindingsChanged),
+            static data => JsonSerializer.SerializeToElement((FindingsChanged)data, FindingsChangedJson.Default.FindingsChanged));
+        Hub.Add(uiEvent);
+        _services.AddSingleton(provider => new FindingsChangedPublisher(provider, uiEvent, interval));
+        _services.AddSingleton<IProjectionObserver>(static provider => provider.GetRequiredService<FindingsChangedPublisher>());
+        _services.ConfigureHttpJsonOptions(static o => o.SerializerOptions.TypeInfoResolverChain.Add(FindingsChangedJson.Default));   // x-tarol-topics' schema
         return this;
     }
 
@@ -219,7 +266,7 @@ public static class UiEventsExtensions
             throw new ArgumentException($"The application '{application}' is letters, digits, '-' and '_' (the topics' prefix before the first '.').", nameof(application));
         var options = UiPushOptions.Of(services);
         var presence = options.Events.Any(static e => e.PresenceOf is not null);
-        configure(new UiEventsBuilder(application, json, options));
+        configure(new UiEventsBuilder(application, json, options, services));
         options.Validate();
         if (!presence && options.Events.Any(static e => e.PresenceOf is not null))       // x-tarol-topics' schema of UiPresence (the HTTP JSON is the OpenAPI document's)
             services.ConfigureHttpJsonOptions(static o => o.SerializerOptions.TypeInfoResolverChain.Add(UiPresenceJson.Default));

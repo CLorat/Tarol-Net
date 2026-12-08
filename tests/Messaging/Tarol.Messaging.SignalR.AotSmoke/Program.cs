@@ -113,6 +113,7 @@ plain.Services.AddAuthorization();
 plain.Services.AddUiEvents("smoke", SmokeJson.Default, e =>
 {
     e.Keyed<SessionChanged>("session-changed").Presence("session-presence", of: "session-changed");
+    e.FindingsChanged();                                                                            // smoke.findings-changed (N-10)
     e.Hub.TenantClaim = null;                                                                       // single-tenant
     e.Rules.Subscribe("smoke.*");
 });
@@ -149,6 +150,18 @@ while (present.IsEmpty && waited.Elapsed < TimeSpan.FromSeconds(15))
     await Task.Delay(20);
 Check("presence: the current list of a key", present.TryPeek(out var list) && list.Key == "s-1"
     && list.Data.Deserialize(SignalRJson.Default.UiPresence) is { Users: [{ Id: "s-1", Name: null }] });
+// findings changed (N-10): the record's source-generated JSON, and the observer the projection hosts call
+var findings = new ConcurrentQueue<PushedMessage>();
+await using var findingsSubscription = await editor.Subscribe("smoke.findings-changed", (m, _) => { findings.Enqueue(m); return ValueTask.CompletedTask; });
+var observer = eventsApp.Services.GetServices<Tarol.Queries.IProjectionObserver>().Single();
+observer.Written(new Tarol.Queries.ProjectionWritten("not-read-by-a-finding", 1, [Guid.Empty], new Tarol.Persistence.GlobalPosition(1, 1), Tarol.Queries.ProjectionState.Current));
+await eventsApp.Services.GetRequiredService<IUiEvents>().Publish(new FindingsChanged());
+waited.Restart();
+while (findings.IsEmpty && waited.Elapsed < TimeSpan.FromSeconds(15))
+    await Task.Delay(20);
+await Task.Delay(200);
+Check("findings changed: an empty message, and none for a projection no finding reads", findings.Count == 1 && findings.TryPeek(out var found)
+    && found.Topic == "smoke.findings-changed" && found.Data.ValueKind == JsonValueKind.Object && !found.Data.EnumerateObject().Any());
 await eventsApp.StopAsync();
 
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");

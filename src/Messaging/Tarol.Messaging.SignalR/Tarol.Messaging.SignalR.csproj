@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>The UI push of Tarol.Messaging over SignalR: a consumer subscription forwards messages to SignalR groups per tenant and topic, application events published in-process without an event store (AddUiEvents, IUiEvents; keyed per resource with ITopicKeyAuthorizer), an authenticated plain hub authorizes every subscribe and publish per topic (ITopicAuthorizer) and stamps the sender server-side, a source-generated hub JSON context, and a .NET client that keeps an immutable subscription map, replays it after start and on every reconnect, and isolates failing handlers. Native-AOT ready.</Description>
+    <Description>The UI push of Tarol.Messaging over SignalR: a consumer subscription forwards messages to SignalR groups per tenant and topic, application events published in-process without an event store (AddUiEvents, IUiEvents; keyed per resource with ITopicKeyAuthorizer), an authenticated plain hub authorizes every subscribe and publish per topic (ITopicAuthorizer) and stamps the sender server-side, a source-generated hub JSON context, and a .NET client that keeps an immutable subscription map, replays it after start and on every reconnect, and isolates failing handlers. Findings changed: a UI event per tenant when a projection a finding reads wrote rows (FindingsChanged), coalesced. Native-AOT ready.</Description>
     <PackageTags>tarol;ddd;event-sourcing;messaging;signalr;aspnetcore;realtime;ui-push;aot</PackageTags>
   </PropertyGroup>
 
@@ -8,6 +8,8 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
     <ProjectReference Include="../Tarol.Messaging/Tarol.Messaging.csproj" />
+    <!-- FindingsChanged: told by the projection hosts (IProjectionObserver), it watches the findings' projections (FindingRule.Reads) -->
+    <ProjectReference Include="../../Queries/Tarol.Queries/Tarol.Queries.csproj" />
     <ProjectReference Include="../../Options/Tarol.Options.Generators/Tarol.Options.Generators.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="../../Results/Tarol.Results.Generators/Tarol.Results.Generators.csproj"
