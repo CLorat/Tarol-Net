@@ -15,6 +15,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   `tarol-user-names` ([docs/migration/client-contract.md](docs/migration/client-contract.md) §37,
   [docs/migration/persistence.md](docs/migration/persistence.md) §30). Upgrade: PostgreSQL store schema version 6, additive
   (table `user_names`); an application in `SchemaMode.VerifyOnly` runs `NpgsqlSchema.UpgradeScript(schema, 5)` first.
+* `Tarol.Changes`, `Tarol.Persistence`, `Tarol.Queries`: reading reactions, one change per row of a query (N-8). An
+  `[OnEvent<T>]` factory that takes a reader last (`IReactionReader<TSelf>`, e.g. `QueryRows`) returns `IAsyncEnumerable<X>`;
+  `QueryRows.Rows<TRow>(…)` reads the event's tenant after the projection has handled the event (`QueryRowsOptions.Wait`, then
+  `TimeoutException` and a retry). New: `ChangePipeline.Services`, `ChangeTestOptions.Services`, `ReactionSet.RunPositioned`,
+  `PositionedReactionRunner`; TCHG006 has new messages; a creation cannot read. `ReactionSet.Run` now forwards the feed position
+  (`GlobalPosition.Start` without one). Skill `tarol-reactions` ([docs/migration/changes.md](docs/migration/changes.md) §20).
 
 ## [0.1.0]
 

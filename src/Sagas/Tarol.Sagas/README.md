@@ -56,6 +56,12 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>().Add<Pay
 A batch shares one lease: once half of it has passed, the rows not started yet are handed back unrun and uncounted
 (`IOutbox.Release`, log 9012), so a slow batch never runs its tail alongside another worker.
 
+A reading reaction (N-8: a factory with a reader such as `Tarol.Queries.QueryRows`, one change per row; skill
+`tarol-reactions`) gets the row's feed position (`ReactionSet.RunPositioned`), so its reader waits until the projection has
+handled the event. A projection that does not get there in time throws `TimeoutException`: the row is retried like any
+exception, and the elements that committed replay. `ReactionTest` builds its pipeline without services and cannot run one;
+use `ChangeTest` with `ChangeTestOptions.Services`, or the worker with `AddTarol`.
+
 ## Sagas
 
 A saga is an aggregate: id = the id of what it is about, started load-or-create (`ILoads<T>`), steps are reactions,
