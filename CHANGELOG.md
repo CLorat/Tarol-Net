@@ -6,6 +6,16 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `Tarol.Changes.AspNetCore`, `Tarol.Persistence`, `Tarol.Persistence.Npgsql`: a users directory (S-15). `AddUserNames()`,
+  `app.UseTarolUserNames()` records a signed-in user's display name from the `name` (else `preferred_username`) claim, once per
+  user and process, into the store's `IUserNames`; `app.MapTarolUsers()` serves `GET /users?id=a&id=b` →
+  `{ "items": [ { "id", "name" } ] }` (operationId `TarolUsers`, `x-tarol-kind: me`), the caller's tenant only. Skill
+  `tarol-user-names` ([docs/migration/client-contract.md](docs/migration/client-contract.md) §37,
+  [docs/migration/persistence.md](docs/migration/persistence.md) §30). Upgrade: PostgreSQL store schema version 6, additive
+  (table `user_names`); an application in `SchemaMode.VerifyOnly` runs `NpgsqlSchema.UpgradeScript(schema, 5)` first.
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline

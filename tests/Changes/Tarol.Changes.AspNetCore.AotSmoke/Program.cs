@@ -48,7 +48,8 @@ tarol.AddSecurity(roles =>
         roles.Role("seller").May<CreateAuction>().May<CloseAuction>();
         roles.Role("bidder").May<PlaceBid>().May<Read<Auction>>();
     })
-    .AddEndpoints();
+    .AddEndpoints()
+    .AddUserNames();                                                                      // S-15
 // BC-25: the UI push's topics in the document (x-tarol-topics), the publication rows only (as the sample's API)
 tarol.WithOutboxRows(GeneratedPublications.Set)
     .AddMessaging("artflow", m => m.UseInMemoryTransport().PushToUi(push =>
@@ -71,10 +72,12 @@ builder.Services.AddOpenApi(o => o.AddTarolEndpoints());
 
 var app = builder.Build();
 app.UseAuthentication();
+app.UseTarolUserNames();
 app.UseAuthorization();
 app.MapOpenApi();
 app.MapChanges();
 app.MapTarolMe();
+app.MapTarolUsers();
 app.MapTarolSearch("/search", "auctions:read");
 await app.StartAsync();
 using var http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
@@ -139,6 +142,9 @@ Check("search after the bid's Tarol-Position: the auction, counts, a weak ETag (
     && searched.GetProperty("counts").EnumerateObject().Any() && search.R.Headers.ETag is { IsWeak: true }, search.Body);
 var me = await Send(HttpMethod.Get, "/me", null, "alice");
 Check("GET /me natively (BC-13)", me.Status == HttpStatusCode.OK && me.Body.Contains("\"subject\":\"alice\"", StringComparison.Ordinal), me.Body);
+var users = await Send(HttpMethod.Get, "/users?id=bob&id=alice&id=nobody", null, "alice");
+Check("GET /users natively: the names recorded from the claims, unknown ids left out (S-15)", users.Status == HttpStatusCode.OK
+    && users.Body == """{"items":[{"id":"bob","name":"Bob Smoke"},{"id":"alice","name":"Alice Smoke"}]}""", users.Body);
 var page = await Send(HttpMethod.Get, "/auctions?limit=1&sort=Id", null, "alice");
 var badCursor = await Send(HttpMethod.Get, "/auctions?after=x", null, "alice");
 Check("list: cursor page, bad cursor 400", page.Status == HttpStatusCode.OK && badCursor.Status == HttpStatusCode.BadRequest && badCursor.Body.Contains("\"after\""), badCursor.Body);
@@ -202,7 +208,8 @@ internal sealed class SmokeScheme(IOptionsMonitor<AuthenticationSchemeOptions> o
     {
         if (Request.Headers["X-User"].ToString() is not { Length: > 0 } user)
             return Task.FromResult(AuthenticateResult.NoResult());
-        Claim[] claims = [new("sub", user), new("tenant", Request.Headers["X-Tenant"].ToString()), new("role", "seller"), new("role", "bidder")];
+        Claim[] claims = [new("sub", user), new("tenant", Request.Headers["X-Tenant"].ToString()), new("role", "seller"), new("role", "bidder"),
+            new("name", char.ToUpperInvariant(user[0]) + user[1..] + " Smoke")];
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, "smoke", "sub", "role")), "smoke")));
     }
 }

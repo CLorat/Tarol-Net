@@ -32,7 +32,8 @@ internal sealed class TestApp : IAsyncDisposable
 
     public static async Task<TestApp> Start(bool problemDetailsService = true, Action<ChangeEndpointOptions>? endpoints = null,
         Action<TarolBuilder>? store = null, bool projections = true, bool search = false, Tarol.Search.ISearchIndex? searchIndex = null,
-        string? corsOrigin = null, bool scopes = true, Action<DeviceGateOptions>? devices = null, bool findings = false)
+        string? corsOrigin = null, bool scopes = true, Action<DeviceGateOptions>? devices = null, bool findings = false,
+        Action<UserNameOptions>? users = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -64,6 +65,8 @@ internal sealed class TestApp : IAsyncDisposable
                 s.Add<Auction>().Add<Payout>().Add<Memo>();
                 s.Projection.Poll = TimeSpan.FromMilliseconds(5);
             }));
+        if (users is not null)
+            tarol.AddUserNames(users);
         if (findings)
         {
             Tarol.Queries.QueriesTarolBuilderExtensions.AddFindings(tarol, f => f.Add(AuctionFindings.Rules));
@@ -98,6 +101,8 @@ internal sealed class TestApp : IAsyncDisposable
         if (corsOrigin is not null)
             app.UseCors("browser");
         app.UseAuthentication();
+        if (users is not null)
+            app.UseTarolUserNames();                                                           // S-15
         app.UseDeviceGate(devices);                                                            // TN-60
         app.UseAuthorization();
         app.MapOpenApi();
@@ -108,6 +113,8 @@ internal sealed class TestApp : IAsyncDisposable
         if (findings)
             app.MapTarolFindings();
         app.MapTarolMe();
+        if (users is not null)
+            app.MapTarolUsers();
         await app.StartAsync(TestContext.Current.CancellationToken);
         return new TestApp(app, app.GetTestClient());
     }
@@ -187,6 +194,10 @@ internal sealed class TestApp : IAsyncDisposable
                 claims.Add(new Claim("tenant", tenant));
             if (Request.Headers["X-Device-Claim"].ToString() is { Length: > 0 } device)
                 claims.Add(new Claim("device_id", device));                                    // a device bound to the token (TN-60)
+            if (Request.Headers["X-Name"].ToString() is { Length: > 0 } name)
+                claims.Add(new Claim("name", name));                                           // S-15
+            if (Request.Headers["X-Preferred"].ToString() is { Length: > 0 } preferred)
+                claims.Add(new Claim("preferred_username", preferred));
             if (Request.Headers["X-Client"].ToString() is { Length: > 0 } client)
                 claims.Add(new Claim("client_id", client));
             var identity = new ClaimsIdentity(claims, "test", "sub", "role");

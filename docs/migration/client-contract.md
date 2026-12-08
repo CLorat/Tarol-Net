@@ -678,3 +678,43 @@ packages):
   `{type: string, enum: [Calm, Busy]}`, `previous` `oneOf [{type: null}, {$ref Mood}]`, `mood` `$ref Mood`. Without the change
   it fails: the component was `{enum: ["Calm", "Busy", null]}` **[verified]**. The generator snapshots show the new lines of
   `Enums`.
+
+## 37. The users directory: `GET /users` (S-15, ThermoSphere)
+
+* **Finding**: events and views record who raised, decided or annotated as a user id (`Actor.User`, the identity provider's
+  `sub`, e.g. `qa-specialist-2`); a UI had no source of the person's name except decoding the identity provider's tokens of
+  *other* people, which it cannot (Tarol-Language `docs/framework-changes.md` S-15) **[verified by reading]**.
+* **Change**: opt-in, three calls. `TarolBuilder.AddUserNames(Action<UserNameOptions>?)` registers the recorder over the store's
+  `IUserNames` (PostgreSQL `user_names`, schema version 6, [persistence.md](persistence.md) §30; in memory otherwise).
+  `IApplicationBuilder.UseTarolUserNames()` (after `UseAuthentication`) records an authenticated caller whose actor is a `User`
+  (by the edge's actor rule and tenant claim, `ChangeEndpoints.TryCaller`, internal) with the first present claim of
+  `UserNameOptions.NameClaims` (default `name`, `preferred_username`), trimmed and cut to 200 characters. It writes once per
+  (tenant, id) and process, and again when the name changes; after that a request costs one dictionary lookup. A token with
+  none of the claims writes nothing, so an access token without profile claims never replaces a name with the id (the
+  request said "else the id"; leaving the id out gives the client the same display and keeps the better name). A failed write
+  is logged (event 1005, warning), never fails the request, and is not tried again for `RetryAfter` (1 minute).
+  `MaxRemembered` (100,000) bounds the process's memory of written users.
+  `IEndpointRouteBuilder.MapTarolUsers(pattern = "/users")` answers `GET /users?id=a&id=b`, authenticated only:
+  `{ "items": [ { "id": "a", "name": "Ann" } ] }`, the ids in the order asked, each once, unknown ids and other tenants'
+  users left out; no `id` gives `{"items": []}`. 400 `id` `Length` for more than 100 ids, `Format` for an empty id or one over
+  255 characters; 401 anonymously or `Auth.Tenant` for an unmappable tenant claim. Private, no-cache.
+* **OpenAPI**: operationId `TarolUsers` (so `tarol-codegen` writes `tarolUsers`), `x-tarol-kind: me` (Tarol's identity reads:
+  a kind `tarol-codegen` already generates as a typed read; a new kind would have made it fail with "unknown kind"), the
+  query parameter `id` (array of string, `maxItems: 100`), the 200 schema `{items: [{id, name}]}` (all required), 400 and 401.
+  The generated `Complete` gains the query parameters of a `me` entry, its 400 when it has any, and `UsersSchema()`.
+* **Public API** (generated): `+ UserNameOptions` (`NameClaims`, `RetryAfter`, `MaxRemembered`),
+  `+ UserNamesTarolBuilderExtensions.AddUserNames`, `+ UserNamesTarolBuilderExtensions.UseTarolUserNames`,
+  `+ UsersEndpoint.MapTarolUsers`, `+ UsersEndpoint.MaxIds`; the store side in persistence.md §30. **Behaviour**: none unless
+  registered; the OpenAPI snapshots change (the `me` branch of `Complete`). **Suppressions**: none.
+* **Tests**: `UsersEndpointTests` (names from `name` and `preferred_username` in the order asked within the tenant; one write
+  per process and one more on a new name, none for a service or anonymous caller; a failing store never fails the request
+  and is tried once within `RetryAfter`; 401, 400 for 101 ids, an empty and a too long id; the OpenAPI operation; the startup
+  errors without `AddUserNames`) and `UserNamesContract` on both stores **[verified]**.
+* **Skill** `tarol-user-names`. Evaluation checklist:
+  * Task: "show the name of the QA specialist who raised a deviation instead of their id". Expected: `AddUserNames()`,
+    `app.UseTarolUserNames()` after `UseAuthentication()`, `app.MapTarolUsers()`, a client call `GET /users?id=…` with the ids of
+    the page. Avoid: decoding tokens in the client, calling the identity provider's admin API per request, copying names into
+    events.
+  * Task: "names stay empty with Zitadel access tokens". Expected: the token has no `name` claim; add it to the token (or the
+    mapped claim type to `NameClaims`). Avoid: falling back to the id in the store.
+  * Task: "erase a person". Expected: `IUserNames.Forget(tenant, id, ct)` next to the subject's erasure.

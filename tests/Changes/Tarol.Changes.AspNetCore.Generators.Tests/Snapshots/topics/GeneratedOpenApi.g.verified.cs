@@ -595,14 +595,28 @@ public static class GeneratedOpenApi
             };
         }
         else if (metadata.Kind == "me")
+        {
+            // GET /me, and GET /users (S-15): Tarol's identity reads
+            var users = metadata.Input == typeof(global::Tarol.Changes.AspNetCore.UsersEndpoint);
+            foreach (var parameter in metadata.Query ?? global::System.Array.Empty<global::Tarol.Changes.AspNetCore.QueryParameter>())
+                operation.Parameters.Add(new global::Microsoft.OpenApi.OpenApiParameter
+                {
+                    Name = parameter.Name,
+                    In = global::Microsoft.OpenApi.ParameterLocation.Query,
+                    Description = parameter.Description,
+                    Schema = parameter.Multiple
+                        ? new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Array, Items = QuerySchema(parameter), MaxItems = parameter.MaxItems }
+                        : QuerySchema(parameter),
+                });
             operation.Responses["200"] = new global::Microsoft.OpenApi.OpenApiResponse
             {
-                Description = "Who the caller is to Tarol",
+                Description = users ? "The names of the asked users the directory knows (unknown ids are left out)" : "Who the caller is to Tarol",
                 Content = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiMediaType>
                 {
-                    ["application/json"] = new global::Microsoft.OpenApi.OpenApiMediaType { Schema = MeSchema() },
+                    ["application/json"] = new global::Microsoft.OpenApi.OpenApiMediaType { Schema = users ? UsersSchema() : MeSchema() },
                 },
             };
+        }
         else if (operation.Responses.TryGetValue("200", out var ok) && ok is global::Microsoft.OpenApi.OpenApiResponse view)
         {
             view.Headers = etag;
@@ -612,7 +626,7 @@ public static class GeneratedOpenApi
         {
             if (metadata.Kind is "view" or "list" or "search" or "row" && status is "409" or "415" or "422")
                 continue;
-            if (metadata.Kind == "me" && status != "401")
+            if (metadata.Kind == "me" && status != "401" && !(status == "400" && metadata.Query is { Count: > 0 }))
                 continue;
             operation.Responses[status] = new global::Microsoft.OpenApi.OpenApiResponse
             {
@@ -711,6 +725,30 @@ public static class GeneratedOpenApi
             },
             ["tenant"] = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.String | global::Microsoft.OpenApi.JsonSchemaType.Null, Format = "uuid" },
             ["roles"] = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Array, Items = Text() },
+        },
+    };
+
+    /// <summary>The answer of GET /users (S-15): the known users' names.</summary>
+    private static global::Microsoft.OpenApi.OpenApiSchema UsersSchema() => new()
+    {
+        Type = global::Microsoft.OpenApi.JsonSchemaType.Object,
+        Required = new global::System.Collections.Generic.HashSet<string> { "items" },
+        Properties = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiSchema>
+        {
+            ["items"] = new global::Microsoft.OpenApi.OpenApiSchema
+            {
+                Type = global::Microsoft.OpenApi.JsonSchemaType.Array,
+                Items = new global::Microsoft.OpenApi.OpenApiSchema
+                {
+                    Type = global::Microsoft.OpenApi.JsonSchemaType.Object,
+                    Required = new global::System.Collections.Generic.HashSet<string> { "id", "name" },
+                    Properties = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiSchema>
+                    {
+                        ["id"] = Text("The user id, as asked"),
+                        ["name"] = Text("The name to show"),
+                    },
+                },
+            },
         },
     };
 
