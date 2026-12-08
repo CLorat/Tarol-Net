@@ -6,6 +6,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Fixed
+
+* `Tarol.Changes.AspNetCore` OpenAPI (Tarol Atlas upstream Net 7): a row, input or view member `E?` of an enum no longer
+  puts `null` into the shared component of `E` (`{enum: [..., null]}`), which made a typed client read every use of `E` as
+  nullable. The component keeps its members; the member is `oneOf [{type: null}, {$ref E}]` in place
+  ([docs/migration/client-contract.md](docs/migration/client-contract.md) §36). Upgrade: the document changes, answers don't.
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline

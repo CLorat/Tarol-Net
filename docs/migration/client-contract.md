@@ -658,3 +658,23 @@ packages):
 * **Test**: `PerTenantTests.A_view_that_asks_another_context_answers_what_it_says_now_with_an_ETag_by_content` (304 on the same
   answer, a new ETag once the other context's answer changed) and `DiagnosticTests.TWEB002_only_changes_and_views_are_entries`
   (two factories) **[verified]**. The generator snapshots are unchanged.
+
+## 36. An optional enum column keeps the enum non-nullable (Tarol Atlas upstream Net 7)
+
+* **Finding**: a list row with an optional enum column (`Transport? Transport`, as Tarol-Language writes an optional enum of a
+  row) made ASP.NET write the shared component of the enum from `Transport?`: `{enum: ["Tcp", "Udp", null]}`, without a type.
+  The member was already `oneOf [{type: null}, {$ref Transport}]`, so the `null` in the component made every use of the enum
+  nullable, required members too; `tarol-codegen` typed them `Transport | null` **[verified]** (Tarol Atlas's catalogue
+  `ui/openapi.json`: `Authentication`, `Credential`, `Transport`). Whichever of `E?` and `E` ASP.NET reached first became the
+  component (BC-29 names both `E`); `Option<E>` asks for `E` itself and was not affected.
+* **Change**: the generated `Enums` schema transformer treats `Nullable<E>` as `E`: the schema keeps the members only (names with
+  a string enum converter, with `type: string`; otherwise ASP.NET's numbers without `null`). Where the member is nullable it says so
+  in place, as for `Option<T>` and BC-29. A query parameter `E?` was already written in place without `null` and is unchanged.
+  **Public API**: none. Behaviour: the document changes only for an enum that was first reached as `E?`; answers are unchanged.
+  An array of `E?` (`IReadOnlyList<E?>`) has items `$ref E`, without the `null` its items may hold (none of Tarol's
+  generators writes one).
+* **Test**: `EdgeTests.An_optional_enum_column_is_nullable_in_place_and_the_enum_has_only_its_members`:
+  `AuctionMoodRow(Guid Id, Mood? Previous, Mood Mood)` (an SQL row, so `Mood?` is reached before `Mood`) has `Mood` =
+  `{type: string, enum: [Calm, Busy]}`, `previous` `oneOf [{type: null}, {$ref Mood}]`, `mood` `$ref Mood`. Without the change
+  it fails: the component was `{enum: ["Calm", "Busy", null]}` **[verified]**. The generator snapshots show the new lines of
+  `Enums`.
