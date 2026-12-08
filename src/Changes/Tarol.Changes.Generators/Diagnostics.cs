@@ -46,7 +46,7 @@ internal static class Diagnostics
         "TCHG006", "Unsupported reaction factory",
         "[OnEvent<{0}>] on '{1}': {2}",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
-        description: "A reaction factory is a static, non-private method of a change that returns that change and takes (TEvent) or (TEvent, RecordedEvent). It maps the committed event to the change's input and does nothing else.");
+        description: "A reaction factory is a static, non-private method of a change that returns that change (or null, or an IEnumerable of it) and takes (TEvent) or (TEvent, RecordedEvent). It maps the committed event to the change's input and does nothing else. A reading factory (N-8) takes a reader (IReactionReader<T>, e.g. QueryRows) last and returns IAsyncEnumerable of a change of an existing aggregate.");
 
     /// <summary>TCHG007: two reactions with one name, or two factories of one change for one event.</summary>
     public static readonly DiagnosticDescriptor ReactionName = new(

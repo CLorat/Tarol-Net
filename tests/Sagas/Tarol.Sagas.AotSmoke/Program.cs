@@ -5,6 +5,7 @@ using Tarol.Kernel;
 using Tarol.Options;
 using Tarol.Persistence;
 using Tarol.Persistence.Npgsql;
+using Tarol.Queries;
 using Tarol.Sagas;
 using Tarol.Sagas.AotSmoke;
 
@@ -32,6 +33,29 @@ Check("scheduled reaction runs an hour later (no-op: shipped)", later is [{ Row.
                                                                && test.Load(order.Id) is { Shipped: true, Cancelled: false });
 Check("reaction context", test.Store.Recorded.Single(e => e.Event.Event is Order.WasShipped).Context.Actor.Id == "Reactions.ShipOrder");
 Check("policy", DeliveryPolicy.Classify(Tarol.Results.Error.Conflict("x")) == Verdict.Retry && new DeliveryPolicy().Backoff(1, 1) > TimeSpan.Zero);
+
+// a reading reaction (N-8): the reader comes from the pipeline's services through its static Create, no reflection
+{
+    var memory = new InMemoryAggregateStore(TimeProvider.System, new InMemoryStoreOptions { StateOptions = SmokeJson.Default.Options });
+    var readModels = new InMemoryReadModels();
+    var context = OperationContext.Start(Actor.User("alice"), Option.None, TimeProvider.System);
+    var open = Order.Place(start);
+    var shipped = Order.Place(start);
+    _ = shipped.Ship();
+    var recalled = Order.Place(start);
+    _ = recalled.Recall();
+    foreach (var placed in new[] { open, shipped, recalled })
+        _ = await memory.Append(placed, 0, context, Option.None, default);
+    _ = await readModels.Store<OrderRow>().Write(new ProjectionBatch<OrderRow>(
+        [new(new RowKey(Guid.Empty, open.Id.Value), 1, new OrderRow(open.Id.Value, false)),
+         new(new RowKey(Guid.Empty, shipped.Id.Value), 2, new OrderRow(shipped.Id.Value, true))], default, default, ProjectionState.Current), default);
+    var reading = new ChangePipeline(memory, TimeProvider.System) { Services = new ReaderServices(readModels, new ProjectionPositions(readModels)) };
+    var recall = memory.Recorded.Single(e => e.Event.Event is Order.Recalled);
+    var outcome = await GeneratedReactions.Set.Run(reading, "CancelOrder", recall);
+    Check("reading reaction: one change per row it reads", outcome.IsSuccess && outcome.GetValueOrThrow().Events == 1
+        && (await memory.Load(open.Id, context, default)).GetValueOrThrow().Cancelled
+        && !(await memory.Load(shipped.Id, context, default)).GetValueOrThrow().Cancelled);
+}
 
 // the worker against PostgreSQL, through the hosted service: TAROL_PG=<connection string>
 var connectionString = Environment.GetEnvironmentVariable("TAROL_PG");

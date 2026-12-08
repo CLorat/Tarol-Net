@@ -69,7 +69,8 @@ internal sealed record ReactionModel(
     bool WithRecorded,
     string? DueAt,
     int Returns = 0,
-    string? Target = null) : System.IComparable<ReactionModel>
+    string? Target = null,
+    string? Reader = null) : System.IComparable<ReactionModel>
 {
     public int CompareTo(ReactionModel? other)
     {

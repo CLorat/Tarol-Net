@@ -165,14 +165,19 @@ public sealed class DiagnosticTests
 
     [Theory]
     [InlineData("public CloseOn From(Customer.Registered e) => new(Id<Order>.Empty);", "the factory must be static")]
-    [InlineData("public static string From(Customer.Registered e) => \"\";", "the factory must return CloseOn, CloseOn? (nothing to do) or IEnumerable<CloseOn> (one run per element)")]
-    [InlineData("public static System.Collections.Generic.List<int> From(Customer.Registered e) => [];", "the factory must return CloseOn, CloseOn? (nothing to do) or IEnumerable<CloseOn> (one run per element)")]
-    [InlineData("public static CloseOn From(Order.Opened e) => new(Id<Order>.Empty);", "the parameters must be (Registered) or (Registered, RecordedEvent)")]
+    [InlineData("public static string From(Customer.Registered e) => \"\";", "the factory must return CloseOn, CloseOn? (nothing to do), IEnumerable<CloseOn> (one run per element) or, with a reader, IAsyncEnumerable<CloseOn>")]
+    [InlineData("public static System.Collections.Generic.List<int> From(Customer.Registered e) => [];", "the factory must return CloseOn, CloseOn? (nothing to do), IEnumerable<CloseOn> (one run per element) or, with a reader, IAsyncEnumerable<CloseOn>")]
+    [InlineData("public static CloseOn From(Order.Opened e) => new(Id<Order>.Empty);", "the parameters must be (Registered) or (Registered, RecordedEvent), and a reader last when the factory reads")]
     [InlineData("public static CloseOn From(Customer.Registered e, string s) => new(Id<Order>.Empty);", "the second parameter must be Tarol.Primitives.RecordedEvent, not string")]
     // Tatalu FB-F15.1-1: without 'using Tarol.Primitives;' the message read "must be RecordedEvent, not RecordedEvent"
     [InlineData("public static CloseOn From(Customer.Registered e, Unknown.RecordedEvent r) => new(Id<Order>.Empty);", "the type 'Unknown.RecordedEvent' of the second parameter is not found (missing 'using Tarol.Primitives;'?)")]
-    [InlineData("public static CloseOn From() => new(Id<Order>.Empty);", "the parameters must be (Registered) or (Registered, RecordedEvent)")]
+    [InlineData("public static CloseOn From() => new(Id<Order>.Empty);", "the parameters must be (Registered) or (Registered, RecordedEvent), and a reader last when the factory reads")]
     [InlineData("private static CloseOn From(Customer.Registered e) => new(Id<Order>.Empty);", "the factory (or a type containing it) is private; generated code must call it")]
+    // N-8: a reading factory
+    [InlineData("public static System.Collections.Generic.IEnumerable<CloseOn> From(Customer.Registered e, Rows rows) => [];", "a factory that reads (Rows) must return IAsyncEnumerable<CloseOn> (one run per row it reads)")]
+    [InlineData("public static System.Collections.Generic.IAsyncEnumerable<CloseOn> From(Customer.Registered e) => null!;", "a factory that returns IAsyncEnumerable<CloseOn> reads: take a reader (an IReactionReader<T> such as Tarol.Queries.QueryRows) as the last parameter")]
+    [InlineData("public static System.Collections.Generic.IAsyncEnumerable<CloseOn> From(Customer.Registered e, Rows rows, RecordedEvent r) => null!;", "a factory that returns IAsyncEnumerable<CloseOn> reads: take a reader (an IReactionReader<T> such as Tarol.Queries.QueryRows) as the last parameter")]
+    [InlineData("public static System.Collections.Generic.IAsyncEnumerable<CloseOn> From(Customer.Registered e, string s, Rows rows) => null!;", "the second parameter must be Tarol.Primitives.RecordedEvent, not string")]
     public void TCHG006_factory_shape(string factory, string why)
         => Message($$"""
             public sealed partial record CloseOn(Id<Order> Order) : IChange<Order>
@@ -181,7 +186,22 @@ public sealed class DiagnosticTests
                 {{factory}}
                 {{ReactionBody}}
             }
+            {{Rows}}
             """, "TCHG006").ShouldBe("[OnEvent<Registered>] on 'CloseOn.From': " + why);
+
+    private const string Rows = "public sealed class Rows : IReactionReader<Rows> { public static Rows Create(System.IServiceProvider s, PositionedEvent p) => new(); }";
+
+    [Fact]
+    public void TCHG006_a_creation_cannot_read()
+        => Message($$"""
+            public sealed partial record OpenFor : ICreation<Order>
+            {
+                [OnEvent<Customer.Registered>]
+                public static System.Collections.Generic.IAsyncEnumerable<OpenFor> From(Customer.Registered e, Rows rows) => null!;
+                public Result<Order> Execute(ChangeContext context) => Order.Open();
+            }
+            {{Rows}}
+            """, "TCHG006").ShouldEndWith("OpenFor is a creation: a factory that reads cannot create (an element is keyed by its target, and a creation has none); return changes of existing aggregates");
 
     [Fact]
     public void TCHG006_not_on_a_change()
