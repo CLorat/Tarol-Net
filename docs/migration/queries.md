@@ -1334,6 +1334,18 @@ None.
 * `eng/aot-smoke.sh`: all checks passed, 0 IL warnings.
 * The measurement: `TAROL_MEASURE=1 dotnet test --project tests/Queries/Tarol.Queries.Npgsql.IntegrationTests -- --filter-method "*Measure*"`.
 
+## 25. Projection observers (Tarol-Language N-10, 2026-12-08)
+
+The UI push of findings needs to know when a projection wrote rows; the step is described with its other half in
+[messaging.md §34](messaging.md#34-findings-changed-the-ui-hears-of-a-new-finding-at-once-tarol-language-n-10-thermosphere-gap-48-2026-12-08).
+
+* **New** `IProjectionObserver.Written(ProjectionWritten)`, `ProjectionWritten(Projection, Version, Tenants, Position, State)`,
+  `ProjectionHost.Observers { get; init; }`, `FindingRule.Reads`.
+* **Behaviour**: `AddProjections` gives each host (row and SQL) the observers in DI. After the checkpoint moved, a written
+  batch that changed rows tells them the tenants of those rows (a row host: changed and copy-refreshed rows; an SQL host: the
+  batch's events' tenants when it reported rows). A throwing observer is logged (12012); the projection goes on. No
+  observers, no change. Tests: `ProjectionObserverTests` (5).
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

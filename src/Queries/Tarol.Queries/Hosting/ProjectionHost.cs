@@ -125,6 +125,12 @@ public abstract partial class ProjectionHost : BackgroundService
     /// </summary>
     public ProjectionFailure? LastFailure => Volatile.Read(ref _failure);
 
+    /// <summary>
+    /// Told after every written batch that changed rows (<see cref="IProjectionObserver"/>), in order; empty by default.
+    /// <see cref="ProjectionsBuilder"/> sets the observers registered in DI.
+    /// </summary>
+    public IReadOnlyList<IProjectionObserver> Observers { get; init; } = [];
+
     /// <summary>Reads and writes one batch.</summary>
     /// <param name="cancellationToken">Cancels the batch (nothing is written).</param>
     /// <returns>The number of feed events read; 0 when the projection was caught up.</returns>
@@ -195,6 +201,8 @@ public abstract partial class ProjectionHost : BackgroundService
         moved.TrySetResult();
         if (state != current.State)
             BecameCurrent(_log, Name, Version, to.Transaction, to.Position);
+        if (Observers.Count > 0)
+            Tell(events, rows, to, state);
         return events.Count;
     }
 
@@ -366,6 +374,39 @@ public abstract partial class ProjectionHost : BackgroundService
         }
     }
 
+    private void Tell(IReadOnlyList<PositionedEvent> events, int rows, GlobalPosition to, ProjectionState state)
+    {
+        var tenants = ChangedTenants(events, rows);
+        if (tenants.Count == 0)
+            return;
+        var written = new ProjectionWritten(Name, Version, tenants, to, state);
+        foreach (var observer in Observers)
+        {
+            try
+            {
+                observer.Written(written);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                ObserverFailed(_log, e, Name, Version, observer.GetType().Name);              // the projection goes on
+            }
+        }
+    }
+
+    /// <summary>
+    /// The tenants whose rows the last written batch changed (<see cref="IProjectionObserver"/>; asked only with observers):
+    /// by default those of every event of the batch when <see cref="Write"/> reported rows, none otherwise.
+    /// </summary>
+    private protected virtual IReadOnlyCollection<Guid> ChangedTenants(IReadOnlyList<PositionedEvent> events, int rows)
+    {
+        if (rows == 0)
+            return [];
+        var tenants = new HashSet<Guid>();
+        foreach (var e in events)
+            tenants.Add(e.Event.Context.Tenant.TryGetValue(out Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant> tenant) ? tenant.Value : Guid.Empty);
+        return tenants;
+    }
+
     /// <summary>How far the feed may be read (§21: the lowest checkpoint of the projections a row copies from); <see langword="null"/> = to its head.</summary>
     private protected virtual ValueTask<ProjectionCheckpoint?> Cap(CancellationToken cancellationToken) => ValueTask.FromResult<ProjectionCheckpoint?>(null);
 
@@ -391,6 +432,9 @@ public abstract partial class ProjectionHost : BackgroundService
     /// <returns>Whether it was written (<see langword="false"/>: another runner moved the checkpoint, the host reads again) and how many rows changed.</returns>
     protected abstract ValueTask<(bool Written, int Rows)> Write(IReadOnlyList<PositionedEvent> events, GlobalPosition from, GlobalPosition through,
         ProjectionState state, CancellationToken cancellationToken);
+
+    [LoggerMessage(EventId = 12012, Level = LogLevel.Warning, Message = "Projection {Projection} v{Version}: the observer {Observer} failed; the projection goes on")]
+    private static partial void ObserverFailed(ILogger logger, Exception exception, string projection, int version, string observer);
 
     [LoggerMessage(EventId = 12010, Level = LogLevel.Information, Message = "Projection {Projection} v{Version}: this host is the runner")]
     private static partial void GateTaken(ILogger logger, string projection, int version);

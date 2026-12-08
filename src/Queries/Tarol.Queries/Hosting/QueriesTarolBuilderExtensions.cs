@@ -18,7 +18,8 @@ public sealed class ProjectionsBuilder
     /// <summary>The options every projection starts from (batch, poll, backoff).</summary>
     public ProjectionOptions Defaults { get; } = new();
 
-    /// <summary>Hosts the row projection <typeparamref name="TRow"/> (a <see cref="ProjectionHost{TRow}"/> hosted service).</summary>
+    /// <summary>Hosts the row projection <typeparamref name="TRow"/> (a <see cref="ProjectionHost{TRow}"/> hosted service, told
+    /// to the <see cref="IProjectionObserver"/>s in DI).</summary>
     /// <typeparam name="TRow">The <see cref="ProjectionAttribute"/> row record.</typeparam>
     /// <param name="configure">Options of this projection, after <see cref="Defaults"/>.</param>
     /// <returns>This builder.</returns>
@@ -40,7 +41,8 @@ public sealed class ProjectionsBuilder
             provider.GetService<ILogger<ProjectionHost<TRow>>>(),
             provider.GetService<IFeedSignal>(),
             provider.GetService<IProjectionGate>(),
-            provider.GetService<IMeterFactory>()));
+            provider.GetService<IMeterFactory>())
+        { Observers = [.. provider.GetServices<IProjectionObserver>()] });
         Services.AddSingleton<ProjectionHost>(static provider => provider.GetRequiredService<ProjectionHost<TRow>>());
         Services.AddSingleton<IHostedService>(static provider => provider.GetRequiredService<ProjectionHost<TRow>>());
         Services.AddSingleton<ErasureParticipant>(static provider => new ProjectionEraser<TRow>(provider));   // step 16C (DP-5)
@@ -135,7 +137,8 @@ public sealed class ProjectionsBuilder
                     provider.GetService<ILogger<SqlProjectionHost>>(),
                     provider.GetService<IFeedSignal>(),
                     provider.GetService<IProjectionGate>(),
-                    provider.GetService<IMeterFactory>());
+                    provider.GetService<IMeterFactory>())
+                { Observers = [.. provider.GetServices<IProjectionObserver>()] };
         }
     }
 }

@@ -108,8 +108,21 @@ public sealed class ProjectionHost<TRow> : ProjectionHost
         if (CrashBeforeWrite?.Invoke(changed.Count) == true)
             throw new InvalidOperationException("Test: crash before the write.");
         var written = await _store.Write(new ProjectionBatch<TRow>([.. changed.Values], from, through, state) { Referenced = referenced }, cancellationToken).ConfigureAwait(false);
+        if (Observers.Count > 0)
+        {
+            // the rows the batch changed, and those whose copies it refreshed (§21): their tenants are told (IProjectionObserver)
+            _changedTenants.Clear();
+            foreach (var key in changed.Keys)
+                _changedTenants.Add(key.Tenant);
+            foreach (var key in referenced)
+                _changedTenants.Add(key.Tenant);
+        }
         return (written, changed.Count);
     }
+
+    private readonly HashSet<Guid> _changedTenants = [];
+
+    private protected override IReadOnlyCollection<Guid> ChangedTenants(IReadOnlyList<PositionedEvent> events, int rows) => [.. _changedTenants];
 
     // TN-54 (P-1): a row per entity takes the entity's events only, keyed by the entity id
     internal static bool Applies(PositionedEvent e) => !TRow.PerEntity || e.Event.Event.EntityId != Guid.Empty;

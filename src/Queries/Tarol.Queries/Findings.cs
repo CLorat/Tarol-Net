@@ -71,6 +71,14 @@ public abstract class FindingRule
     /// <summary>The projection the rule reads (<see cref="ProjectionAttribute.Name"/>).</summary>
     public abstract string Projection { get; }
 
+    /// <summary>
+    /// The projections whose writes can change which rows have the finding: <see cref="Projection"/>, and those its row rolls up
+    /// over (<see cref="CountAttribute{TFrom}"/>, <see cref="CollectAttribute{TFrom}"/>: their writes recompute its rollups).
+    /// A copy (<see cref="FromAttribute{TFrom}"/>) is refreshed by <see cref="Projection"/>'s own host. The UI push of findings
+    /// watches them (<c>UiEventsBuilder.FindingsChanged</c>).
+    /// </summary>
+    public abstract IReadOnlyList<string> Reads { get; }
+
     internal abstract ValueTask<ListScope?> Scope(IFindingAccess access, CancellationToken cancellationToken);
 
     internal abstract ValueTask<Result<(List<Finding> Items, GlobalPosition Position, ProjectionState State, bool Capped)>> Find(IReadModels models, ListQuery start,
@@ -136,6 +144,9 @@ public sealed class FindingRule<TRow, TAggregate> : FindingRule
 
     /// <inheritdoc />
     public override string Projection => TRow.Name;
+
+    /// <inheritdoc />
+    public override IReadOnlyList<string> Reads { get; } = [TRow.Name, .. ProjectionRollups<TRow>.Sources.Select(static s => s.Name).Where(static n => n != TRow.Name).Distinct()];
 
     internal override ValueTask<ListScope?> Scope(IFindingAccess access, CancellationToken cancellationToken) => access.Scope<TAggregate>(cancellationToken);
 
