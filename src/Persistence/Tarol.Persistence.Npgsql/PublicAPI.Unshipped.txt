@@ -1,7 +1,1 @@
 #nullable enable
-Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Users.get -> Tarol.Persistence.Npgsql.NpgsqlUserNames!
-Tarol.Persistence.Npgsql.NpgsqlUserNames
-Tarol.Persistence.Npgsql.NpgsqlUserNames.Find(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.UserName!>!>
-Tarol.Persistence.Npgsql.NpgsqlUserNames.Forget(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
-Tarol.Persistence.Npgsql.NpgsqlUserNames.Record(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! id, string! name, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
-const Tarol.Persistence.Npgsql.NpgsqlSchema.Version = 6 -> int

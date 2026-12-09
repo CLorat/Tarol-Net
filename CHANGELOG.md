@@ -6,29 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-* `Tarol.Changes.AspNetCore`, `Tarol.Persistence`, `Tarol.Persistence.Npgsql`: a users directory (S-15). `AddUserNames()`,
-  `app.UseTarolUserNames()` records a signed-in user's display name from the `name` (else `preferred_username`) claim, once per
-  user and process, into the store's `IUserNames`; `app.MapTarolUsers()` serves `GET /users?id=a&id=b` →
-  `{ "items": [ { "id", "name" } ] }` (operationId `TarolUsers`, `x-tarol-kind: me`), the caller's tenant only. Skill
-  `tarol-user-names` ([docs/migration/client-contract.md](docs/migration/client-contract.md) §37,
-  [docs/migration/persistence.md](docs/migration/persistence.md) §30). Upgrade: PostgreSQL store schema version 6, additive
-  (table `user_names`); an application in `SchemaMode.VerifyOnly` runs `NpgsqlSchema.UpgradeScript(schema, 5)` first.
-* `Tarol.Changes`, `Tarol.Persistence`, `Tarol.Queries`: reading reactions, one change per row of a query (N-8). An
-  `[OnEvent<T>]` factory that takes a reader last (`IReactionReader<TSelf>`, e.g. `QueryRows`) returns `IAsyncEnumerable<X>`;
-  `QueryRows.Rows<TRow>(…)` reads the event's tenant after the projection has handled the event (`QueryRowsOptions.Wait`, then
-  `TimeoutException` and a retry). New: `ChangePipeline.Services`, `ChangeTestOptions.Services`, `ReactionSet.RunPositioned`,
-  `PositionedReactionRunner`; TCHG006 has new messages; a creation cannot read. `ReactionSet.Run` now forwards the feed position
-  (`GlobalPosition.Start` without one). Skill `tarol-reactions` ([docs/migration/changes.md](docs/migration/changes.md) §20).
-* `Tarol.Queries`, `Tarol.Messaging.SignalR`: findings changed, pushed to the UI (N-10). `AddUiEvents(…, e => e.FindingsChanged())`
-  publishes the empty `FindingsChanged` on `<app>.findings-changed` to a tenant's subscribers when a projection a finding reads
-  (`FindingRule.Reads`) wrote rows of the tenant in this process: the first at once, a burst as one more at the end of the
-  interval (default 1 s), with the batch's position. Findings that only the clock changes are not told: clients keep their timer.
-  New in `Tarol.Queries`: `IProjectionObserver`, `ProjectionWritten`, `ProjectionHost.Observers` (set from DI by
-  `AddProjections`), `FindingRule.Reads`. `Tarol.Messaging.SignalR` now references `Tarol.Queries`
-  ([docs/migration/messaging.md](docs/migration/messaging.md) §34). Upgrade: additive, no schema change.
-
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
@@ -66,7 +43,34 @@ out or skips, an event published with its aggregate's state, ids of two aggregat
 (upgrade: additive, no schema change; tarol-svelte has no `0.1.0-preview.18`, so this is the version all three parts share
 again). `0.1.0-preview.20` fixes `null` in the OpenAPI component of an enum that a row uses as optional
 (upgrade: the document changes, answers don't), for Tarol-Language's rollup columns and tarol-svelte's round 2 of Tarol Atlas's
-requests of the same version.
+requests of the same version. `0.1.0-preview.21` adds a users directory with `GET /users`, reading reactions over a query's rows
+(`QueryRows`) and findings changes pushed to the UI, for ThermoSphere's requests S-15, N-8 and N-10 (upgrade: PostgreSQL store
+schema version 6, additive, the table `user_names`).
+
+### In 0.1.0-preview.21: user names, reading reactions, pushed findings (ThermoSphere S-15, N-8, N-10)
+
+#### Added
+
+* `Tarol.Changes.AspNetCore`, `Tarol.Persistence`, `Tarol.Persistence.Npgsql`: a users directory (S-15). `AddUserNames()`,
+  `app.UseTarolUserNames()` records a signed-in user's display name from the `name` (else `preferred_username`) claim, once per
+  user and process, into the store's `IUserNames`; `app.MapTarolUsers()` serves `GET /users?id=a&id=b` →
+  `{ "items": [ { "id", "name" } ] }` (operationId `TarolUsers`, `x-tarol-kind: me`), the caller's tenant only. Skill
+  `tarol-user-names` ([docs/migration/client-contract.md](docs/migration/client-contract.md) §37,
+  [docs/migration/persistence.md](docs/migration/persistence.md) §30). Upgrade: PostgreSQL store schema version 6, additive
+  (table `user_names`); an application in `SchemaMode.VerifyOnly` runs `NpgsqlSchema.UpgradeScript(schema, 5)` first.
+* `Tarol.Changes`, `Tarol.Persistence`, `Tarol.Queries`: reading reactions, one change per row of a query (N-8). An
+  `[OnEvent<T>]` factory that takes a reader last (`IReactionReader<TSelf>`, e.g. `QueryRows`) returns `IAsyncEnumerable<X>`;
+  `QueryRows.Rows<TRow>(…)` reads the event's tenant after the projection has handled the event (`QueryRowsOptions.Wait`, then
+  `TimeoutException` and a retry). New: `ChangePipeline.Services`, `ChangeTestOptions.Services`, `ReactionSet.RunPositioned`,
+  `PositionedReactionRunner`; TCHG006 has new messages; a creation cannot read. `ReactionSet.Run` now forwards the feed position
+  (`GlobalPosition.Start` without one). Skill `tarol-reactions` ([docs/migration/changes.md](docs/migration/changes.md) §20).
+* `Tarol.Queries`, `Tarol.Messaging.SignalR`: findings changed, pushed to the UI (N-10). `AddUiEvents(…, e => e.FindingsChanged())`
+  publishes the empty `FindingsChanged` on `<app>.findings-changed` to a tenant's subscribers when a projection a finding reads
+  (`FindingRule.Reads`) wrote rows of the tenant in this process: the first at once, a burst as one more at the end of the
+  interval (default 1 s), with the batch's position. Findings that only the clock changes are not told: clients keep their timer.
+  New in `Tarol.Queries`: `IProjectionObserver`, `ProjectionWritten`, `ProjectionHost.Observers` (set from DI by
+  `AddProjections`), `FindingRule.Reads`. `Tarol.Messaging.SignalR` now references `Tarol.Queries`
+  ([docs/migration/messaging.md](docs/migration/messaging.md) §34). Upgrade: additive, no schema change.
 
 ### In 0.1.0-preview.20: an optional enum in the OpenAPI document
 

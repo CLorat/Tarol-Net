@@ -1,4 +1,8 @@
 #nullable enable
+Tarol.Messaging.SignalR.FindingsChanged
+Tarol.Messaging.SignalR.FindingsChanged.<Clone>$() -> Tarol.Messaging.SignalR.FindingsChanged!
+Tarol.Messaging.SignalR.FindingsChanged.Equals(Tarol.Messaging.SignalR.FindingsChanged? other) -> bool
+Tarol.Messaging.SignalR.FindingsChanged.FindingsChanged() -> void
 Tarol.Messaging.SignalR.HubConnections
 Tarol.Messaging.SignalR.HubConnections.Count.get -> int
 Tarol.Messaging.SignalR.HubConnections.Dispose() -> void
@@ -86,6 +90,7 @@ Tarol.Messaging.SignalR.UiEvent.Version.get -> int
 Tarol.Messaging.SignalR.UiEventsBuilder
 Tarol.Messaging.SignalR.UiEventsBuilder.Application.get -> string!
 Tarol.Messaging.SignalR.UiEventsBuilder.Event<T>(string! name, int version = 1) -> Tarol.Messaging.SignalR.UiEventsBuilder!
+Tarol.Messaging.SignalR.UiEventsBuilder.FindingsChanged(string! name = "findings-changed", System.TimeSpan? every = null) -> Tarol.Messaging.SignalR.UiEventsBuilder!
 Tarol.Messaging.SignalR.UiEventsBuilder.Hub.get -> Tarol.Messaging.SignalR.UiPushOptions!
 Tarol.Messaging.SignalR.UiEventsBuilder.Keyed<T>(string! name, int version = 1) -> Tarol.Messaging.SignalR.UiEventsBuilder!
 Tarol.Messaging.SignalR.UiEventsBuilder.Presence(string! name, string! of) -> Tarol.Messaging.SignalR.UiEventsBuilder!
@@ -163,6 +168,9 @@ const Tarol.Messaging.SignalR.HubErrors.Key = "Hub.Key" -> string!
 const Tarol.Messaging.SignalR.HubErrors.Tenant = "Auth.Tenant" -> string!
 const Tarol.Messaging.SignalR.HubErrors.Topic = "Hub.Topic" -> string!
 const Tarol.Messaging.SignalR.MessageHub.MessageMethod = "message" -> string!
+override Tarol.Messaging.SignalR.FindingsChanged.Equals(object? obj) -> bool
+override Tarol.Messaging.SignalR.FindingsChanged.GetHashCode() -> int
+override Tarol.Messaging.SignalR.FindingsChanged.ToString() -> string!
 override Tarol.Messaging.SignalR.MessageHub.OnConnectedAsync() -> System.Threading.Tasks.Task!
 override Tarol.Messaging.SignalR.MessageHub.OnDisconnectedAsync(System.Exception? exception) -> System.Threading.Tasks.Task!
 override Tarol.Messaging.SignalR.PushedMessage.Equals(object? obj) -> bool
@@ -178,6 +186,8 @@ override Tarol.Messaging.SignalR.UiPresenceUser.ToString() -> string!
 override Tarol.Messaging.SignalR.UiPushTopic.Equals(object? obj) -> bool
 override Tarol.Messaging.SignalR.UiPushTopic.GetHashCode() -> int
 override Tarol.Messaging.SignalR.UiPushTopic.ToString() -> string!
+static Tarol.Messaging.SignalR.FindingsChanged.operator !=(Tarol.Messaging.SignalR.FindingsChanged? left, Tarol.Messaging.SignalR.FindingsChanged? right) -> bool
+static Tarol.Messaging.SignalR.FindingsChanged.operator ==(Tarol.Messaging.SignalR.FindingsChanged? left, Tarol.Messaging.SignalR.FindingsChanged? right) -> bool
 static Tarol.Messaging.SignalR.HubErrors.CodeOf(string? message) -> string?
 static Tarol.Messaging.SignalR.HubErrors.Exception(string! code, string! detail) -> Microsoft.AspNetCore.SignalR.HubException!
 static Tarol.Messaging.SignalR.MessageHub.Group(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! topic) -> string!
