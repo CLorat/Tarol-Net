@@ -219,6 +219,8 @@ Tarol.Persistence.IOutboxReactions
 Tarol.Persistence.IOutboxReactions.DueAt(Tarol.Primitives.DomainEvent! domainEvent, string! reaction) -> System.DateTimeOffset?
 Tarol.Persistence.IOutboxReactions.IsScheduled(string! reaction) -> bool
 Tarol.Persistence.IOutboxReactions.ReactionsTo(Tarol.Primitives.DomainEvent! domainEvent) -> System.ReadOnlySpan<string!>
+Tarol.Persistence.IReactionReader<TSelf>
+Tarol.Persistence.IReactionReader<TSelf>.Create(System.IServiceProvider! services, Tarol.Persistence.PositionedEvent! positioned) -> TSelf!
 Tarol.Persistence.IReadModelAdmin
 Tarol.Persistence.IReadModelAdmin.DropVersion(string! name, int version, string! actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Tarol.Persistence.IReadModelAdmin.Versions(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.ProjectionVersion!>!>!
@@ -227,6 +229,10 @@ Tarol.Persistence.IStreamIds.StreamIds(string! streamType, System.Threading.Canc
 Tarol.Persistence.IUniqueClaims
 Tarol.Persistence.IUniqueClaims.DeleteUniqueClaims(System.Guid tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Persistence.IUniqueClaims.RebuildUniqueClaims<T>(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Persistence.UniqueClaimsRebuild!>
+Tarol.Persistence.IUserNames
+Tarol.Persistence.IUserNames.Find(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.UserName!>!>
+Tarol.Persistence.IUserNames.Forget(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Persistence.IUserNames.Record(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! id, string! name, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Persistence.IdempotencyKey
 Tarol.Persistence.IdempotencyKey.Equals(Tarol.Persistence.IdempotencyKey other) -> bool
 Tarol.Persistence.IdempotencyKey.Fingerprint.get -> Tarol.Options.Option<string!>
@@ -292,6 +298,11 @@ Tarol.Persistence.InMemoryStoreOptions.Reactions.get -> Tarol.Persistence.IOutbo
 Tarol.Persistence.InMemoryStoreOptions.Reactions.init -> void
 Tarol.Persistence.InMemoryStoreOptions.StateOptions.get -> System.Text.Json.JsonSerializerOptions?
 Tarol.Persistence.InMemoryStoreOptions.StateOptions.init -> void
+Tarol.Persistence.InMemoryUserNames
+Tarol.Persistence.InMemoryUserNames.Find(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.UserName!>!>
+Tarol.Persistence.InMemoryUserNames.Forget(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Persistence.InMemoryUserNames.InMemoryUserNames() -> void
+Tarol.Persistence.InMemoryUserNames.Record(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! id, string! name, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Persistence.InfrastructureClock
 Tarol.Persistence.InfrastructureClock.InfrastructureClock(System.TimeProvider! time) -> void
 Tarol.Persistence.InfrastructureClock.Time.get -> System.TimeProvider!
@@ -695,6 +706,16 @@ Tarol.Persistence.UniqueDuplicate.Tenant.init -> void
 Tarol.Persistence.UniqueDuplicate.UniqueDuplicate(System.Guid Tenant, string! Name, string! Key, System.Guid Holder, System.Collections.Generic.IReadOnlyList<System.Guid>! Others) -> void
 Tarol.Persistence.UpcastsAttribute<TAggregate>
 Tarol.Persistence.UpcastsAttribute<TAggregate>.UpcastsAttribute() -> void
+Tarol.Persistence.UserName
+Tarol.Persistence.UserName.<Clone>$() -> Tarol.Persistence.UserName!
+Tarol.Persistence.UserName.Deconstruct(out string! Id, out string! Name) -> void
+Tarol.Persistence.UserName.Equals(Tarol.Persistence.UserName? other) -> bool
+Tarol.Persistence.UserName.Id.get -> string!
+Tarol.Persistence.UserName.Id.init -> void
+Tarol.Persistence.UserName.Name.get -> string!
+Tarol.Persistence.UserName.Name.init -> void
+Tarol.Persistence.UserName.UserName(string! Id, string! Name) -> void
+Tarol.Persistence.UserNames
 abstract Tarol.Persistence.ErasureParticipant.Forget(System.Guid tenant, System.Guid subject, System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StreamRef>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 abstract Tarol.Persistence.ErasureParticipant.Name.get -> string!
 const Tarol.Persistence.DataProtectionErrors.SubjectErasedCode = "DataProtection.SubjectErased" -> string!
@@ -720,6 +741,8 @@ const Tarol.Persistence.StoreErrors.KeyReusedCode = "Idempotency.KeyReused" -> s
 const Tarol.Persistence.StoreErrors.LookupTakenCode = "Lookup.Taken" -> string!
 const Tarol.Persistence.StoreErrors.VersionConflictCode = "Stream.VersionConflict" -> string!
 const Tarol.Persistence.SubjectKey.KeySize = 32 -> int
+const Tarol.Persistence.UserNames.MaxIdLength = 255 -> int
+const Tarol.Persistence.UserNames.MaxNameLength = 200 -> int
 override Tarol.Persistence.DeadJob.Equals(object? obj) -> bool
 override Tarol.Persistence.DeadJob.GetHashCode() -> int
 override Tarol.Persistence.DeadJob.ToString() -> string!
@@ -814,6 +837,9 @@ override Tarol.Persistence.UniqueClaimsRebuild.ToString() -> string!
 override Tarol.Persistence.UniqueDuplicate.Equals(object? obj) -> bool
 override Tarol.Persistence.UniqueDuplicate.GetHashCode() -> int
 override Tarol.Persistence.UniqueDuplicate.ToString() -> string!
+override Tarol.Persistence.UserName.Equals(object? obj) -> bool
+override Tarol.Persistence.UserName.GetHashCode() -> int
+override Tarol.Persistence.UserName.ToString() -> string!
 static Tarol.Persistence.ConfiguredKeyEncryptionKey.FromBase64(string! keyId, string! base64Key) -> Tarol.Persistence.ConfiguredKeyEncryptionKey!
 static Tarol.Persistence.DataProtectionErrors.SubjectErased(System.Guid subject) -> Tarol.Results.Error!
 static Tarol.Persistence.DeadJob.operator !=(Tarol.Persistence.DeadJob? left, Tarol.Persistence.DeadJob? right) -> bool
@@ -910,6 +936,10 @@ static Tarol.Persistence.UniqueClaimsRebuild.operator !=(Tarol.Persistence.Uniqu
 static Tarol.Persistence.UniqueClaimsRebuild.operator ==(Tarol.Persistence.UniqueClaimsRebuild? left, Tarol.Persistence.UniqueClaimsRebuild? right) -> bool
 static Tarol.Persistence.UniqueDuplicate.operator !=(Tarol.Persistence.UniqueDuplicate? left, Tarol.Persistence.UniqueDuplicate? right) -> bool
 static Tarol.Persistence.UniqueDuplicate.operator ==(Tarol.Persistence.UniqueDuplicate? left, Tarol.Persistence.UniqueDuplicate? right) -> bool
+static Tarol.Persistence.UserName.operator !=(Tarol.Persistence.UserName? left, Tarol.Persistence.UserName? right) -> bool
+static Tarol.Persistence.UserName.operator ==(Tarol.Persistence.UserName? left, Tarol.Persistence.UserName? right) -> bool
+static Tarol.Persistence.UserNames.Key(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant) -> System.Guid
+static Tarol.Persistence.UserNames.Validate(string! id, string! name) -> void
 virtual Tarol.Persistence.ErasureParticipant.Deleted(System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StreamRef>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 virtual Tarol.Persistence.ErasureParticipant.Evict(System.Guid tenant, System.Guid? subject) -> void
 virtual Tarol.Persistence.ErasureParticipant.ForgetTenant(System.Guid tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask

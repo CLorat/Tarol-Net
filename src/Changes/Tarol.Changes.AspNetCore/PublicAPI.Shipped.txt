@@ -222,6 +222,15 @@ Tarol.Changes.AspNetCore.TarolEndpointMetadata.Scoped.get -> bool
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Scoped.init -> void
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.TarolEndpointMetadata(string! Kind, System.Type! Input, System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.RouteValue!>! RouteValues, System.Collections.Generic.IReadOnlyList<string!>! BodyMembers, string? Policy, System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.QueryParameter!>? Query = null) -> void
 Tarol.Changes.AspNetCore.TarolHeaders
+Tarol.Changes.AspNetCore.UserNameOptions
+Tarol.Changes.AspNetCore.UserNameOptions.MaxRemembered.get -> int
+Tarol.Changes.AspNetCore.UserNameOptions.MaxRemembered.set -> void
+Tarol.Changes.AspNetCore.UserNameOptions.NameClaims.get -> System.Collections.Generic.IList<string!>!
+Tarol.Changes.AspNetCore.UserNameOptions.RetryAfter.get -> System.TimeSpan
+Tarol.Changes.AspNetCore.UserNameOptions.RetryAfter.set -> void
+Tarol.Changes.AspNetCore.UserNameOptions.UserNameOptions() -> void
+Tarol.Changes.AspNetCore.UserNamesTarolBuilderExtensions
+Tarol.Changes.AspNetCore.UsersEndpoint
 Tarol.Changes.AspNetCore.ViewContext
 Tarol.Changes.AspNetCore.ViewContext.Deconstruct(out Tarol.Kernel.OperationContext! Operation, out System.DateTimeOffset Now) -> void
 Tarol.Changes.AspNetCore.ViewContext.Equals(Tarol.Changes.AspNetCore.ViewContext other) -> bool
@@ -290,6 +299,7 @@ const Tarol.Changes.AspNetCore.TarolHeaders.Device = "Tarol-Device" -> string!
 const Tarol.Changes.AspNetCore.TarolHeaders.IdempotencyKey = "Idempotency-Key" -> string!
 const Tarol.Changes.AspNetCore.TarolHeaders.IdempotentReplayed = "Idempotent-Replayed" -> string!
 const Tarol.Changes.AspNetCore.TarolHeaders.RequestId = "Tarol-Request-Id" -> string!
+const Tarol.Changes.AspNetCore.UsersEndpoint.MaxIds = 100 -> int
 override Tarol.Changes.AspNetCore.CapabilityRequest.Equals(object? obj) -> bool
 override Tarol.Changes.AspNetCore.CapabilityRequest.GetHashCode() -> int
 override Tarol.Changes.AspNetCore.CapabilityRequest.ToString() -> string!
@@ -363,6 +373,9 @@ static Tarol.Changes.AspNetCore.TarolEndpointMetadata.operator ==(Tarol.Changes.
 static Tarol.Changes.AspNetCore.TarolHeaders.Allowed.get -> System.Collections.Generic.IReadOnlyList<string!>!
 static Tarol.Changes.AspNetCore.TarolHeaders.Exposed.get -> System.Collections.Generic.IReadOnlyList<string!>!
 static Tarol.Changes.AspNetCore.TarolHeaders.WithTarolHeaders(this Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder! policy) -> Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder!
+static Tarol.Changes.AspNetCore.UserNamesTarolBuilderExtensions.AddUserNames(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Changes.AspNetCore.UserNameOptions!>? configure = null) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Changes.AspNetCore.UserNamesTarolBuilderExtensions.UseTarolUserNames(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app) -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
+static Tarol.Changes.AspNetCore.UsersEndpoint.MapTarolUsers(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern = "/users") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
 static Tarol.Changes.AspNetCore.ViewContext.operator !=(Tarol.Changes.AspNetCore.ViewContext left, Tarol.Changes.AspNetCore.ViewContext right) -> bool
 static Tarol.Changes.AspNetCore.ViewContext.operator ==(Tarol.Changes.AspNetCore.ViewContext left, Tarol.Changes.AspNetCore.ViewContext right) -> bool
 static Tarol.Changes.AspNetCore.WebhookDelivery.operator !=(Tarol.Changes.AspNetCore.WebhookDelivery left, Tarol.Changes.AspNetCore.WebhookDelivery right) -> bool

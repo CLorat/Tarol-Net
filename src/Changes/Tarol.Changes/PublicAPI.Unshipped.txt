@@ -1,11 +1,1 @@
 #nullable enable
-Tarol.Changes.ChangePipeline.Services.get -> System.IServiceProvider?
-Tarol.Changes.ChangePipeline.Services.init -> void
-Tarol.Changes.ChangeTestOptions.Services.get -> System.IServiceProvider?
-Tarol.Changes.ChangeTestOptions.Services.init -> void
-Tarol.Changes.PositionedReactionRunner
-Tarol.Changes.ReactionSet.ReactionSet(System.Collections.Generic.IReadOnlyList<string!>! names, Tarol.Persistence.ReactionTable! table, Tarol.Changes.ReactionSchedule! schedule, System.Collections.Generic.IReadOnlyCollection<string!>! scheduled, Tarol.Changes.PositionedReactionRunner! runner) -> void
-Tarol.Changes.ReactionSet.RunPositioned(Tarol.Changes.ChangePipeline! pipeline, string! reaction, Tarol.Persistence.PositionedEvent! positioned, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Changes.ChangeOutcome>>
-static Tarol.Changes.ReactionSet.EachAsync<TChange>(System.Collections.Generic.IAsyncEnumerable<TChange?>? changes, System.Func<TChange, int, System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Changes.ChangeOutcome>>>! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Changes.ChangeOutcome>>
-static Tarol.Changes.ReactionSet.Reader<TReader>(Tarol.Changes.ChangePipeline! pipeline, string! reaction, Tarol.Persistence.PositionedEvent! positioned) -> TReader!
-virtual Tarol.Changes.PositionedReactionRunner.Invoke(Tarol.Changes.ChangePipeline! pipeline, string! reaction, Tarol.Persistence.PositionedEvent! positioned, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Changes.ChangeOutcome>>
