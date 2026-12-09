@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Tarol.Changes;
 using Tarol.Primitives;
+using Tarol.Queries;
 using Tarol.Results;
 using Tarol.StronglyTypedId;
 
@@ -20,13 +21,16 @@ public partial class Order : AggregateRoot<Order>
 
     public Result Ship() => Cancelled || Shipped ? Result.Success() : Raise(new WasShipped());
     public Result CancelIfUnshipped(DateTimeOffset now) => Shipped || Cancelled ? Result.Success() : Raise(new WasCancelled());
+    public Result Recall() => Raise(new Recalled());
 
     public sealed record Placed(DateTimeOffset ShipBy) : Event;
     public sealed record WasShipped : Event;
     public sealed record WasCancelled : Event;
+    public sealed record Recalled : Event;
     private void On(Placed e) => Shipped = false;
     private void On(WasShipped e) => Shipped = true;
     private void On(WasCancelled e) => Cancelled = true;
+    private void On(Recalled e) => Cancelled = true;
 }
 
 /// <summary>A reaction: placing an order ships it.</summary>
@@ -47,8 +51,34 @@ public sealed partial record CancelUnshipped(Id<Order> Order) : IChange<Order>
     public Result Execute(Order order, ChangeContext context) => order.CancelIfUnshipped(context.Now);
 }
 
+/// <summary>The orders, for the reading reaction.</summary>
+[Projection("smoke-orders", Version = 1)]
+public sealed partial record OrderRow(Guid Id, bool Shipped)
+{
+    public static OrderRow When(Order.Placed e, RecordedEvent r) => new(r.StreamId, false);
+    public OrderRow When(Order.WasShipped e) => this with { Shipped = true };
+}
+
+/// <summary>A reading reaction (N-8): a recall cancels every unshipped order, one change per row of the query.</summary>
+public sealed partial record CancelOrder(Id<Order> Order) : IChange<Order>
+{
+    [OnEvent<Order.Recalled>]
+    public static IAsyncEnumerable<CancelOrder> From(Order.Recalled e, QueryRows rows)
+        => rows.Rows<OrderRow>([new ColumnFilter("shipped", false)]).Select(r => new CancelOrder((Id<Order>)r.Id));
+
+    public Result Execute(Order order, ChangeContext context) => order.CancelIfUnshipped(context.Now);
+}
+
+/// <summary>The services a reader is created from, without a container.</summary>
+internal sealed class ReaderServices(IReadModels readModels, IProjectionPositions positions) : IServiceProvider
+{
+    public object? GetService(Type serviceType)
+        => serviceType == typeof(IReadModels) ? readModels : serviceType == typeof(IProjectionPositions) ? positions : null;
+}
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Order.Placed))]
 [JsonSerializable(typeof(Order.WasShipped))]
 [JsonSerializable(typeof(Order.WasCancelled))]
+[JsonSerializable(typeof(Order.Recalled))]
 internal sealed partial class SmokeJson : JsonSerializerContext;

@@ -86,7 +86,11 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         FeedChannel = options.Schema + "_feed";
         Outbox = new NpgsqlOutbox(dataSource, codec, time, options.InfrastructureTime ?? time, options.Schema, options.Reactions, options.Notify, options.Keys);
         Jobs = new NpgsqlJobRows(dataSource, time, options.InfrastructureTime ?? time, options.Schema);
+        Users = new NpgsqlUserNames(dataSource, time, options.Schema);
     }
+
+    /// <summary>The users directory (<c>user_names</c>, schema version 6; S-15): the display name of each user id per tenant.</summary>
+    public NpgsqlUserNames Users { get; }
 
     /// <summary>The job rows (<c>jobs</c>, <c>jobs_dead</c>; step 14): one row per (tenant, job), claimed by the job host.</summary>
     public NpgsqlJobRows Jobs { get; }

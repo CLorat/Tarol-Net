@@ -41,6 +41,7 @@ await store.EnsureSchema(ct);                                                   
 | `outbox_dead` | id (the row's) | rows given up by the worker, with the last error; re-driven by a human |
 | `jobs` | (tenant, name) | one row per (tenant, job): the stored schedule text, `enabled`, the cursor `next_at`, claim id, lease, attempts, last error (step 14) |
 | `jobs_dead` | id | occurrences given up by the job host, with the last error and a pending `redrive` flag |
+| `user_names` | (tenant, id) | the users directory (schema version 6, S-15): a user id's display name and when it was written (`store.Users`, the `IUserNames` that `UseNpgsqlStore` registers; written by `Tarol.Changes.AspNetCore`'s `UseTarolUserNames`) |
 
 `type` is the aggregate's generated `StreamType`; the tenant is `00000000-0000-0000-0000-000000000000` without one.
 Query the state with SQL (`state->>'lot'`); add expression or GIN indexes for your queries.

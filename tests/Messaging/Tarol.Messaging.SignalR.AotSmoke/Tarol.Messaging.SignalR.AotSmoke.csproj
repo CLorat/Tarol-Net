@@ -2,7 +2,7 @@
   <!--
     Native-AOT smoke test of Tarol.Messaging.SignalR: a Kestrel server with the hub and the forwarder and a .NET client in one
     process (subscribe, publish through the hub, a message forwarded from the transport, a refused subscribe), and a second
-    server with application events only (AddUiEvents, a keyed topic, a refused key). Publish with
+    server with application events only (AddUiEvents, a keyed topic, a refused key, findings changed). Publish with
       dotnet publish tests/Messaging/Tarol.Messaging.SignalR.AotSmoke -c Release -r linux-x64
     It must report 0 IL2xxx/IL3xxx warnings and exit 0 (eng/aot-smoke.sh does both).
   -->

@@ -19,6 +19,7 @@ internal static class ReactionEmitter
             .OrderByDescending(g => g.First().EventDepth).ThenBy(g => g.Key, System.StringComparer.Ordinal)
             .ToList();
         var names = sorted.Select(r => r.Name).Distinct(System.StringComparer.Ordinal).OrderBy(n => n, System.StringComparer.Ordinal).ToList();
+        var positioned = sorted.Any(r => r.Reader is not null);      // N-8: a reading reaction needs the event's feed position
         var scheduled = sorted.Where(r => r.DueAt is not null).Select(r => r.Name).Distinct(System.StringComparer.Ordinal)
             .OrderBy(n => n, System.StringComparer.Ordinal).ToList();
 
@@ -55,17 +56,32 @@ internal static class ReactionEmitter
         sb.Append("    /// <summary>Maps the event to the change and runs it as the system, caused by the event, with the key (reaction, event id).</summary>\n");
         sb.Append("    /// <exception cref=\"global::System.InvalidOperationException\">No reaction of this assembly has that name for that event.</exception>\n");
         sb.Append("    public static global::System.Threading.Tasks.ValueTask<global::Tarol.Results.Result<global::Tarol.Changes.ChangeOutcome>> React(\n");
-        sb.Append("        global::Tarol.Changes.ChangePipeline pipeline, string reaction, global::Tarol.Primitives.RecordedEvent recorded,\n");
-        sb.Append("        global::System.Threading.CancellationToken cancellationToken)\n    {\n");
-        sb.Append("        global::System.ArgumentNullException.ThrowIfNull(pipeline);\n        global::System.ArgumentNullException.ThrowIfNull(recorded);\n");
+        if (positioned)
+        {
+            sb.Append("        global::Tarol.Changes.ChangePipeline pipeline, string reaction, global::Tarol.Persistence.PositionedEvent positioned,\n");
+            sb.Append("        global::System.Threading.CancellationToken cancellationToken)\n    {\n");
+            sb.Append("        global::System.ArgumentNullException.ThrowIfNull(pipeline);\n        global::System.ArgumentNullException.ThrowIfNull(positioned);\n");
+            sb.Append("        var recorded = positioned.Event;\n");
+        }
+        else
+        {
+            sb.Append("        global::Tarol.Changes.ChangePipeline pipeline, string reaction, global::Tarol.Primitives.RecordedEvent recorded,\n");
+            sb.Append("        global::System.Threading.CancellationToken cancellationToken)\n    {\n");
+            sb.Append("        global::System.ArgumentNullException.ThrowIfNull(pipeline);\n        global::System.ArgumentNullException.ThrowIfNull(recorded);\n");
+        }
         sb.Append("        var context = global::Tarol.Changes.ReactionSet.Context(reaction, recorded);\n");
         sb.Append("        var options = global::Tarol.Changes.ReactionSet.Options(reaction, recorded);\n");
         sb.Append("        return (reaction, recorded.Event.Event) switch\n        {\n");
         foreach (var r in sorted.OrderByDescending(r => r.EventDepth).ThenBy(r => r))
         {
-            var call = r.Factory + (r.WithRecorded ? "(e, recorded)" : "(e)");
+            var reader = r.Reader is null ? "" : ", global::Tarol.Changes.ReactionSet.Reader<" + r.Reader + ">(pipeline, reaction, positioned)";
+            var call = r.Factory + (r.WithRecorded ? "(e, recorded" : "(e") + reader + ")";
             sb.Append("            (").Append(Literal(r.Name)).Append(", ").Append(r.Event).Append(" e) => ");
-            if (r.Returns == 1)
+            if (r.Returns == 3)
+                sb.Append("global::Tarol.Changes.ReactionSet.EachAsync(").Append(call).Append(", (change, index) => pipeline.Run(change, context,\n")
+                    .Append("                global::Tarol.Changes.ReactionSet.Options(reaction, recorded, global::Tarol.Changes.ReactionSet.Element(((global::Tarol.Changes.IChange<")
+                    .Append(r.Target).Append(">)change).Target.Value, index)), cancellationToken), cancellationToken),\n");
+            else if (r.Returns == 1)
                 sb.Append(call).Append(" is { } change ? pipeline.Run(change, context, options, cancellationToken) : global::Tarol.Changes.ReactionSet.Skip(),\n");
             else if (r.Returns == 2)
             {

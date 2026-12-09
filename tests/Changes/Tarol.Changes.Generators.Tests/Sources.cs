@@ -109,6 +109,44 @@ internal static class Sources
         }
         """;
 
+    // N-8: a reading reaction (a reader last, IAsyncEnumerable of the change) makes the assembly's runner positioned
+    public const string ReadingReactions = GeneratorTestHost.Usings + """
+        namespace Shop;
+
+        // a reader of the app's own (Tarol.Queries.QueryRows is one): created for each row's event, without reflection
+        public sealed class OpenOrders : IReactionReader<OpenOrders>
+        {
+            public static OpenOrders Create(System.IServiceProvider services, PositionedEvent positioned) => new();
+
+            public async System.Collections.Generic.IAsyncEnumerable<Id<Order>> Ids()
+            {
+                await Task.Yield();
+                yield return Id<Order>.Empty;
+            }
+        }
+
+        public sealed partial record CloseOpenOrder(Id<Order> Order) : IChange<Order>
+        {
+            // one change per row the reader yields, with and without the RecordedEvent
+            [OnEvent<Customer.Registered>]
+            public static async System.Collections.Generic.IAsyncEnumerable<CloseOpenOrder> From(Customer.Registered e, RecordedEvent recorded, OpenOrders orders)
+            {
+                await foreach (var id in orders.Ids())
+                    yield return new(id);
+            }
+
+            [OnEvent<Order.WasClosed>(Name = "Orders.CloseTheOthers")]
+            internal static System.Collections.Generic.IAsyncEnumerable<CloseOpenOrder> Others(Order.WasClosed e, OpenOrders orders)
+                => System.Linq.AsyncEnumerable.Select(orders.Ids(), id => new CloseOpenOrder(id));
+
+            // a plain reaction in the same assembly runs through the positioned runner too
+            [OnEvent<Customer.ReminderSet>]
+            public static CloseOpenOrder Remind(Customer.ReminderSet e, RecordedEvent recorded) => new((Id<Order>)recorded.StreamId);
+
+            public Result Execute(Order order, ChangeContext context) => order.Close();
+        }
+        """;
+
     public const string Jobs = GeneratorTestHost.Usings + """
         namespace Shop;
 

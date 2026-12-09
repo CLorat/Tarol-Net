@@ -879,3 +879,23 @@ history up to `version`; `None` for a missing stream, another tenant or a versio
 interface rather than a member of `IAggregateReader`, so readers implemented outside Tarol keep compiling. Used by
 publications that map the sender's state ([messaging.md](messaging.md) §31); tested by the shared store contract against
 both stores **[verified]**. No schema change.
+
+## 30. The users directory (S-15, ThermoSphere, 2026-12-08)
+
+**New** `IUserNames` (`Record`, `Find`, `Forget`), `UserName(Id, Name)`, `UserNames` (`MaxIdLength` 255, `MaxNameLength` 200,
+`Validate`, `Key`) and `InMemoryUserNames` in `Tarol.Persistence`; `NpgsqlUserNames` and `NpgsqlAggregateStore.Users` in
+`Tarol.Persistence.Npgsql`. `UseInMemoryStore` registers an `InMemoryUserNames` as `IUserNames` and `UseNpgsqlStore` the store's
+`Users`, each with `TryAdd` (an application's own registration wins). The HTTP side (recording from the claims, `GET /users`)
+is in [client-contract.md](client-contract.md) §37.
+
+**Schema version 6** (compatible from 1, additive): `CREATE TABLE IF NOT EXISTS <schema>.user_names (tenant uuid, id text,
+name text, updated_at timestamptz, PRIMARY KEY (tenant, id))`. `NpgsqlSchema.Version` is 6 (was 5). Upgrade: `EnsureSchema`
+in `SchemaMode.Upgrade` adds the table; an application in `SchemaMode.VerifyOnly` refuses to start until a migration tool
+ran `NpgsqlSchema.UpgradeScript(schema, from: 5)`. Code of version 5 keeps running on a version 6 schema. A write that
+does not change the name changes no row (`ON CONFLICT … WHERE name IS DISTINCT FROM excluded.name`).
+
+Not covered: a tenant's erasure (`EraseTenant`) and a subject's erasure do not remove `user_names` rows (a user id is not a
+subject id); an application calls `Forget(tenant, id, ct)` when it erases a person.
+
+Tests: `UserNamesContract` (tests/Persistence/Shared) against the in-memory directory, the PostgreSQL store and an upgraded
+version 1 schema; the step counts of `DataProtectionTests` (11 → 12, 8 → 9 steps run) **[verified]**.

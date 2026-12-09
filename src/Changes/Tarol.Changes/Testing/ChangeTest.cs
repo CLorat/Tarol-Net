@@ -47,7 +47,7 @@ public sealed class ChangeTest
             Lookups = options.Lookups ?? new StoreLookups(),
             Reactions = options.Reactions,
         });
-        Pipeline = new ChangePipeline(Store, _clock, options.Authorization);
+        Pipeline = new ChangePipeline(Store, _clock, options.Authorization) { Services = options.Services };
     }
 
     /// <summary>The store the changes run against (inspect <see cref="InMemoryAggregateStore.Recorded"/>, define lookups).</summary>
@@ -302,4 +302,11 @@ public sealed record ChangeTestOptions
 
     /// <summary>A resource permission to run (step 10); <see langword="null"/> = none (then a principal is a set-up error).</summary>
     public IChangeAuthorization? Authorization { get; init; }
+
+    /// <summary>
+    /// The services a reading reaction's reader is created from (N-8, <see cref="ChangePipeline.Services"/>), e.g. a container with
+    /// <c>IReadModels</c> and <c>IProjectionPositions</c> for <c>QueryRows</c>; <see langword="null"/> = none (a reading reaction
+    /// then throws <see cref="InvalidOperationException"/>).
+    /// </summary>
+    public IServiceProvider? Services { get; init; }
 }

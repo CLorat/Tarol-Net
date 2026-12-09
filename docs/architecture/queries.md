@@ -216,7 +216,9 @@ when it appears): that would be a later step on top of (a), not instead of it.
 Limits of (a), stated: every finding of a request is read before sorting (bounded by `FindingRegistry.MaxFindings`,
 10,000; then 400 `Findings.TooMany`); the cursor is an offset into that sorted list bound to the filters and the day; a
 condition must split into a clock-free `bool` and ranges on today (Tarol-Language refuses what does not, e.g. `today`
-inside `or`). Reverse questions ("no active link targets it") need the rows that reference a row: Tarol-Net 07 (rollup
+inside `or`). Since a finding is not stored, the UI hears of one through the rows it reads: `FindingsChanged` is pushed when a
+projection a rule reads wrote rows (messaging.md §10.2); a finding that only the clock changes still needs the client's timer.
+Reverse questions ("no active link targets it") need the rows that reference a row: Tarol-Net 07 (rollup
 columns); until then the language refuses them.
 
 ## New insights
@@ -246,5 +248,6 @@ no row rules on lists; QR-7 two new packages and the endpoints in `Tarol.Changes
 * A stream-type filter on `IEventFeed.ReadAll` (a projection reads every event today; the feed alone does 366k events/s,
   so not needed yet; it would need an index `(type, tx_id, position)` written by every commit).
 * Range filters (`endsAt >= …`) and full-text search: later, if a scenario asks; equality and sorts cover ArtFlow.
-* Pushing read-model changes to the UI (messaging.md §10): the host could publish after its batch; step 13 or later.
+* Pushing read-model changes to the UI (messaging.md §10): a host tells its `IProjectionObserver`s after a batch that changed
+  rows; the findings use it (messaging.md §10.2). A general "list changed" topic per projection is not built.
 * Lag metrics per projection and the drop of old versions: step 15. Designed in step 15: [operations.md](operations.md) (O-1: `tarol.projections.lag`; O-5: `DropVersion` explicit with `lock_timeout`; O-8: one runner per version).

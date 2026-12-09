@@ -1,1 +1,11 @@
 #nullable enable
+Tarol.Messaging.SignalR.FindingsChanged
+Tarol.Messaging.SignalR.FindingsChanged.<Clone>$() -> Tarol.Messaging.SignalR.FindingsChanged!
+Tarol.Messaging.SignalR.FindingsChanged.Equals(Tarol.Messaging.SignalR.FindingsChanged? other) -> bool
+Tarol.Messaging.SignalR.FindingsChanged.FindingsChanged() -> void
+Tarol.Messaging.SignalR.UiEventsBuilder.FindingsChanged(string! name = "findings-changed", System.TimeSpan? every = null) -> Tarol.Messaging.SignalR.UiEventsBuilder!
+override Tarol.Messaging.SignalR.FindingsChanged.Equals(object? obj) -> bool
+override Tarol.Messaging.SignalR.FindingsChanged.GetHashCode() -> int
+override Tarol.Messaging.SignalR.FindingsChanged.ToString() -> string!
+static Tarol.Messaging.SignalR.FindingsChanged.operator !=(Tarol.Messaging.SignalR.FindingsChanged? left, Tarol.Messaging.SignalR.FindingsChanged? right) -> bool
+static Tarol.Messaging.SignalR.FindingsChanged.operator ==(Tarol.Messaging.SignalR.FindingsChanged? left, Tarol.Messaging.SignalR.FindingsChanged? right) -> bool

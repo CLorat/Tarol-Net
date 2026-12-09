@@ -3,8 +3,9 @@ name: tarol-reactions
 description: >-
   Use when a Tarol change should run because an event committed (a reaction, a saga step, a timeout) or on a schedule:
   [OnEvent<T>] factories (Name, DueAt), the generated GeneratedReactions.Set, ReactionSet (Combine, Run), [Scheduled] factories
-  (JobOccurrence, GeneratedJobs.Set, JobSet), and fixing TCHG006-TCHG012. Do not write an event handler class, a
-  BackgroundService or a polling loop, and do not answer a late or repeated event with a Conflict.
+  (JobOccurrence, GeneratedJobs.Set, JobSet), one change per query row (IReactionReader, QueryRows), and fixing
+  TCHG006-TCHG012. Do not write an event handler class, a BackgroundService or a polling loop, and do not answer a late or
+  repeated event with a Conflict.
 ---
 # Reactions and scheduled changes (Tarol.Changes)
 
@@ -29,15 +30,22 @@ in the commit's transaction, a worker (`Tarol.Sagas`, skill `tarol-sagas`; jobs:
    retried like a `NotFound`. The factory may return `IEnumerable<X>` (a list, an array): one change per element, in order, each
    keyed (reaction, event id, element target; a creation by position): a retried row replays the elements that committed. Two
    elements with one target share a key: the second replays.
-3. **A recurring change is a scheduled factory**: `[Scheduled("0 2 * * *", TimeZone = "Europe/Vienna")] public static X
+3. **One change per row of a query** (N-8): take a reader last and return `IAsyncEnumerable<X>`: `From(TEvent e, RecordedEvent
+   recorded, QueryRows rows) => rows.Rows<AssetRow>([new ColumnFilter("type", recorded.StreamId)]).Select(…)` (`Tarol.Queries`,
+   needs `UseInMemoryReadModels`/`UseNpgsqlReadModels` and the projection in the worker's process). It reads the event's tenant
+   after the projection has handled the event; a projection that is late (`QueryRowsOptions.Wait`, 30 s) throws
+   `TimeoutException` and the row is retried. Each element is keyed by its target; X must be an `IChange<T>`, not a creation.
+   A reader is any class `IReactionReader<TSelf>` with `static TSelf Create(IServiceProvider, PositionedEvent)`.
+4. **A recurring change is a scheduled factory**: `[Scheduled("0 2 * * *", TimeZone = "Europe/Vienna")] public static X
    From(JobOccurrence o) => new(…);` (static, returns the change, one `JobOccurrence`; TCHG009; 5-field Unix cron, TCHG010).
    `GeneratedJobs.Set` goes to `AddJobs` (`Tarol.Jobs`, skill `tarol-jobs`). It runs as `Actor.System("Jobs." + name)` in a
    new conversation, keyed (tenant, `job:<name>`, occurrence). `o.At` is UTC whole seconds; use `o.Local` for the zone's day.
    `Name =` pins the stored name (TCHG011 for duplicates), `Missed =` and `PerTenant =` as in `tarol-jobs`.
-4. **Effects are not reactions**: a call to the outside (mail, push, HTTP) is an `IEffect<TEvent>` of `Tarol.Messaging` (skill
+5. **Effects are not reactions**: a call to the outside (mail, push, HTTP) is an `IEffect<TEvent>` of `Tarol.Messaging` (skill
    `tarol-messaging`), also with a due time; a reaction only changes an aggregate.
-5. **Tests**: `ChangeTest.At(now, new ChangeTestOptions { Reactions = GeneratedReactions.Set, RunReactions = true })` runs the
-   reactions a change causes (`outcome.Reactions`); `GeneratedReactions.Set.Run(pipeline, name, recorded, ct)` runs one by hand.
+6. **Tests**: `ChangeTest.At(now, new ChangeTestOptions { Reactions = GeneratedReactions.Set, RunReactions = true })` runs the
+   reactions a change causes (`outcome.Reactions`); `GeneratedReactions.Set.Run(pipeline, name, recorded, ct)` runs one by hand. A reading reaction needs
+   `ChangeTestOptions.Services` (a container with the read stores); `Run` without a position reads the rows as they are.
 
 ## Example
 
@@ -67,10 +75,13 @@ var again = await GeneratedReactions.Set.Run(test.Pipeline, "MarkPayoutDue", won
 | two changes with one reaction name, two factories of one change for one event | TCHG007 |
 | `DueAt = nameof(Settlement.DeadlineSet.DueAt)` in a change with a member `Settlement` | CS1061 (binds to the member): qualify the type |
 | `Error.Conflict` for an event that arrives late or twice | retried, then a dead letter; return `Result.Success()` |
+| a reader without `IAsyncEnumerable<X>`, `IAsyncEnumerable<X>` without a reader, a creation that reads | TCHG006 |
+| a reading reaction run on a pipeline without services (`new ChangePipeline(…)`, `ChangeTest` without `Services`) | `InvalidOperationException` "…ChangePipeline.Services…" |
 | `[Scheduled]` factory with no or another parameter than `JobOccurrence` | TCHG009 |
 | `[Scheduled("0 0 2 * * *")]` (seconds), `L`, `W`, `#`, `?` | TCHG010 |
 | `DateTime.Now` or `o.At.Day` for "today" in a zone | `o.Local` (`At` is UTC) |
 
 ## AOT
 
-`GeneratedReactions` and `GeneratedJobs` are generated `switch`es over static arrays; no reflection.
+`GeneratedReactions` and `GeneratedJobs` are generated `switch`es over static arrays; no reflection. A reader is created through
+its static abstract `Create`, not by the container.

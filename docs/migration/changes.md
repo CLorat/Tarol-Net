@@ -710,6 +710,97 @@ is loaded and a miss is 422 `X.NotFound` unless `Optional = true`. The OpenAPI d
   that must exist when given" → `[Read] Option<Id<Customer>> Customer` and `context.TryRead(out Customer? c)`, not a
   hand-written load and not `[Read(Optional = true)] Id<Customer>`.
 
+## 20. N-8: one change per row of a query (reading reactions, 2026-12-08)
+
+Asked by Tarol-Language (`docs/framework-changes.md` there, N-8, the half that was open). ThermoSphere needs "a policy added to
+an asset type applies to each asset of the type": a reaction to one event whose changes come from a projection's rows. Before,
+a factory saw only the event, so the model could not say it and a host had to write a job or a hand-written worker.
+
+**Shape.** An `[OnEvent<T>]` factory that takes a **reader** last and returns `IAsyncEnumerable<X>`:
+
+```csharp
+[OnEvent<AssetType.PolicyAdded>]
+public static IAsyncEnumerable<ApplyPolicy> From(AssetType.PolicyAdded e, RecordedEvent recorded, QueryRows rows)
+    => rows.Rows<AssetRow>([new ColumnFilter("type", recorded.StreamId)]).Select(a => new ApplyPolicy((Id<Asset>)a.Id, e.Policy));
+```
+
+A reader is a class that implements `IReactionReader<TSelf>` (`Tarol.Persistence`): its static abstract
+`Create(IServiceProvider, PositionedEvent)` makes it for one outbox row. The generator recognises it by the interface and calls
+`ReactionSet.Reader<T>(pipeline, reaction, positioned)`, which calls `T.Create(pipeline.Services, positioned)`: no reflection, no
+container activation, AOT-safe. `Tarol.Queries.QueryRows` is the reader the framework ships.
+
+**`QueryRows.Rows<TRow>(where)`:**
+- waits until the projection has handled the event (`IProjectionPositions.WaitFor<TRow>(event position, QueryRowsOptions.Wait)`,
+  default 30 s), so every row a commit before the event wrote is read. On a timeout it throws `TimeoutException`; the worker
+  retries the row like any exception (and buries it after `MaxAttempts`).
+- reads the event's tenant only (the query's tenant is forced), in the id order, page by page (`ListQuery.MaxLimit`, cursor
+  `After`); the factory's query adds filters, sets and ranges; the reader sets tenant, sort, cursor, offset, limit and count.
+- at `GlobalPosition.Start` (`ReactionSet.Run` without a position, e.g. a test) it reads the rows as they are.
+
+**Keys.** Each element runs with the key (tenant, `reaction:<name>`, event id `:` target), as the `IEnumerable<X>` fan-out
+(TN-47): a retried row replays the elements that committed and runs the rest, even when the rows changed in between. Two rows
+yielding one target share a key: the second replays. A creation cannot read (TCHG006): its element key would be its position,
+which moves when the rows change.
+
+**Public API additions** (`eng/public-api.py update`):
+- `Tarol.Persistence`: `IReactionReader<TSelf>` with `static abstract TSelf Create(IServiceProvider services, PositionedEvent positioned)`.
+- `Tarol.Changes`:
+  - `ChangePipeline.Services { get; init; }` (`IServiceProvider?`), set by `AddTarol`.
+  - `ChangeTestOptions.Services { get; init; }`, passed to the test's pipeline.
+  - `delegate PositionedReactionRunner(ChangePipeline, string reaction, PositionedEvent, CancellationToken)` and a second
+    `ReactionSet` constructor taking it (`[EditorBrowsable(Never)]`, generated code).
+  - `ReactionSet.RunPositioned(pipeline, reaction, positioned, ct = default)` (overrides the `IOutboxRowHandler` default member).
+  - `static ReactionSet.Reader<TReader>(pipeline, reaction, positioned)` (`[EditorBrowsable(Never)]`), throws
+    `InvalidOperationException` naming `ChangePipeline.Services` on a pipeline without services.
+  - `static ReactionSet.EachAsync<TChange>(IAsyncEnumerable<TChange?>?, Func<TChange, int, ValueTask<Result<ChangeOutcome>>>, ct = default)`.
+- `Tarol.Queries`: `QueryRows` (constructor `(IReadModels, IProjectionPositions, Option<Id<ITenant>> tenant, GlobalPosition
+  position, TimeSpan wait)`, `Tenant`, `Position`, `static Create`, `Rows<TRow>(Func<ListQuery, ListQuery>? where = null, ct)`,
+  `Rows<TRow>(IReadOnlyList<ColumnFilter> filters, ct)`) and `QueryRowsOptions { TimeSpan Wait }` (register one as a singleton to
+  change the wait).
+
+**Behaviour changes.**
+- `ReactionSet` keeps its runners positioned; the old constructor wraps a `ReactionRunner`. `ReactionSet.Run(pipeline, reaction,
+  recorded)` now calls `RunPositioned` with `GlobalPosition.Start` and an empty stream type. For a set without a reading reaction
+  nothing changes, and the reaction worker already called `RunPositioned` (§16): a set now forwards the position instead of
+  dropping it.
+- The generator emits `React(pipeline, reaction, PositionedEvent positioned, ct)` and the positioned constructor **only** for an
+  assembly with a reading reaction; every other assembly's `GeneratedReactions` is byte-for-byte as before (the existing
+  snapshots are unchanged).
+- TCHG006 (same id, same severity) has three new messages: "a factory that reads (X) must return IAsyncEnumerable<C> (one run per
+  row it reads)", "a factory that returns IAsyncEnumerable<C> reads: take a reader (an IReactionReader<T> such as
+  Tarol.Queries.QueryRows) as the last parameter", "C is a creation: a factory that reads cannot create (…)". The returns message
+  adds ", or, with a reader, IAsyncEnumerable<C>", the parameters message ", and a reader last when the factory reads".
+- `ReactionTest` (`Tarol.Sagas`) builds its pipeline without services: a reading reaction there throws the
+  `InvalidOperationException` above. Use `ChangeTest` with `ChangeTestOptions.Services` or the worker.
+
+**Not done.** The Tarol language cannot say it yet (Tarol-Language's N-8 entry); a reader for other sources than projections is
+possible (any `IReactionReader<TSelf>`) but none is shipped. A row's reads are not snapshotted: a retry reads the rows again.
+
+**Tests.**
+- Generator: snapshot `reading-reactions` (a custom reader, with and without `RecordedEvent`, an `internal` factory with
+  `Name`, and a plain reaction in the same assembly that runs through the positioned runner); it compiles without warnings.
+  `DiagnosticTests`: a reader without `IAsyncEnumerable`, `IAsyncEnumerable` without a reader, a reader not last, a creation
+  that reads (TCHG006 with each message). 98 tests pass **[verified]**.
+- Runtime, `tests/Sagas/Tarol.Sagas.Tests/ReadingReactionTests.cs` with `AddTarol`, the in-memory store and read models, the
+  projection host and the reaction worker:
+  - `A_policy_added_to_a_type_is_applied_to_each_asset_of_the_type_across_pages`: 205 assets (two pages), the policy
+    committed right after them, each asset of the type gets it once, the other type's none, run as `Reactions.ApplyPolicy`.
+  - `A_projection_that_has_not_reached_the_event_fails_the_row_which_is_retried_until_it_has`: without the projection host
+    nothing runs and the row stays pending; started, every asset gets the policy.
+  - `Run_without_a_position_reads_the_rows_as_they_are_and_a_pipeline_without_services_refuses`.
+  - `ChangeTest_runs_a_reading_reaction_with_the_services_it_is_given`.
+  41 Sagas tests pass, three runs in a row **[verified]**.
+- AOT: `Tarol.Sagas.AotSmoke` runs a reading reaction over `QueryRows` and `InMemoryReadModels` with a hand-written
+  `IServiceProvider`; published with Native AOT, 0 IL warnings, all checks pass **[verified]**.
+
+**Skill.** `tarol-reactions` rule 3 and two rows of common mistakes; `tarol-queries` rule 9 points to it. Checklist:
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| "When a policy is added to an asset type, apply it to each asset of the type" | `[OnEvent<AssetType.PolicyAdded>] static IAsyncEnumerable<ApplyPolicy> From(e, recorded, QueryRows rows) => rows.Rows<AssetRow>([new ColumnFilter("type", recorded.StreamId)]).Select(…)`; `UseInMemoryReadModels`/`UseNpgsqlReadModels` and the projection in the worker | an `IJob` or a `BackgroundService` that polls; reading the store in `Execute`; a creation per row (TCHG006); a tenant set in the query (the reader forces the event's) |
+| "Test it" | `ChangeTest` with `Reactions`, `RunReactions = true` and `Services` (a container with the read stores) | `ReactionTest` (no services: `InvalidOperationException`) |
+| "The projection is slow to catch up after a deploy" | `services.AddSingleton(new QueryRowsOptions { Wait = … })`; the row is retried with backoff | catching `TimeoutException` in the factory |
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

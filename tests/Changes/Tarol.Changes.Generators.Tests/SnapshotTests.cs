@@ -42,6 +42,14 @@ public sealed class SnapshotTests
         => string.Join("\n", GeneratorTestHost.Diagnose(Sources.Reactions).Select(d => d.ToString())).ShouldBeEmpty();
 
     [Fact]
+    public void Reading_reactions_get_a_positioned_runner_and_their_reader()
+        => Snapshot.Match("reading-reactions", GeneratorTestHost.Run(GeneratorTestHost.Compile(GeneratorTestHost.Domain, Sources.ReadingReactions)));
+
+    [Fact]
+    public void The_generated_reading_reactions_compile_without_warnings()
+        => string.Join("\n", GeneratorTestHost.Diagnose(Sources.ReadingReactions).Select(d => d.ToString())).ShouldBeEmpty();
+
+    [Fact]
     public void An_assembly_without_reactions_gets_no_reaction_set()
         => GeneratorTestHost.Run(GeneratorTestHost.Compile(GeneratorTestHost.Domain, Sources.Changes)).GetRunResult().GeneratedTrees
             .ShouldNotContain(t => t.FilePath.EndsWith("GeneratedReactions.g.cs", StringComparison.Ordinal));

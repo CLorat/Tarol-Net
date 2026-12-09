@@ -76,6 +76,12 @@ app.MapChanges();
 * **`GET /me`** (opt-in, `app.MapTarolMe()`): `{subject, actor: {kind, id}, tenant, roles}` of an authenticated caller by the
   entries' own rules (actor rule, tenant claim and mapping, role claims), so a UI shows role-dependent actions without
   decoding the identity provider's token.
+* **`GET /users`** (opt-in, S-15; `AddUserNames()`, `app.UseTarolUserNames()` after `UseAuthentication`, `app.MapTarolUsers()`):
+  the display names of user ids, `GET /users?id=a&id=b` → `{ "items": [ { "id", "name" } ] }` in the order asked, unknown ids
+  left out, the caller's tenant only, authenticated callers only, at most 100 ids (operationId `TarolUsers`,
+  `x-tarol-kind: me`). Names are recorded from the signed-in user's `name` (else `preferred_username`) claim, once per user
+  and process and again when it changes, into the store's `IUserNames` (PostgreSQL: table `user_names`). Skill
+  `tarol-user-names`.
 * **Request id**: every answer of an entry, a list, search and the admin entry carries `Tarol-Request-Id` (the trace id of the
   request's activity, else `HttpContext.TraceIdentifier`), and every problem `traceId` with the same value: what a user quotes
   when reporting an error, and what the traces are found by.

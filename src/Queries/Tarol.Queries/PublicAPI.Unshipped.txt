@@ -1,1 +1,38 @@
 #nullable enable
+Tarol.Queries.IProjectionObserver
+Tarol.Queries.IProjectionObserver.Written(Tarol.Queries.ProjectionWritten! written) -> void
+Tarol.Queries.ProjectionHost.Observers.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.IProjectionObserver!>!
+Tarol.Queries.ProjectionHost.Observers.init -> void
+Tarol.Queries.ProjectionWritten
+Tarol.Queries.ProjectionWritten.<Clone>$() -> Tarol.Queries.ProjectionWritten!
+Tarol.Queries.ProjectionWritten.Deconstruct(out string! Projection, out int Version, out System.Collections.Generic.IReadOnlyCollection<System.Guid>! Tenants, out Tarol.Persistence.GlobalPosition Position, out Tarol.Queries.ProjectionState State) -> void
+Tarol.Queries.ProjectionWritten.Equals(Tarol.Queries.ProjectionWritten? other) -> bool
+Tarol.Queries.ProjectionWritten.Position.get -> Tarol.Persistence.GlobalPosition
+Tarol.Queries.ProjectionWritten.Position.init -> void
+Tarol.Queries.ProjectionWritten.Projection.get -> string!
+Tarol.Queries.ProjectionWritten.Projection.init -> void
+Tarol.Queries.ProjectionWritten.ProjectionWritten(string! Projection, int Version, System.Collections.Generic.IReadOnlyCollection<System.Guid>! Tenants, Tarol.Persistence.GlobalPosition Position, Tarol.Queries.ProjectionState State) -> void
+Tarol.Queries.ProjectionWritten.State.get -> Tarol.Queries.ProjectionState
+Tarol.Queries.ProjectionWritten.State.init -> void
+Tarol.Queries.ProjectionWritten.Tenants.get -> System.Collections.Generic.IReadOnlyCollection<System.Guid>!
+Tarol.Queries.ProjectionWritten.Tenants.init -> void
+Tarol.Queries.ProjectionWritten.Version.get -> int
+Tarol.Queries.ProjectionWritten.Version.init -> void
+Tarol.Queries.QueryRows
+Tarol.Queries.QueryRows.Position.get -> Tarol.Persistence.GlobalPosition
+Tarol.Queries.QueryRows.QueryRows(Tarol.Queries.IReadModels! readModels, Tarol.Queries.IProjectionPositions! positions, Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, Tarol.Persistence.GlobalPosition position, System.TimeSpan wait) -> void
+Tarol.Queries.QueryRows.Rows<TRow>(System.Collections.Generic.IReadOnlyList<Tarol.Queries.ColumnFilter>! filters, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<TRow!>!
+Tarol.Queries.QueryRows.Rows<TRow>(System.Func<Tarol.Queries.ListQuery!, Tarol.Queries.ListQuery!>? where = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<TRow!>!
+Tarol.Queries.QueryRows.Tenant.get -> Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>>
+Tarol.Queries.QueryRowsOptions
+Tarol.Queries.QueryRowsOptions.QueryRowsOptions() -> void
+Tarol.Queries.QueryRowsOptions.Wait.get -> System.TimeSpan
+Tarol.Queries.QueryRowsOptions.Wait.set -> void
+abstract Tarol.Queries.FindingRule.Reads.get -> System.Collections.Generic.IReadOnlyList<string!>!
+override Tarol.Queries.FindingRule<TRow, TAggregate>.Reads.get -> System.Collections.Generic.IReadOnlyList<string!>!
+override Tarol.Queries.ProjectionWritten.Equals(object? obj) -> bool
+override Tarol.Queries.ProjectionWritten.GetHashCode() -> int
+override Tarol.Queries.ProjectionWritten.ToString() -> string!
+static Tarol.Queries.ProjectionWritten.operator !=(Tarol.Queries.ProjectionWritten? left, Tarol.Queries.ProjectionWritten? right) -> bool
+static Tarol.Queries.ProjectionWritten.operator ==(Tarol.Queries.ProjectionWritten? left, Tarol.Queries.ProjectionWritten? right) -> bool
+static Tarol.Queries.QueryRows.Create(System.IServiceProvider! services, Tarol.Persistence.PositionedEvent! positioned) -> Tarol.Queries.QueryRows!

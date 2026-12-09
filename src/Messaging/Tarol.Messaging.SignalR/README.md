@@ -99,6 +99,27 @@ await events.Publish(new SessionChanged(sessionId, revision, author, changed), k
 * **Not here**: durable delivery or replay of missed events (re-read over HTTP after a
   reconnect), a backplane for several processes.
 
+## Findings changed
+
+Findings (`GET /findings`, `Tarol.Queries`) are read, never stored; with this a browser hears of a new one as soon as the
+projection row it reads has the write:
+
+```csharp
+builder.Services.AddUiEvents("artflow", AppJson.Default, e =>
+{
+    e.FindingsChanged();                                   // artflow.findings-changed (FindingsChanged, an empty record)
+    e.Rules.Subscribe("artflow.findings-changed");
+});
+```
+
+* When a projection that a registered finding reads (`FindingRule.Reads`) wrote rows in this process, the subscribers of each
+  tenant whose rows changed get one message: the first at once, the rest of a burst as one at the end of the interval
+  (`every`, default 1 s), with `position` for `Tarol-Read-After`. No row data: the client re-reads the findings, which
+  checks what the caller may see.
+* A finding that changes with the clock alone (`today`, `now`) has no write and no message: keep a timer in the client, or
+  publish `FindingsChanged` from a job (`IUiEvents.Publish(new FindingsChanged(), tenant: …)`).
+* Per process: host the hub where the projections run (`AddProjections`), or the clients of other nodes keep their timer.
+
 ## Topics in the OpenAPI document (`x-tarol-topics`)
 
 With `Microsoft.AspNetCore.OpenApi` and the generated `AddOpenApi(o => o.AddTarolEndpoints())` of `Tarol.Changes.AspNetCore`,

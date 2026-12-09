@@ -50,3 +50,9 @@ public sealed class InMemoryUniqueClaimsContractTests : UniqueClaimsContract
 
     protected override Task<IAggregateStore> CreateIsolatedStore(TimeProvider time) => Task.FromResult(CreateStore(time));
 }
+
+/// <summary>The users directory in the process (S-15).</summary>
+public sealed class InMemoryUserNamesContractTests : UserNamesContract
+{
+    protected override Task<IUserNames> Create() => Task.FromResult<IUserNames>(new InMemoryUserNames());
+}

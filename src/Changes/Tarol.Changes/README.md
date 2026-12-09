@@ -101,6 +101,18 @@ The store writes one outbox row per (event, reaction) in the event's commit; the
 `GeneratedReactions.Set.Run(pipeline, row.Reaction, row.Event)`. A reaction is effect-once by its key; answer late or
 repeated events with `Result.Success()` (a Conflict is retried, then dead-lettered). See docs/architecture/sagas.md.
 
+**Reading reactions** (N-8): a factory that takes a reader last (a class implementing `IReactionReader<TSelf>`, such as
+`Tarol.Queries.QueryRows`) returns `IAsyncEnumerable<X>`: one change per row it reads, each keyed (reaction, event id, target).
+
+```csharp
+[OnEvent<AssetType.PolicyAdded>]
+public static IAsyncEnumerable<ApplyPolicy> From(AssetType.PolicyAdded e, RecordedEvent recorded, QueryRows rows)
+    => rows.Rows<AssetRow>([new ColumnFilter("type", recorded.StreamId)]).Select(a => new ApplyPolicy((Id<Asset>)a.Id, e.Policy));
+```
+
+The generator calls the reader's static `Create(services, positioned)` (no reflection) with `ChangePipeline.Services`, which
+`AddTarol` sets; a reading reaction cannot be a creation (TCHG006). In a `ChangeTest`, pass `ChangeTestOptions.Services`.
+
 ## Scheduled changes
 
 ```csharp
@@ -138,7 +150,7 @@ literal is TCHG010. See docs/architecture/jobs.md.
 | TCHG003 | generic, file-local, or both `IChange<T>` and `ICreation<T>` |
 | TCHG004 | `[Read]` on something that is not an `Id<X>` of an aggregate, or on the own target |
 | TCHG005 (warning) | members with validation rules, but the change is not `IValidatable` |
-| TCHG006 | an `[OnEvent<T>]` factory that is not static, private, generic, not on a change, not returning it, or not `(T)` / `(T, RecordedEvent)` |
+| TCHG006 | an `[OnEvent<T>]` factory that is not static, private, generic, not on a change, not returning it, or not `(T)` / `(T, RecordedEvent)` (a reader last when it reads); a reader without `IAsyncEnumerable<X>` or the reverse; a creation that reads |
 | TCHG007 | a reaction name used twice, or one change with two factories for one event |
 | TCHG008 | `DueAt` names no `DateTimeOffset` property of the event |
 | TCHG009 | a `[Scheduled]` factory that is not static, private, generic, not on a change, not returning it, or not `(JobOccurrence)`; an empty `Name` or `TimeZone` |

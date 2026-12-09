@@ -4,7 +4,7 @@ description: >-
   Use when a Tarol application reports findings (a state the domain allows but that should not stay so: a component of a
   retired system, a certificate expiring in 30 days): FindingRule<TRow, TAggregate> over a projection row, FindingRegistry and
   AddFindings, FindingClock and today, RangeBound.Below/Above, IFindingScope<TAggregate>, MapTarolFindings (GET /findings) and
-  its OpenAPI list. Do not compute findings in the client, do not write a daily job that stores them, do not use a guard.
+  its OpenAPI list, and pushing "findings changed" to the UI (FindingsChanged, IProjectionObserver). Do not compute findings in the client, do not write a daily job that stores them, do not use a guard.
 ---
 # Findings (Tarol.Queries, Tarol.Changes.AspNetCore)
 
@@ -27,6 +27,13 @@ description: >-
    like any (`AddProjections(p => p.Add<CertificateFindingsRow>())`). `f.TimeZone` is the zone of `today` (default UTC).
 7. Access: a finding about `T` is listed only to a caller holding `Read<T>` (the role map). Row rules do not run on findings:
    register an `IFindingScope<T>` for "only my own" (`ListScope.Where("owner", sub)`), like `IListScope<TQuery>` for a list.
+
+8. **Tell the UI at once** (opt-in, `Tarol.Messaging.SignalR`): `services.AddUiEvents("<app>", AppJson.Default, e =>
+   { e.FindingsChanged(); e.Rules.Subscribe("<app>.findings-changed"); })` and `app.MapMessageHub()`. When a projection a rule
+   reads (`rule.Reads`: its row's and those it rolls up over) writes rows, each affected tenant's subscribers get an empty
+   message, at most once a second, with `position` for `Tarol-Read-After`; the client re-reads `GET /findings` (tarol-svelte
+   ScreenApp: `findings.live`). Only writes are told: a finding that **the clock alone** changes (`today`, `now`) needs the
+   client's timer still. Per process: the one that runs the projections must host the hub.
 
 ## Example
 
@@ -82,6 +89,8 @@ In code: `IFindings.List(new FindingsQuery(tenant, FindingClock.At(now, zone)) {
 | `"CertificateExpiring"` as a code | `ArgumentException`: kebab-case |
 | more than `MaxFindings` (10,000) findings in one request | 400 `Findings.TooMany` (field `code`): filter by code, severity, aggregate or id |
 | `MapTarolFindings()` without `AddFindings` | `InvalidOperationException` at startup |
+| the finding rows in a pushed message, or a job that stores findings to notify | data the caller may not read; wrong between runs. Push `FindingsChanged`, re-read |
+| dropping the client's timer once `FindingsChanged` is pushed | a finding that only `today`/`now` changes never shows |
 
 ## AOT
 

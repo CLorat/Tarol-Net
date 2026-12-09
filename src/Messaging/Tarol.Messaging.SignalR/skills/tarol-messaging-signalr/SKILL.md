@@ -6,7 +6,7 @@ description: >-
   (Subscribe, Unsubscribe, Publish, Group), ITopicAuthorizer, TopicRules, PushedMessage, SignalRJson, HubConnections,
   UiPushTopics (x-tarol-topics in the OpenAPI document), MessagePushClient (Connect, Start, Subscribe, Publish, Stop), and
   application events without an event store: AddUiEvents (Event, Keyed, Presence), IUiEvents.Publish,
-  ITopicKeyAuthorizer, SubscribeKey, UiPresence, AddUiTopics. Do not write your own hub, a typed hub, a backplane relay, or a client reconnect loop; do not
+  ITopicKeyAuthorizer, SubscribeKey, UiPresence, AddUiTopics, FindingsChanged. Do not write your own hub, a typed hub, a backplane relay, or a client reconnect loop; do not
   decompile or web-search.
 ---
 # Tarol.Messaging.SignalR
@@ -44,7 +44,10 @@ description: >-
    `TenantClaim = null` when the identity provider sends a `tenant` claim of its own meaning.
 12. **x-tarol-topics without generated entries**: `AddOpenApi(o => o.AddUiTopics())` (generated into the app when it references
    `Microsoft.AspNetCore.OpenApi`; in the assembly's namespace); add the records' context to `ConfigureHttpJsonOptions`.
-13. **Native AOT** needs `Microsoft.AspNetCore.SignalR.Hub.IsCustomAwaitableSupported=false` in the app
+13. **Findings changed**: `e.FindingsChanged()` pushes an empty `FindingsChanged` on `<app>.findings-changed` per tenant when a
+   projection a `FindingRule` reads wrote rows in this process (≤ 1/s per tenant, `position` for `Tarol-Read-After`); clients
+   re-read `/findings`. Clock-only findings send nothing: keep a timer (skill tarol-findings).
+14. **Native AOT** needs `Microsoft.AspNetCore.SignalR.Hub.IsCustomAwaitableSupported=false` in the app
    (`RuntimeHostConfigurationOption`).
 
 ## Example

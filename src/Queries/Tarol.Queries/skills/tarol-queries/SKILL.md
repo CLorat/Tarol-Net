@@ -41,6 +41,7 @@ description: >-
    inserted before the page. `Count = true` only when the UI shows a total.
 9. A decision (a change's `Execute`) never reads a projection: it lags the commit. Read-your-writes is opt-in:
    `IProjectionPositions.WaitFor<TRow>(position, timeout, ct)`.
+   A reaction that needs one change per row (a policy for each asset of a type) takes `QueryRows` (skill `tarol-reactions`).
 
 ## A column from another aggregate's row ([From], TQRY007)
 

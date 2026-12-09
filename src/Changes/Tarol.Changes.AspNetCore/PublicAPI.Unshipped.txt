@@ -1,1 +1,14 @@
 #nullable enable
+Tarol.Changes.AspNetCore.UserNameOptions
+Tarol.Changes.AspNetCore.UserNameOptions.MaxRemembered.get -> int
+Tarol.Changes.AspNetCore.UserNameOptions.MaxRemembered.set -> void
+Tarol.Changes.AspNetCore.UserNameOptions.NameClaims.get -> System.Collections.Generic.IList<string!>!
+Tarol.Changes.AspNetCore.UserNameOptions.RetryAfter.get -> System.TimeSpan
+Tarol.Changes.AspNetCore.UserNameOptions.RetryAfter.set -> void
+Tarol.Changes.AspNetCore.UserNameOptions.UserNameOptions() -> void
+Tarol.Changes.AspNetCore.UserNamesTarolBuilderExtensions
+Tarol.Changes.AspNetCore.UsersEndpoint
+const Tarol.Changes.AspNetCore.UsersEndpoint.MaxIds = 100 -> int
+static Tarol.Changes.AspNetCore.UserNamesTarolBuilderExtensions.AddUserNames(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Changes.AspNetCore.UserNameOptions!>? configure = null) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Changes.AspNetCore.UserNamesTarolBuilderExtensions.UseTarolUserNames(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app) -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
+static Tarol.Changes.AspNetCore.UsersEndpoint.MapTarolUsers(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern = "/users") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!

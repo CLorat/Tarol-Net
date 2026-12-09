@@ -209,6 +209,20 @@ public sealed partial class ChangeEndpoints
         return new Capture(device.Length == 0 ? null : device, captured);
     }
 
+    /// <summary>The actor and tenant of an authenticated caller by the edge's rules (S-15); <see langword="false"/> when the tenant claim is not a tenant.</summary>
+    internal bool TryCaller(ClaimsPrincipal user, out Actor actor, out Option<Id<ITenant>> tenant)
+    {
+        actor = ActorOf(user);
+        tenant = Option.None;
+        if (user.Identity?.IsAuthenticated == true && user.FindFirst(Options.TenantClaim)?.Value is { } claimed)
+        {
+            if (!TenantOf(claimed).TryGetValue(out Id<ITenant> parsed))
+                return false;
+            tenant = parsed;
+        }
+        return true;
+    }
+
     private Actor ActorOf(ClaimsPrincipal user)
     {
         if (user.Identity?.IsAuthenticated != true)
