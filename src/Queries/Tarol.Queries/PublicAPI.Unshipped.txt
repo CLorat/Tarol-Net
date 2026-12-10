@@ -1,1 +1,6 @@
 #nullable enable
+Tarol.Queries.ProjectionTest<TRow>.Services.get -> System.IServiceProvider!
+Tarol.Queries.QueryRows.Count<TRow>(System.Collections.Generic.IReadOnlyList<Tarol.Queries.ColumnFilter>! filters, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<long>>
+Tarol.Queries.QueryRows.Count<TRow>(System.Func<Tarol.Queries.ListQuery!, Tarol.Queries.ListQuery!>? where = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<long>>
+const Tarol.Queries.QueryRows.BuildingCode = "Projection.Building" -> string!
+static Tarol.Queries.QueryRows.Create(System.IServiceProvider! services, Tarol.Kernel.OperationContext! operation) -> Tarol.Queries.QueryRows!

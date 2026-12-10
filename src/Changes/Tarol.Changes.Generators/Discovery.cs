@@ -18,13 +18,13 @@ internal static class Discovery
 
     private static readonly SymbolDisplayFormat Qualified = SymbolDisplayFormat.FullyQualifiedFormat;
 
-    /// <summary>Cheap syntax filter: a type whose own base list names IChange/ICreation/ILoads.</summary>
+    /// <summary>Cheap syntax filter: a type whose own base list names IChange/ICreation/ILoads/IReads (N-37).</summary>
     public static bool IsCandidate(SyntaxNode node)
         => node is TypeDeclarationSyntax { BaseList: { } list } && list.Types.Any(static t => IsChangeName(t.Type));
 
     private static bool IsChangeName(TypeSyntax type) => type switch
     {
-        GenericNameSyntax g => g.Identifier.ValueText is "IChange" or "ICreation" or "ILoads",
+        GenericNameSyntax g => g.Identifier.ValueText is "IChange" or "ICreation" or "ILoads" or "IReads",
         QualifiedNameSyntax q => IsChangeName(q.Right),
         AliasQualifiedNameSyntax a => IsChangeName(a.Name),
         _ => false,

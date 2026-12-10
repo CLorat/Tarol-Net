@@ -147,6 +147,90 @@ public interface ILoadsWithData<T>
 }
 
 /// <summary>
+/// A <b>reading change</b> (N-37): before it decides, it reads with a reader other than the aggregate store, e.g. a count of
+/// a list's rows (<c>Tarol.Queries.QueryRows</c>). "A system is retired only when none of its components is active": the
+/// components are other aggregates, so the system cannot know them, but the list of components can count them. The pipeline
+/// loads the target as for any change, asks the permission and compares the expected version, then creates the reader
+/// (<see cref="IChangeReader{TSelf}.Create"/> over <c>ChangePipeline.Services</c>), calls <see cref="Read"/> and passes what it
+/// read to <see cref="Execute(T, TData, ChangeContext)"/>, which stays pure.
+/// </summary>
+/// <example>
+/// <code>
+/// public sealed partial record RetireSystem(Id&lt;SoftwareSystem&gt; Id) : IReads&lt;SoftwareSystem, QueryRows, long&gt;
+/// {
+///     public Id&lt;SoftwareSystem&gt; Target =&gt; Id;
+///
+///     public ValueTask&lt;Result&lt;long&gt;&gt; Read(QueryRows rows, SoftwareSystem system, ChangeContext context, CancellationToken ct)
+///         =&gt; rows.Count&lt;ComponentRow&gt;([new ColumnFilter("system", system.Id.Value), new ColumnFilter("active", true)], ct);
+///
+///     public Result Execute(SoftwareSystem system, long activeComponents, ChangeContext context) =&gt; system.Retire(activeComponents);
+/// }
+/// </code>
+/// </example>
+/// <remarks>
+/// What the reader reads is not part of the commit: a list lags its commits (a component created while the system is retired is
+/// not counted). Check the outcome where it matters, e.g. with a finding. A change cannot both read and load itself
+/// (<see cref="ILoads{T, TData}"/>); a creation cannot read.
+/// </remarks>
+/// <typeparam name="T">The aggregate.</typeparam>
+/// <typeparam name="TReader">The reader.</typeparam>
+/// <typeparam name="TData">What the change reads.</typeparam>
+public interface IReads<T, TReader, TData> : IChange<T>, IReadsWithData<T>
+    where T : AggregateRoot<T>, IAggregateRoot<T>
+    where TReader : class, IChangeReader<TReader>
+    where TData : notnull
+{
+    /// <summary>Reads what the decision needs, after the target was loaded and the permission granted.</summary>
+    /// <param name="reader">The reader of this run (the operation's tenant).</param>
+    /// <param name="aggregate">The loaded target.</param>
+    /// <param name="context">The operation, time and reads.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The data, or a refusal (e.g. 503 <c>Projection.Building</c>).</returns>
+    ValueTask<Result<TData>> Read(TReader reader, T aggregate, ChangeContext context, CancellationToken cancellationToken);
+
+    /// <summary>Decides: calls one behaviour of <paramref name="aggregate"/> with <paramref name="data"/>.</summary>
+    /// <param name="aggregate">The loaded target.</param>
+    /// <param name="data">What <see cref="Read"/> read.</param>
+    /// <param name="context">The operation, time and reads.</param>
+    /// <returns>Success or the refusal.</returns>
+    Result Execute(T aggregate, TData data, ChangeContext context);
+
+    Result IChange<T>.Execute(T aggregate, ChangeContext context)
+        => throw new InvalidOperationException($"{GetType().Name} reads before it decides: run it through ChangePipeline, which calls Execute(aggregate, data, context).");
+
+    async ValueTask<Result<Loaded<T, object?>>> IReadsWithData<T>.ReadWithData(IServiceProvider services, T aggregate, ChangeContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        var read = await Read(TReader.Create(services, context.Operation), aggregate, context, cancellationToken).ConfigureAwait(false);
+        return read.TryGetValue(out Violation? refused) ? refused : new Loaded<T, object?>(aggregate, read.GetValueOrThrow());
+    }
+
+    Result IReadsWithData<T>.ExecuteWithData(T aggregate, object? data, ChangeContext context) => Execute(aggregate, (TData)data!, context);
+}
+
+/// <summary>The pipeline's view of an <see cref="IReads{T, TReader, TData}"/> without its reader and data types (implemented by the interface itself).</summary>
+/// <typeparam name="T">The aggregate.</typeparam>
+[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+public interface IReadsWithData<T>
+    where T : AggregateRoot<T>, IAggregateRoot<T>
+{
+    /// <summary>Creates the reader and reads the boxed data.</summary>
+    /// <param name="services">The application's services.</param>
+    /// <param name="aggregate">The loaded target.</param>
+    /// <param name="context">The context.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The aggregate and the data, or a refusal.</returns>
+    ValueTask<Result<Loaded<T, object?>>> ReadWithData(IServiceProvider services, T aggregate, ChangeContext context, CancellationToken cancellationToken);
+
+    /// <summary>Decides with the boxed data.</summary>
+    /// <param name="aggregate">The aggregate.</param>
+    /// <param name="data">The data.</param>
+    /// <param name="context">The context.</param>
+    /// <returns>Success or the refusal.</returns>
+    Result ExecuteWithData(T aggregate, object? data, ChangeContext context);
+}
+
+/// <summary>
 /// An aggregate that a change may start when it does not exist yet (TN-42, Tatalu FB-F02.5-2, FB-F15.5-2: "load or start"
 /// repeated in every change): the first change of an <see cref="IOrStart{T}"/> kind starts it with <see cref="Start"/>, and a
 /// view of it before its first event shows the started state.

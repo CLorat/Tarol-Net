@@ -168,5 +168,20 @@ public sealed class ProjectionTest<TRow>
         return new Findings(registry, Models, new ProjectionPositions(Models, [.. Referenced, Host], _time));
     }
 
+    /// <summary>
+    /// The test's read stores as the services a reader is created from (N-37, N-8): <see cref="IReadModels"/> (<see cref="Models"/>)
+    /// and <see cref="IProjectionPositions"/> over this test's hosts, so <c>QueryRows</c> reads and counts the rows
+    /// <see cref="CatchUp"/> wrote. Pass it to <c>ChangeTest.WithServices</c> for a reading change over the change test's store.
+    /// </summary>
+    public IServiceProvider Services => _services ??= new ReadStoreServices(Models, new ProjectionPositions(Models, [.. Referenced, Host], _time));
+
+    private IServiceProvider? _services;
+
+    private sealed class ReadStoreServices(IReadModels models, IProjectionPositions positions) : IServiceProvider
+    {
+        public object? GetService(Type serviceType)
+            => serviceType == typeof(IReadModels) ? models : serviceType == typeof(IProjectionPositions) ? positions : null;
+    }
+
     private static Guid TenantOf(Option<Id<ITenant>> tenant) => tenant.TryGetValue(out Id<ITenant> id) ? id.Value : Guid.Empty;
 }

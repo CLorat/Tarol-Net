@@ -55,6 +55,15 @@ Check("policy", DeliveryPolicy.Classify(Tarol.Results.Error.Conflict("x")) == Ve
     Check("reading reaction: one change per row it reads", outcome.IsSuccess && outcome.GetValueOrThrow().Events == 1
         && (await memory.Load(open.Id, context, default)).GetValueOrThrow().Cancelled
         && !(await memory.Load(shipped.Id, context, default)).GetValueOrThrow().Cancelled);
+
+    // a reading change (N-37): the pipeline creates the reader through IChangeReader's static Create and passes the count
+    var refused = await reading.Run(new ArchiveOrder(shipped.Id), context);
+    _ = await readModels.Store<OrderRow>().Write(new ProjectionBatch<OrderRow>(
+        [new(new RowKey(Guid.Empty, open.Id.Value), 3, new OrderRow(open.Id.Value, true))], default, default, ProjectionState.Current), default);
+    var archived = await reading.Run(new ArchiveOrder(shipped.Id), context);
+    Check("reading change: refused while a row counts, committed once none does",
+        refused.TryGetValue(out Tarol.Results.Violation? why) && why is Tarol.Results.Error { Code: "Order.OthersUnshipped" }
+        && archived.IsSuccess && archived.GetValueOrThrow().Events == 1);
 }
 
 // the worker against PostgreSQL, through the hosted service: TAROL_PG=<connection string>

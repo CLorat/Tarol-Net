@@ -6,6 +6,19 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `Tarol.Changes`, `Tarol.Persistence`, `Tarol.Queries`: reading changes, a change that reads before it decides (N-37, asked by
+  Tarol-Language for Tarol Atlas: "a system is retired only when none of its components is active"). A change implements
+  `IReads<T, TReader, TData>`: after the target is loaded, the permission granted and the expected version compared, the pipeline
+  creates the reader (`IChangeReader<TSelf>.Create(services, operation)`, `ChangePipeline.Services`), calls `Read(reader,
+  aggregate, context, ct)` and passes the data to `Execute(aggregate, data, context)`. `QueryRows` is a change reader of the
+  operation's tenant; `QueryRows.Count<TRow>(filters)` counts a projection's rows and answers 503 `Projection.Building` while
+  the projection builds (listed in the change's `x-tarol-errors`). A pipeline without services throws
+  `InvalidOperationException`; a change that both loads and reads too. In tests, `ProjectionTest<TRow>.Services` and
+  `ChangeTest.WithServices(…)` let a change test count the rows a projection test over its store wrote. Upgrade: additive
+  ([docs/migration/changes.md](docs/migration/changes.md) §21).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
