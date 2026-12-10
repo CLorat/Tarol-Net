@@ -1,2 +1,1 @@
 #nullable enable
-static Tarol.Search.SearchDocuments.TextOf<T>(System.Collections.Generic.IEnumerable<T>? values) -> string?
