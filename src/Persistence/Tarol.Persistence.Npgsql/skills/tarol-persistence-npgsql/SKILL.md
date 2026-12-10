@@ -21,7 +21,7 @@ description: >-
    needs `[JsonSerializable]` in the context. The stored state uses the codec's options unless
    `NpgsqlStoreOptions.StateOptions` says otherwise.
 3. **One `StoreLookups`** for production and the in-memory store of your tests (`InMemoryStoreOptions.Lookups`).
-4. **Schema** (versioned, `NpgsqlSchema.Version` = 2): `await store.EnsureSchema(ct)` at startup (`UseNpgsqlStore` does it).
+4. **Schema** (versioned, `NpgsqlSchema.Version` = 2): `await store.EnsureSchema(ct)` at startup (`UseNpgsqlStore` does it, before every other hosted service, whatever their registration order).
    One process upgrades under a polled advisory lock, the others wait; each step has a `lock_timeout` (`SchemaLockTimeout`,
    2 s) and retries. A newer schema is accepted while its `compatible_from` ≤ 2 (rolling deploys). With a migration tool:
    run `NpgsqlSchema.UpgradeScript(schema, from)` (0 = empty database; the `CONCURRENTLY` statements outside a transaction)

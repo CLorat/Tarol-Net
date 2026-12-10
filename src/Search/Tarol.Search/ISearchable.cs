@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using Tarol.Primitives;
 
@@ -133,6 +134,23 @@ public static class SearchDocuments
     /// <param name="values">The values.</param>
     /// <returns>The values joined with a space, or <see langword="null"/>.</returns>
     public static string? Text(IEnumerable<string?>? values) => values is null ? null : Join([.. values]);
+
+    /// <summary>
+    /// The text of a collection of values (value objects, enums, records): each value's <c>ToString()</c>, joined with a space, as a
+    /// single value of that type is indexed.
+    /// </summary>
+    /// <typeparam name="T">The value type.</typeparam>
+    /// <param name="values">The values.</param>
+    /// <returns>The values' texts joined with a space, or <see langword="null"/>.</returns>
+    public static string? TextOf<T>(IEnumerable<T>? values)
+    {
+        if (values is null)
+            return null;
+        var texts = new List<string?>();
+        foreach (var value in values)
+            texts.Add(value?.ToString());
+        return Join(CollectionsMarshal.AsSpan(texts));
+    }
 
     /// <summary>The exact values that are not empty (a <see langword="null"/> after an erasure drops out).</summary>
     /// <param name="values">The member values.</param>

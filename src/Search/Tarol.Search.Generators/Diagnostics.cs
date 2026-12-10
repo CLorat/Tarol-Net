@@ -18,7 +18,7 @@ internal static class Diagnostics
         "TSRCH002", "Search member has an unsupported type",
         "'{0}.{1}': {2}",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
-        description: "[Searchable] and [SearchTitle] members are strings, enums, value types or records with ToString, or a collection of strings; [SearchAudience] is a string, a Guid or a collection of them; [SearchLanguage] a string.");
+        description: "[Searchable] and [SearchTitle] members are strings, enums, value types or records with ToString; [Searchable] members also a collection of strings, or of enums, records or formattable values; [SearchAudience] is a string, a Guid or a collection of them; [SearchLanguage] a string.");
 
     /// <summary>TSRCH003: personal data searchable as text.</summary>
     public static readonly DiagnosticDescriptor Personal = new(

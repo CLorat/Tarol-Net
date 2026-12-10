@@ -11,5 +11,8 @@
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
+    <!-- GHSA-jhxf-6qff-p2jg flags 10.0.2, which JwtBearer brings into Api; NuGetAudit makes it NU1903.
+         Api references it directly, so the sample's other packages keep their resolution. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
   </ItemGroup>
 </Project>

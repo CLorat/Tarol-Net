@@ -23,6 +23,11 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Pinned transitive dependencies (security advisories)">
+    <!-- GHSA-jhxf-6qff-p2jg flags 10.0.2, which Zitadel and SignalR bring in; NuGetAudit makes it NU1903 -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+  </ItemGroup>
+
   <ItemGroup Label="Messaging brokers (step 11D)">
     <!-- AOT-clean as used by Tarol.Messaging.Nats / .RabbitMq (published, 0 IL warnings; docs/migration/messaging.md §3.3). -->
     <PackageVersion Include="NATS.Net" Version="3.4.1" />
