@@ -18,6 +18,11 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   longer logs a failed first batch on a fresh database when `AddSearch` comes before the store (N-36;
   [persistence.md §31](docs/migration/persistence.md#31-the-schema-is-ensured-before-every-hosted-service-n-36-thermosphere-2026-12-10)).
 
+### Security
+
+* `Microsoft.Bcl.Cryptography` is pinned to 11.0.1: version 10.0.2, which the Zitadel and SignalR packages bring in, is
+  flagged by GHSA-jhxf-6qff-p2jg, and NuGet's audit (NU1903) failed the restore of six projects.
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
