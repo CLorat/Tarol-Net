@@ -19,7 +19,8 @@ public sealed class QueryRowsOptions
 }
 
 /// <summary>
-/// The rows of a query for a <b>reading reaction</b> (N-8): an <c>[OnEvent&lt;T&gt;]</c> factory that takes it last returns
+/// The rows of a query for a <b>reading reaction</b> (N-8), and their count for a <b>reading change</b> (N-35,
+/// <c>IReads&lt;T, QueryRows, long&gt;</c>: see <see cref="Count{TRow}(IReadOnlyList{ColumnFilter}, CancellationToken)"/>): an <c>[OnEvent&lt;T&gt;]</c> factory that takes it last returns
 /// <c>IAsyncEnumerable</c> of its change, one per row (e.g. a policy added to an asset type, applied to each asset of the type).
 /// The rows are the event's tenant's, read after the projection has handled the event (<see cref="IProjectionPositions"/>), so
 /// every row a commit before the event wrote is there; they are read page by page in the id order.
@@ -41,7 +42,7 @@ public sealed class QueryRowsOptions
 /// Needs the read stores in the process that runs the reactions (<c>UseInMemoryReadModels</c> or <c>UseNpgsqlReadModels</c>,
 /// which register <see cref="IReadModels"/> and <see cref="IProjectionPositions"/>).
 /// </remarks>
-public sealed class QueryRows : IReactionReader<QueryRows>
+public sealed class QueryRows : IReactionReader<QueryRows>, IChangeReader<QueryRows>
 {
     private readonly IReadModels _readModels;
     private readonly IProjectionPositions _positions;
@@ -80,6 +81,67 @@ public sealed class QueryRows : IReactionReader<QueryRows>
         return new QueryRows(services.GetRequiredService<IReadModels>(), services.GetRequiredService<IProjectionPositions>(),
             positioned.Event.Context.Tenant, positioned.Position, (services.GetService<QueryRowsOptions>() ?? new QueryRowsOptions()).Wait);
     }
+
+    /// <summary>
+    /// The reader of one run of a reading change (N-35): the operation's tenant, read without waiting (a change has no event
+    /// position to wait for), so the rows lag the commits by the projection's lag.
+    /// </summary>
+    /// <param name="services">The application's services.</param>
+    /// <param name="operation">The change's operation.</param>
+    /// <returns>The reader.</returns>
+    /// <exception cref="InvalidOperationException">The services have no <see cref="IReadModels"/> or <see cref="IProjectionPositions"/>.</exception>
+    public static QueryRows Create(IServiceProvider services, OperationContext operation)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(operation);
+        return new QueryRows(services.GetRequiredService<IReadModels>(), services.GetRequiredService<IProjectionPositions>(),
+            operation.Tenant, GlobalPosition.Start, (services.GetService<QueryRowsOptions>() ?? new QueryRowsOptions()).Wait);
+    }
+
+    /// <summary>
+    /// How many rows of <typeparamref name="TRow"/> in the reader's tenant <paramref name="where"/>'s filters select (N-35): "the
+    /// active components of this system". After waiting for the reader's position as <see cref="Rows{TRow}(Func{ListQuery, ListQuery}?, CancellationToken)"/>
+    /// does, it refuses to count while the projection is still building (its rows are incomplete).
+    /// </summary>
+    /// <typeparam name="TRow">The projection's row.</typeparam>
+    /// <param name="where">Adds the filters (<see cref="ListQuery.Filters"/>, <see cref="ListQuery.Sets"/>, <see cref="ListQuery.Ranges"/>); <see langword="null"/> for every row.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The count, or 503 <c>Projection.Building</c> while the projection catches up.</returns>
+    /// <exception cref="TimeoutException">The projection did not reach the reader's position within <see cref="QueryRowsOptions.Wait"/>.</exception>
+    /// <exception cref="InvalidOperationException">The store refused the query.</exception>
+    /// <exception cref="ArgumentException">A filter names no column of the projection.</exception>
+    public async ValueTask<Result<long>> Count<TRow>(Func<ListQuery, ListQuery>? where = null, CancellationToken cancellationToken = default)
+        where TRow : class, IProjection<TRow>
+    {
+        if (Position > GlobalPosition.Start && !await _positions.WaitFor<TRow>(Position, _wait, cancellationToken).ConfigureAwait(false))
+            throw new TimeoutException($"The projection {TRow.Name} did not reach the position {Position} within {_wait}.");
+        if ((await _positions.Checkpoint<TRow>(cancellationToken).ConfigureAwait(false)).State == ProjectionState.Building)
+            return Error.Unavailable(BuildingCode, $"The projection '{TRow.Name}' v{TRow.Version} is being built.");
+        var tenant = Tenant.TryGetValue(out Id<ITenant> id) ? id.Value : Guid.Empty;
+        var query = new ListQuery(tenant);
+        if (where is not null)
+            query = where(query);
+        query = query with { Tenant = tenant, After = null, Offset = null, Limit = 1, Sort = null, Descending = false, Count = true };
+        var result = await _readModels.Store<TRow>().Search(query, cancellationToken).ConfigureAwait(false);
+        if (!result.TryGetValue(out Page<TRow>? page))
+            throw new InvalidOperationException($"The rows of {TRow.Name} could not be counted: {(result.TryGetValue(out Violation? violation) ? violation : "no page")}.");
+        return page.Total ?? throw new InvalidOperationException($"The store of {TRow.Name} did not count the rows.");
+    }
+
+    /// <summary>The count of the rows of <typeparamref name="TRow"/> whose columns equal <paramref name="filters"/> (see <see cref="Count{TRow}(Func{ListQuery, ListQuery}?, CancellationToken)"/>).</summary>
+    /// <typeparam name="TRow">The projection's row.</typeparam>
+    /// <param name="filters">The equality filters, all must hold.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The count, or 503 <c>Projection.Building</c>.</returns>
+    public ValueTask<Result<long>> Count<TRow>(IReadOnlyList<ColumnFilter> filters, CancellationToken cancellationToken = default)
+        where TRow : class, IProjection<TRow>
+    {
+        ArgumentNullException.ThrowIfNull(filters);
+        return Count<TRow>(q => q with { Filters = [.. q.Filters, .. filters] }, cancellationToken);
+    }
+
+    /// <summary>The code of <see cref="Count{TRow}(Func{ListQuery, ListQuery}?, CancellationToken)"/>'s refusal while the projection builds (503, as a list answers).</summary>
+    public const string BuildingCode = "Projection.Building";
 
     /// <summary>
     /// Every row of <typeparamref name="TRow"/> in the event's tenant that <paramref name="where"/>'s filters select, in the id
