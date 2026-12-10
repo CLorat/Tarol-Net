@@ -74,8 +74,9 @@ public sealed partial class ChangePipeline
     }
 
     /// <summary>
-    /// The application's services, for reading reactions (N-8: a factory that takes an <see cref="IReactionReader{TSelf}"/>):
-    /// set by <c>AddTarol</c>; <see langword="null"/> for a pipeline built by hand, which runs no reading reaction.
+    /// The application's services, for reading reactions (N-8: a factory that takes an <see cref="IReactionReader{TSelf}"/>) and
+    /// reading changes (N-35: <see cref="IReads{T, TReader, TData}"/>): set by <c>AddTarol</c>; <see langword="null"/> for a
+    /// pipeline built by hand, which runs neither.
     /// </summary>
     public IServiceProvider? Services { get; init; }
 
@@ -243,7 +244,23 @@ public sealed partial class ChangePipeline
         if (options.ExpectedVersion.TryGetValue(out long seenVersion) && seenVersion != expected)
             return StoreErrors.VersionConflict(seenVersion, expected);
 
-        var decided = withData is not null ? withData.ExecuteWithData(aggregate, data, changeContext) : change.Execute(aggregate, changeContext);
+        // N-35: a reading change reads (a list's count) once the target is loaded and the caller may change it
+        var reads = change as IReadsWithData<T>;
+        if (reads is not null)
+        {
+            if (withData is not null)
+                throw new InvalidOperationException($"{change.GetType().Name} both loads (ILoads<T, TData>) and reads (IReads<T, TReader, TData>): a change does one.");
+            var services = Services ?? throw new InvalidOperationException(
+                $"{change.GetType().Name} reads before it decides: its pipeline needs the application's services (ChangePipeline.Services, set by AddTarol).");
+            var read = await reads.ReadWithData(services, aggregate, changeContext, cancellationToken);
+            if (read.TryGetValue(out Violation? unread))
+                return unread;
+            data = read.GetValueOrThrow().Data;
+        }
+
+        var decided = withData is not null ? withData.ExecuteWithData(aggregate, data, changeContext)
+            : reads is not null ? reads.ExecuteWithData(aggregate, data, changeContext)
+            : change.Execute(aggregate, changeContext);
         if (decided.TryGetValue(out Violation? refusedByGuard))
         {
             // TN-46 (Result.Rejected): the raised events commit, the caller gets the refusal; stored with the key, a replay answers it again

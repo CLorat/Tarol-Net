@@ -2,7 +2,7 @@
 name: tarol-changes
 description: >-
   Use when writing a Tarol change (the input record an actor sends to change an aggregate) or running one: IChange<T>,
-  ICreation<T>, ILoads<T>, [Read], [Reads<T>], ChangeContext (Operation, Now, Read<T>, TryRead, Confirmed), ChangePipeline.Run,
+  ICreation<T>, ILoads<T>, IReads<T, TReader, TData>, [Read], [Reads<T>], ChangeContext (Operation, Now, Read<T>, TryRead, Confirmed), ChangePipeline.Run,
   ChangeOptions, ChangeOutcome, IChangeAuthorization, Error.ConfirmationRequired, the conflict of a taken [Unique] key, ChangeTest and ChangeTestOptions, and fixing
   TCHG001-TCHG005 and TCHG013. Reactions and scheduled changes are skill tarol-reactions. Do not decompile or web-search, do not
   hand-write a load/commit handler or IHasReads, do not call Raise from a change, do not retry inside Execute.
@@ -25,6 +25,9 @@ description: >-
 4. **Special changes**: another key or load-or-create → `ILoads<T>` with `Load(IAggregateReader reader, ChangeContext
    context, CancellationToken ct)`; data for the decision (the actor's role, facts) → `ILoads<T, TData>`: `Load` returns
    `new Loaded<T, TData>(aggregate, data)`, `Execute(T aggregate, TData data, ChangeContext context)` (never a field).
+   A count of a list's rows for the decision ("retire only when no component is active") → `IReads<T, QueryRows, long>`:
+   `Read(QueryRows rows, T aggregate, ChangeContext c, CancellationToken ct) => rows.Count<Row>([new ColumnFilter(…)], ct)`,
+   then `Execute(T aggregate, long count, ChangeContext c)`; 503 `Projection.Building` while the list builds; it lags commits.
    Load or start → the aggregate implements `IStartable<T>` (`static T Start(Id<T> id, ChangeContext c)`), the change
    `IOrStart<T>`: a missing target is started, the answer is 201 `{id, version}` (`ChangeOutcome.Created`), and its view before
    the first event shows the started state (ETag `"0"`). Ids from business keys: `Id<T>.Derive("scope", parts…)`. Another aggregate, read-only, for the decision → a `[Read] Id<X>` member and
@@ -98,6 +101,7 @@ var result = await pipeline.Run(new SettleAuction(id), OperationContext.Start(Ac
 | `[Reads<X>]` of an X that is not `[PerTenant]`, or a hand-written `IHasReads` next to reads | TCHG013 (was CS8646 without a hint) |
 | value-object members but no `IValidatable` | TCHG005: rules do not run before the load |
 | loading or saving inside `Execute` | not possible: `Execute` gets no store; use `ILoads<T>` or `[Read]` |
+| a reading change (`IReads`) run on `new ChangePipeline(store, time)` | `InvalidOperationException`: it needs `Services` (`AddTarol`, `ChangeTestOptions.Services`) |
 | retrying `Stream.VersionConflict` around `Run` without an expected version | the pipeline did that already (3 attempts); with `If-Match` show the conflict instead |
 | an id member in a creation input | the factory chooses ids; send an `IdempotencyKey` to make retries safe |
 | a second change to store a failed attempt, then refuse | `Raise(…)` then `return Result.Rejected(Error.Conflict("X.WrongAnswer"));`: the events commit, the caller gets the refusal, a replay under the key gets it again (TN-46) |

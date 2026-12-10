@@ -54,7 +54,7 @@ public sealed class ChangeTest
     public InMemoryAggregateStore Store { get; }
 
     /// <summary>The pipeline.</summary>
-    public ChangePipeline Pipeline { get; }
+    public ChangePipeline Pipeline { get; private set; }
 
     /// <summary>The clock (stands still; move it with <see cref="At(DateTimeOffset)"/> or <see cref="Later"/>).</summary>
     public TimeProvider Clock => _clock;
@@ -133,6 +133,29 @@ public sealed class ChangeTest
     public ChangeTest InTenant(Option<Id<ITenant>> tenant)
     {
         _tenant = tenant;
+        return this;
+    }
+
+    /// <summary>
+    /// The services the readers of the following changes and reactions are created from (N-35: a reading change, e.g. its
+    /// <c>QueryRows</c>; N-8: a reading reaction), when they come from something made over this test's store, such as
+    /// <c>ProjectionTest&lt;TRow&gt;.Over(test.Store).Services</c>. Replaces <see cref="ChangeTestOptions.Services"/>.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// var test = ChangeTest.At(now, json);
+    /// var components = ProjectionTest&lt;ComponentRow&gt;.Over(test.Store);
+    /// test.WithServices(components.Services);
+    /// await components.CatchUp();                  // the rows the change counts
+    /// var outcome = await test.When(new RetireSystem(system));
+    /// </code>
+    /// </example>
+    /// <param name="services">The services.</param>
+    /// <returns>This test.</returns>
+    public ChangeTest WithServices(IServiceProvider services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        Pipeline = new ChangePipeline(Store, _clock, _options.Authorization) { Services = services };
         return this;
     }
 
