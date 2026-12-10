@@ -423,6 +423,7 @@ Tarol.Queries.ProjectionTest<TRow>.Referenced.get -> System.Collections.Generic.
 Tarol.Queries.ProjectionTest<TRow>.Row(System.Guid streamId, Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant = default(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>>)) -> TRow?
 Tarol.Queries.ProjectionTest<TRow>.Rows(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant = default(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>>)) -> System.Collections.Generic.IReadOnlyList<TRow!>!
 Tarol.Queries.ProjectionTest<TRow>.Search(Tarol.Queries.ListQuery! query) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Queries.Page<TRow!>!>>
+Tarol.Queries.ProjectionTest<TRow>.Services.get -> System.IServiceProvider!
 Tarol.Queries.ProjectionTest<TRow>.Store.get -> Tarol.Persistence.InMemoryAggregateStore?
 Tarol.Queries.ProjectionWritten
 Tarol.Queries.ProjectionWritten.<Clone>$() -> Tarol.Queries.ProjectionWritten!
@@ -450,6 +451,8 @@ Tarol.Queries.ProjectionsBuilder.ReadyWhenCurrent() -> Tarol.Queries.Projections
 Tarol.Queries.ProjectionsBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 Tarol.Queries.QueriesTarolBuilderExtensions
 Tarol.Queries.QueryRows
+Tarol.Queries.QueryRows.Count<TRow>(System.Collections.Generic.IReadOnlyList<Tarol.Queries.ColumnFilter>! filters, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<long>>
+Tarol.Queries.QueryRows.Count<TRow>(System.Func<Tarol.Queries.ListQuery!, Tarol.Queries.ListQuery!>? where = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<long>>
 Tarol.Queries.QueryRows.Position.get -> Tarol.Persistence.GlobalPosition
 Tarol.Queries.QueryRows.QueryRows(Tarol.Queries.IReadModels! readModels, Tarol.Queries.IProjectionPositions! positions, Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, Tarol.Persistence.GlobalPosition position, System.TimeSpan wait) -> void
 Tarol.Queries.QueryRows.Rows<TRow>(System.Collections.Generic.IReadOnlyList<Tarol.Queries.ColumnFilter>! filters, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<TRow!>!
@@ -559,6 +562,7 @@ const Tarol.Queries.ListQuery.MaxLimit = 200 -> int
 const Tarol.Queries.ListQuery.MaxOffset = 1000 -> int
 const Tarol.Queries.ProjectionHost.ActivitySourceName = "Tarol.Queries" -> string!
 const Tarol.Queries.ProjectionHost.MeterName = "Tarol.Queries" -> string!
+const Tarol.Queries.QueryRows.BuildingCode = "Projection.Building" -> string!
 const Tarol.Queries.SetFilter.IdColumn = "id" -> string!
 ~override Tarol.Queries.ColumnFilter.Equals(object obj) -> bool
 override Tarol.Queries.ColumnFilter.GetHashCode() -> int
@@ -712,6 +716,7 @@ static Tarol.Queries.QueriesTarolBuilderExtensions.AddFindings(this Tarol.Persis
 static Tarol.Queries.QueriesTarolBuilderExtensions.AddProjectionPositions(this Tarol.Persistence.TarolBuilder! builder) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Queries.QueriesTarolBuilderExtensions.AddProjections(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Queries.ProjectionsBuilder!>! configure) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Queries.QueriesTarolBuilderExtensions.UseInMemoryReadModels(this Tarol.Persistence.TarolBuilder! builder) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Queries.QueryRows.Create(System.IServiceProvider! services, Tarol.Kernel.OperationContext! operation) -> Tarol.Queries.QueryRows!
 static Tarol.Queries.QueryRows.Create(System.IServiceProvider! services, Tarol.Persistence.PositionedEvent! positioned) -> Tarol.Queries.QueryRows!
 static Tarol.Queries.RangeBounds.Holds(Tarol.Queries.RangeBound bound, int order) -> bool
 static Tarol.Queries.RangeBounds.Operator(Tarol.Queries.RangeBound bound) -> string!

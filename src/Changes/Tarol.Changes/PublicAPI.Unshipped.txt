@@ -1,8 +1,1 @@
 #nullable enable
-Tarol.Changes.ChangeTest.WithServices(System.IServiceProvider! services) -> Tarol.Changes.ChangeTest!
-Tarol.Changes.IReads<T, TReader, TData>
-Tarol.Changes.IReads<T, TReader, TData>.Execute(T! aggregate, TData data, Tarol.Changes.ChangeContext context) -> Tarol.Results.Result
-Tarol.Changes.IReads<T, TReader, TData>.Read(TReader! reader, T! aggregate, Tarol.Changes.ChangeContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<TData>>
-Tarol.Changes.IReadsWithData<T>
-Tarol.Changes.IReadsWithData<T>.ExecuteWithData(T! aggregate, object? data, Tarol.Changes.ChangeContext context) -> Tarol.Results.Result
-Tarol.Changes.IReadsWithData<T>.ReadWithData(System.IServiceProvider! services, T! aggregate, Tarol.Changes.ChangeContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Changes.Loaded<T!, object?>>>

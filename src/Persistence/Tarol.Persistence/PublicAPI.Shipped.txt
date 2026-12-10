@@ -141,6 +141,8 @@ Tarol.Persistence.IAggregateReader.Load<T>(Tarol.StronglyTypedId.Id<T!> id, Taro
 Tarol.Persistence.IAggregateStore
 Tarol.Persistence.IAggregateStore.Append<T>(T! aggregate, long expectedVersion, Tarol.Kernel.OperationContext! context, Tarol.Options.Option<Tarol.Persistence.IdempotencyKey> key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Persistence.GlobalPosition>>
 Tarol.Persistence.IAggregateStore.Seen(Tarol.Persistence.IdempotencyKey key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<Tarol.Persistence.StoredOutcome>>
+Tarol.Persistence.IChangeReader<TSelf>
+Tarol.Persistence.IChangeReader<TSelf>.Create(System.IServiceProvider! services, Tarol.Kernel.OperationContext! operation) -> TSelf!
 Tarol.Persistence.IDataProtectionStore
 Tarol.Persistence.IDataProtectionStore.Audit(string! actor, string! action, string! target, string? detail, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Tarol.Persistence.IDataProtectionStore.DeletePersonalLookups(System.Guid tenant, System.Collections.Generic.IReadOnlyCollection<Tarol.Persistence.StreamRef>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!

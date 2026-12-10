@@ -71,6 +71,7 @@ Tarol.Changes.ChangeTest.Store.get -> Tarol.Persistence.InMemoryAggregateStore!
 Tarol.Changes.ChangeTest.StoredStateMatchesReplay<T>(Tarol.StronglyTypedId.Id<T!> id, System.Text.Json.JsonSerializerOptions! options) -> T!
 Tarol.Changes.ChangeTest.When<T>(Tarol.Changes.IChange<T!>! change, Tarol.Kernel.Actor? actor = null, Tarol.Changes.ChangeOptions options = default(Tarol.Changes.ChangeOptions)) -> System.Threading.Tasks.Task<Tarol.Changes.ChangeTestOutcome!>!
 Tarol.Changes.ChangeTest.When<T>(Tarol.Changes.ICreation<T!>! creation, Tarol.Kernel.Actor? actor = null, Tarol.Changes.ChangeOptions options = default(Tarol.Changes.ChangeOptions)) -> System.Threading.Tasks.Task<Tarol.Changes.ChangeTestOutcome!>!
+Tarol.Changes.ChangeTest.WithServices(System.IServiceProvider! services) -> Tarol.Changes.ChangeTest!
 Tarol.Changes.ChangeTestOptions
 Tarol.Changes.ChangeTestOptions.<Clone>$() -> Tarol.Changes.ChangeTestOptions!
 Tarol.Changes.ChangeTestOptions.Authorization.get -> Tarol.Changes.IChangeAuthorization?
@@ -160,6 +161,12 @@ Tarol.Changes.IOutboxRowHandler.ActivityName(string! reaction) -> string!
 Tarol.Changes.IOutboxRowHandler.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Tarol.Changes.IOutboxRowHandler.Run(Tarol.Changes.ChangePipeline! pipeline, string! reaction, Tarol.Primitives.RecordedEvent! recorded, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Changes.ChangeOutcome>>
 Tarol.Changes.IOutboxRowHandler.RunPositioned(Tarol.Changes.ChangePipeline! pipeline, string! reaction, Tarol.Persistence.PositionedEvent! positioned, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Changes.ChangeOutcome>>
+Tarol.Changes.IReads<T, TReader, TData>
+Tarol.Changes.IReads<T, TReader, TData>.Execute(T! aggregate, TData data, Tarol.Changes.ChangeContext context) -> Tarol.Results.Result
+Tarol.Changes.IReads<T, TReader, TData>.Read(TReader! reader, T! aggregate, Tarol.Changes.ChangeContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<TData>>
+Tarol.Changes.IReadsWithData<T>
+Tarol.Changes.IReadsWithData<T>.ExecuteWithData(T! aggregate, object? data, Tarol.Changes.ChangeContext context) -> Tarol.Results.Result
+Tarol.Changes.IReadsWithData<T>.ReadWithData(System.IServiceProvider! services, T! aggregate, Tarol.Changes.ChangeContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Changes.Loaded<T!, object?>>>
 Tarol.Changes.IStartable<T>
 Tarol.Changes.IStartable<T>.Start(Tarol.StronglyTypedId.Id<T!> id, Tarol.Changes.ChangeContext context) -> T!
 Tarol.Changes.IStartsTarget<T>
