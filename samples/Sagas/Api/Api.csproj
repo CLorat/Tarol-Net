@@ -11,6 +11,8 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <!-- pins the vulnerable transitive 10.0.2 (GHSA-jhxf-6qff-p2jg) up; see Directory.Packages.props -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <ProjectReference Include="$(TarolRoot)src/Security/Tarol.Security.Zitadel/Tarol.Security.Zitadel.csproj" />
     <ProjectReference Include="$(TarolRoot)src/Persistence/Tarol.Persistence.Npgsql/Tarol.Persistence.Npgsql.csproj" />
     <ProjectReference Include="$(TarolRoot)src/Search/Tarol.Search.Npgsql/Tarol.Search.Npgsql.csproj" />

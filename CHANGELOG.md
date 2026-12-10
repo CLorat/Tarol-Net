@@ -18,6 +18,20 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   `InvalidOperationException`; a change that both loads and reads too. In tests, `ProjectionTest<TRow>.Services` and
   `ChangeTest.WithServices(…)` let a change test count the rows a projection test over its store wrote. Upgrade: additive
   ([docs/migration/changes.md](docs/migration/changes.md) §21).
+* `[Searchable]` takes a collection of values (value objects, enums, records, numbers): each value's text is indexed, as for a
+  `List<string>`; new `SearchDocuments.TextOf<T>` for the generated code. An `ImmutableArray` of values is now indexed by its
+  values, not its type name (N-35; [search.md §22](docs/migration/search.md#22-a-collection-of-values-n-35-thermosphere-2026-12-10)).
+
+### Fixed
+
+* `UseNpgsqlStore` ensures the schema before every hosted service, also those registered before it: the search host no
+  longer logs a failed first batch on a fresh database when `AddSearch` comes before the store (N-36;
+  [persistence.md §31](docs/migration/persistence.md#31-the-schema-is-ensured-before-every-hosted-service-n-36-thermosphere-2026-12-10)).
+
+### Security
+
+* `Microsoft.Bcl.Cryptography` is pinned to 11.0.1: version 10.0.2, which the Zitadel and SignalR packages bring in, is
+  flagged by GHSA-jhxf-6qff-p2jg, and NuGet's audit (NU1903) failed the restore of six projects.
 
 ## [0.1.0]
 
