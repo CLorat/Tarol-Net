@@ -69,6 +69,16 @@ public sealed partial record CancelOrder(Id<Order> Order) : IChange<Order>
     public Result Execute(Order order, ChangeContext context) => order.CancelIfUnshipped(context.Now);
 }
 
+/// <summary>A reading change (N-35): an order is archived only when no order is left unshipped (the list counts them).</summary>
+public sealed partial record ArchiveOrder(Id<Order> Order) : IReads<Order, QueryRows, long>
+{
+    public ValueTask<Result<long>> Read(QueryRows reader, Order aggregate, ChangeContext context, CancellationToken cancellationToken)
+        => reader.Count<OrderRow>([new ColumnFilter("shipped", false)], cancellationToken);
+
+    public Result Execute(Order aggregate, long data, ChangeContext context)
+        => data > 0 ? Error.Conflict("Order.OthersUnshipped") : aggregate.Recall();
+}
+
 /// <summary>The services a reader is created from, without a container.</summary>
 internal sealed class ReaderServices(IReadModels readModels, IProjectionPositions positions) : IServiceProvider
 {
