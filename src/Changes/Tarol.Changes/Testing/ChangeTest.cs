@@ -137,7 +137,7 @@ public sealed class ChangeTest
     }
 
     /// <summary>
-    /// The services the readers of the following changes and reactions are created from (N-35: a reading change, e.g. its
+    /// The services the readers of the following changes and reactions are created from (N-37: a reading change, e.g. its
     /// <c>QueryRows</c>; N-8: a reading reaction), when they come from something made over this test's store, such as
     /// <c>ProjectionTest&lt;TRow&gt;.Over(test.Store).Services</c>. Replaces <see cref="ChangeTestOptions.Services"/>.
     /// </summary>

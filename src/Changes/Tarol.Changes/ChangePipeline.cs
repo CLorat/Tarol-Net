@@ -75,7 +75,7 @@ public sealed partial class ChangePipeline
 
     /// <summary>
     /// The application's services, for reading reactions (N-8: a factory that takes an <see cref="IReactionReader{TSelf}"/>) and
-    /// reading changes (N-35: <see cref="IReads{T, TReader, TData}"/>): set by <c>AddTarol</c>; <see langword="null"/> for a
+    /// reading changes (N-37: <see cref="IReads{T, TReader, TData}"/>): set by <c>AddTarol</c>; <see langword="null"/> for a
     /// pipeline built by hand, which runs neither.
     /// </summary>
     public IServiceProvider? Services { get; init; }
@@ -244,7 +244,7 @@ public sealed partial class ChangePipeline
         if (options.ExpectedVersion.TryGetValue(out long seenVersion) && seenVersion != expected)
             return StoreErrors.VersionConflict(seenVersion, expected);
 
-        // N-35: a reading change reads (a list's count) once the target is loaded and the caller may change it
+        // N-37: a reading change reads (a list's count) once the target is loaded and the caller may change it
         var reads = change as IReadsWithData<T>;
         if (reads is not null)
         {

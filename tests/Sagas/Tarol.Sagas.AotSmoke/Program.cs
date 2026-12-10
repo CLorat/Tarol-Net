@@ -56,7 +56,7 @@ Check("policy", DeliveryPolicy.Classify(Tarol.Results.Error.Conflict("x")) == Ve
         && (await memory.Load(open.Id, context, default)).GetValueOrThrow().Cancelled
         && !(await memory.Load(shipped.Id, context, default)).GetValueOrThrow().Cancelled);
 
-    // a reading change (N-35): the pipeline creates the reader through IChangeReader's static Create and passes the count
+    // a reading change (N-37): the pipeline creates the reader through IChangeReader's static Create and passes the count
     var refused = await reading.Run(new ArchiveOrder(shipped.Id), context);
     _ = await readModels.Store<OrderRow>().Write(new ProjectionBatch<OrderRow>(
         [new(new RowKey(Guid.Empty, open.Id.Value), 3, new OrderRow(open.Id.Value, true))], default, default, ProjectionState.Current), default);

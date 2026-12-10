@@ -12,7 +12,7 @@ using Tarol.StronglyTypedId;
 
 namespace Tarol.Sagas.Tests;
 
-// N-35: a change that reads before it decides. A system is retired only when none of its components is active; the
+// N-37: a change that reads before it decides. A system is retired only when none of its components is active; the
 // components are other aggregates, so the system asks their list.
 
 public partial class Landscape : AggregateRoot<Landscape>

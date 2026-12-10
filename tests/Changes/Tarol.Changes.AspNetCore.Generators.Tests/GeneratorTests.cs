@@ -72,7 +72,7 @@ public sealed class GeneratorTests
     }
 
     [Fact]
-    public void A_change_that_counts_a_lists_rows_may_answer_that_the_projection_is_building()     // N-35
+    public void A_change_that_counts_a_lists_rows_may_answer_that_the_projection_is_building()     // N-37
     {
         const string source = GeneratorTestHost.Usings + """
             namespace Shop;

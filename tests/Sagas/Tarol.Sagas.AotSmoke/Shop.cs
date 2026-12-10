@@ -69,7 +69,7 @@ public sealed partial record CancelOrder(Id<Order> Order) : IChange<Order>
     public Result Execute(Order order, ChangeContext context) => order.CancelIfUnshipped(context.Now);
 }
 
-/// <summary>A reading change (N-35): an order is archived only when no order is left unshipped (the list counts them).</summary>
+/// <summary>A reading change (N-37): an order is archived only when no order is left unshipped (the list counts them).</summary>
 public sealed partial record ArchiveOrder(Id<Order> Order) : IReads<Order, QueryRows, long>
 {
     public ValueTask<Result<long>> Read(QueryRows reader, Order aggregate, ChangeContext context, CancellationToken cancellationToken)

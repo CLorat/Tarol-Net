@@ -18,7 +18,7 @@ internal static class Discovery
 
     private static readonly SymbolDisplayFormat Qualified = SymbolDisplayFormat.FullyQualifiedFormat;
 
-    /// <summary>Cheap syntax filter: a type whose own base list names IChange/ICreation/ILoads/IReads (N-35).</summary>
+    /// <summary>Cheap syntax filter: a type whose own base list names IChange/ICreation/ILoads/IReads (N-37).</summary>
     public static bool IsCandidate(SyntaxNode node)
         => node is TypeDeclarationSyntax { BaseList: { } list } && list.Types.Any(static t => IsChangeName(t.Type));
 

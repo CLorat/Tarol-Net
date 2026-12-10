@@ -147,7 +147,7 @@ public interface ILoadsWithData<T>
 }
 
 /// <summary>
-/// A <b>reading change</b> (N-35): before it decides, it reads with a reader other than the aggregate store, e.g. a count of
+/// A <b>reading change</b> (N-37): before it decides, it reads with a reader other than the aggregate store, e.g. a count of
 /// a list's rows (<c>Tarol.Queries.QueryRows</c>). "A system is retired only when none of its components is active": the
 /// components are other aggregates, so the system cannot know them, but the list of components can count them. The pipeline
 /// loads the target as for any change, asks the permission and compares the expected version, then creates the reader

@@ -47,7 +47,7 @@ Result<ChangeOutcome> result = await pipeline.Run(new CloseAuction(id),
 | load the target: by `Target`, or the change's own `ILoads<T>.Load` | `Error.NotFound("T.NotFound")` (404, also for another tenant) |
 | `IChangeAuthorization`, **only when `ChangeOptions.Principal` is set** (HTTP); jobs and reactions pass none | `Error.Forbidden` / `Unauthorized`; a principal without an authorization → `Auth.NotConfigured` (403) |
 | expected version from the caller (`ChangeOptions.ExpectedVersion`, HTTP `If-Match`), after the permission | `Stream.VersionConflict` (409) |
-| a reading change (`IReads<T, TReader, TData>`, N-35): the reader from `ChangePipeline.Services`, then `Read` (e.g. `QueryRows.Count<TRow>`: how many components of the system are active) | the read's refusal, e.g. `Projection.Building` (503) while the list builds |
+| a reading change (`IReads<T, TReader, TData>`, N-37): the reader from `ChangePipeline.Services`, then `Read` (e.g. `QueryRows.Count<TRow>`: how many components of the system are active) | the read's refusal, e.g. `Projection.Building` (503) while the list builds |
 | `Execute` (with the read data for a reading change) with `context.Now` read once from the `TimeProvider` | the guard's error (409, or 400 for an input field) |
 | `AggregateChanges.Prepare`: invariants, lifecycle steps | the rule's error |
 | append with the expected version and the key, then `Committed` | `Stream.VersionConflict`, **returned, never retried**: the caller decides; a taken `[Unique]` key → its declared `Error.Conflict` (409), listed in the entry's `x-tarol-errors` |

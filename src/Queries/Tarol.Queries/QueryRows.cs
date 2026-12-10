@@ -19,7 +19,7 @@ public sealed class QueryRowsOptions
 }
 
 /// <summary>
-/// The rows of a query for a <b>reading reaction</b> (N-8), and their count for a <b>reading change</b> (N-35,
+/// The rows of a query for a <b>reading reaction</b> (N-8), and their count for a <b>reading change</b> (N-37,
 /// <c>IReads&lt;T, QueryRows, long&gt;</c>: see <see cref="Count{TRow}(IReadOnlyList{ColumnFilter}, CancellationToken)"/>): an <c>[OnEvent&lt;T&gt;]</c> factory that takes it last returns
 /// <c>IAsyncEnumerable</c> of its change, one per row (e.g. a policy added to an asset type, applied to each asset of the type).
 /// The rows are the event's tenant's, read after the projection has handled the event (<see cref="IProjectionPositions"/>), so
@@ -83,7 +83,7 @@ public sealed class QueryRows : IReactionReader<QueryRows>, IChangeReader<QueryR
     }
 
     /// <summary>
-    /// The reader of one run of a reading change (N-35): the operation's tenant, read without waiting (a change has no event
+    /// The reader of one run of a reading change (N-37): the operation's tenant, read without waiting (a change has no event
     /// position to wait for), so the rows lag the commits by the projection's lag.
     /// </summary>
     /// <param name="services">The application's services.</param>
@@ -99,7 +99,7 @@ public sealed class QueryRows : IReactionReader<QueryRows>, IChangeReader<QueryR
     }
 
     /// <summary>
-    /// How many rows of <typeparamref name="TRow"/> in the reader's tenant <paramref name="where"/>'s filters select (N-35): "the
+    /// How many rows of <typeparamref name="TRow"/> in the reader's tenant <paramref name="where"/>'s filters select (N-37): "the
     /// active components of this system". After waiting for the reader's position as <see cref="Rows{TRow}(Func{ListQuery, ListQuery}?, CancellationToken)"/>
     /// does, it refuses to count while the projection is still building (its rows are incomplete).
     /// </summary>

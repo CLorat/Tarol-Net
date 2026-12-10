@@ -169,7 +169,7 @@ public sealed class ProjectionTest<TRow>
     }
 
     /// <summary>
-    /// The test's read stores as the services a reader is created from (N-35, N-8): <see cref="IReadModels"/> (<see cref="Models"/>)
+    /// The test's read stores as the services a reader is created from (N-37, N-8): <see cref="IReadModels"/> (<see cref="Models"/>)
     /// and <see cref="IProjectionPositions"/> over this test's hosts, so <c>QueryRows</c> reads and counts the rows
     /// <see cref="CatchUp"/> wrote. Pass it to <c>ChangeTest.WithServices</c> for a reading change over the change test's store.
     /// </summary>

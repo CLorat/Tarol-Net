@@ -13,7 +13,7 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ### Added
 
-* `Tarol.Changes`, `Tarol.Persistence`, `Tarol.Queries`: reading changes, a change that reads before it decides (N-35, asked by
+* `Tarol.Changes`, `Tarol.Persistence`, `Tarol.Queries`: reading changes, a change that reads before it decides (N-37, asked by
   Tarol-Language for Tarol Atlas: "a system is retired only when none of its components is active"). A change implements
   `IReads<T, TReader, TData>`: after the target is loaded, the permission granted and the expected version compared, the pipeline
   creates the reader (`IChangeReader<TSelf>.Create(services, operation)`, `ChangePipeline.Services`), calls `Read(reader,

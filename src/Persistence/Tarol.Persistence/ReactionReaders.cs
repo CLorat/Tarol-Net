@@ -20,7 +20,7 @@ public interface IReactionReader<TSelf>
 }
 
 /// <summary>
-/// A reader a <b>reading change</b> (N-35, <c>Tarol.Changes.IReads&lt;T, TReader, TData&gt;</c>) takes before it decides: e.g.
+/// A reader a <b>reading change</b> (N-37, <c>Tarol.Changes.IReads&lt;T, TReader, TData&gt;</c>) takes before it decides: e.g.
 /// <c>Tarol.Queries.QueryRows</c>, to count the rows of a list that refer to the target ("a system is retired only when none of
 /// its components is active"). The pipeline creates it for one run with <see cref="Create"/>: static, so the reader is found
 /// without reflection.

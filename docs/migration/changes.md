@@ -801,9 +801,9 @@ possible (any `IReactionReader<TSelf>`) but none is shipped. A row's reads are n
 | "Test it" | `ChangeTest` with `Reactions`, `RunReactions = true` and `Services` (a container with the read stores) | `ReactionTest` (no services: `InvalidOperationException`) |
 | "The projection is slow to catch up after a deploy" | `services.AddSingleton(new QueryRowsOptions { Wait = … })`; the row is retried with backoff | catching `TimeoutException` in the factory |
 
-## 21. N-35: a change that reads before it decides (reading changes, 2026-12-10)
+## 21. N-37: a change that reads before it decides (reading changes, 2026-12-10)
 
-Asked by Tarol-Language (`docs/framework-changes.md` there, N-35) for Tarol Atlas: a system is sunset (it keeps running while it
+Asked by Tarol-Language (`docs/framework-changes.md` there, N-37) for Tarol Atlas: a system is sunset (it keeps running while it
 is replaced), and "retire it only when none of its components is active". The components are other aggregates, so the system's
 stream cannot know them, and a guard could read only the target, its `[Read]` aggregates and the input. A list of components
 counts them already (`count Components by system where state == Active`), so the change asks that list.
@@ -855,7 +855,7 @@ the position of the caller's last commit, as lists do with `Tarol-Read-After`) i
 - `Tarol.Changes.Generators`: a type whose base list names `IReads<…>` is a change (its `Target` is generated). Snapshots unchanged.
 - `Tarol.Changes.AspNetCore.Generators`: an `IReads<T, QueryRows, TData>` change lists `Projection.Building` in `x-tarol-errors`.
 
-**Not done.** A creation cannot read; the Tarol language says it from the next release on (Tarol-Language N-35).
+**Not done.** A creation cannot read; the Tarol language says it from the next release on (Tarol-Language N-37).
 
 **Tests.**
 - Runtime, `tests/Sagas/Tarol.Sagas.Tests/ReadingChangeTests.cs` with `AddTarol`, the in-memory store and read models:
