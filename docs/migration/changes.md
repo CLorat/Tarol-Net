@@ -801,6 +801,88 @@ possible (any `IReactionReader<TSelf>`) but none is shipped. A row's reads are n
 | "Test it" | `ChangeTest` with `Reactions`, `RunReactions = true` and `Services` (a container with the read stores) | `ReactionTest` (no services: `InvalidOperationException`) |
 | "The projection is slow to catch up after a deploy" | `services.AddSingleton(new QueryRowsOptions { Wait = … })`; the row is retried with backoff | catching `TimeoutException` in the factory |
 
+## 21. N-35: a change that reads before it decides (reading changes, 2026-12-10)
+
+Asked by Tarol-Language (`docs/framework-changes.md` there, N-35) for Tarol Atlas: a system is sunset (it keeps running while it
+is replaced), and "retire it only when none of its components is active". The components are other aggregates, so the system's
+stream cannot know them, and a guard could read only the target, its `[Read]` aggregates and the input. A list of components
+counts them already (`count Components by system where state == Active`), so the change asks that list.
+
+**Shape.**
+
+```csharp
+public sealed partial record RetireSystem(Id<SoftwareSystem> Id) : IReads<SoftwareSystem, QueryRows, long>
+{
+    public ValueTask<Result<long>> Read(QueryRows rows, SoftwareSystem system, ChangeContext context, CancellationToken ct)
+        => rows.Count<ComponentRow>([new ColumnFilter("system", system.Id.Value), new ColumnFilter("active", true)], ct);
+
+    public Result Execute(SoftwareSystem system, long activeComponents, ChangeContext context) => system.Retire(activeComponents);
+}
+```
+
+- `IReads<T, TReader, TData>` (`Tarol.Changes`) is an `IChange<T>`: the pipeline loads the target by `Target` (generated as for
+  any change), asks the permission, compares the expected version, then creates the reader, calls `Read` and passes its data to
+  `Execute(T, TData, ChangeContext)`, which stays pure. A refusal from `Read` is the change's answer; nothing is committed.
+  `IChange<T>.Execute(T, ChangeContext)` throws: run it through the pipeline.
+- `IChangeReader<TSelf>` (`Tarol.Persistence`): `static abstract TSelf Create(IServiceProvider services, OperationContext
+  operation)`, as `IReactionReader<TSelf>` for reactions (§20). No reflection, no container activation: AOT-safe.
+- `QueryRows` (`Tarol.Queries`) is both readers. As a change reader it reads the operation's tenant without waiting (a change has
+  no event position). `Count<TRow>(where)` / `Count<TRow>(filters)` returns `Result<long>`: one query with `Count = true` and
+  `Limit = 1`; while the projection is building (`ProjectionState.Building`, its rows incomplete) it answers
+  `Error.Unavailable(QueryRows.BuildingCode)` (`Projection.Building`, 503, as a list does), so a guard never decides on a list
+  that is still filling.
+
+**Consistency.** What the reader reads is not part of the commit: a list lags its commits by the projection's lag, and a component
+added while the system is retired is not counted. A guard over a count keeps the common mistake out; where the outcome matters,
+a finding reports what slipped through (Atlas: `component-of-retired-system`). Read-your-writes across requests (waiting for
+the position of the caller's last commit, as lists do with `Tarol-Read-After`) is not done: the reader reads without waiting.
+
+**Public API additions** (`eng/public-api.py update`):
+- `Tarol.Persistence`: `IChangeReader<TSelf>` with `static abstract TSelf Create(IServiceProvider, OperationContext)`.
+- `Tarol.Changes`: `IReads<T, TReader, TData>` (`Read`, `Execute(T, TData, ChangeContext)`; `TData : notnull`) and
+  `IReadsWithData<T>` (`[EditorBrowsable(Never)]`, the pipeline's untyped view: `ReadWithData`, `ExecuteWithData`).
+- `Tarol.Queries`: `QueryRows.Create(IServiceProvider, OperationContext)`, `QueryRows.Count<TRow>(Func<ListQuery, ListQuery>?
+  where = null, ct)`, `QueryRows.Count<TRow>(IReadOnlyList<ColumnFilter> filters, ct)`, `const QueryRows.BuildingCode`.
+- Tests: `ProjectionTest<TRow>.Services` (its read stores and positions as a reader's services) and `ChangeTest.WithServices(IServiceProvider)`
+  (the pipeline of the following changes gets them), so a change test reads the rows a projection test over its store wrote:
+  `var rows = ProjectionTest<ComponentRow>.Over(test.Store); test.WithServices(rows.Services); … await rows.CatchUp();`. The
+  Tarol language's generated tests use them.
+
+**Behaviour changes.**
+- `ChangePipeline`: a change that is an `IReadsWithData<T>` reads after the expected version and before `Execute`. A pipeline
+  without `Services` throws `InvalidOperationException` naming `ChangePipeline.Services`; a change that is both an `ILoads<T,
+  TData>` and an `IReads<…>` throws too (a change does one). Every other change runs as before.
+- `Tarol.Changes.Generators`: a type whose base list names `IReads<…>` is a change (its `Target` is generated). Snapshots unchanged.
+- `Tarol.Changes.AspNetCore.Generators`: an `IReads<T, QueryRows, TData>` change lists `Projection.Building` in `x-tarol-errors`.
+
+**Not done.** A creation cannot read; the Tarol language says it from the next release on (Tarol-Language N-35).
+
+**Tests.**
+- Runtime, `tests/Sagas/Tarol.Sagas.Tests/ReadingChangeTests.cs` with `AddTarol`, the in-memory store and read models:
+  - `A_change_counts_the_rows_of_its_tenant_and_decides_with_the_count`: an inactive part, another landscape's active part and an
+    active part under the same landscape id in another tenant don't count; two active parts refuse with the count in the detail.
+  - `A_projection_that_is_still_building_is_not_counted_the_change_answers_503`.
+  - `With_the_projection_running_the_last_decommission_lets_the_system_retire`: through the projection host, refused while a
+    part is active, committed once after it is decommissioned.
+  - `A_pipeline_without_services_refuses_a_reading_change_and_a_test_passes_them` (`ChangeTestOptions.Services`).
+  - `A_change_test_counts_the_rows_a_projection_test_over_its_store_wrote`: refused, refused again before the projection test caught
+    up with the decommission, committed after (fails when `WithServices` keeps the old pipeline).
+  - `Run_directly_a_reading_change_says_to_run_it_through_the_pipeline`.
+  Each failed once on purpose: without the pipeline step (4 fail), without the building check (1), counting another tenant (1)
+  **[verified]**.
+- Generator: `A_change_that_counts_a_lists_rows_may_answer_that_the_projection_is_building` (fails without the Discovery line)
+  **[verified]**.
+- AOT: `Tarol.Sagas.AotSmoke` runs a reading change over `QueryRows` (refused while a row counts, committed once none does);
+  published with Native AOT, 0 IL warnings, all checks pass **[verified]**.
+
+**Skill.** `tarol-changes` rule 4 and one row of common mistakes. Checklist:
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| "Retire a system only when none of its components is active" | `IReads<SoftwareSystem, QueryRows, long>`: `Read` → `rows.Count<ComponentRow>([…system…, …active…], ct)`, `Execute(system, count, context)` → the behaviour refuses when `count > 0` | an `ILoads` that loads every component; a field on the system kept in step by reactions; counting in `Execute` (no store there) |
+| "Test it" | `ChangeTest` with `ChangeTestOptions.Services` (a container with the read stores) | a bare `ChangePipeline` (`InvalidOperationException`) |
+| "Right after a deploy the change answers 503" | the projection is building: the client retries, as for a list | catching it in `Read` and counting 0 |
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).
