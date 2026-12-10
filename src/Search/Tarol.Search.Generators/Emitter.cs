@@ -117,6 +117,7 @@ internal static class Emitter
     {
         ValueKind.String => source + "." + m.Name,
         ValueKind.Strings => "global::Tarol.Search.SearchDocuments.Text(" + source + "." + m.Name + ")",
+        ValueKind.Values => "global::Tarol.Search.SearchDocuments.TextOf(" + source + "." + m.Name + ")",
         ValueKind.NullableFormatted => source + "." + m.Name + "?.ToString()",
         _ => source + "." + m.Name + ".ToString()",
     };

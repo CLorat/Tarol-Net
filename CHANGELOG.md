@@ -6,6 +6,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `[Searchable]` takes a collection of values (value objects, enums, records, numbers): each value's text is indexed, as for a
+  `List<string>`; new `SearchDocuments.TextOf<T>` for the generated code. An `ImmutableArray` of values is now indexed by its
+  values, not its type name (N-35; [search.md §22](docs/migration/search.md#22-a-collection-of-values-n-35-thermosphere-2026-12-10)).
+
 ### Fixed
 
 * `UseNpgsqlStore` ensures the schema before every hosted service, also those registered before it: the search host no

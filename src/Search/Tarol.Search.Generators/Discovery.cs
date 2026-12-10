@@ -117,10 +117,10 @@ internal static class Discovery
                 diagnostics.Add(DiagnosticInfo.Create(Diagnostics.Placement, at, type.Name, property.Name, "a second [SearchTitle]; keep one"));
                 continue;
             }
-            if (TextKind(property.Type) is not { } textKind || (exact && textKind == ValueKind.Strings) || (title && textKind == ValueKind.Strings))
+            if (TextKind(property.Type) is not { } textKind || ((exact || title) && textKind is ValueKind.Strings or ValueKind.Values))
             {
                 diagnostics.Add(DiagnosticInfo.Create(Diagnostics.MemberType, at, type.Name, property.Name,
-                    $"{property.Type.ToDisplayString()} has no text for {(title ? "a title" : exact ? "an exact value" : "search")} (a string, an enum, a value with ToString{(title || exact ? "" : ", or a collection of strings")})"));
+                    $"{property.Type.ToDisplayString()} has no text for {(title ? "a title" : exact ? "an exact value" : "search")} (a string, an enum, a value with ToString{(title || exact ? "" : ", or a collection of strings or of such values")})"));
                 continue;
             }
             titled |= title;
@@ -176,6 +176,8 @@ internal static class Discovery
             return ValueKind.NullableFormatted;
         if (StringsOf(type))
             return ValueKind.Strings;
+        if (ValuesOf(type))
+            return ValueKind.Values;
         if (type.TypeKind is TypeKind.Enum or TypeKind.Struct)
             return ValueKind.Formatted;
         if (type.TypeKind == TypeKind.Class && type.IsRecord)
@@ -201,6 +203,35 @@ internal static class Discovery
         => type.SpecialType != SpecialType.System_String
            && type.AllInterfaces.Concat(type is INamedTypeSymbol { TypeKind: TypeKind.Interface } self ? new[] { self } : [])
                .Any(static i => i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T && i.TypeArguments[0].SpecialType == SpecialType.System_String);
+
+    /// <summary>
+    /// A collection (one <c>IEnumerable&lt;T&gt;</c>) of values with text of their own: an enum, a record (a value object of
+    /// Tarol.Validations), a formattable value type (a number, a <c>Guid</c>, a date), or a nullable one of them. A collection of
+    /// other structs (<c>KeyValuePair</c> of a dictionary) has no text.
+    /// </summary>
+    private static bool ValuesOf(ITypeSymbol type)
+    {
+        if (type.SpecialType == SpecialType.System_String)
+            return false;
+        var elements = type.AllInterfaces.Concat(type is INamedTypeSymbol { TypeKind: TypeKind.Interface } self ? new[] { self } : [])
+            .Where(static i => i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
+            .Select(static i => i.TypeArguments[0])
+            .Distinct<ITypeSymbol>(SymbolEqualityComparer.Default)
+            .ToList();
+        return elements.Count == 1 && ValueWithText(elements[0]);
+    }
+
+    private static bool ValueWithText(ITypeSymbol element)
+    {
+        if (element is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
+            element = nullable.TypeArguments[0];
+        if (element.SpecialType == SpecialType.System_Char)
+            return false;
+        if (element.TypeKind == TypeKind.Enum || element.IsRecord)
+            return true;
+        return element.TypeKind == TypeKind.Struct
+               && element.AllInterfaces.Any(static i => i.ToDisplayString() == "System.IFormattable");
+    }
 
     private static string? Declaration(INamedTypeSymbol type, CancellationToken cancellationToken)
     {
