@@ -72,6 +72,26 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void A_change_that_counts_a_lists_rows_may_answer_that_the_projection_is_building()     // N-35
+    {
+        const string source = GeneratorTestHost.Usings + """
+            namespace Shop;
+
+            [Endpoint("PUT /orders/{order}/close")]
+            public sealed partial record CloseOrder(Id<Order> Order) : IReads<Order, Tarol.Queries.QueryRows, long>
+            {
+                public System.Threading.Tasks.ValueTask<Result<long>> Read(Tarol.Queries.QueryRows rows, Order order, ChangeContext context, System.Threading.CancellationToken ct)
+                    => rows.Count<OrderRow>([], ct);
+                public Result Execute(Order order, long others, ChangeContext context) => order.Add(0);
+            }
+            """;
+        var generated = string.Join("\n", GeneratorTestHost.Run(GeneratorTestHost.Compile(false, GeneratorTestHost.Domain, source)).GetRunResult()
+            .GeneratedTrees.Select(t => t.GetText(TestContext.Current.CancellationToken).ToString()));
+
+        generated.ShouldContain("""Errors = new string[] { "Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Order.NotFound", "Projection.Building", "Stream.VersionConflict" },""");
+    }
+
+    [Fact]
     public void The_conflicts_of_the_aggregates_unique_keys_are_listed()           // C-16: a taken key fails the commit
     {
         const string source = GeneratorTestHost.Usings + """

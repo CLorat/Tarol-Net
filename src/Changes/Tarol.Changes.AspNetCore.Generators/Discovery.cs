@@ -862,6 +862,10 @@ internal static class Discovery
                 // TN-30 (Tatalu FB-F04.1-2): an ILoads change loads itself; its NotFound is only what Load returns (scanned below)
                 if (!loads && !starts)
                     codes.Add(name + ".NotFound");
+                // N-35: a change that counts a list's rows (IReads<T, QueryRows, TData>) answers 503 while the projection builds
+                if (input.AllInterfaces.Any(static i => i.OriginalDefinition.ToDisplayString() == "Tarol.Changes.IReads<T, TReader, TData>"
+                        && i.TypeArguments[1].ToDisplayString() == "Tarol.Queries.QueryRows"))
+                    codes.Add("Projection.Building");
                 codes.UnionWith(["Stream.VersionConflict", "Idempotency.KeyReused", "Idempotency.DuplicateKey"]);
                 break;
             case EntryKind.Creation:
