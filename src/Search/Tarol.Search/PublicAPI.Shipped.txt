@@ -339,6 +339,7 @@ static Tarol.Search.SearchDocuments.Exact(params System.ReadOnlySpan<string?> va
 static Tarol.Search.SearchDocuments.Join(params System.ReadOnlySpan<string?> values) -> string?
 static Tarol.Search.SearchDocuments.StreamTypeOf<T>() -> string!
 static Tarol.Search.SearchDocuments.Text(System.Collections.Generic.IEnumerable<string?>? values) -> string?
+static Tarol.Search.SearchDocuments.TextOf<T>(System.Collections.Generic.IEnumerable<T>? values) -> string?
 static Tarol.Search.SearchHighlight.operator !=(Tarol.Search.SearchHighlight left, Tarol.Search.SearchHighlight right) -> bool
 static Tarol.Search.SearchHighlight.operator ==(Tarol.Search.SearchHighlight left, Tarol.Search.SearchHighlight right) -> bool
 static Tarol.Search.SearchHit.operator !=(Tarol.Search.SearchHit? left, Tarol.Search.SearchHit? right) -> bool

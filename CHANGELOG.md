@@ -6,23 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-* `[Searchable]` takes a collection of values (value objects, enums, records, numbers): each value's text is indexed, as for a
-  `List<string>`; new `SearchDocuments.TextOf<T>` for the generated code. An `ImmutableArray` of values is now indexed by its
-  values, not its type name (N-35; [search.md §22](docs/migration/search.md#22-a-collection-of-values-n-35-thermosphere-2026-12-10)).
-
-### Fixed
-
-* `UseNpgsqlStore` ensures the schema before every hosted service, also those registered before it: the search host no
-  longer logs a failed first batch on a fresh database when `AddSearch` comes before the store (N-36;
-  [persistence.md §31](docs/migration/persistence.md#31-the-schema-is-ensured-before-every-hosted-service-n-36-thermosphere-2026-12-10)).
-
-### Security
-
-* `Microsoft.Bcl.Cryptography` is pinned to 11.0.1: version 10.0.2, which the Zitadel and SignalR packages bring in, is
-  flagged by GHSA-jhxf-6qff-p2jg, and NuGet's audit (NU1903) failed the restore of six projects.
-
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
@@ -62,7 +45,33 @@ again). `0.1.0-preview.20` fixes `null` in the OpenAPI component of an enum that
 (upgrade: the document changes, answers don't), for Tarol-Language's rollup columns and tarol-svelte's round 2 of Tarol Atlas's
 requests of the same version. `0.1.0-preview.21` adds a users directory with `GET /users`, reading reactions over a query's rows
 (`QueryRows`) and findings changes pushed to the UI, for ThermoSphere's requests S-15, N-8 and N-10 (upgrade: PostgreSQL store
-schema version 6, additive, the table `user_names`).
+schema version 6, additive, the table `user_names`). `0.1.0-preview.22` indexes a collection of values in search, ensures the store's schema before every hosted service,
+and pins `Microsoft.Bcl.Cryptography` past an advisory, for ThermoSphere's requests N-35 and N-36 (upgrade: additive, no schema
+change; an `ImmutableArray` of values is indexed by its values, so raise `s.Version` to re-index).
+
+### In 0.1.0-preview.22: a collection of values in search, the schema before hosted services (ThermoSphere N-35, N-36)
+
+#### Added
+
+* `[Searchable]` takes a collection of values (value objects, enums, records, numbers): each value's text is indexed, as for a
+  `List<string>`; new `SearchDocuments.TextOf<T>` for the generated code. An `ImmutableArray` of values is now indexed by its
+  values, not its type name (N-35; [search.md §22](docs/migration/search.md#22-a-collection-of-values-n-35-thermosphere-2026-12-10)).
+
+#### Fixed
+
+* `UseNpgsqlStore` ensures the schema before every hosted service, also those registered before it: the search host no
+  longer logs a failed first batch on a fresh database when `AddSearch` comes before the store (N-36;
+  [persistence.md §31](docs/migration/persistence.md#31-the-schema-is-ensured-before-every-hosted-service-n-36-thermosphere-2026-12-10)).
+
+#### Security
+
+* `Microsoft.Bcl.Cryptography` is pinned to 11.0.1: version 10.0.2, which the Zitadel and SignalR packages bring in, is
+  flagged by GHSA-jhxf-6qff-p2jg, and NuGet's audit (NU1903) failed the restore of six projects.
+
+#### Changed
+
+* Dependencies: the Microsoft.Extensions, ASP.NET Core and SignalR client packages 11.0.1, Microsoft.Extensions.TimeProvider.Testing
+  11.1.0, xunit.v3.mtp-v2 4.0.4 (#175, #176).
 
 ### In 0.1.0-preview.21: user names, reading reactions, pushed findings (ThermoSphere S-15, N-8, N-10)
 
