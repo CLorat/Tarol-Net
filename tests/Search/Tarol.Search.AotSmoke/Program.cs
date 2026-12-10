@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Tarol.Kernel;
 using Tarol.Options;
 using Tarol.Persistence;
+using Tarol.Primitives;
 using Tarol.Search;
 using Tarol.Search.Contract;
 using Tarol.StronglyTypedId;
@@ -48,6 +49,12 @@ Check("cursor pages", first.Next is not null && second.Items.Count == 1 && secon
 await keys.EraseSubject(tenant.Value, art.Id.Value, CancellationToken.None);
 await test.Host.Reindex(await test.Store.StreamsOf(tenant.Value, art.Id.Value, CancellationToken.None), CancellationToken.None);
 Check("an erased subject is no longer found", (await test.Find("ada lovelace", tenant)).GetValueOrThrow().Items.Count == 0);
+
+// a collection of values (N-35): each value's text, natively
+var values = SearchTest.Create(s => s.Add<Shipment>());
+values.Given(Shipment.Create([new Plate("T-17"), new Plate("T-42")]), tenant);
+await values.CatchUp();
+Check("a collection of values is found by each value's text", (await values.Find("T-42", tenant)).GetValueOrThrow().Items.Count == 1);
 
 // AddSearch through DI, the meter
 var services = new ServiceCollection();
@@ -100,4 +107,26 @@ internal sealed class SmokeMeters : IMeterFactory
         foreach (var meter in _meters)
             meter.Dispose();
     }
+}
+
+internal readonly record struct Plate(string Value)
+{
+    public override string ToString() => Value;
+}
+
+[Searchable]
+internal sealed partial class Shipment : AggregateRoot<Shipment>
+{
+    [Searchable] public List<Plate> Plates { get; } = [];
+
+    public static Shipment Create(Plate[] plates)
+    {
+        var s = new Shipment(Id<Shipment>.New());
+        s.Raise(new Loaded(plates));
+        return s;
+    }
+
+    public sealed record Loaded(Plate[] Plates) : Event;
+
+    private void On(Loaded e) => Plates.AddRange(e.Plates);
 }

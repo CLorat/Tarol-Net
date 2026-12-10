@@ -24,6 +24,8 @@ public partial class Bid : Entity<Auction, Bid>
 ```
 
 * Weights A–D: A for titles and names, B (the default) for descriptions, C and D for the rest.
+* A member is a string, a value with text of its own (an enum, a value object, a record: its `ToString()`), or a collection of
+  strings or of such values (`List<PlacementReference>`): each value's text, joined with a space.
 * `[PersonalData]` members are searchable only as `[Searchable(Exact = true)]`: the whole normalised value (an email) finds its
   aggregate, a part does not, and the text never enters the index. Erasure and retention reach the index (`SearchEraser`).
 * The generator reports mistakes at build time: TSRCH001 (not a partial aggregate), TSRCH002 (no text in the member's type),
