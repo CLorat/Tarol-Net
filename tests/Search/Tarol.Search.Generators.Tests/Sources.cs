@@ -2,7 +2,7 @@ namespace Tarol.Search.Generators.Tests;
 
 internal static class Sources
 {
-    /// <summary>An aggregate with entities two levels deep, an entity reference, every member kind, audience and language.</summary>
+    /// <summary>An aggregate with entities two levels deep, an entity reference, every member kind (collections of strings and of values), audience and language.</summary>
     public const string Gallery = """
         using System;
         using System.Collections.Generic;
@@ -17,6 +17,11 @@ internal static class Sources
 
         public sealed record Dimensions(int Width, int Height);
 
+        public readonly record struct Reference(string Value)
+        {
+            public override string ToString() => Value;
+        }
+
         [Searchable("Artwork")]
         public partial class Artwork : AggregateRoot<Artwork>
         {
@@ -26,6 +31,8 @@ internal static class Sources
             [Searchable] public string Description { get; private set; } = "";
             [Searchable(SearchWeight.C)] public Medium Medium { get; private set; }
             [Searchable(SearchWeight.C)] public List<string> Tags { get; } = [];
+            [Searchable(SearchWeight.C)] public List<Reference> References { get; } = [];
+            [Searchable(SearchWeight.D)] public IReadOnlyList<Medium>? Media { get; private set; }
             [Searchable(SearchWeight.D)] public Dimensions? Size { get; private set; }
             [Searchable(SearchWeight.D)] public int? Year { get; private set; }
             [PersonalData, Searchable(Exact = true)] public string? Owner { get; private set; }

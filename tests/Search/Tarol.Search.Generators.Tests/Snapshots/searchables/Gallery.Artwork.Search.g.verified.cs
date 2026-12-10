@@ -5,7 +5,7 @@ namespace Gallery;
 partial class Artwork : global::Tarol.Search.ISearchable<global::Gallery.Artwork>
 {
     static global::Tarol.Search.SearchShape global::Tarol.Search.ISearchable<global::Gallery.Artwork>.Shape { get; } =
-        global::Tarol.Search.SearchShape.Of<global::Gallery.Artwork>("Artwork", "0f07fa009ae290c6", ("edition", "Edition"), ("edition.print", "Print"), ("frame", "Frame"));
+        global::Tarol.Search.SearchShape.Of<global::Gallery.Artwork>("Artwork", "66cb1bbf42688f71", ("edition", "Edition"), ("edition.print", "Print"), ("frame", "Frame"));
 
     static void global::Tarol.Search.ISearchable<global::Gallery.Artwork>.Documents(global::Gallery.Artwork aggregate, global::System.Collections.Generic.ICollection<global::Tarol.Search.SearchDocument> into)
     {
@@ -18,8 +18,8 @@ partial class Artwork : global::Tarol.Search.ISearchable<global::Gallery.Artwork
         {
             A = global::Tarol.Search.SearchDocuments.Join(new string?[] { aggregate.Title }),
             B = global::Tarol.Search.SearchDocuments.Join(new string?[] { aggregate.Description }),
-            C = global::Tarol.Search.SearchDocuments.Join(new string?[] { aggregate.Medium.ToString(), global::Tarol.Search.SearchDocuments.Text(aggregate.Tags) }),
-            D = global::Tarol.Search.SearchDocuments.Join(new string?[] { aggregate.Size?.ToString(), aggregate.Year?.ToString() }),
+            C = global::Tarol.Search.SearchDocuments.Join(new string?[] { aggregate.Medium.ToString(), global::Tarol.Search.SearchDocuments.TextOf(aggregate.References), global::Tarol.Search.SearchDocuments.Text(aggregate.Tags) }),
+            D = global::Tarol.Search.SearchDocuments.Join(new string?[] { global::Tarol.Search.SearchDocuments.TextOf(aggregate.Media), aggregate.Size?.ToString(), aggregate.Year?.ToString() }),
             Exact = global::Tarol.Search.SearchDocuments.Exact(new string?[] { aggregate.Owner }),
             Audience = audience,
             Language = language,

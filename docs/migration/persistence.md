@@ -899,3 +899,20 @@ subject id); an application calls `Forget(tenant, id, ct)` when it erases a pers
 
 Tests: `UserNamesContract` (tests/Persistence/Shared) against the in-memory directory, the PostgreSQL store and an upgraded
 version 1 schema; the step counts of `DataProtectionTests` (11 → 12, 8 → 9 steps run) **[verified]**.
+
+## 31. The schema is ensured before every hosted service (N-36, ThermoSphere, 2026-12-10)
+
+**Behaviour change.** `UseNpgsqlStore` (with `ensureSchema`, the default) registers its schema service ahead of every hosted
+service registered before it, not after them. The host starts its services in registration order, so a worker registered
+before the store started reading while `EnsureSchema` ran. ThermoSphere's host calls `AddSearch` before `UseNpgsqlStore`
+(`UseNpgsqlSearch` must follow both): on a fresh database the search host's first batch read `events` before the upgrade
+step 5 had added `device` and logged `column events.device does not exist` (or `relation … events does not exist`), and
+its retry 100 ms later worked. Hosts registered after the store (projections, reactions, jobs, audit) already waited; now
+every hosted service does, whatever the order. No public API change.
+
+Not covered: a host started with `HostOptions.ServicesStartConcurrently` starts its services at once and does not wait; such
+an application calls `EnsureSchema` before it starts the host.
+
+Test: `HostedSearchTests` (Tarol.Search.Npgsql.IntegrationTests) registers search before the store on a fresh schema,
+starts the host, finds a committed document and asserts no warning or error was logged. Without the change it fails with the
+search host's `batch 1 failed … 42703: column events.device does not exist` (and, in another run, `42P01`) **[verified]**.

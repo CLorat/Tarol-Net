@@ -36,6 +36,36 @@ public sealed class DiagnosticTests
     public void TSRCH002_a_member_without_text()
         => Message(Aggregate("[Searchable] public Dictionary<string, int> Counts { get; } = [];"), "TSRCH002").ShouldContain("has no text");
 
+    [Theory]
+    [InlineData("public List<KeyValuePair<string, int>> Pairs { get; } = [];")]
+    [InlineData("public List<char> Letters { get; } = [];")]
+    [InlineData("public List<List<string>> Nested { get; } = [];")]
+    [InlineData("public List<object> Things { get; } = [];")]
+    public void TSRCH002_a_collection_of_values_without_text(string member)
+        => Message(Aggregate("[Searchable] " + member), "TSRCH002").ShouldContain("has no text for search");
+
+    [Theory]
+    [InlineData("[SearchTitle] public List<Code> Codes { get; } = [];", "a title")]
+    [InlineData("[Searchable(Exact = true)] public List<Code> Codes { get; } = [];", "an exact value")]
+    public void TSRCH002_a_collection_of_values_as_a_title_or_an_exact_value(string member, string role)
+        => Message(Aggregate(member + " [Searchable] public string Title { get; private set; } = \"\";")
+                .Replace("namespace Gallery;", "namespace Gallery;\npublic readonly record struct Code(string Value);", StringComparison.Ordinal), "TSRCH002")
+            .ShouldContain("has no text for " + role);
+
+    [Theory]
+    [InlineData("public List<Code> Codes { get; } = [];")]
+    [InlineData("public IEnumerable<Code?> Codes { get; } = [];")]
+    [InlineData("public Code[] Codes { get; private set; } = [];")]
+    [InlineData("public System.Collections.Immutable.ImmutableArray<Code> Codes { get; private set; } = [];")]
+    [InlineData("public HashSet<int> Bays { get; } = [];")]
+    [InlineData("public IReadOnlyList<Guid> Makers { get; private set; } = [];")]
+    [InlineData("public List<Kind> Kinds { get; } = [];")]
+    [InlineData("public List<Note> Notes { get; } = [];")]
+    public void A_collection_of_values_with_text_is_searchable(string member)
+        => Ids(Aggregate("[Searchable] " + member).Replace("namespace Gallery;",
+            "namespace Gallery;\npublic readonly record struct Code(string Value);\npublic enum Kind { A, B }\npublic sealed record Note(string Text);",
+            StringComparison.Ordinal)).ShouldBeEmpty();
+
     [Fact]
     public void TSRCH002_an_audience_that_is_no_string_or_guid()
         => Message(Aggregate("[Searchable] public string Title { get; private set; } = \"\"; [SearchAudience] public int Level { get; private set; }"), "TSRCH002")

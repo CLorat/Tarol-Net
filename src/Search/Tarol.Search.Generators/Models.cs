@@ -4,7 +4,10 @@ using Microsoft.CodeAnalysis;
 
 namespace Tarol.Search.Generators;
 
-/// <summary>How a member's value becomes text: a string as is, another value through ToString, a collection of strings joined.</summary>
+/// <summary>
+/// How a member's value becomes text: a string as is, another value through ToString, a collection of strings joined, a
+/// collection of values (value objects, enums, records) through each value's ToString, joined.
+/// </summary>
 internal enum ValueKind
 {
     String,
@@ -13,6 +16,7 @@ internal enum ValueKind
     Strings,
     Guid,
     Guids,
+    Values,
 }
 
 /// <summary>One searchable member: its name, kind, weight (0–3) or role.</summary>

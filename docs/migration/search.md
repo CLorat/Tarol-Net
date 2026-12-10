@@ -874,3 +874,37 @@ Build 0 warnings; format no changes; `dotnet test --solution Tarol.slnx` with Do
 **28 apps**, 0 IL warnings; pack 29 packages; `eng/verify-packages.sh` OK. The samples are not in `Tarol.slnx`; built one by one with `-warnaserror`: `Api`, `Worker`,
 `Billing` and `ZitadelSetup` 0 warnings. `AppHost` (not changed here) reports `ASPIRE010` (`AspireUseCliBundle=false`) from
 Aspire's own targets, as on `main`: a warning without `-warnaserror`, left for the owner.
+
+## 22. A collection of values (N-35, ThermoSphere, 2026-12-10)
+
+ThermoSphere searches a logistics flow by the references of its placements, a `List<PlacementReference>` of a Tarol.Validations
+value object (`readonly partial record struct PlacementReference([Length(1, 80)] string Value)`). Before this change the
+generator refused it (TSRCH002 "has no text for search", **[verified]** by building the new test against the old generator), so
+the model derived a `List<string>`.
+
+**New:** a `[Searchable]` member may be a collection (exactly one `IEnumerable<T>`) of values with text of their own: an enum, a
+record (struct or class; a value object's generated `ToString()` is its value), a formattable value type (`int`, `Guid`,
+`DateTimeOffset`, …), or a nullable one of them. Its text is each value's `ToString()`, joined with a space, as a single member
+of that type and a `List<string>` are indexed. The generated code calls the new helper
+`SearchDocuments.TextOf<T>(IEnumerable<T>? values)` (public API, generic, no reflection; AOT smoke **[verified]**). A collection
+is not a `[SearchTitle]` or an `Exact` value (TSRCH002, as for a collection of strings); a collection of other structs
+(`KeyValuePair` of a dictionary), of `char`, of collections or of `object` keeps TSRCH002.
+
+**Behaviour change:** an `ImmutableArray<T>` of such values (a struct) was indexed by `ImmutableArray`'s own `ToString()`, a type
+name; it is now indexed by its values. The fingerprint does not see the kind, so an application with such a member raises
+`s.Version` to re-index.
+
+Tests **[verified]**: `ValueCollectionTests` (Tarol.Search.Tests) finds an aggregate by each value of an `IReadOnlyList<string>`,
+a `List<PlacementReference>` (the Tarol.Validations value object above), an `IReadOnlyList<Grade>` (enum), an
+`ImmutableArray<Seal>` (record class) and an `int[]`, and checks `TextOf` (empty and blank values drop out, `null` and empty give
+`null`); the generator's snapshot gains a `List<Reference>` (record struct) and an `IReadOnlyList<Medium>?`; `DiagnosticTests`
+accept `List<Code>`, `IEnumerable<Code?>`, `Code[]`, `ImmutableArray<Code>`, `HashSet<int>`, `IReadOnlyList<Guid>`, `List<Kind>`,
+`List<Note>` and refuse `List<KeyValuePair<string, int>>`, `List<char>`, `List<List<string>>`, `List<object>` and a collection
+as title or exact value. `Tarol.Search.AotSmoke` finds a `List<Plate>` member natively, 0 IL warnings.
+
+Skill evaluation checklist (`tarol-search`):
+
+| Task | Expected API | Mistake to avoid |
+|---|---|---|
+| find an aggregate by the value objects of a list | `[Searchable] public List<PlacementReference> Placements` | a derived `List<string>` of the values' texts |
+| a list as a title or an exact token | not possible: one `[SearchTitle]` string member; `Exact` on one value | `[SearchTitle]` on a list (TSRCH002) |
