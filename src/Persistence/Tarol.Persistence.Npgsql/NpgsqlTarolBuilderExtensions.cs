@@ -18,7 +18,7 @@ public static class NpgsqlTarolBuilderExtensions
     /// <param name="builder">The builder.</param>
     /// <param name="connectionString">The connection string.</param>
     /// <param name="options">Schema, lookups, notify, …</param>
-    /// <param name="ensureSchema">Run <see cref="NpgsqlAggregateStore.EnsureSchema(CancellationToken)"/> when the host starts (upgrade, or verify with <see cref="NpgsqlStoreOptions.SchemaMode"/>).</param>
+    /// <param name="ensureSchema">Run <see cref="NpgsqlAggregateStore.EnsureSchema(CancellationToken)"/> when the host starts, ahead of every other hosted service, also those registered before the store (upgrade, or verify with <see cref="NpgsqlStoreOptions.SchemaMode"/>).</param>
     /// <returns>The builder.</returns>
     public static TarolBuilder UseNpgsqlStore(this TarolBuilder builder, string connectionString, NpgsqlStoreOptions? options = null, bool ensureSchema = true)
     {
@@ -42,7 +42,7 @@ public static class NpgsqlTarolBuilderExtensions
     /// <param name="builder">The builder.</param>
     /// <param name="dataSource">Resolves the data source; it needs arrays enabled.</param>
     /// <param name="options">Schema, lookups, notify, …</param>
-    /// <param name="ensureSchema">Run <see cref="NpgsqlAggregateStore.EnsureSchema(CancellationToken)"/> when the host starts (upgrade, or verify with <see cref="NpgsqlStoreOptions.SchemaMode"/>).</param>
+    /// <param name="ensureSchema">Run <see cref="NpgsqlAggregateStore.EnsureSchema(CancellationToken)"/> when the host starts, ahead of every other hosted service, also those registered before the store (upgrade, or verify with <see cref="NpgsqlStoreOptions.SchemaMode"/>).</param>
     /// <returns>The builder.</returns>
     public static TarolBuilder UseNpgsqlStore(this TarolBuilder builder, Func<IServiceProvider, NpgsqlDataSource> dataSource, NpgsqlStoreOptions? options = null,
         bool ensureSchema = true)
@@ -74,8 +74,28 @@ public static class NpgsqlTarolBuilderExtensions
                 ? $"the schema '{store.Schema}' is not ensured yet"
                 : null));
         if (ensureSchema)
-            builder.Services.AddHostedService(static provider => new EnsureSchemaService(provider.GetRequiredService<NpgsqlAggregateStore>()));
+            EnsureSchemaFirst(builder.Services);
         return builder;
+    }
+
+    /// <summary>
+    /// Registers the schema's hosted service ahead of every hosted service registered so far (N-36): the host starts its services
+    /// in registration order, so the projection, search, audit and reaction hosts read the feed only after the schema is ensured,
+    /// also those registered before the store (<c>AddSearch</c> before <c>UseNpgsqlStore</c>).
+    /// </summary>
+    private static void EnsureSchemaFirst(IServiceCollection services)
+    {
+        var descriptor = ServiceDescriptor.Singleton<IHostedService, EnsureSchemaService>(
+            static provider => new EnsureSchemaService(provider.GetRequiredService<NpgsqlAggregateStore>()));
+        for (var i = 0; i < services.Count; i++)
+        {
+            if (services[i].ServiceType == typeof(IHostedService))
+            {
+                services.Insert(i, descriptor);
+                return;
+            }
+        }
+        services.Add(descriptor);
     }
 
     /// <summary>
