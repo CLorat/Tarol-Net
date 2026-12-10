@@ -1,1 +1,3 @@
 #nullable enable
+Tarol.Persistence.IChangeReader<TSelf>
+Tarol.Persistence.IChangeReader<TSelf>.Create(System.IServiceProvider! services, Tarol.Kernel.OperationContext! operation) -> TSelf!
