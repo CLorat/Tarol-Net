@@ -6,6 +6,11 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Security
+
+* `Tarol.Security.Zitadel`: `Microsoft.Bcl.Cryptography` (a transitive dependency of `Microsoft.AspNetCore.Authentication.JwtBearer`)
+  is pinned to 11.0.1; 10.0.2 has the high severity advisory GHSA-jhxf-6qff-p2jg, which failed restore (NU1903).
+
 ### Added
 
 * `Tarol.Changes`, `Tarol.Persistence`, `Tarol.Queries`: reading changes, a change that reads before it decides (N-35, asked by
