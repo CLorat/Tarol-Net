@@ -49,7 +49,9 @@ schema version 6, additive, the table `user_names`). `0.1.0-preview.22` indexes 
 and pins `Microsoft.Bcl.Cryptography` past an advisory, for ThermoSphere's requests N-35 and N-36 (upgrade: additive, no schema
 change; an `ImmutableArray` of values is indexed by its values, so raise `s.Version` to re-index).
 `0.1.0-preview.23` adds reading changes, a change that counts a projection's rows before it decides, for Tarol-Language's
-guards that ask a list (N-37; upgrade: additive, no schema change).
+guards that ask a list (N-37; upgrade: additive, no schema change). `0.1.0-preview.24` is the same code as
+`0.1.0-preview.23`, cut for tarol-svelte `0.1.0-preview.24` (a list's filters as chips, CLorat/Tarol-Svelte#99) and
+`@clorat/tarol` of the same version (lockstep).
 
 ### In 0.1.0-preview.23: reading changes (N-37)
 
