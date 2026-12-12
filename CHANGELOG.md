@@ -51,6 +51,8 @@ change; an `ImmutableArray` of values is indexed by its values, so raise `s.Vers
 `0.1.0-preview.23` adds reading changes, a change that counts a projection's rows before it decides, for Tarol-Language's
 guards that ask a list (N-37; upgrade: additive, no schema change). `0.1.0-preview.24` is the same code as
 `0.1.0-preview.23`, cut for tarol-svelte `0.1.0-preview.24` (a list's filters as chips, CLorat/Tarol-Svelte#99) and
+`@clorat/tarol` of the same version (lockstep). `0.1.0-preview.25` is the same code again, cut for tarol-svelte
+`0.1.0-preview.25` (several values per filter, a query bar and ListScreen's row rule, CLorat/Tarol-Svelte#101) and
 `@clorat/tarol` of the same version (lockstep).
 
 ### In 0.1.0-preview.23: reading changes (N-37)
