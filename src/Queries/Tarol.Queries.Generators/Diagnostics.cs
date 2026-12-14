@@ -41,12 +41,12 @@ internal static class Diagnostics
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
         description: "[From<TFrom>(reference, member)] copies a member of another row projection's row (per stream, not SQL, not the row itself): reference names a Guid or Guid? column of this row holding the referenced row's id, member a scalar column of TFrom of exactly this member's type (not a rollup), and this member is a scalar column with an init or set accessor.");
 
-    /// <summary>TQRY008: [Count&lt;TFrom&gt;] or [Collect&lt;TFrom&gt;] that cannot be kept as a rollup over a referencing projection.</summary>
+    /// <summary>TQRY008: [Count&lt;TFrom&gt;], [Collect&lt;TFrom&gt;], [Max&lt;TFrom&gt;] or [Min&lt;TFrom&gt;] that cannot be kept as a rollup over a referencing projection.</summary>
     public static readonly DiagnosticDescriptor Rollup = new(
         "TQRY008", "Rollup member is not a rollup over a referencing projection",
         "[{0}] on '{1}.{2}': {3}",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
-        description: "[Count<TFrom>(reference)] counts and [Collect<TFrom>(reference, member)] collects the rows of another row projection (not SQL, not the row itself) whose reference column (Guid, Guid? or a list of Guid) holds this row's id; Where names a bool column of TFrom. A count is an int member, a collection an IReadOnlyList<T> or T[] of Guid, string, short, int or long whose source member is a column of T, T? or a list of T (or Id). Reference, Where and member are no rollups themselves, and the member has a public init or set accessor.");
+        description: "[Count<TFrom>(reference)] counts and [Collect<TFrom>(reference, member)] collects the rows of another row projection (not SQL, not the row itself) whose reference column (Guid, Guid? or a list of Guid) holds this row's id; Where names a bool column of TFrom. A count is an int member, a collection an IReadOnlyList<T> or T[] of Guid, string, short, int or long whose source member is a column of T, T? or a list of T (or Id). [Max<TFrom>(reference, member)] and [Min<TFrom>(reference, member)] keep the highest or lowest value of a scalar column of TFrom of type T or T?, where T is an enum whose values rise in declaration order, short, int, long, decimal, DateOnly, DateTimeOffset or string, and the member is T?. Reference, Where and member are no rollups themselves, and the member has a public init or set accessor.");
 
     public static DiagnosticDescriptor ById(string id) => id switch
     {

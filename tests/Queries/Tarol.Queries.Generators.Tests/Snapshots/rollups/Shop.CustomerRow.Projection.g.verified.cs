@@ -12,6 +12,10 @@ partial record CustomerRow : global::Tarol.Queries.IProjection<global::Shop.Cust
         new global::Tarol.Queries.ProjectionArrayColumn<global::Shop.CustomerRow, global::System.Guid>("orders", "Orders", global::Tarol.Queries.ColumnType.Uuid, false, static r => r.Orders is null ? null : global::System.Linq.Enumerable.ToArray(r.Orders)),
         new global::Tarol.Queries.ProjectionArrayColumn<global::Shop.CustomerRow, string>("watching", "Watching", global::Tarol.Queries.ColumnType.Text, false, static r => r.Watching),
         new global::Tarol.Queries.ProjectionArrayColumn<global::Shop.CustomerRow, int>("tags", "Tags", global::Tarol.Queries.ColumnType.Int4, false, static r => r.Tags is null ? null : global::System.Linq.Enumerable.ToArray(r.Tags)),
+        new global::Tarol.Queries.ProjectionColumn<global::Shop.CustomerRow, int?>("highest", "Highest", global::Tarol.Queries.ColumnType.Int4, true, false, static r => (int?)r.Highest),
+        new global::Tarol.Queries.ProjectionColumn<global::Shop.CustomerRow, global::System.DateOnly?>("next_due", "NextDue", global::Tarol.Queries.ColumnType.Date, true, false, static r => r.NextDue),
+        new global::Tarol.Queries.ProjectionColumn<global::Shop.CustomerRow, decimal?>("largest", "Largest", global::Tarol.Queries.ColumnType.Numeric, true, false, static r => r.Largest),
+        new global::Tarol.Queries.ProjectionColumn<global::Shop.CustomerRow, string?>("last_code", "LastCode", global::Tarol.Queries.ColumnType.Text, true, false, static r => r.LastCode),
     ];
 
     static string global::Tarol.Queries.IProjection<global::Shop.CustomerRow>.Name => "customer-list";
@@ -29,6 +33,10 @@ partial record CustomerRow : global::Tarol.Queries.IProjection<global::Shop.Cust
         new global::Tarol.Queries.ProjectionCollect<global::Shop.CustomerRow, global::Shop.OrderRow, global::System.Guid>("Orders", "Customer", "Id", null, static r => r.Orders, static (r, v) => r with { Orders = v }),
         new global::Tarol.Queries.ProjectionCollect<global::Shop.CustomerRow, global::Shop.OrderRow, string>("Watching", "Watchers", "Code", "IsOpen", static r => r.Watching, static (r, v) => r with { Watching = v }),
         new global::Tarol.Queries.ProjectionCollect<global::Shop.CustomerRow, global::Shop.OrderRow, int>("Tags", "Customer", "Tags", null, static r => r.Tags, static (r, v) => r with { Tags = v }),
+        new global::Tarol.Queries.ProjectionMax<global::Shop.CustomerRow, global::Shop.OrderRow, global::Shop.Priority?>("Highest", "Customer", "Priority", "IsOpen", static r => r.Highest, static (r, v) => r with { Highest = v }, static v => (global::Shop.Priority)(int)v),
+        new global::Tarol.Queries.ProjectionMin<global::Shop.CustomerRow, global::Shop.OrderRow, global::System.DateOnly?>("NextDue", "Watchers", "Due", null, static r => r.NextDue, static (r, v) => r with { NextDue = v }, static v => (global::System.DateOnly)v),
+        new global::Tarol.Queries.ProjectionMax<global::Shop.CustomerRow, global::Shop.OrderRow, decimal?>("Largest", "Customer", "Total", null, static r => r.Largest, static (r, v) => r with { Largest = v }, static v => (decimal)v),
+        new global::Tarol.Queries.ProjectionMax<global::Shop.CustomerRow, global::Shop.OrderRow, string?>("LastCode", "Customer", "Code", null, static r => r.LastCode, static (r, v) => r with { LastCode = v }, static v => (string)v),
     ];
 
     static global::System.Collections.Generic.IReadOnlyList<global::Tarol.Queries.ProjectionRollup<global::Shop.CustomerRow>> global::Tarol.Queries.IProjection<global::Shop.CustomerRow>.Rollups => __TarolRollups;

@@ -78,14 +78,20 @@ internal static class Emitter
             foreach (var r in model.Rollups)
             {
                 sb.Append(b).Append("    new global::Tarol.Queries.");
-                if (r.Count)
+                if (r.Kind == "Count")
                     sb.Append("ProjectionCount<").Append(row).Append(", ").Append(r.From).Append(">(").Append(Literal(r.Member)).Append(", ").Append(Literal(r.Reference));
-                else
+                else if (r.Kind == "Collect")
                     sb.Append("ProjectionCollect<").Append(row).Append(", ").Append(r.From).Append(", ").Append(r.Element).Append(">(")
+                        .Append(Literal(r.Member)).Append(", ").Append(Literal(r.Reference)).Append(", ").Append(Literal(r.Of!));
+                else
+                    sb.Append("Projection").Append(r.Kind).Append('<').Append(row).Append(", ").Append(r.From).Append(", ").Append(r.ValueType).Append(">(")
                         .Append(Literal(r.Member)).Append(", ").Append(Literal(r.Reference)).Append(", ").Append(Literal(r.Of!));
                 sb.Append(", ").Append(r.Where is null ? "null" : Literal(r.Where))
                     .Append(", static r => r.").Append(r.Member)
-                    .Append(", static (r, v) => r with { ").Append(r.Member).Append(" = v }),\n");
+                    .Append(", static (r, v) => r with { ").Append(r.Member).Append(" = v }");
+                if (r.FromStored is not null)
+                    sb.Append(", static v => ").Append(r.FromStored);
+                sb.Append("),\n");
             }
             sb.Append(b).Append("];\n\n");
             sb.Append(b).Append("static global::System.Collections.Generic.IReadOnlyList<").Append(rollup).Append(">> ").Append(face)

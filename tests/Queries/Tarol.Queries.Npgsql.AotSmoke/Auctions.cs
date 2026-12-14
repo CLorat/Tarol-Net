@@ -97,16 +97,26 @@ public sealed partial record HouseRow(Guid Id, string Name)
     public HouseRow When(House.Renamed e) => this with { Name = e.Name };
 }
 
+public enum LotSize
+{
+    Small,
+    Large,
+}
+
 [Projection("listings")]
 public sealed partial record ListingRow(Guid Id, string Title, Guid House)
 {
     [From<HouseRow>(nameof(House), nameof(HouseRow.Name))]
     [Sort] public string HouseName { get; init; } = "";
 
+    public LotSize Size => Title.Length > 4 ? LotSize.Large : LotSize.Small;
+
+    public int TitleLength => Title.Length;
+
     public static ListingRow When(Listing.Listed e, RecordedEvent r) => new(r.StreamId, e.Title, e.House);
 }
 
-/// <summary>Rollups (queries.md §23): the listings of a house counted and their ids collected.</summary>
+/// <summary>Rollups (queries.md §23, §26): the listings of a house counted, their ids collected, the largest size and shortest title.</summary>
 [Projection("house-stats")]
 public sealed partial record HouseStatsRow(Guid Id, string Name)
 {
@@ -115,6 +125,12 @@ public sealed partial record HouseStatsRow(Guid Id, string Name)
 
     [Collect<ListingRow>(nameof(ListingRow.House), nameof(ListingRow.Id))]
     public IReadOnlyList<Guid> ListingIds { get; init; } = [];
+
+    [Max<ListingRow>(nameof(ListingRow.House), nameof(ListingRow.Size))]
+    public LotSize? Largest { get; init; }
+
+    [Min<ListingRow>(nameof(ListingRow.House), nameof(ListingRow.TitleLength))]
+    public int? Shortest { get; init; }
 
     public static HouseStatsRow When(House.Founded e, RecordedEvent r) => new(r.StreamId, e.Name);
 }

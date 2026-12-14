@@ -2,11 +2,11 @@
 name: tarol-queries-rollups
 description: >-
   Use when a Tarol list row must show something computed from the rows of another projection that reference it: how many
-  components a system has, which systems list a vendor, the links pointing at a component. Covers [Count<TRow>],
-  [Collect<TRow>] with Where, list-of-ids references, hosting, read-after-write, rebuilds and TQRY008. Do not add a When for
-  another aggregate's event, count in the client, write an SQL projection for it, or decompile the package.
+  components a system has, the links pointing at a component, the highest protection level of the processes needing a space.
+  Covers [Count<TRow>], [Collect<TRow>], [Max<TRow>], [Min<TRow>] with Where, list-of-ids references, hosting, rebuilds and
+  TQRY008. Do not add a When for another aggregate's event, compute it in the client, or write an SQL projection for it.
 ---
-# Tarol.Queries: rollup columns ([Count], [Collect])
+# Tarol.Queries: rollup columns ([Count], [Collect], [Max], [Min])
 
 A rollup is the reverse of a `[From]` copy (skill `tarol-queries`): a member of row `A` computed from the rows of projection
 `B` whose reference column holds `A`'s id. It is a column like any other: filter, `[Sort]`, range, set, OpenAPI.
@@ -22,12 +22,15 @@ A rollup is the reverse of a `[From]` copy (skill `tarol-queries`): a member of 
 3. `Where = nameof(TFrom.IsActive)` keeps only rows whose non-nullable `bool` column is `true`. A computed column
    (`public bool IsActive => State == PartState.Active;`) works.
 4. `Of` may be a scalar column (nulls skipped) or an array column (the union of the arrays).
-5. The member needs `{ get; init; }`. Add a rollup with a new `Version` of the row.
-6. Reference, `Where` and `Of` are `TFrom`'s own columns: not a rollup of `TFrom` (TQRY008). A copy of a rollup is TQRY007.
-   A rollup over a copied column works. Transitive closures (everything a component depends on, recursively) are not offered.
-7. Host **both** projections in every process that projects them: `p.Add<SystemRow>().Add<ComponentRow>()`. The writes of
+5. `[Max<TFrom>(reference, member)]` / `[Min<…>]` on a `T?` member: the highest / lowest value of a scalar `T` or `T?` column,
+   `null` when no row matches (never a default enum member). `T`: an enum (declaration order, its numbers rising), `short`,
+   `int`, `long`, `decimal`, `DateOnly`, `DateTimeOffset`, `string`. Filter and range it; it cannot be `[Sort]` (nullable).
+6. The member needs `{ get; init; }`. Add a rollup with a new `Version` of the row.
+7. Reference, `Where` and `Of` are `TFrom`'s own columns: not a rollup of `TFrom` (TQRY008). A copy of a rollup is TQRY007.
+   A rollup over a copied column works, also in `Where` (a re-rated process re-copies, which recomputes). Transitive closures (everything a component depends on, recursively) are not offered.
+8. Host **both** projections in every process that projects them: `p.Add<SystemRow>().Add<ComponentRow>()`. The writes of
    either side keep the rollup in step in the same batch and transaction; the stores come from `IReadModels`.
-8. While the referencing projection builds, a list of the rolled-up rows answers 503 (`ProjectionState.Building`);
+9. While the referencing projection builds, a list of the rolled-up rows answers 503 (`ProjectionState.Building`);
    `IProjectionPositions.WaitFor<SystemRow>` waits for the referencing projection too.
 
 ## Example
@@ -65,6 +68,33 @@ public sealed partial record VendorRow(Guid Id, string Name)
 }
 ```
 
+The highest rating of the processes that need a space, copied into each need and rolled up:
+
+```csharp
+public enum ProtectionLevel { Public, Internal, Restricted, HighSecurity }    // lowest first
+
+[Projection("needs")]
+public sealed partial record NeedRow(Guid Id, Guid Process, Guid Space, bool IsActive)
+{
+    [From<ProcessRow>(nameof(Process), nameof(ProcessRow.Protection))]
+    public ProtectionLevel ProcessProtection { get; init; }
+
+    public static NeedRow When(Need.Created e, RecordedEvent r) => new(r.StreamId, e.Process, e.Space, true);
+    public NeedRow When(Need.Retired e) => this with { IsActive = false };
+}
+
+[Projection("spaces")]
+public sealed partial record SpaceRow(Guid Id, [Sort] string Name)
+{
+    [Max<NeedRow>(nameof(NeedRow.Space), nameof(NeedRow.ProcessProtection), Where = nameof(NeedRow.IsActive))]
+    public ProtectionLevel? Protection { get; init; }                         // null: no active need
+
+    public static SpaceRow When(Space.Created e, RecordedEvent r) => new(r.StreamId, e.Name);
+}
+```
+
+Filter: `new ColumnFilter("protection", null)`, `new RangeFilter("protection", RangeBound.AtLeast, ProtectionLevel.Restricted)`.
+
 Host: `builder.UseInMemoryReadModels().AddProjections(p => p.Add<VendorRow>().Add<SystemRow>().Add<ComponentRow>().Add<LinkRow>())`.
 Query: `new ListQuery(tenant) { Sort = "components", Descending = true, Ranges = [new RangeFilter("components", RangeBound.AtLeast, 1)] }`.
 Test: `ProjectionTest<SystemRow>.Create()` hosts the components projection too; `Given(...)`, then `await test.CatchUp()`.
@@ -76,18 +106,17 @@ Test: `ProjectionTest<SystemRow>.Create()` hosts the components projection too; 
 * Erasure and retention of a component recompute its system.
 * A rebuild of either side alone (a new `Version`) ends with the same rows; when the referencing projection becomes current,
   every rollup over it is recomputed once.
-* Npgsql: one `(tenant, reference)` index on the referencing table, an advisory lock per rolled-up table orders concurrent
-  writers (skill `tarol-queries-npgsql`).
 
 ## Common mistakes
 
 | Mistake | What happens |
 |---|---|
 | `[Count]` on a `long`, `[Collect]` on `List<Guid>` or of an enum column | TQRY008 "the rollup type … is not supported" |
+| `[Max]` on a non-nullable member, or over a `bool`, `Guid`, list | TQRY008 "is not nullable" / "is not orderable" |
+| `[Max]` over an enum `{ High = 3, Low = 1 }` | TQRY008 "do not rise in declaration order" |
 | a reference that is a `string`, the key `Id`, or a rollup of `TFrom` | TQRY008 "is no reference column" / "is itself a rollup" |
 | `Where` on a `bool?` or a non-bool member | TQRY008 "the filter … is no bool column" |
-| `[Count<ComponentRow>]` inside `ComponentRow`, or on an `Sql = true` row | TQRY008 |
-| a member with both `[From]` and `[Count]`, two rollups on one member | TQRY008 |
+| `[Count<ComponentRow>]` inside `ComponentRow`, on an `Sql = true` row, with `[From]` or a second rollup | TQRY008 |
 | `[From<SystemRow>(…, nameof(SystemRow.Components))]` | TQRY007: a copy of a rollup would go stale |
 | `new InMemoryReadModelStore<SystemRow>()` for a row with rollups | `InvalidOperationException` "rolls up the rows of other projections" |
 | hosting only `SystemRow` | the rollup counts nothing until the components are projected, and the list stays 503 |
@@ -95,6 +124,7 @@ Test: `ProjectionTest<SystemRow>.Create()` hosts the components projection too; 
 
 ## AOT
 
-The generator writes the descriptors (`ProjectionCount<TRow, TFrom>`, `ProjectionCollect<TRow, TFrom, TElement>`) with
+The generator writes the descriptors (`ProjectionCount<TRow, TFrom>`, `ProjectionCollect<TRow, TFrom, TElement>`,
+`ProjectionMax<TRow, TFrom, TValue>`, `ProjectionMin<TRow, TFrom, TValue>`) with
 delegates; no reflection. The Npgsql store computes the values in SQL and writes the row's `jsonb` with your
 `JsonSerializerContext`.

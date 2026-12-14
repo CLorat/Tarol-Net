@@ -118,6 +118,99 @@ public sealed partial record LinkRow(Guid Id, Guid Source, Guid Target)
     public static LinkRow When(Link.Connected e, RecordedEvent r) => new(r.StreamId, e.Source, e.Target);
 }
 
+[StreamType("rollup_skill_process")]
+public partial class Process : AggregateRoot<Process>
+{
+    public static Process Create(string name, ProtectionLevel protection)
+    {
+        var process = new Process(Id<Process>.New(Now));
+        process.Raise(new Created(name, protection));
+        return process;
+    }
+
+    public Result Rate(ProtectionLevel protection) => Raise(new Rated(protection));
+
+    public sealed record Created(string Name, ProtectionLevel Protection) : Event;
+
+    public sealed record Rated(ProtectionLevel Protection) : Event;
+
+#pragma warning disable CA1822 // decides nothing; its events still need their On handlers
+    private void On(Created e) { }
+
+    private void On(Rated e) { }
+#pragma warning restore CA1822
+}
+
+[StreamType("rollup_skill_space")]
+public partial class Space : AggregateRoot<Space>
+{
+    public static Space Create(string name)
+    {
+        var space = new Space(Id<Space>.New(Now));
+        space.Raise(new Created(name));
+        return space;
+    }
+
+    public sealed record Created(string Name) : Event;
+
+#pragma warning disable CA1822 // decides nothing; its event still needs its On handler
+    private void On(Created e) { }
+#pragma warning restore CA1822
+}
+
+[StreamType("rollup_skill_need")]
+public partial class Need : AggregateRoot<Need>
+{
+    public static Need Create(Guid process, Guid space)
+    {
+        var need = new Need(Id<Need>.New(Now));
+        need.Raise(new Created(process, space));
+        return need;
+    }
+
+    public Result Retire() => Raise(new Retired());
+
+    public sealed record Created(Guid Process, Guid Space) : Event;
+
+    public sealed record Retired : Event;
+
+#pragma warning disable CA1822 // decides nothing; its events still need their On handlers
+    private void On(Created e) { }
+
+    private void On(Retired e) { }
+#pragma warning restore CA1822
+}
+
+[Projection("processes")]
+public sealed partial record ProcessRow(Guid Id, string Name, ProtectionLevel Protection)
+{
+    public static ProcessRow When(Process.Created e, RecordedEvent r) => new(r.StreamId, e.Name, e.Protection);
+    public ProcessRow When(Process.Rated e) => this with { Protection = e.Protection };
+}
+
+// the skill's max example verbatim
+
+public enum ProtectionLevel { Public, Internal, Restricted, HighSecurity }    // lowest first
+
+[Projection("needs")]
+public sealed partial record NeedRow(Guid Id, Guid Process, Guid Space, bool IsActive)
+{
+    [From<ProcessRow>(nameof(Process), nameof(ProcessRow.Protection))]
+    public ProtectionLevel ProcessProtection { get; init; }
+
+    public static NeedRow When(Need.Created e, RecordedEvent r) => new(r.StreamId, e.Process, e.Space, true);
+    public NeedRow When(Need.Retired e) => this with { IsActive = false };
+}
+
+[Projection("spaces")]
+public sealed partial record SpaceRow(Guid Id, [Sort] string Name)
+{
+    [Max<NeedRow>(nameof(NeedRow.Space), nameof(NeedRow.ProcessProtection), Where = nameof(NeedRow.IsActive))]
+    public ProtectionLevel? Protection { get; init; }                         // null: no active need
+
+    public static SpaceRow When(Space.Created e, RecordedEvent r) => new(r.StreamId, e.Name);
+}
+
 public sealed class RollupSkillExampleTests
 {
     [Fact]
@@ -149,5 +242,31 @@ public sealed class RollupSkillExampleTests
         var components = ProjectionTest<ComponentRow>.Create().Given(db, A).Given(app, A).Given(Link.Connect(app.Id.Value, db.Id.Value), A);
         await components.CatchUp();
         components.Row(db.Id.Value, A).ShouldNotBeNull().NeededBy.ShouldBe([app.Id.Value]);
+    }
+
+    [Fact]
+    public async Task The_skill_max_example_runs()
+    {
+        var (payroll, intranet) = (Process.Create("payroll", ProtectionLevel.Restricted), Process.Create("intranet", ProtectionLevel.Internal));
+        var (lab, empty) = (Space.Create("lab"), Space.Create("empty"));
+        var need = Need.Create(payroll.Id.Value, lab.Id.Value);
+        var spaces = ProjectionTest<SpaceRow>.Create().Given(payroll, A).Given(intranet, A).Given(lab, A).Given(empty, A)
+            .Given(need, A).Given(Need.Create(intranet.Id.Value, lab.Id.Value), A);
+        await spaces.CatchUp();
+        spaces.Row(lab.Id.Value, A).ShouldNotBeNull().Protection.ShouldBe(ProtectionLevel.Restricted);
+        spaces.Row(empty.Id.Value, A).ShouldNotBeNull().Protection.ShouldBeNull();
+
+        payroll.Rate(ProtectionLevel.HighSecurity).IsSuccess.ShouldBeTrue();
+        spaces.Given(payroll, A);
+        await spaces.CatchUp();
+        (await spaces.Search(new ListQuery(TenantA.Value) { Filters = [new ColumnFilter("protection", ProtectionLevel.HighSecurity)] })).GetValueOrThrow()
+            .Items.Select(r => r.Name).ShouldBe(["lab"]);
+
+        need.Retire().IsSuccess.ShouldBeTrue();
+        spaces.Given(need, A);
+        await spaces.CatchUp();
+        (await spaces.Search(new ListQuery(TenantA.Value) { Ranges = [new RangeFilter("protection", RangeBound.AtLeast, ProtectionLevel.Restricted)] }))
+            .GetValueOrThrow().Items.ShouldBeEmpty();
+        spaces.Row(lab.Id.Value, A).ShouldNotBeNull().Protection.ShouldBe(ProtectionLevel.Internal);
     }
 }

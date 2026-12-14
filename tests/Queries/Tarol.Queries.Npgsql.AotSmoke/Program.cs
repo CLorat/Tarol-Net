@@ -131,6 +131,9 @@ else
         Check("a count and collected ids from the referencing table, filtered in SQL ([Count], [Collect])",
             house?.Row is { Listings: 2 } row && row.ListingIds.Order().SequenceEqual(new[] { vase.Id.Value, lamp.Id.Value }.Order())
             && ranked.TryGetValue(out Page<HouseStatsRow>? statsPage) && statsPage.Items.Count == 1);
+        var small = await stats.Search(new ListQuery(Guid.Empty) { Filters = [new ColumnFilter("largest", LotSize.Small)] }, default);
+        Check("the largest enum and the shortest title computed in SQL, filtered ([Max], [Min])",
+            house?.Row is { Largest: LotSize.Small, Shortest: 4 } && small.TryGetValue(out Page<HouseStatsRow>? smallPage) && smallPage.Items.Count == 1);
     }
     finally
     {

@@ -1145,7 +1145,8 @@ value does not depend on the order of events.
 ### 23.2 Deliberate differences from the request and limits
 
 * **The attributes name the referencing row**, as `[From<TRow>]` does: `[Count<ComponentRow>(nameof(ComponentRow.System))]`.
-* **Count and Collect only.** Sum, min and max are not offered (not asked for; the same machinery would carry them).
+* **Count and Collect only.** Sum, min and max are not offered (not asked for; the same machinery would carry them). Max and
+  min were added in §26.
 * **Unsupported chains are refused, not computed.** A rollup whose reference, `Where` or collected column is itself a rollup
   of `TFrom` is TQRY008 (its value changes without a write of `TFrom`); a `[From]` copy of a rollup is TQRY007 (the copying
   projection sees no event when it changes). A rollup over a **copied** column works: the copy's re-fill is a write of the
@@ -1345,6 +1346,144 @@ The UI push of findings needs to know when a projection wrote rows; the step is 
   batch that changed rows tells them the tenants of those rows (a row host: changed and copy-refreshed rows; an SQL host: the
   batch's events' tenants when it reported rows). A throwing observer is logged (12012); the projection goes on. No
   observers, no change. Tests: `ProjectionObserverTests` (5).
+
+## 26. Max and min rollups (Tarol Atlas D-21, Tarol-Language upstream suggestion 36, 2026-12-14)
+
+Tarol Atlas lets each process rate its own protection need (`ProtectionLevel`: Public, Internal, Restricted, HighSecurity;
+`ProtectionNeed` per confidentiality, integrity and availability). Its needs lists copy those ratings from the process
+(`[From]`, §21). A space or application must show the **highest** rating of the processes that need it. Today the browser
+computes it (`ui/src/lib/protection.ts`), so the Spaces and Applications lists can neither filter by it nor page through it on
+the server. Tarol-Language's N-23 names the gap: "sums, minimums, maximums and closures are not in Tarol-Net".
+
+### 26.1 Design
+
+`[Max<TFrom>(reference, member)]` and `[Min<TFrom>(reference, member)]` are two more rollups next to `[Count]` and `[Collect]`
+(§23), built on the same machinery. Nothing about when a rollup is written changes: the three rules of §23.1 (a referencing
+write recomputes the rows it referenced before and after, a rolled-up write computes from the referencing table, the batch
+that makes the referencing projection current recomputes all), the advisory lock, the 503 while the referencing projection
+builds, and read-your-writes all apply unchanged. Only the value is new:
+
+* **The value.** Among the referencing rows of the same tenant whose reference holds the row's id and whose `Where` column is
+  `true`, the highest (lowest) non-null value of `member`. With no such value the member is **`null`**. The member is
+  therefore `T?`; a non-nullable member is TQRY008, so "no row" can never read as the first enum member or 0.
+* **Orderable types.** An enum, `short`, `int`, `long`, `decimal`, `DateOnly`, `DateTimeOffset`, `string`. The source column
+  is `T` or `T?` of the same type, a scalar (no arrays, not `Id`).
+  * **Enums are ordered by declaration.** The store keeps an enum as its number, and PostgreSQL's `max` compares numbers.
+    So the generator requires the numbers to rise in declaration order (TQRY008 "the values of … do not rise in declaration
+    order"). Then the number order is the declaration order, and both stores need no mapping table.
+  * **`string`** is cheap: text columns are `COLLATE "C"` and the in-memory store compares ordinally (§3). It is offered.
+  * **Not offered:** `double` (PostgreSQL orders `NaN` above every number; .NET puts it below), `TimeOnly`, `bool`,
+    `Guid` (no meaning as a maximum). These are refused rather than given a value that differs between the stores.
+* **`Where` over a copied column works**, as for `[Count]`. A process re-rated, or taken out of scope, re-copies into its
+  needs (§21). That re-fill is a write of the needs projection, which compares the old and new `member` and `Where` values
+  (`RollupDependent.Touched`) and recomputes the spaces. §23.2 claimed this "[verified by reading]" with no test. It is
+  now tested in memory and in PostgreSQL, for both the maximised column and the filter.
+* **Computation.** In memory: the distinct candidate values are gathered as for `[Collect]` and `Apply` keeps the extreme
+  (`ColumnValues.Compare`, the store's order). In PostgreSQL: `SELECT tenant, ref, max(col) … WHERE … AND col IS NOT NULL
+  GROUP BY 1, 2`, one value per key. `Apply` then picks it from a set of one. A `timestamptz` is read as `DateTimeOffset`
+  (Npgsql 11's `GetValue` gives a `DateTime`). A `date` is read as `DateOnly`, which `GetValue` already gives.
+* **Descriptor.** `ProjectionMax<TRow, TFrom, TValue>` / `ProjectionMin<…>`, where `TValue` is the member's nullable type. The
+  generated `value` delegate converts the stored form, for example `static v => (global::Ns.ProtectionLevel)(int)v`. No
+  reflection.
+
+### 26.2 Deliberate limits and follow-ups (not built)
+
+* **A max or min cannot be `[Sort]`.** Sort members are non-nullable (TQRY004), because the keyset cursor compares
+  `(column, id) > ($1, $2)`, which is `NULL` for a `NULL` column. The member is nullable by requirement, so it filters and
+  ranges but does not sort. A follow-up "nullable `[Sort]`" step would need four things:
+  * `NULLS LAST` ascending and `NULLS FIRST` descending. That is PostgreSQL's default, and `ColumnValues.Compare` already
+    puts `null` last.
+  * A keyset predicate split on `IS NULL`.
+  * A null marker in the cursor. Today an empty `string` value and "no value" share the empty text.
+  * Tests in both stores.
+
+  It changes cursors and the TQRY004 contract, so it is a step of its own. Tarol-Language's `sort` on a `max` column waits
+  for it.
+* **Transitive rollup over a hierarchy (asked, not built).** Atlas wants a space to show the highest rating of its own needs
+  **and** of every space inside it (`Space.parent`, recursively). A proposal for a later step:
+  * **Declaration.** `[Max<NeedRow>(nameof(NeedRow.Space), nameof(NeedRow.ProcessProtection), Where = …, Within = nameof(SpaceRow.Parent))]`:
+    the referencing rows of this row or of any row below it through `Parent` (a `Guid?` column of `TRow` itself).
+  * **Value.** PostgreSQL: a recursive CTE from the row down through `parent`, joined to the referencing table, with
+    `max(…)`. In memory: a walk over the row's own store. A cycle stops at the first repeated id, and the generator cannot
+    rule cycles out.
+  * **Invariant.** Today a referencing write recomputes the rows it referenced. With `Within` it must recompute those rows
+    **and all their ancestors**: one need changes every space above it. A **re-parenting** of a space (a write of `TRow`
+    itself) must recompute its old and new ancestor chains, because `TRow` becomes a dependent of itself. This is new: rule 2
+    today computes only the written rows.
+  * **Cost.** One recursive query per touched chain, at most the depth of the tree. Atlas's trees are a few levels deep.
+  * **Why not now.** A row that depends on its own projection's other rows breaks the one-level `WaitForSources` and the
+    "rollup over a rollup is TQRY008" rule. Both need rethinking.
+
+  Recommendation: build `Within` as its own step once Atlas confirms that filtering or sorting by the subtree value is needed in a list. For a
+  detail page, a query endpoint that walks the tree is enough.
+
+### 26.3 Public API (all additions)
+
+| Package | API | Role |
+|---|---|---|
+| `Tarol.Queries` | `MaxAttribute<TFrom>(reference, member)`, `MinAttribute<TFrom>(reference, member)` (`Reference`, `Member`, `Where`) | declare a max or min |
+| | `RollupKind.Max`, `RollupKind.Min` | the descriptor's kind |
+| | `ProjectionMax<TRow, TFrom, TValue>`, `ProjectionMin<TRow, TFrom, TValue>` (constructor, `Apply`) | the generated descriptors |
+| generator | TQRY008 covers `[Max]`/`[Min]`; TQRY007's message names them | |
+
+### 26.4 Behaviour changes
+
+* `RollupKind` has two more members: a `switch` over it without a default now misses them (no code in the repository did).
+* `RollupValues` may hold `decimal`, `DateOnly` and `DateTimeOffset` values (documented; no signature changed).
+* The Npgsql store reads a `Max`/`Min` value with `GetFieldValue<DateOnly>` / `<DateTimeOffset>` for `date` / `timestamptz`.
+  Count and collect read as before.
+* Unchanged: every existing rollup, copy and row.
+
+### 26.5 Tests **[verified]**
+
+| Project | Tests | Covers |
+|---|---:|---|
+| `Tarol.Queries.Tests` | +10 (`MaxMinTests`), +1 (`RollupSkillExampleTests.The_skill_max_example_runs`) | the descriptors (kind, columns, nullable column types); a room nothing needs is `null` in every max/min; add, re-rate upstream (a copied column), retire (stops matching `Where`), move (both rooms); a process scoped out (a `Where` over a copied column); the enum by declaration, not by name; a need before its room; retention; filter (value and `null`) and range on the max; a rebuild of the rooms alone and of the needs alone equal the incremental rows; the skill's example |
+| `Tarol.Queries.Generators.Tests` | +18 | the `rollups` snapshot gains a max of an enum (with `Where`), a min of a nullable `DateOnly` over a list reference, a max of a `decimal` and of a `string?`; every orderable type without diagnostics; TQRY008 for a list, `bool`, `Guid`, `double`, `TimeOnly`, `Id`, an enum whose numbers fall, a non-nullable member (enum, `int`, `string`), a type mismatch, a missing member, a rollup source, a non-bool `Where`, a non-reference; TQRY007 for a copy of a max |
+| `Tarol.Queries.Npgsql.IntegrationTests` | +6 (`MaxMinTests`) | PostgreSQL 17 (Testcontainers): column and `doc` agree, `NULL` columns for an empty bay; add, re-rate upstream, scope out (copied `Where`), retire, move; a claim before its bay with the enum by declaration; erasure; filter and range in SQL; a rebuild of the bays alone and of the claims alone into another schema equal the incremental rows |
+| AOT smoke | +1 each | `Tarol.Queries.AotSmoke` (in memory) and `Tarol.Queries.Npgsql.AotSmoke` (PostgreSQL): the largest enum and the shortest title over the listings, `null` for none, filtered; 0 IL warnings |
+
+Red without the change **[verified]**, each switched off on its own:
+
+| Switched off | Failing |
+|---|---|
+| the in-memory max ignores `Where` | `Adding_rerating_retiring_and_moving_…`, `A_process_taken_out_of_scope_…` |
+| the SQL max ignores `Where` | Npgsql `Adding_rerating_retiring_and_moving_claims_…` |
+| a max takes the lowest | 4 of the in-memory `MaxMinTests` (incl. `The_enum_orders_by_declaration_not_by_name`) |
+| "none" gives the first enum member / 0 | `A_room_nothing_needs_has_no_value_never_a_default_member` and 3 more |
+| a changed max column does not recompute (a re-rated process) | `Adding_rerating_retiring_and_moving_…` |
+| `timestamptz` read with `GetValue` | 2 Npgsql `MaxMinTests` (`InvalidCastException`) |
+| the generator's enum-order check | `TQRY008_a_max_or_min_the_store_cannot_keep` (Shuffled) |
+
+Not red: reading `date` with `GetValue`. Npgsql 11 already gives a `DateOnly`; the explicit read stays as a guard.
+
+### 26.6 Skill evaluation checklist (`tarol-queries-rollups`)
+
+| Task | Expected API | Mistakes to avoid |
+|---|---|---|
+| a space shows the highest protection level of its active needs | `[Max<NeedRow>(nameof(NeedRow.Space), nameof(NeedRow.ProcessProtection), Where = nameof(NeedRow.IsActive))] public ProtectionLevel? Protection`, the level copied into the need with `[From<ProcessRow>]` | a non-nullable member (TQRY008); computing it in the client; a `When(Process.Rated)` on the space row (TQRY003) |
+| the next review date of a space | `[Min<NeedRow>(…, nameof(NeedRow.Review))] public DateOnly? NextReview` | `DateTime` (no column) |
+| spaces at least Restricted | `new RangeFilter("protection", RangeBound.AtLeast, ProtectionLevel.Restricted)` | `[Sort]` on the max (TQRY004) |
+| an enum declared `{ High = 3, Low = 1 }` | reorder it so its numbers rise | expecting name or declaration order without that (TQRY008) |
+
+The skill grows to 8.1 KB (the guide is ≈ 8 KB): one rule, one example, two mistakes.
+
+### 26.7 Suppressions and analyzer configuration
+
+None.
+
+### 26.8 Verification (SDK 11.0.101, 2026-12-14) **[verified]**
+
+* `dotnet build Tarol.slnx`: 0 warnings, 0 errors. `dotnet format Tarol.slnx --verify-no-changes`: clean.
+* `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"`: 2,240 tests, 0 failed (the generator
+  tests 97, the in-memory max/min tests 10). The two `rollups` generator snapshots changed by the new members only and were
+  accepted after review.
+* Integration tests with Docker (PostgreSQL in Testcontainers): `Tarol.Queries.Npgsql.IntegrationTests` 80/80 (the new
+  `MaxMinTests` 6), Caching 3/3, Changes.AspNetCore 3/3.
+* `dotnet pack Tarol.slnx -c Release` and `eng/verify-packages.sh`: OK; the skill is in the package.
+* `eng/aot-smoke.sh` with `TAROL_PG` set: all 30 apps published with Native AOT, 0 IL warnings, all checks passed (the
+  new max/min checks in `Tarol.Queries.AotSmoke` and `Tarol.Queries.Npgsql.AotSmoke` included).
+* Every new check was broken once on purpose and failed as §26.5 lists.
 
 ## Tatalu round 3
 

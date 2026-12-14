@@ -109,7 +109,7 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
 
     /// <summary>
     /// The values of this row's rollups for <paramref name="keys"/>, computed in SQL from the referencing tables (one statement per
-    /// rollup: <c>count(DISTINCT id)</c> grouped by the referenced id, or the distinct collected values).
+    /// rollup: <c>count(DISTINCT id)</c> or <c>max</c>/<c>min</c> grouped by the referenced id, or the distinct collected values).
     /// </summary>
     private async ValueTask<RollupValues[]> ComputeIn(IReadOnlyCollection<RowKey> keys, NpgsqlConnection connection, NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
@@ -131,14 +131,31 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 var key = new RowKey(reader.GetGuid(0), reader.GetGuid(1));
-                if (rollups[i].Kind == RollupKind.Count)
-                    values[i].SetCount(key, reader.GetInt64(2));
-                else
-                    values[i].Add(key, reader.GetValue(2));
+                switch (rollups[i].Kind)
+                {
+                    case RollupKind.Count:
+                        values[i].SetCount(key, reader.GetInt64(2));
+                        break;
+                    case RollupKind.Max or RollupKind.Min:
+                        values[i].Add(key, Stored(reader, 2, rollups[i].Column.Type));
+                        break;
+                    default:
+                        values[i].Add(key, reader.GetValue(2));
+                        break;
+                }
             }
         }
         return values;
     }
+
+    // a max or min in the form the column map stores: GetValue gives a DateTime for timestamptz (Npgsql 11; date already gives
+    // a DateOnly, read explicitly all the same)
+    private static object Stored(NpgsqlDataReader reader, int ordinal, ColumnType type) => type switch
+    {
+        ColumnType.Date => reader.GetFieldValue<DateOnly>(ordinal),
+        ColumnType.TimestampTz => reader.GetFieldValue<DateTimeOffset>(ordinal),
+        _ => reader.GetValue(ordinal),
+    };
 
     private string RollupSql(ProjectionRollup<TRow> rollup)
     {
@@ -164,6 +181,14 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
         if (rollup.Kind == RollupKind.Count)
         {
             sql.Append(CultureInfo.InvariantCulture, $"SELECT c.tenant, {referenced}, count(DISTINCT c.id) FROM {from} c{joins} WHERE {filter} GROUP BY 1, 2");
+            return sql.ToString();
+        }
+        if (rollup.Kind is RollupKind.Max or RollupKind.Min)
+        {
+            // a scalar column (the generator checks it); nulls never win, a key without values gets no row (the member's null)
+            var of = $"c.{NpgsqlReadModelSchema.Quote(rollup.OfColumn!)}";
+            sql.Append(CultureInfo.InvariantCulture,
+                $"SELECT c.tenant, {referenced}, {(rollup.Kind == RollupKind.Max ? "max" : "min")}({of}) FROM {from} c{joins} WHERE {filter} AND {of} IS NOT NULL GROUP BY 1, 2");
             return sql.ToString();
         }
         string value;
