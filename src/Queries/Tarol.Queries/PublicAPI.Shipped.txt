@@ -258,6 +258,18 @@ Tarol.Queries.ListScope.AndWhere(string! column, object? value) -> Tarol.Queries
 Tarol.Queries.ListScope.Filters.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.ColumnFilter>!
 Tarol.Queries.ListScope.IsAll.get -> bool
 Tarol.Queries.ListScope.Sets.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.SetFilter!>!
+Tarol.Queries.MaxAttribute<TFrom>
+Tarol.Queries.MaxAttribute<TFrom>.MaxAttribute(string! reference, string! member) -> void
+Tarol.Queries.MaxAttribute<TFrom>.Member.get -> string!
+Tarol.Queries.MaxAttribute<TFrom>.Reference.get -> string!
+Tarol.Queries.MaxAttribute<TFrom>.Where.get -> string?
+Tarol.Queries.MaxAttribute<TFrom>.Where.set -> void
+Tarol.Queries.MinAttribute<TFrom>
+Tarol.Queries.MinAttribute<TFrom>.Member.get -> string!
+Tarol.Queries.MinAttribute<TFrom>.MinAttribute(string! reference, string! member) -> void
+Tarol.Queries.MinAttribute<TFrom>.Reference.get -> string!
+Tarol.Queries.MinAttribute<TFrom>.Where.get -> string?
+Tarol.Queries.MinAttribute<TFrom>.Where.set -> void
 Tarol.Queries.Page<T>
 Tarol.Queries.Page<T>.<Clone>$() -> Tarol.Queries.Page<T>!
 Tarol.Queries.Page<T>.Deconstruct(out System.Collections.Generic.IReadOnlyList<T>! Items, out string? Next, out string! ETag, out Tarol.Persistence.GlobalPosition Position, out long? Total) -> void
@@ -374,6 +386,10 @@ Tarol.Queries.ProjectionHosts.Building.get -> System.Collections.Generic.IReadOn
 Tarol.Queries.ProjectionHosts.Failing.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Tarol.Queries.ProjectionHosts.ProjectionHosts(System.Collections.Generic.IEnumerable<Tarol.Queries.ProjectionHost!>! hosts) -> void
 Tarol.Queries.ProjectionHosts.WaitUntilCurrent(System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Tarol.Queries.ProjectionMax<TRow, TFrom, TValue>
+Tarol.Queries.ProjectionMax<TRow, TFrom, TValue>.ProjectionMax(string! member, string! reference, string! of, string? where, System.Func<TRow!, TValue>! current, System.Func<TRow!, TValue, TRow!>! with, System.Func<object!, TValue>! value) -> void
+Tarol.Queries.ProjectionMin<TRow, TFrom, TValue>
+Tarol.Queries.ProjectionMin<TRow, TFrom, TValue>.ProjectionMin(string! member, string! reference, string! of, string? where, System.Func<TRow!, TValue>! current, System.Func<TRow!, TValue, TRow!>! with, System.Func<object!, TValue>! value) -> void
 Tarol.Queries.ProjectionModule
 Tarol.Queries.ProjectionModule.<Clone>$() -> Tarol.Queries.ProjectionModule!
 Tarol.Queries.ProjectionModule.Add.get -> System.Action<Tarol.Queries.ProjectionsBuilder!>!
@@ -483,6 +499,8 @@ Tarol.Queries.RollupDependent<TFrom>
 Tarol.Queries.RollupKind
 Tarol.Queries.RollupKind.Collect = 1 -> Tarol.Queries.RollupKind
 Tarol.Queries.RollupKind.Count = 0 -> Tarol.Queries.RollupKind
+Tarol.Queries.RollupKind.Max = 2 -> Tarol.Queries.RollupKind
+Tarol.Queries.RollupKind.Min = 3 -> Tarol.Queries.RollupKind
 Tarol.Queries.RollupValues
 Tarol.Queries.RollupValues.Add(Tarol.Queries.RowKey key, object! value) -> void
 Tarol.Queries.RollupValues.CountOf(Tarol.Queries.RowKey key) -> long
@@ -613,6 +631,8 @@ override Tarol.Queries.ProjectionFailure.Equals(object? obj) -> bool
 override Tarol.Queries.ProjectionFailure.GetHashCode() -> int
 override Tarol.Queries.ProjectionFailure.ToString() -> string!
 override Tarol.Queries.ProjectionHost.ExecuteAsync(System.Threading.CancellationToken stoppingToken) -> System.Threading.Tasks.Task!
+override Tarol.Queries.ProjectionMax<TRow, TFrom, TValue>.Apply(Tarol.Queries.RowKey key, TRow! row, Tarol.Queries.RollupValues! values) -> TRow!
+override Tarol.Queries.ProjectionMin<TRow, TFrom, TValue>.Apply(Tarol.Queries.RowKey key, TRow! row, Tarol.Queries.RollupValues! values) -> TRow!
 override Tarol.Queries.ProjectionModule.Equals(object? obj) -> bool
 override Tarol.Queries.ProjectionModule.GetHashCode() -> int
 override Tarol.Queries.ProjectionModule.ToString() -> string!
