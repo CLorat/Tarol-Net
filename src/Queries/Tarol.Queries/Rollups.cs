@@ -8,10 +8,17 @@ public enum RollupKind
 
     /// <summary>The distinct values of one member of the referencing rows, sorted (<see cref="CollectAttribute{TFrom}"/>).</summary>
     Collect,
+
+    /// <summary>The highest value of one member of the referencing rows, or <see langword="null"/> (<see cref="MaxAttribute{TFrom}"/>).</summary>
+    Max,
+
+    /// <summary>The lowest value of one member of the referencing rows, or <see langword="null"/> (<see cref="MinAttribute{TFrom}"/>).</summary>
+    Min,
 }
 
 /// <summary>
-/// One rollup member of a row (<see cref="CountAttribute{TFrom}"/>, <see cref="CollectAttribute{TFrom}"/>; generated into
+/// One rollup member of a row (<see cref="CountAttribute{TFrom}"/>, <see cref="CollectAttribute{TFrom}"/>,
+/// <see cref="MaxAttribute{TFrom}"/>, <see cref="MinAttribute{TFrom}"/>; generated into
 /// <see cref="IProjection{TRow}.Rollups"/>): the member, the referencing projection and its reference, filter and collected
 /// columns. The stores keep it in step (docs/migration/queries.md §23): the referencing projection's batch recomputes the rows it
 /// referenced before and after, and a write of this row computes it from the referencing rows as they are.
@@ -36,13 +43,13 @@ public abstract class ProjectionRollup<TRow>
     /// <summary>The row member holding the rollup (<c>Components</c>).</summary>
     public string Member { get; }
 
-    /// <summary>Count or collect.</summary>
+    /// <summary>Count, collect, max or min.</summary>
     public RollupKind Kind { get; }
 
     /// <summary>The member of the referencing row holding this row's id (<c>System</c>).</summary>
     public string Reference { get; }
 
-    /// <summary>The member of the referencing row whose values are collected (<see cref="RollupKind.Collect"/>); <see langword="null"/> for a count.</summary>
+    /// <summary>The member of the referencing row whose values are collected, or whose highest or lowest value is kept; <see langword="null"/> for a count.</summary>
     public string? Of { get; }
 
     /// <summary>The <see cref="bool"/> member of the referencing row that filters it (<c>IsActive</c>); <see langword="null"/> = every row.</summary>
@@ -64,7 +71,7 @@ public abstract class ProjectionRollup<TRow>
     /// <summary>Whether the reference is a list of ids (<c>uuid[]</c>).</summary>
     public abstract bool ReferenceIsArray { get; }
 
-    /// <summary>The collected column of the referencing table (<c>id</c> for the rows' ids); <see langword="null"/> for a count.</summary>
+    /// <summary>The collected (or maximised, minimised) column of the referencing table (<c>id</c> for the rows' ids); <see langword="null"/> for a count.</summary>
     public abstract string? OfColumn { get; }
 
     /// <summary>Whether the collected column is an array column (its elements are collected).</summary>
@@ -74,7 +81,7 @@ public abstract class ProjectionRollup<TRow>
     public abstract string? WhereColumn { get; }
 
     /// <summary>
-    /// The row with the rollup set from <paramref name="values"/> (0 or empty for a row nothing references); the same instance
+    /// The row with the rollup set from <paramref name="values"/> (0, empty or <see langword="null"/> for a row nothing references); the same instance
     /// when the value is unchanged.
     /// </summary>
     /// <param name="key">The row's key.</param>
@@ -109,9 +116,11 @@ public abstract class ProjectionRollup<TRow>
 }
 
 /// <summary>
-/// The computed values of one rollup for a set of rows: a count per row key, or the collected values (stored form: a
-/// <see cref="Guid"/>, <see cref="string"/>, <see cref="short"/>, <see cref="int"/> or <see cref="long"/>) per row key. A store
-/// fills it (the Npgsql store from its SQL), <see cref="ProjectionRollup{TRow}.Apply"/> reads it.
+/// The computed values of one rollup for a set of rows: a count per row key, or the collected values per row key in their stored
+/// form (a <see cref="Guid"/>, <see cref="string"/>, <see cref="short"/>, <see cref="int"/> or <see cref="long"/>; for a max or min
+/// also a <see cref="decimal"/>, <see cref="DateOnly"/> or <see cref="DateTimeOffset"/>, an enum as its number). For a max or min a
+/// store may add every candidate or only the extreme one: <see cref="ProjectionRollup{TRow}.Apply"/> picks it. A store fills it (the
+/// Npgsql store from its SQL), <see cref="ProjectionRollup{TRow}.Apply"/> reads it.
 /// </summary>
 public sealed class RollupValues
 {
@@ -470,6 +479,110 @@ public sealed class ProjectionCollect<TRow, TFrom, TElement> : ProjectionRollup<
                 return row;
         }
         return _with(row, next);
+    }
+}
+
+/// <summary>
+/// The generated descriptor of a maximum (<see cref="MaxAttribute{TFrom}"/>): <c>new ProjectionMax&lt;SpaceRow, NeedRow,
+/// ProtectionLevel?&gt;("Protection", "Space", "ProcessProtection", "IsActive", static r =&gt; r.Protection, static (r, v) =&gt; r with
+/// { Protection = v }, static v =&gt; (ProtectionLevel)(int)v)</c>. The values are compared in their stored form, as PostgreSQL orders the
+/// column (<see cref="ColumnValues.Compare"/>). No reflection.
+/// </summary>
+/// <typeparam name="TRow">The row holding the maximum.</typeparam>
+/// <typeparam name="TFrom">The referencing row.</typeparam>
+/// <typeparam name="TValue">The member's type: the nullable form of the column's type (<c>ProtectionLevel?</c>, <c>decimal?</c>, <c>string?</c>); <see langword="default"/> is "none".</typeparam>
+public sealed class ProjectionMax<TRow, TFrom, TValue> : ProjectionRollup<TRow, TFrom>
+    where TRow : class, IProjection<TRow>
+    where TFrom : class, IProjection<TFrom>
+{
+    private readonly Func<TRow, TValue> _current;
+    private readonly Func<TRow, TValue, TRow> _with;
+    private readonly Func<object, TValue> _value;
+
+    /// <summary>Creates the descriptor (generated code).</summary>
+    /// <param name="member">The row member holding the maximum.</param>
+    /// <param name="reference">The member of <typeparamref name="TFrom"/> holding the referenced row's id.</param>
+    /// <param name="of">The member of <typeparamref name="TFrom"/> whose highest value is kept.</param>
+    /// <param name="where">The <see cref="bool"/> member of <typeparamref name="TFrom"/> that filters it, or <see langword="null"/>.</param>
+    /// <param name="current">Reads the maximum of a row.</param>
+    /// <param name="with">Returns the row with another maximum.</param>
+    /// <param name="value">Converts a stored value (an enum's number, …) to <typeparamref name="TValue"/>.</param>
+    public ProjectionMax(string member, string reference, string of, string? where, Func<TRow, TValue> current, Func<TRow, TValue, TRow> with,
+        Func<object, TValue> value)
+        : base(member, RollupKind.Max, reference, of, where)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(of);
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(with);
+        ArgumentNullException.ThrowIfNull(value);
+        _current = current;
+        _with = with;
+        _value = value;
+    }
+
+    /// <inheritdoc />
+    public override TRow Apply(RowKey key, TRow row, RollupValues values)
+        => RollupExtremes.Apply(this, key, row, values, 1, _current, _with, _value);
+}
+
+/// <summary>
+/// The generated descriptor of a minimum (<see cref="MinAttribute{TFrom}"/>), the counterpart of
+/// <see cref="ProjectionMax{TRow, TFrom, TValue}"/>. No reflection.
+/// </summary>
+/// <typeparam name="TRow">The row holding the minimum.</typeparam>
+/// <typeparam name="TFrom">The referencing row.</typeparam>
+/// <typeparam name="TValue">The member's type: the nullable form of the column's type; <see langword="default"/> is "none".</typeparam>
+public sealed class ProjectionMin<TRow, TFrom, TValue> : ProjectionRollup<TRow, TFrom>
+    where TRow : class, IProjection<TRow>
+    where TFrom : class, IProjection<TFrom>
+{
+    private readonly Func<TRow, TValue> _current;
+    private readonly Func<TRow, TValue, TRow> _with;
+    private readonly Func<object, TValue> _value;
+
+    /// <summary>Creates the descriptor (generated code).</summary>
+    /// <param name="member">The row member holding the minimum.</param>
+    /// <param name="reference">The member of <typeparamref name="TFrom"/> holding the referenced row's id.</param>
+    /// <param name="of">The member of <typeparamref name="TFrom"/> whose lowest value is kept.</param>
+    /// <param name="where">The <see cref="bool"/> member of <typeparamref name="TFrom"/> that filters it, or <see langword="null"/>.</param>
+    /// <param name="current">Reads the minimum of a row.</param>
+    /// <param name="with">Returns the row with another minimum.</param>
+    /// <param name="value">Converts a stored value (an enum's number, …) to <typeparamref name="TValue"/>.</param>
+    public ProjectionMin(string member, string reference, string of, string? where, Func<TRow, TValue> current, Func<TRow, TValue, TRow> with,
+        Func<object, TValue> value)
+        : base(member, RollupKind.Min, reference, of, where)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(of);
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(with);
+        ArgumentNullException.ThrowIfNull(value);
+        _current = current;
+        _with = with;
+        _value = value;
+    }
+
+    /// <inheritdoc />
+    public override TRow Apply(RowKey key, TRow row, RollupValues values)
+        => RollupExtremes.Apply(this, key, row, values, -1, _current, _with, _value);
+}
+
+/// <summary>The shared code of <see cref="ProjectionMax{TRow, TFrom, TValue}"/> and <see cref="ProjectionMin{TRow, TFrom, TValue}"/>.</summary>
+internal static class RollupExtremes
+{
+    /// <summary>The row with the highest (<paramref name="sign"/> 1) or lowest (-1) stored value, <see langword="default"/> for none.</summary>
+    public static TRow Apply<TRow, TValue>(ProjectionRollup<TRow> rollup, RowKey key, TRow row, RollupValues values, int sign,
+        Func<TRow, TValue> current, Func<TRow, TValue, TRow> with, Func<object, TValue> value)
+        where TRow : class, IProjection<TRow>
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(values);
+        var type = rollup.Column.Type;
+        object? best = null;
+        foreach (var candidate in values.ValuesOf(key))
+            if (best is null || sign * ColumnValues.Compare(type, candidate, best) > 0)
+                best = candidate;
+        var next = best is null ? default! : value(best);
+        return EqualityComparer<TValue>.Default.Equals(current(row), next) ? row : with(row, next);
     }
 }
 

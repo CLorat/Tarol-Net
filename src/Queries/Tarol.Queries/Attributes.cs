@@ -156,6 +156,67 @@ public sealed class CollectAttribute<TFrom>(string reference, string member) : A
 }
 
 /// <summary>
+/// Makes a row member a <b>rollup</b> (Tarol Atlas D-21): the highest value of <paramref name="member"/> among the rows of the
+/// referencing projection <typeparamref name="TFrom"/> whose <paramref name="reference"/> column holds this row's id (in the same
+/// tenant), or <see langword="null"/> when no such row has a value. <paramref name="member"/> is a scalar column of an orderable type:
+/// an enum (ordered by its declaration order, which the generator requires to be the order of its values), <see cref="short"/>,
+/// <see cref="int"/>, <see cref="long"/>, <see cref="decimal"/>, <see cref="DateOnly"/>, <see cref="DateTimeOffset"/> or
+/// <see cref="string"/> (ordinal); <see langword="null"/> values are skipped. The member is the nullable form of that type
+/// (<c>ProtectionLevel?</c>): never a default value for "none". Kept in step like <see cref="CountAttribute{TFrom}"/>, including when
+/// <paramref name="member"/> or <see cref="Where"/> is a <see cref="FromAttribute{TFrom}"/> copy that changes upstream (TQRY008 checks the
+/// declaration).
+/// </summary>
+/// <example>
+/// <code>
+/// [Max&lt;NeedRow&gt;(nameof(NeedRow.Space), nameof(NeedRow.ProcessProtection), Where = nameof(NeedRow.IsActive))]
+/// public ProtectionLevel? Protection { get; init; }
+/// </code>
+/// </example>
+/// <typeparam name="TFrom">The referencing projection's row record.</typeparam>
+/// <param name="reference">The member of <typeparamref name="TFrom"/> holding the id of this row.</param>
+/// <param name="member">The member of <typeparamref name="TFrom"/> whose highest value is kept.</param>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, Inherited = false)]
+public sealed class MaxAttribute<TFrom>(string reference, string member) : Attribute
+    where TFrom : class
+{
+    /// <summary>The member of the referencing row holding this row's id.</summary>
+    public string Reference { get; } = reference;
+
+    /// <summary>The member of the referencing row whose highest value is kept.</summary>
+    public string Member { get; } = member;
+
+    /// <summary>A non-nullable <see cref="bool"/> column of the referencing row: only the rows where it is <see langword="true"/> take part.</summary>
+    public string? Where { get; set; }
+}
+
+/// <summary>
+/// Makes a row member a <b>rollup</b>: the lowest value of <paramref name="member"/> among the referencing rows, or
+/// <see langword="null"/> when none has a value. The same rules as <see cref="MaxAttribute{TFrom}"/>.
+/// </summary>
+/// <example>
+/// <code>
+/// [Min&lt;NeedRow&gt;(nameof(NeedRow.Space), nameof(NeedRow.ReviewDue), Where = nameof(NeedRow.IsActive))]
+/// public DateOnly? NextReview { get; init; }
+/// </code>
+/// </example>
+/// <typeparam name="TFrom">The referencing projection's row record.</typeparam>
+/// <param name="reference">The member of <typeparamref name="TFrom"/> holding the id of this row.</param>
+/// <param name="member">The member of <typeparamref name="TFrom"/> whose lowest value is kept.</param>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, Inherited = false)]
+public sealed class MinAttribute<TFrom>(string reference, string member) : Attribute
+    where TFrom : class
+{
+    /// <summary>The member of the referencing row holding this row's id.</summary>
+    public string Reference { get; } = reference;
+
+    /// <summary>The member of the referencing row whose lowest value is kept.</summary>
+    public string Member { get; } = member;
+
+    /// <summary>A non-nullable <see cref="bool"/> column of the referencing row: only the rows where it is <see langword="true"/> take part.</summary>
+    public string? Where { get; set; }
+}
+
+/// <summary>
 /// Makes a member of a list query record a lower bound (TN-44): the endpoint lists the rows whose
 /// <paramref name="member"/> is at least the value (<c>&gt;=</c>; a <see langword="null"/> column never matches). The member
 /// is nullable, its type is the column's, and absent means no bound: <c>[AtLeast(nameof(AttendanceRow.Day))] DateOnly? From</c>.
