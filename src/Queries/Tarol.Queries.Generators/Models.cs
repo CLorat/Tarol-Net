@@ -14,11 +14,19 @@ internal sealed record ColumnModel(string Member, string Column, string Type, st
 internal sealed record CopyModel(string Member, string Reference, string From, string FromMember, string ValueType, string Empty);
 
 /// <summary>
-/// One rollup member (<c>[Count&lt;TFrom&gt;(reference)]</c>, <c>[Collect&lt;TFrom&gt;(reference, member)]</c>, Tarol Atlas 07): the member,
-/// the referencing row (fully qualified), its reference member, the collected member (null for a count), the filter member, and the
-/// element type of a collection.
+/// One rollup member (<c>[Count&lt;TFrom&gt;(reference)]</c>, <c>[Collect&lt;TFrom&gt;(reference, member)]</c>, Tarol Atlas 07;
+/// <c>[Max&lt;TFrom&gt;]</c>, <c>[Min&lt;TFrom&gt;]</c>, Tarol Atlas D-21): the member, its kind (Count, Collect, Max, Min), the referencing
+/// row (fully qualified), its reference member, the collected member (null for a count), the filter member, and the element type of a
+/// collection.
 /// </summary>
-internal sealed record RollupModel(string Member, bool Count, string From, string Reference, string? Of, string? Where, string? Element);
+internal sealed record RollupModel(string Member, string Kind, string From, string Reference, string? Of, string? Where, string? Element)
+{
+    /// <summary>A max or min: the member's type (nullable, fully qualified) and the conversion of a stored value over <c>v</c>.</summary>
+    public string? ValueType { get; init; }
+
+    /// <summary>A max or min: the stored value (<c>object v</c>) converted to the member's type.</summary>
+    public string? FromStored { get; init; }
+}
 
 /// <summary>What the source is emitted from: no locations, no symbols, no bodies.</summary>
 internal sealed record ProjectionModel(

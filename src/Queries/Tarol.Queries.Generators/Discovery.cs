@@ -21,6 +21,8 @@ internal static class Discovery
     private const string FromName = "Tarol.Queries.FromAttribute<TFrom>";
     private const string CountName = "Tarol.Queries.CountAttribute<TFrom>";
     private const string CollectName = "Tarol.Queries.CollectAttribute<TFrom>";
+    private const string MaxName = "Tarol.Queries.MaxAttribute<TFrom>";
+    private const string MinName = "Tarol.Queries.MinAttribute<TFrom>";
     private const string RecordedName = "Tarol.Primitives.RecordedEvent";
     private const string DomainEventName = "Tarol.Primitives.DomainEvent";
 
@@ -167,7 +169,8 @@ internal static class Discovery
                 copies.Add(copy!);
         }
 
-        // the rollups (Tarol Atlas 07): [Count<TFrom>(reference)] or [Collect<TFrom>(reference, member)] on a property or its positional parameter
+        // the rollups (Tarol Atlas 07, D-21): [Count<TFrom>(reference)], [Collect<TFrom>(reference, member)], [Max<TFrom>(reference, member)] or
+        // [Min<TFrom>(reference, member)] on a property or its positional parameter
         var rollups = new List<RollupModel>();
         foreach (var property in type.GetMembers().OfType<IPropertySymbol>())
         {
@@ -176,13 +179,13 @@ internal static class Discovery
             if (attributes.Count == 0)
                 continue;
             var declared = attributes[0];
-            var count = declared.AttributeClass!.OriginalDefinition.ToDisplayString() == CountName;
+            var kind = KindOf(declared);
             var (rollup, problem) = attributes.Count > 1
                 ? (null, "a member holds one rollup; declare another member for the second")
-                : Rollup(type, property, declared, count, sql, parameters);
+                : Rollup(type, property, declared, kind, sql, parameters);
             if (problem is not null)
                 diagnostics.Add(DiagnosticInfo.Create(Diagnostics.Rollup, LocationInfo.From(declared.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation()
-                    ?? property.Locations.FirstOrDefault() ?? Location.None), count ? "Count" : "Collect", type.Name, property.Name, problem));
+                    ?? property.Locations.FirstOrDefault() ?? Location.None), kind, type.Name, property.Name, problem));
             else
                 rollups.Add(rollup!);
         }
@@ -328,7 +331,7 @@ internal static class Discovery
         if (sourceColumn is null || sourceColumn.Value.Array || Reserved.Contains(Snake(member)))
             return (null, $"{from.Name}.{member} is no scalar column of {from.Name}");
         if (IsRollup(from, member))
-            return (null, $"{from.Name}.{member} is a rollup ([Count], [Collect]); it changes without an event of {from.Name}, so a copy of it would go stale");
+            return (null, $"{from.Name}.{member} is a rollup ([Count], [Collect], [Max], [Min]); it changes without an event of {from.Name}, so a copy of it would go stale");
         if (!SymbolEqualityComparer.IncludeNullability.Equals(source.Type, property.Type))
             return (null, $"{from.Name}.{member} is {source.Type.ToDisplayString()}, the member {property.Type.ToDisplayString()}; the types must be the same");
         var empty = property.Type.SpecialType == SpecialType.System_String && !column.Nullable ? "\"\"" : "default";
@@ -336,7 +339,15 @@ internal static class Discovery
     }
 
     private static IEnumerable<AttributeData> RollupsOf(ISymbol symbol)
-        => symbol.GetAttributes().Where(static a => a.AttributeClass?.OriginalDefinition.ToDisplayString() is CountName or CollectName);
+        => symbol.GetAttributes().Where(static a => a.AttributeClass?.OriginalDefinition.ToDisplayString() is CountName or CollectName or MaxName or MinName);
+
+    private static string KindOf(AttributeData attribute) => attribute.AttributeClass!.OriginalDefinition.ToDisplayString() switch
+    {
+        CountName => "Count",
+        CollectName => "Collect",
+        MaxName => "Max",
+        _ => "Min",
+    };
 
     /// <summary>Whether <paramref name="member"/> of <paramref name="type"/> is a rollup (on the property or its positional parameter).</summary>
     private static bool IsRollup(INamedTypeSymbol type, string member)
@@ -365,17 +376,56 @@ internal static class Discovery
         => element.SpecialType is SpecialType.System_String or SpecialType.System_Int16 or SpecialType.System_Int32 or SpecialType.System_Int64
            || element.ToDisplayString() == "System.Guid";
 
-    /// <summary>Checks one [Count] or [Collect]; returns its model or why it cannot be kept.</summary>
-    private static (RollupModel? Model, string? Problem) Rollup(INamedTypeSymbol row, IPropertySymbol property, AttributeData attribute, bool count, bool sql,
+    /// <summary>
+    /// The orderable type of a max or min member (Tarol Atlas D-21): <c>T?</c> of an enum whose values rise in declaration order, short,
+    /// int, long, decimal, DateOnly, DateTimeOffset or string. Returns the conversion of a stored value <c>v</c> to <c>T</c>, or the problem.
+    /// </summary>
+    private static (string? FromStored, string? Problem) Orderable(ITypeSymbol type)
+    {
+        var display = type.ToDisplayString();
+        var nullable = type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+                       || (type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.Annotated);
+        var plain = Unwrap(type);
+        if (plain.TypeKind == TypeKind.Enum && plain is INamedTypeSymbol { EnumUnderlyingType: { } underlying } e)
+        {
+            if (underlying.SpecialType == SpecialType.System_UInt64)
+                return (null, $"the enum {display} over ulong has no column");
+            object? previous = null;
+            foreach (var field in e.GetMembers().OfType<IFieldSymbol>().Where(static f => f.HasConstantValue))
+            {
+                var number = System.Convert.ToDecimal(field.ConstantValue, System.Globalization.CultureInfo.InvariantCulture);
+                if (previous is decimal last && number <= last)
+                    return (null, $"the values of {plain.ToDisplayString()} do not rise in declaration order ({field.Name} = {number}); a max or min orders an enum by its declaration order, which must be the order of its numbers");
+                previous = number;
+            }
+            if (!nullable)
+                return (null, $"the rollup type {display} is not nullable; a max or min is {display}? (null when no row matches, never a default member)");
+            var stored = underlying.SpecialType is SpecialType.System_Int64 or SpecialType.System_UInt32 ? "long" : "int";
+            return ($"({plain.ToDisplayString(Qualified)})({stored})v", null);
+        }
+        var known = plain.SpecialType is SpecialType.System_String or SpecialType.System_Int16 or SpecialType.System_Int32 or SpecialType.System_Int64
+                        or SpecialType.System_Decimal
+                    || plain.ToDisplayString() is "System.DateOnly" or "System.DateTimeOffset";
+        if (!known)
+            return (null, $"the rollup type {display} is not orderable: a max or min is an enum, short, int, long, decimal, DateOnly, DateTimeOffset or string (nullable)");
+        if (!nullable)
+            return (null, $"the rollup type {display} is not nullable; a max or min is {display}? (null when no row matches)");
+        return ($"({plain.ToDisplayString(Qualified)})v", null);
+    }
+
+    /// <summary>Checks one [Count], [Collect], [Max] or [Min]; returns its model or why it cannot be kept.</summary>
+    private static (RollupModel? Model, string? Problem) Rollup(INamedTypeSymbol row, IPropertySymbol property, AttributeData attribute, string kind, bool sql,
         List<IParameterSymbol> parameters)
     {
+        var count = kind == "Count";
+        var extreme = kind is "Max" or "Min";
         if (sql)
             return (null, "an SQL projection (Sql = true) writes its rows itself; compute the rollup in its SQL");
         if (attribute.AttributeClass is not { TypeArguments.Length: 1 } generic || generic.TypeArguments[0] is not INamedTypeSymbol from
             || attribute.ConstructorArguments.Length != (count ? 1 : 2)
             || attribute.ConstructorArguments[0].Value is not string reference
             || (!count && attribute.ConstructorArguments[1].Value is not string))
-            return (null, count ? "write [Count<TFrom>(nameof(TFrom.Reference))]" : "write [Collect<TFrom>(nameof(TFrom.Reference), nameof(TFrom.Member))]");
+            return (null, count ? "write [Count<TFrom>(nameof(TFrom.Reference))]" : $"write [{kind}<TFrom>(nameof(TFrom.Reference), nameof(TFrom.Member))]");
         var of = count ? null : (string)attribute.ConstructorArguments[1].Value!;
         var where = attribute.NamedArguments.Where(static a => a.Key == "Where").Select(static a => a.Value.Value as string).FirstOrDefault();
         if (SymbolEqualityComparer.Default.Equals(from, row))
@@ -392,7 +442,16 @@ internal static class Discovery
         if (property.SetMethod is null || property.SetMethod.DeclaredAccessibility != Accessibility.Public)
             return (null, "the member needs a public init or set accessor ({ get; init; })");
         string? element = null;
-        if (count)
+        string? fromStored = null;
+        if (extreme)
+        {
+            var (converter, unordered) = Orderable(property.Type);
+            if (unordered is not null)
+                return (null, unordered);
+            fromStored = converter;
+            element = Unwrap(property.Type).ToDisplayString(Qualified);
+        }
+        else if (count)
         {
             if (property.Type.SpecialType != SpecialType.System_Int32)
                 return (null, $"the rollup type {property.Type.ToDisplayString()} is not supported: a count is an int member");
@@ -426,8 +485,22 @@ internal static class Discovery
                 return (null, $"the filter {from.Name}.{where} is itself a rollup; a rollup reads columns {from.Name}'s own events write");
         }
 
+        // the member of a max or min: a scalar column of T or T? (not Id, not a list)
+        if (extreme)
+        {
+            var source = Readable(from, of!);
+            if (source is null)
+                return (null, $"'{of}' is no public member of {from.Name}");
+            if (IsRollup(from, of!))
+                return (null, $"{from.Name}.{of} is itself a rollup; a rollup reads columns {from.Name}'s own events write");
+            var shown = element!.Replace("global::", "");
+            if (Reserved.Contains(Snake(of!)) || Column(source.Type) is not { Array: false }
+                || Unwrap(source.Type).ToDisplayString(Qualified) != element)
+                return (null, $"{from.Name}.{of} is {source.Type.ToDisplayString()}; a {kind.ToLowerInvariant()} of {shown} reads a scalar column of {shown} or {shown}?");
+        }
+
         // the collected member: Id, or a column of T, T? or a list of T
-        if (of is not null)
+        else if (of is not null)
         {
             var source = Readable(from, of);
             if (source is null)
@@ -440,7 +513,11 @@ internal static class Discovery
                 || sourceElement.ToDisplayString(Qualified) != element)
                 return (null, $"{from.Name}.{of} is {source.Type.ToDisplayString()}; a collection of {element!.Replace("global::", "")} collects a column of {element.Replace("global::", "")}, its nullable type or a list of it");
         }
-        return (new RollupModel(property.Name, count, from.ToDisplayString(Qualified), reference, of, where, element), null);
+        return (new RollupModel(property.Name, kind, from.ToDisplayString(Qualified), reference, of, where, extreme ? null : element)
+        {
+            ValueType = extreme ? property.Type.ToDisplayString(QualifiedNullable) : null,
+            FromStored = fromStored,
+        }, null);
     }
 
     private static bool HasSort(ISymbol symbol) => symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == SortName);
