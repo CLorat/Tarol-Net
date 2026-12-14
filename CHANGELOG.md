@@ -6,16 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-* `Tarol.Queries`, `Tarol.Queries.Npgsql`: max and min rollups (Tarol Atlas D-21, Tarol-Language upstream suggestion 36).
-  `[Max<TFrom>(reference, member, Where = …)]` and `[Min<TFrom>(…)]` on a nullable member keep the highest or lowest value of an
-  orderable column (an enum by declaration order, `short`, `int`, `long`, `decimal`, `DateOnly`, `DateTimeOffset`, `string`) of
-  the rows that refer to the row, in step on add, change (a copied column changing upstream included), removal and a row that
-  stops matching `Where`; `null` when no row has a value. The `Where` may read a copied column. TQRY008 refuses a member the
-  store cannot order or keep. Not yet a `[Sort]` (it needs a nullable sort). Upgrade: additive, no schema change
-  ([docs/migration/queries.md](docs/migration/queries.md) §26).
-
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
@@ -64,6 +54,20 @@ guards that ask a list (N-37; upgrade: additive, no schema change). `0.1.0-previ
 `@clorat/tarol` of the same version (lockstep). `0.1.0-preview.25` is the same code again, cut for tarol-svelte
 `0.1.0-preview.25` (several values per filter, a query bar and ListScreen's row rule, CLorat/Tarol-Svelte#101) and
 `@clorat/tarol` of the same version (lockstep).
+`0.1.0-preview.26` adds max and min rollups (`[Max<TRow>]`, `[Min<TRow>]`) for Tarol Atlas's highest protection need and
+Tarol-Language's `max`/`min` columns (D-59; upgrade: additive, no schema change).
+
+### In 0.1.0-preview.26: max and min rollups (Tarol Atlas D-21)
+
+#### Added
+
+* `Tarol.Queries`, `Tarol.Queries.Npgsql`: max and min rollups (Tarol Atlas D-21, Tarol-Language upstream suggestion 36).
+  `[Max<TFrom>(reference, member, Where = …)]` and `[Min<TFrom>(…)]` on a nullable member keep the highest or lowest value of an
+  orderable column (an enum by declaration order, `short`, `int`, `long`, `decimal`, `DateOnly`, `DateTimeOffset`, `string`) of
+  the rows that refer to the row, in step on add, change (a copied column changing upstream included), removal and a row that
+  stops matching `Where`; `null` when no row has a value. The `Where` may read a copied column. TQRY008 refuses a member the
+  store cannot order or keep. Not yet a `[Sort]` (it needs a nullable sort). Upgrade: additive, no schema change
+  ([docs/migration/queries.md](docs/migration/queries.md) §26).
 
 ### In 0.1.0-preview.23: reading changes (N-37)
 
