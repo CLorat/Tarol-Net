@@ -92,6 +92,10 @@ Check("a count and collected ids over the referencing rows sort ([Count], [Colle
     stats.Row(sothebys.Id.Value) is { Listings: 2 } counted && counted.ListingIds.Order().SequenceEqual(new[] { clock.Id.Value, chair.Id.Value }.Order())
     && stats.Row(christies.Id.Value) is { Listings: 0, ListingIds.Count: 0 }
     && byListings.TryGetValue(out Page<HouseStatsRow>? ranked) && ranked.Items.Select(r => r.Listings).SequenceEqual([2, 0]));
+Check("the largest enum and the shortest title over the referencing rows, null for none ([Max], [Min])",
+    stats.Row(sothebys.Id.Value) is { Largest: LotSize.Large, Shortest: 5 } && stats.Row(christies.Id.Value) is { Largest: null, Shortest: null }
+    && (await stats.Search(new ListQuery(Guid.Empty) { Filters = [new ColumnFilter("largest", LotSize.Large)] })).TryGetValue(out Page<HouseStatsRow>? large)
+    && large.Items.Count == 1);
 
 // the hosted service with DI, read-your-writes through IProjectionPositions
 var json = new JsonSerializerOptions { TypeInfoResolver = SmokeJson.Default };

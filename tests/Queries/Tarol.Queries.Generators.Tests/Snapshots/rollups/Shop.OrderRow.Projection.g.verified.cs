@@ -12,6 +12,9 @@ partial record OrderRow : global::Tarol.Queries.IProjection<global::Shop.OrderRo
         new global::Tarol.Queries.ProjectionColumn<global::Shop.OrderRow, string?>("code", "Code", global::Tarol.Queries.ColumnType.Text, true, false, static r => r.Code),
         new global::Tarol.Queries.ProjectionArrayColumn<global::Shop.OrderRow, int>("tags", "Tags", global::Tarol.Queries.ColumnType.Int4, false, static r => r.Tags),
         new global::Tarol.Queries.ProjectionColumn<global::Shop.OrderRow, bool>("is_open", "IsOpen", global::Tarol.Queries.ColumnType.Boolean, false, false, static r => r.IsOpen),
+        new global::Tarol.Queries.ProjectionColumn<global::Shop.OrderRow, int>("priority", "Priority", global::Tarol.Queries.ColumnType.Int4, false, false, static r => (int)r.Priority),
+        new global::Tarol.Queries.ProjectionColumn<global::Shop.OrderRow, global::System.DateOnly?>("due", "Due", global::Tarol.Queries.ColumnType.Date, true, false, static r => r.Due),
+        new global::Tarol.Queries.ProjectionColumn<global::Shop.OrderRow, decimal>("total", "Total", global::Tarol.Queries.ColumnType.Numeric, false, false, static r => r.Total),
     ];
 
     static string global::Tarol.Queries.IProjection<global::Shop.OrderRow>.Name => "orders";

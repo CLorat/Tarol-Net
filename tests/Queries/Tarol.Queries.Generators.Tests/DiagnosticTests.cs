@@ -294,5 +294,80 @@ public sealed class DiagnosticTests
                 [From<OrderRow>(nameof(Order), nameof(OrderRow.Counted))] public int Counted { get; init; }
                 public static Row When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, "", default);
             }
-            """, "TQRY007").ShouldContain("OrderRow.Counted is a rollup ([Count], [Collect]); it changes without an event of OrderRow, so a copy of it would go stale");
+            """, "TQRY007").ShouldContain("OrderRow.Counted is a rollup ([Count], [Collect], [Max], [Min]); it changes without an event of OrderRow, so a copy of it would go stale");
+
+    // Tarol Atlas D-21: [Max<TFrom>] and [Min<TFrom>] (TQRY008)
+    private const string Rated = """
+        public enum Level { Low, Mid, High }
+        public enum Shuffled { Low = 2, Mid = 1, High = 3 }
+        [Projection("ratings")] public sealed partial record RatingRow(Guid Id, Guid Target, Level Level, Level? Maybe, Shuffled Shuffled, int Hours, decimal Cost,
+            DateOnly Due, DateTimeOffset At, string Code, string? Note, double Score, TimeOnly Time, bool IsOpen, int[] Tags, Guid Other, short Small, long Big)
+        {
+            [Count<LineRow>(nameof(LineRow.Order))] public int Counted { get; init; }
+            [From<Row>(nameof(Target), nameof(Row.Name))] public string TargetName { get; init; } = "";
+            public bool Copied => TargetName.Length > 0;
+            public static RatingRow When(Order.Opened e, RecordedEvent r) => new(r.StreamId, default, default, null, default, 0, 0, default, default, "", null, 0, default, true, [], default, 0, 0);
+        }
+        [Projection("lines")] public sealed partial record LineRow(Guid Id, Guid Order)
+        { public static LineRow When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, default); }
+
+        """;
+
+    private static string Extreme(string member)
+        => Rated + "[Projection(\"rows\")] public sealed partial record Row(Guid Id, string Name)\n{ " + member
+           + "\n public static Row When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, \"\"); }";
+
+    [Fact]
+    public void Max_and_min_of_every_orderable_type_have_no_diagnostics()
+        => Diagnose(Extreme("""
+            [Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Level), Where = nameof(RatingRow.IsOpen))] public Level? Level { get; init; }
+            [Min<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Maybe))] public Level? Lowest { get; init; }
+            [Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Where = nameof(RatingRow.Copied))] public int? Hours { get; init; }
+            [Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Small))] public short? Small { get; init; }
+            [Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Big))] public long? Big { get; init; }
+            [Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Cost))] public decimal? Cost { get; init; }
+            [Min<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Due))] public DateOnly? Due { get; init; }
+            [Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.At))] public DateTimeOffset? At { get; init; }
+            [Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Code))] public string? Code { get; init; }
+            [Min<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Note))] public string? Note { get; init; }
+            """)).ShouldBeEmpty();
+
+    [Theory]
+    // the column is not orderable (Tarol-Language: tarol check refuses these before the generator sees them)
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Tags))] public int? Tags { get; init; }", "RatingRow.Tags is int[]; a max of int reads a scalar column of int or int?")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Tags))] public int[]? Tags { get; init; }", "the rollup type int[]? is not orderable")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.IsOpen))] public bool? Open { get; init; }", "the rollup type bool? is not orderable")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Other))] public Guid? Other { get; init; }", "the rollup type System.Guid? is not orderable")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Score))] public double? Score { get; init; }", "the rollup type double? is not orderable")]
+    [InlineData("[Min<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Time))] public TimeOnly? Time { get; init; }", "the rollup type System.TimeOnly? is not orderable")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Id))] public Guid? Last { get; init; }", "the rollup type System.Guid? is not orderable")]
+    // an enum whose numbers do not follow its declaration
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Shuffled))] public Shuffled? Shuffled { get; init; }", "the values of Shop.Shuffled do not rise in declaration order (Mid = 1)")]
+    // never a default for none
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Level))] public Level Level { get; init; }", "the rollup type Shop.Level is not nullable; a max or min is Shop.Level?")]
+    [InlineData("[Min<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours))] public int Hours { get; init; }", "the rollup type int is not nullable")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Code))] public string Code { get; init; } = \"\";", "the rollup type string is not nullable")]
+    // the source column
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours))] public decimal? Hours { get; init; }", "RatingRow.Hours is int; a max of decimal reads a scalar column of decimal or decimal?")]
+    [InlineData("[Min<RatingRow>(nameof(RatingRow.Target), \"Missing\")] public int? Hours { get; init; }", "'Missing' is no public member of RatingRow")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Counted))] public int? Counted { get; init; }", "RatingRow.Counted is itself a rollup")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Where = nameof(RatingRow.Hours))] public int? Hours { get; init; }", "the filter RatingRow.Hours is no bool column")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Code), nameof(RatingRow.Hours))] public int? Hours { get; init; }", "RatingRow.Code is no reference column")]
+    public void TQRY008_a_max_or_min_the_store_cannot_keep(string member, string message)
+        => Message(Extreme(member), "TQRY008").ShouldContain(message);
+
+    [Fact]
+    public void TQRY007_a_copy_of_a_max()
+        => Message(Rated + """
+            [Projection("rows")] public sealed partial record Row(Guid Id, string Name, Guid Rating)
+            {
+                [Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours))] public int? Hours { get; init; }
+                public static Row When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, "", default);
+            }
+            [Projection("copies")] public sealed partial record CopyRow(Guid Id, Guid Room)
+            {
+                [From<Row>(nameof(Room), nameof(Row.Hours))] public int? Hours { get; init; }
+                public static CopyRow When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, default);
+            }
+            """, "TQRY007").ShouldContain("Row.Hours is a rollup ([Count], [Collect], [Max], [Min])");
 }

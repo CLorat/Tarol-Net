@@ -65,7 +65,7 @@ internal static class Sources
         }
         """;
 
-    /// <summary>Rollups (Tarol Atlas 07): a count with a filter, a collection of ids over a list of ids, of a column, of an array column, a positional rollup.</summary>
+    /// <summary>Rollups (Tarol Atlas 07, D-21): a count with a filter, a collection of ids over a list of ids, of a column, of an array column, a positional rollup; a max of an enum, a min of a date over a list reference, a max of a decimal and of a string.</summary>
     public const string Rollups = """
         using System;
         using System.Collections.Generic;
@@ -89,13 +89,28 @@ internal static class Sources
             [Collect<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Tags))]
             public IReadOnlyList<int> Tags { get; init; } = [];
 
+            [Max<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Priority), Where = nameof(OrderRow.IsOpen))]
+            public Priority? Highest { get; init; }
+
+            [Min<OrderRow>(nameof(OrderRow.Watchers), nameof(OrderRow.Due))]
+            public DateOnly? NextDue { get; init; }
+
+            [Max<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Total))]
+            public decimal? Largest { get; init; }
+
+            [Max<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Code))]
+            public string? LastCode { get; init; }
+
             public static CustomerRow When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, "", 0);
         }
 
+        public enum Priority { Low, Normal, Urgent }
+
         [Projection("orders")]
-        public sealed partial record OrderRow(Guid Id, Guid Customer, Guid? Payer, IReadOnlyList<Guid> Watchers, string? Code, int[] Tags, bool IsOpen)
+        public sealed partial record OrderRow(Guid Id, Guid Customer, Guid? Payer, IReadOnlyList<Guid> Watchers, string? Code, int[] Tags, bool IsOpen,
+            Priority Priority, DateOnly? Due, decimal Total)
         {
-            public static OrderRow When(Order.Opened e, RecordedEvent r) => new(r.StreamId, Guid.Empty, null, [], null, [], true);
+            public static OrderRow When(Order.Opened e, RecordedEvent r) => new(r.StreamId, Guid.Empty, null, [], null, [], true, Priority.Low, null, 0);
         }
         """;
 }
