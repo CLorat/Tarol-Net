@@ -1,1 +1,18 @@
 #nullable enable
+Tarol.Persistence.StorePreparation
+Tarol.Persistence.StorePreparation.<Clone>$() -> Tarol.Persistence.StorePreparation!
+Tarol.Persistence.StorePreparation.Deconstruct(out string! Name, out System.Func<System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! Prepare) -> void
+Tarol.Persistence.StorePreparation.Equals(Tarol.Persistence.StorePreparation? other) -> bool
+Tarol.Persistence.StorePreparation.Name.get -> string!
+Tarol.Persistence.StorePreparation.Name.init -> void
+Tarol.Persistence.StorePreparation.Prepare.get -> System.Func<System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>!
+Tarol.Persistence.StorePreparation.Prepare.init -> void
+Tarol.Persistence.StorePreparation.StorePreparation(string! Name, System.Func<System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! Prepare) -> void
+Tarol.Persistence.TarolStore
+override Tarol.Persistence.StorePreparation.Equals(object? obj) -> bool
+override Tarol.Persistence.StorePreparation.GetHashCode() -> int
+override Tarol.Persistence.StorePreparation.ToString() -> string!
+static Tarol.Persistence.StorePreparation.operator !=(Tarol.Persistence.StorePreparation? left, Tarol.Persistence.StorePreparation? right) -> bool
+static Tarol.Persistence.StorePreparation.operator ==(Tarol.Persistence.StorePreparation? left, Tarol.Persistence.StorePreparation? right) -> bool
+static Tarol.Persistence.TarolStore.IsEmpty(System.IServiceProvider! services, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+static Tarol.Persistence.TarolStore.Prepare(System.IServiceProvider! services, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
