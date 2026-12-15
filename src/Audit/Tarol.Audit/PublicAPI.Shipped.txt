@@ -122,8 +122,10 @@ Tarol.Audit.AuditQuery.To.get -> System.DateTimeOffset?
 Tarol.Audit.AuditQuery.To.init -> void
 Tarol.Audit.AuditRegistry
 Tarol.Audit.AuditRegistry.Add<T>() -> Tarol.Audit.AuditRegistry!
+Tarol.Audit.AuditRegistry.AddModule(Tarol.Persistence.TarolModule! module) -> Tarol.Audit.AuditRegistry!
 Tarol.Audit.AuditRegistry.AuditRegistry() -> void
 Tarol.Audit.AuditRegistry.Projection.get -> Tarol.Queries.ProjectionOptions!
+Tarol.Audit.AuditRegistry.Remove<T>() -> Tarol.Audit.AuditRegistry!
 Tarol.Audit.AuditRegistry.RetentionDays.get -> int?
 Tarol.Audit.AuditRegistry.RetentionDays.set -> void
 Tarol.Audit.AuditRegistry.StreamTypes.get -> System.Collections.Generic.IReadOnlyCollection<string!>!

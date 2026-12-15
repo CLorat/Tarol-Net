@@ -518,6 +518,15 @@ Tarol.Persistence.StoreLookups.IsPersonal<T>(string! name) -> bool
 Tarol.Persistence.StoreLookups.KeysOf<T>(T! aggregate) -> System.Collections.Generic.IReadOnlyList<(string! Lookup, string? Key)>!
 Tarol.Persistence.StoreLookups.PersonalOf(string! streamType) -> System.Collections.Generic.IReadOnlyCollection<string!>!
 Tarol.Persistence.StoreLookups.StoreLookups() -> void
+Tarol.Persistence.StorePreparation
+Tarol.Persistence.StorePreparation.<Clone>$() -> Tarol.Persistence.StorePreparation!
+Tarol.Persistence.StorePreparation.Deconstruct(out string! Name, out System.Func<System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! Prepare) -> void
+Tarol.Persistence.StorePreparation.Equals(Tarol.Persistence.StorePreparation? other) -> bool
+Tarol.Persistence.StorePreparation.Name.get -> string!
+Tarol.Persistence.StorePreparation.Name.init -> void
+Tarol.Persistence.StorePreparation.Prepare.get -> System.Func<System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>!
+Tarol.Persistence.StorePreparation.Prepare.init -> void
+Tarol.Persistence.StorePreparation.StorePreparation(string! Name, System.Func<System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! Prepare) -> void
 Tarol.Persistence.StoredOutcome
 Tarol.Persistence.StoredOutcome.Deconstruct(out System.Guid StreamId, out long Version, out int Events, out Tarol.Options.Option<string!> Fingerprint) -> void
 Tarol.Persistence.StoredOutcome.Equals(Tarol.Persistence.StoredOutcome other) -> bool
@@ -663,6 +672,7 @@ Tarol.Persistence.TarolModules.All.init -> void
 Tarol.Persistence.TarolModules.Deconstruct(out System.Collections.Generic.IReadOnlyList<Tarol.Persistence.TarolModule!>! All) -> void
 Tarol.Persistence.TarolModules.Equals(Tarol.Persistence.TarolModules? other) -> bool
 Tarol.Persistence.TarolModules.TarolModules(System.Collections.Generic.IReadOnlyList<Tarol.Persistence.TarolModule!>! All) -> void
+Tarol.Persistence.TarolStore
 Tarol.Persistence.UniqueClaim
 Tarol.Persistence.UniqueClaim.<Clone>$() -> Tarol.Persistence.UniqueClaim!
 Tarol.Persistence.UniqueClaim.Deconstruct(out System.Guid Tenant, out string! Lookup, out string! Key, out System.Guid Stream) -> void
@@ -802,6 +812,9 @@ override Tarol.Persistence.ReadinessCheck.ToString() -> string!
 ~override Tarol.Persistence.SignalValue.Equals(object obj) -> bool
 override Tarol.Persistence.SignalValue.GetHashCode() -> int
 ~override Tarol.Persistence.SignalValue.ToString() -> string
+override Tarol.Persistence.StorePreparation.Equals(object? obj) -> bool
+override Tarol.Persistence.StorePreparation.GetHashCode() -> int
+override Tarol.Persistence.StorePreparation.ToString() -> string!
 ~override Tarol.Persistence.StoredOutcome.Equals(object obj) -> bool
 override Tarol.Persistence.StoredOutcome.GetHashCode() -> int
 ~override Tarol.Persistence.StoredOutcome.ToString() -> string
@@ -912,6 +925,8 @@ static Tarol.Persistence.StoreErrors.LookupTaken(string! lookup, string! key) ->
 static Tarol.Persistence.StoreErrors.VersionConflict(long expected, long actual) -> Tarol.Results.Error!
 static Tarol.Persistence.StoreLookups.Stored<T>(string! lookup, string! key) -> (string! Lookup, string! Key)
 static Tarol.Persistence.StoreLookups.Taken<T>(string! lookup, string! key) -> Tarol.Results.Error!
+static Tarol.Persistence.StorePreparation.operator !=(Tarol.Persistence.StorePreparation? left, Tarol.Persistence.StorePreparation? right) -> bool
+static Tarol.Persistence.StorePreparation.operator ==(Tarol.Persistence.StorePreparation? left, Tarol.Persistence.StorePreparation? right) -> bool
 static Tarol.Persistence.StoredOutcome.operator !=(Tarol.Persistence.StoredOutcome left, Tarol.Persistence.StoredOutcome right) -> bool
 static Tarol.Persistence.StoredOutcome.operator ==(Tarol.Persistence.StoredOutcome left, Tarol.Persistence.StoredOutcome right) -> bool
 static Tarol.Persistence.StreamRef.operator !=(Tarol.Persistence.StreamRef left, Tarol.Persistence.StreamRef right) -> bool
@@ -931,6 +946,8 @@ static Tarol.Persistence.SubjectKey.Erased(System.Guid tenant, System.Guid subje
 static Tarol.Persistence.TarolModules.In(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Collections.Generic.IReadOnlyList<Tarol.Persistence.TarolModule!>!
 static Tarol.Persistence.TarolModules.operator !=(Tarol.Persistence.TarolModules? left, Tarol.Persistence.TarolModules? right) -> bool
 static Tarol.Persistence.TarolModules.operator ==(Tarol.Persistence.TarolModules? left, Tarol.Persistence.TarolModules? right) -> bool
+static Tarol.Persistence.TarolStore.IsEmpty(System.IServiceProvider! services, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+static Tarol.Persistence.TarolStore.Prepare(System.IServiceProvider! services, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 static Tarol.Persistence.UniqueClaim.operator !=(Tarol.Persistence.UniqueClaim? left, Tarol.Persistence.UniqueClaim? right) -> bool
 static Tarol.Persistence.UniqueClaim.operator ==(Tarol.Persistence.UniqueClaim? left, Tarol.Persistence.UniqueClaim? right) -> bool
 static Tarol.Persistence.UniqueClaimsRebuild.Choose(System.Collections.Generic.IEnumerable<(System.Guid Tenant, System.Guid Stream, System.Collections.Generic.IReadOnlyList<(string! Lookup, string? Key)>! Keys)>! streams, System.Collections.Generic.IReadOnlyDictionary<(System.Guid Tenant, string! Lookup, string! Key), System.Guid>! current, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! names) -> (System.Collections.Generic.IReadOnlyList<Tarol.Persistence.UniqueClaim!>! Claims, System.Collections.Generic.IReadOnlyList<Tarol.Persistence.UniqueDuplicate!>! Duplicates)
