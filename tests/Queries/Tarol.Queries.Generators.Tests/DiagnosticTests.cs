@@ -356,6 +356,37 @@ public sealed class DiagnosticTests
     public void TQRY008_a_max_or_min_the_store_cannot_keep(string member, string message)
         => Message(Extreme(member), "TQRY008").ShouldContain(message);
 
+    // Tarol Atlas suggestion 45: a max or min within a hierarchy of the row's own projection (TQRY008, §27)
+    private static string Hierarchy(string member)
+        => Rated + "[Projection(\"rows\")] public sealed partial record Row(Guid Id, string Name, Guid? Parent, Guid Owner, Guid Rating, bool IsActive, int Rank, Guid[] Parents)\n{ "
+           + "[Count<LineRow>(nameof(LineRow.Order))] public int Lines { get; init; }\n"
+           + "[From<RatingRow>(nameof(Rating), nameof(RatingRow.Other))] public Guid CopiedParent { get; init; }\n"
+           + "[From<RatingRow>(nameof(Rating), nameof(RatingRow.IsOpen))] public bool RatingOpen { get; init; }\n"
+           + "public bool Listed => Rank > 0;\n" + member
+           + "\n public static Row When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, \"\", null, default, default, true, 0, []); }";
+
+    [Fact]
+    public void A_max_or_min_within_a_hierarchy_has_no_diagnostics()
+        => Diagnose(Hierarchy("""
+            [Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Level), Within = nameof(Parent), WithinWhere = nameof(IsActive))] public Level? Level { get; init; }
+            [Min<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Due), Within = nameof(Owner), WithinWhere = nameof(Listed))] public DateOnly? Due { get; init; }
+            [Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Within = nameof(Parent))] public int? Hours { get; init; }
+            """)).ShouldBeEmpty();
+
+    [Theory]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), WithinWhere = nameof(IsActive))] public int? Hours { get; init; }", "WithinWhere = IsActive needs Within")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Within = \"Missing\")] public int? Hours { get; init; }", "'Missing' is no public member of Row")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Within = nameof(Name))] public int? Hours { get; init; }", "Row.Name is no parent column")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Within = nameof(Parents))] public int? Hours { get; init; }", "Row.Parents is no parent column")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Within = nameof(Id))] public int? Hours { get; init; }", "Row.Id is no parent column")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Within = nameof(CopiedParent))] public int? Hours { get; init; }", "the hierarchy Row.CopiedParent is a rollup or a copy")]
+    [InlineData("[Min<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Within = nameof(Lines))] public int? Hours { get; init; }", "the hierarchy Row.Lines is a rollup or a copy")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Within = nameof(Parent), WithinWhere = nameof(Rank))] public int? Hours { get; init; }", "WithinWhere = Rank is no bool column")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Within = nameof(Parent), WithinWhere = \"Missing\")] public int? Hours { get; init; }", "WithinWhere = Missing is no bool column")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Within = nameof(Parent), WithinWhere = nameof(RatingOpen))] public int? Hours { get; init; }", "WithinWhere = RatingOpen is a rollup or a copy")]
+    public void TQRY008_a_hierarchy_the_store_cannot_follow(string member, string message)
+        => Message(Hierarchy(member), "TQRY008").ShouldContain(message);
+
     [Fact]
     public void TQRY007_a_copy_of_a_max()
         => Message(Rated + """

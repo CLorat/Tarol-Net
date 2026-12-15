@@ -91,7 +91,15 @@ internal static class Emitter
                     .Append(", static (r, v) => r with { ").Append(r.Member).Append(" = v }");
                 if (r.FromStored is not null)
                     sb.Append(", static v => ").Append(r.FromStored);
-                sb.Append("),\n");
+                sb.Append(')');
+                if (r.Within is not null)
+                {
+                    sb.Append(" { Within = ").Append(Literal(r.Within));
+                    if (r.WithinWhere is not null)
+                        sb.Append(", WithinWhere = ").Append(Literal(r.WithinWhere));
+                    sb.Append(" }");
+                }
+                sb.Append(",\n");
             }
             sb.Append(b).Append("];\n\n");
             sb.Append(b).Append("static global::System.Collections.Generic.IReadOnlyList<").Append(rollup).Append(">> ").Append(face)

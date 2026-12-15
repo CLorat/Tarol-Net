@@ -65,7 +65,7 @@ internal static class Sources
         }
         """;
 
-    /// <summary>Rollups (Tarol Atlas 07, D-21): a count with a filter, a collection of ids over a list of ids, of a column, of an array column, a positional rollup; a max of an enum, a min of a date over a list reference, a max of a decimal and of a string.</summary>
+    /// <summary>Rollups (Tarol Atlas 07, D-21): a count with a filter, a collection of ids over a list of ids, of a column, of an array column, a positional rollup; a max of an enum, a min of a date over a list reference, a max of a decimal and of a string; a max and a min within a hierarchy (§27).</summary>
     public const string Rollups = """
         using System;
         using System.Collections.Generic;
@@ -100,6 +100,16 @@ internal static class Sources
 
             [Max<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Code))]
             public string? LastCode { get; init; }
+
+            [Max<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Priority), Where = nameof(OrderRow.IsOpen), Within = nameof(Parent), WithinWhere = nameof(IsListed))]
+            public Priority? HighestBelow { get; init; }
+
+            [Min<OrderRow>(nameof(OrderRow.Watchers), nameof(OrderRow.Due), Within = nameof(Parent))]
+            public DateOnly? NextDueBelow { get; init; }
+
+            public Guid? Parent { get; init; }
+
+            public bool IsListed => Name.Length > 0;
 
             public static CustomerRow When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, "", 0);
         }
