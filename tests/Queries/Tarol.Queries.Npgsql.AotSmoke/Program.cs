@@ -134,6 +134,16 @@ else
         var small = await stats.Search(new ListQuery(Guid.Empty) { Filters = [new ColumnFilter("largest", LotSize.Small)] }, default);
         Check("the largest enum and the shortest title computed in SQL, filtered ([Max], [Min])",
             house?.Row is { Largest: LotSize.Small, Shortest: 4 } && small.TryGetValue(out Page<HouseStatsRow>? smallPage) && smallPage.Items.Count == 1);
+        var kinsky = House.Found("Kinsky", start, dorotheum.Id.Value);
+        var tapestry = Listing.List("Tapestry", kinsky.Id.Value, start);
+        _ = await store.Append(kinsky, 0, context, Option.None, default);
+        _ = await store.Append(tapestry, 0, context, Option.None, default);
+        await new ProjectionHost<HouseRow>(store, readModels.Store<HouseRow>()).CatchUp(default);
+        await new ProjectionHost<HouseStatsRow>(store, stats).CatchUp(default);
+        await new ProjectionHost<ListingRow>(store, readModels.Store<ListingRow>()).CatchUp(default);
+        var whole = await stats.Find(new RowKey(Guid.Empty, dorotheum.Id.Value), default);
+        Check("the largest enum within the houses inside a house, walked in SQL ([Max] Within)",
+            whole?.Row is { Largest: LotSize.Small, LargestWithin: LotSize.Large });
     }
     finally
     {
