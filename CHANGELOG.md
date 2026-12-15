@@ -6,6 +6,11 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `AuditRegistry.AddModule(module)` audits every aggregate a module registers (the generated `GeneratedModule.Module`), and
+  `AuditRegistry.Remove<T>()` leaves one out (Tarol Atlas 57; [audit.md](docs/migration/audit.md)).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
