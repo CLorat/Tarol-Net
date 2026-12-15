@@ -6,12 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-* `SeedRunner`, `SeedCommand<TCommand>`, `SeedReference` (Tarol.Changes): run a JSON file of steps through an application's
-  commands as `System("Seed")`, items named by their title or `"as"`, only into an empty store with `RunIfEmpty`; what
-  Tarol-Language's generated seeds ran themselves (N-40; [changes.md](docs/migration/changes.md) §22).
-
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
@@ -68,6 +62,16 @@ for a table with a rollup within a hierarchy).
 `0.1.0-preview.28` asks the store whether it is empty before the host starts, audits every aggregate of a module, and matches
 a rollup by the row's own columns or rolls up over a rollup, for Tarol Atlas and Tarol-Language's seed and `on` (N-40, D-64;
 upgrade: additive, an index on `(tenant, <on>)` for a table with a matched rollup).
+`0.1.0-preview.29` adds the seed runner (`SeedRunner`, `SeedCommand<T>`) that Tarol-Language's generated seeds run through
+(N-40; upgrade: additive).
+
+### In 0.1.0-preview.29: the seed runner (Tarol-Language N-40)
+
+#### Added
+
+* `SeedRunner`, `SeedCommand<TCommand>`, `SeedReference` (Tarol.Changes): run a JSON file of steps through an application's
+  commands as `System("Seed")`, items named by their title or `"as"`, only into an empty store with `RunIfEmpty`; what
+  Tarol-Language's generated seeds ran themselves (N-40; [changes.md](docs/migration/changes.md) §22).
 
 ### In 0.1.0-preview.28: the store before the host starts, every aggregate audited, matched rollups (Tarol Atlas 54, 55, 57)
 
