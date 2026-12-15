@@ -916,3 +916,51 @@ an application calls `EnsureSchema` before it starts the host.
 Test: `HostedSearchTests` (Tarol.Search.Npgsql.IntegrationTests) registers search before the store on a fresh schema,
 starts the host, finds a committed document and asserts no warning or error was logged. Without the change it fails with the
 search host's `batch 1 failed … 42703: column events.device does not exist` (and, in another run, `42P01`) **[verified]**.
+
+## 32. The store prepared before the host starts (N-40, Tarol Atlas 54, 2026-12-15)
+
+Tarol-Language's generated seed asks whether the store is empty before the host starts (`<Context>Seed.RunIfEmpty`), by
+reading `IEventFeed.ReadAll(Start, 1)`. On a new PostgreSQL database that read failed with `42P01: relation "tarol.events"
+does not exist`: the schema service creates the tables only when the host starts. Tarol Atlas worked around it by calling
+`NpgsqlAggregateStore.EnsureSchema` in its host.
+
+### 32.1 Decision
+
+Two ways were open: the feed answers "empty" on a store without its tables, or the question prepares the store first. The
+feed alone is not enough: a seed then writes through the pipeline, and `Append`, `Seen` and `Find` read the same missing
+tables. Ensuring the schema lazily on every store call would touch every path of the store (and of the outbox and the jobs) for
+a question asked once at start. So the store says how it is prepared, and one helper prepares it and then asks the feed:
+
+* `StorePreparation(Name, Prepare)` (Tarol.Persistence): a singleton a package registers, like a `ReadinessCheck`.
+  `UseNpgsqlStore` with `ensureSchema` (the default) registers its `EnsureSchema` as `schema`; with `ensureSchema: false` it
+  registers none (the application prepares the store, as before). The in-memory store needs none.
+* `TarolStore.Prepare(services, ct)` runs every preparation in registration order; `TarolStore.IsEmpty(services, ct)`
+  prepares, then reads one event of the feed. Preparing again when the host starts is idempotent (`EnsureSchema` has nothing
+  to do then).
+
+The seed runner of N-40 (named changes read from JSON) is not part of this: Tarol-Language still generates it.
+
+### 32.2 Public API (generated: `PublicAPI.Unshipped.txt`) and behaviour
+
+* Added: `StorePreparation` (record), `TarolStore.Prepare`, `TarolStore.IsEmpty` (Tarol.Persistence).
+* Behaviour: `UseNpgsqlStore(…, ensureSchema: true)` also registers a `StorePreparation`. Nothing else changes.
+
+### 32.3 Tests **[verified]**
+
+* `TarolStoreTests` (Tarol.Persistence.Tests): `IsEmpty` runs the preparations in registration order on every call, answers
+  `true` on an empty in-memory store and `false` after an append; `Prepare` without preparations does nothing.
+* `StorePreparationTests` (Tarol.Persistence.Npgsql.IntegrationTests), on a fresh schema without starting a host: the feed
+  alone fails with `42P01`; `TarolStore.IsEmpty` answers `true`, an append succeeds, then it answers `false`. With
+  `ensureSchema: false` no preparation is registered and `IsEmpty` fails with `42P01`. With the registration removed from
+  `UseNpgsqlStore` the first test fails with `42P01: relation "t2_….events" does not exist` **[verified]**.
+
+### 32.4 Skill evaluation checklist (`tarol-persistence`, `tarol-persistence-npgsql`)
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| seed a new PostgreSQL database before `app.Run()` if it is empty | `if (await TarolStore.IsEmpty(app.Services, ct)) …` | reading `IEventFeed.ReadAll` alone (`42P01`); resolving `NpgsqlAggregateStore` in store-neutral code |
+| a store package that needs a step before first use | register `new StorePreparation("name", (sp, ct) => …)` when the application lets it prepare | a hosted service alone (it runs only when the host starts) |
+
+### 32.5 Suppressions and analyzer configuration
+
+None.
