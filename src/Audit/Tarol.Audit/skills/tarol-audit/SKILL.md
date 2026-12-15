@@ -10,7 +10,8 @@ description: >-
 
 ## Rules
 1. `AddAudit(a => a.Add<Child>())` audits **every** event of each added aggregate and **every** member of it: nothing is
-   forgotten when an event is added. Pick a store: `UseInMemoryAudit()` or `UseNpgsqlAudit()` (Tarol.Audit.Npgsql).
+   forgotten when an event is added. `a.AddModule(GeneratedModule.Module)` adds every aggregate of a module (one added later
+   too); `.Remove<T>()` leaves one out. Pick a store: `UseInMemoryAudit()` or `UseNpgsqlAudit()` (Tarol.Audit.Npgsql).
 2. Leave a member or a whole event out with `[property: NotAudited(Reason = "…")]` / `[NotAudited(Reason = "…")]` on the event.
 3. An event without an audited member (`Retired`, `WentLive`) writes one row: `Field` null, `Event` its alias, kind `Created`
    on the object's first event, else `Changed`. Do not add a dummy member to make it visible.
