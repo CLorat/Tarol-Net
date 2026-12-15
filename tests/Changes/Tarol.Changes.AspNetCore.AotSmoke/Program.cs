@@ -135,6 +135,15 @@ var stranger = await Send(HttpMethod.Get, "/family/auctions?count=true", null, "
 Check("list scope natively: a parent sees the followed sellers' rows, a stranger an empty page (TN-6)",
     family.Status == HttpStatusCode.OK && JsonElement.Parse(family.Body).GetProperty("items").EnumerateArray().Any(i => i.GetProperty("id").GetString() == id)
     && stranger.Status == HttpStatusCode.OK && JsonElement.Parse(stranger.Body).GetProperty("total").GetInt64() == 0, family.Body + stranger.Body);
+var faceted = await Send(HttpMethod.Get, "/auctions?facets=status&limit=1", null, "alice", h => h.Add(Positions.ReadAfterHeader, position));
+var familyFacets = await Send(HttpMethod.Get, "/family/auctions?facets=status", null, "sam", h => h.Add(Positions.ReadAfterHeader, position));
+var unknownFacet = await Send(HttpMethod.Get, "/auctions?facets=seller", null, "alice");
+Check("facets natively: counts per enum name, none past the scope, an unknown facet 400 (queries.md §27)",
+    faceted.Status == HttpStatusCode.OK && JsonElement.Parse(faceted.Body).GetProperty("facets").GetProperty("status").EnumerateArray()
+        .Any(v => v.GetProperty("value").GetString() == "Open" && v.GetProperty("count").GetInt64() >= 1)
+    && familyFacets.Status == HttpStatusCode.OK && JsonElement.Parse(familyFacets.Body).GetProperty("facets").GetProperty("status").GetArrayLength() == 0
+    && unknownFacet.Status == HttpStatusCode.BadRequest && unknownFacet.Body.Contains("\"facets\"", StringComparison.Ordinal),
+    faceted.Body + familyFacets.Body + unknownFacet.Body);
 var search = await Send(HttpMethod.Get, $"/search?q=sunflowers%20{word}&counts=true&snippets=true", null, "alice", h => h.Add(Positions.ReadAfterHeader, position));
 var searched = search.Status == HttpStatusCode.OK ? JsonElement.Parse(search.Body) : default;
 Check("search after the bid's Tarol-Position: the auction, counts, a weak ETag (step 18D)", search.Status == HttpStatusCode.OK

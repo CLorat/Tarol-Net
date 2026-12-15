@@ -266,11 +266,29 @@ public sealed partial class ChangeEndpoints
     /// <param name="query">The query, tenant set from <see cref="ListAccess{TAggregate}(HttpContext)"/>.</param>
     /// <returns>The write.</returns>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public async Task List<TRow>(HttpContext http, ListQuery query)
+    public Task List<TRow>(HttpContext http, ListQuery query)
+        where TRow : class, IProjection<TRow>
+        => List<TRow>(http, query, []);
+
+    /// <summary>
+    /// As <see cref="List{TRow}(HttpContext, ListQuery)"/>, with the counts of <paramref name="facets"/> (queries.md §27): the
+    /// query counts by their columns, and the page adds <c>"facets"</c> (per facet the values held with their counts, the most
+    /// frequent first) and <c>"facetsCapped"</c> (the facets with more values than answered).
+    /// </summary>
+    /// <typeparam name="TRow">The projection's row record (in the application's JSON context).</typeparam>
+    /// <param name="http">The request.</param>
+    /// <param name="query">The query, tenant set from <see cref="ListAccess{TAggregate}(HttpContext)"/>.</param>
+    /// <param name="facets">The facets asked for (<see cref="Facets"/>); empty for none.</param>
+    /// <returns>The write.</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public async Task List<TRow>(HttpContext http, ListQuery query, IReadOnlyList<ListFacet> facets)
         where TRow : class, IProjection<TRow>
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(facets);
+        if (facets.Count > 0)
+            query = query with { Facets = [.. facets.Select(static f => f.Column)] };
         var positions = http.RequestServices.GetRequiredService<IProjectionPositions>();
         var store = http.RequestServices.GetRequiredService<IReadModels>().Store<TRow>();
         var limits = Options.Queries;
@@ -325,6 +343,7 @@ public sealed partial class ChangeEndpoints
                 writer.WriteNull("next");
             if (page.Total is { } total)
                 writer.WriteNumber("total", total);
+            WriteFacets(writer, facets, page.Facets);
             writer.WriteEndObject();
         }
         http.Response.ContentLength = buffer.WrittenCount;
