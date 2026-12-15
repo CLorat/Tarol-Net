@@ -77,7 +77,7 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>, IInMem
                 : null;
             // §23: this row's rollups from the referencing rows as they are (the rollup gate keeps them still)
             var rollups = ProjectionRollups<TRow>.Any && batch.Rows.Count > 0
-                ? ProjectionRollups<TRow>.Compute(Models(), batch.Rows.Select(static r => r.Key).ToHashSet())
+                ? ProjectionRollups<TRow>.Compute(Models(), AsWritten(batch.Rows))
                 : null;
             var changes = new List<(Guid, TRow?, TRow?)>();
             bool became;
@@ -128,28 +128,53 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>, IInMem
         if (all)
         {
             foreach (var dependent in ProjectionRollups<TRow>.Dependents)
-                (dependent.Store(models) as IInMemoryRollups)?.Recompute(null);
+                (dependent.Store(models) as IInMemoryRollups)?.Recompute(null, null);
             return;
         }
         foreach (var (dependent, touched) in ProjectionRollups<TRow>.Touched(changes))
-            (dependent.Store(models) as IInMemoryRollups)?.Recompute(touched);
+            (dependent.Store(models) as IInMemoryRollups)?.Recompute(touched, dependent.MatchedBy);
+    }
+
+    // the rows a write stores, by key: their rollups are computed from the values they are written with (§29: On, AndOn)
+    private static Dictionary<RowKey, TRow> AsWritten(IEnumerable<Versioned<TRow>> rows)
+    {
+        var written = new Dictionary<RowKey, TRow>();
+        foreach (var row in rows)
+            written[row.Key] = row.Row;
+        return written;
     }
 
     /// <inheritdoc />
-    void IInMemoryRollups.Recompute(IReadOnlySet<RowKey>? keys)
+    void IInMemoryRollups.Recompute(IReadOnlySet<RowKey>? keys, string? on)
     {
         var models = Models();
-        HashSet<RowKey> wanted;
+        Dictionary<RowKey, TRow> wanted;
         lock (_gate)
-            wanted = keys is null ? _rows.Keys.ToHashSet()
+        {
+            if (keys is not null && on is not null)
+            {
+                // §29: the touched keys are values of the column On: the rows holding one of them
+                var column = TRow.Columns.First(c => c.Member == on);
+                keys = _rows.Values.Where(r => column.Value(r.Row) is Guid value && keys.Contains(new RowKey(r.Key.Tenant, value)))
+                    .Select(static r => r.Key).ToHashSet();
+            }
+            var chosen = keys is null ? _rows.Keys.ToHashSet()
                 : ProjectionRollups<TRow>.Above(keys, k => _rows.TryGetValue(k, out var r) ? r.Row : null).Where(_rows.ContainsKey).ToHashSet();   // §27: and the rows above
+            wanted = chosen.ToDictionary(static k => k, k => _rows[k].Row);
+        }
         if (wanted.Count == 0)
             return;
         var values = ProjectionRollups<TRow>.Compute(models, wanted);           // other stores' rows, outside this store's lock
+        var changes = new List<(Guid, TRow?, TRow?)>();
         lock (_gate)
-            foreach (var key in wanted)
-                if (_rows.TryGetValue(key, out var row))
-                    _rows[key] = ProjectionRollups<TRow>.Apply(row, values);
+            foreach (var key in wanted.Keys)
+                if (_rows.TryGetValue(key, out var row) && ProjectionRollups<TRow>.Apply(row, values) is var next && !ReferenceEquals(next, row))
+                {
+                    _rows[key] = next;
+                    changes.Add((key.Tenant, row.Row, next.Row));
+                }
+        // §29: a rollup over these rows' rollups is recomputed in turn (the rollup gate is still held)
+        Recompute(changes, false);
     }
 
     // every write of a row that takes part in a rollup holds the gate of its InMemoryReadModels: the referencing and the
@@ -215,7 +240,7 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>, IInMem
         {
             // §23: a re-fold does not see the referencing rows: its rollups are computed here, like a write's
             var rollups = ProjectionRollups<TRow>.Any && rows.Count > 0
-                ? ProjectionRollups<TRow>.Compute(Models(), rows.Select(static r => r.Key).ToHashSet())
+                ? ProjectionRollups<TRow>.Compute(Models(), AsWritten(rows))
                 : null;
             var changes = new List<(Guid, TRow?, TRow?)>();
             lock (_gate)
@@ -346,5 +371,6 @@ public sealed class InMemoryReadModels : IReadModels
 /// <summary>An in-memory store whose rows hold rollups: recomputes them (all rows for <see langword="null"/>).</summary>
 internal interface IInMemoryRollups
 {
-    void Recompute(IReadOnlySet<RowKey>? keys);
+    /// <summary>Recomputes <paramref name="keys"/> (all rows for <see langword="null"/>); with <paramref name="on"/> the keys are values of that column (§29).</summary>
+    void Recompute(IReadOnlySet<RowKey>? keys, string? on);
 }

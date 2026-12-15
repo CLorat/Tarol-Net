@@ -92,13 +92,21 @@ internal static class Emitter
                 if (r.FromStored is not null)
                     sb.Append(", static v => ").Append(r.FromStored);
                 sb.Append(')');
+                var inits = new System.Collections.Generic.List<string>();
                 if (r.Within is not null)
-                {
-                    sb.Append(" { Within = ").Append(Literal(r.Within));
-                    if (r.WithinWhere is not null)
-                        sb.Append(", WithinWhere = ").Append(Literal(r.WithinWhere));
-                    sb.Append(" }");
-                }
+                    inits.Add("Within = " + Literal(r.Within));
+                if (r.WithinWhere is not null)
+                    inits.Add("WithinWhere = " + Literal(r.WithinWhere));
+                if (r.On is not null)
+                    inits.Add("On = " + Literal(r.On));
+                if (r.AndReference is not null)
+                    inits.Add("AndReference = " + Literal(r.AndReference));
+                if (r.AndOn is not null)
+                    inits.Add("AndOn = " + Literal(r.AndOn));
+                if (r.ReferenceKey)
+                    inits.Add("ReferenceKey = static c => c.Id");
+                if (inits.Count > 0)
+                    sb.Append(" { ").Append(string.Join(", ", inits)).Append(" }");
                 sb.Append(",\n");
             }
             sb.Append(b).Append("];\n\n");

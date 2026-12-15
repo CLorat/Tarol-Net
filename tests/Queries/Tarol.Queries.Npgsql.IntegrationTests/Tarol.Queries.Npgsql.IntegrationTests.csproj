@@ -7,6 +7,8 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <!-- Tarol Atlas 55 (queries.md §29): the in-memory tests' domain, kept the same in PostgreSQL -->
+    <Compile Include="../Tarol.Queries.Tests/MatchDomain.cs" Link="MatchDomain.cs" />
   </ItemGroup>
 
   <ItemGroup>

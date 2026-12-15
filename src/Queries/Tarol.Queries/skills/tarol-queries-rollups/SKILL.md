@@ -4,7 +4,7 @@ description: >-
   Use when a Tarol list row must show something computed from the rows of another projection that reference it: how many
   components a system has, the links pointing at a component, the highest protection level of the processes needing a space.
   Covers [Count<TRow>], [Collect<TRow>], [Max<TRow>], [Min<TRow>] with Where, Within (a hierarchy: the spaces inside a space),
-  list-of-ids references, hosting, rebuilds and TQRY008. Do not add a When for another aggregate's event, compute it in the client, or write an SQL projection for it.
+  On/AndReference/AndOn (matched by this row's columns), rollups over rollups, list-of-ids references, hosting, rebuilds and TQRY008. Do not add a When for another aggregate's event, compute it in the client, or write an SQL projection for it.
 ---
 # Tarol.Queries: rollup columns ([Count], [Collect], [Max], [Min])
 
@@ -27,13 +27,17 @@ reference column holds `A`'s id. A column like any other: filter, `[Sort]`, rang
    `int`, `long`, `decimal`, `DateOnly`, `DateTimeOffset`, `string`. Filter and range it; it cannot be `[Sort]` (nullable).
    `Within = nameof(Parent)` (a `Guid`/`Guid?` column of **this** row) also reads the rows referencing every row below it, to
    any depth; `WithinWhere = nameof(IsActive)` (a `bool` column of this row) enters only such rows. A loop ends. Max/min only.
-6. The member needs `{ get; init; }`. Add a rollup with a new `Version` of the row.
-7. Reference, `Where` and `Of` are `TFrom`'s own columns: not a rollup of `TFrom` (TQRY008). A copy of a rollup is TQRY007.
-   A rollup over a copied column works, also in `Where` (a re-rated process re-copies, which recomputes). Other transitive
-   closures (everything a component depends on through links) are not offered.
-8. Host **both** projections in every process that projects them: `p.Add<SystemRow>().Add<ComponentRow>()`. The writes of
+6. `On = nameof(Type)` (a `Guid`/`Guid?` column of **this** row) matches the reference to that column instead of the row's
+   id; `AndReference = nameof(TFrom.Sites)` with `AndOn = nameof(Site)` adds a second match (the list holds this row's site).
+   Combines with `Within` (each row below is matched by its own columns). `Reference = "Id"` with `On` reads the referencing
+   row's own id: `[Collect<ProcessRow>("Id", nameof(ProcessRow.Sites), On = nameof(Process))]` collects the process's sites.
+7. The member needs `{ get; init; }`. Add a rollup with a new `Version` of the row.
+8. Reference, `Of` and `AndReference` may be a rollup of `TFrom` (a rollup over a rollup: a `Collect` of ids as the reference,
+   a `Max` as the member); a recompute of `TFrom` recomputes this row in the same transaction. A cycle of rollups over rollups
+   is an `InvalidOperationException` when registered. A copy of a rollup is TQRY007. A rollup over a copied column works.
+9. Host **both** projections in every process that projects them: `p.Add<SystemRow>().Add<ComponentRow>()`. The writes of
    either side keep the rollup in step in the same batch and transaction; the stores come from `IReadModels`.
-9. While the referencing projection builds, a list of the rolled-up rows answers 503 (`ProjectionState.Building`);
+10. While the referencing projection (or one up a chain of rollups) builds, a list of the rolled-up rows answers 503 (`ProjectionState.Building`);
    `IProjectionPositions.WaitFor<SystemRow>` waits for the referencing projection too.
 
 ## Example
@@ -99,6 +103,18 @@ public sealed partial record SpaceRow(Guid Id, [Sort] string Name, Guid? Parent)
 }
 ```
 
+A space earns its type's needs by a process at its site, and a host what the systems on it earn:
+
+```csharp
+[Max<TypeNeedRow>(nameof(TypeNeedRow.SpaceType), nameof(TypeNeedRow.Protection), Where = nameof(TypeNeedRow.IsActive),
+    On = nameof(Type), AndReference = nameof(TypeNeedRow.Sites), AndOn = nameof(Site), Within = nameof(Parent))]
+public ProtectionLevel? TypeProtection { get; init; }                     // on SpaceRow(…, Guid Type, Guid Site, Guid? Parent)
+public ProtectionLevel? Highest => Earned is null || TypeProtection > Earned ? TypeProtection : Earned;  // a computed column, filterable
+
+[Max<SystemRow>(nameof(SystemRow.Hosts), nameof(SystemRow.Confidentiality), Within = nameof(RunsOn))]
+public ProtectionLevel? Confidentiality { get; init; }                    // on HostRow; SystemRow.Hosts is a [Collect] of its applications' hosts
+```
+
 Filter: `new ColumnFilter("protection", null)`, `new RangeFilter("protection", RangeBound.AtLeast, ProtectionLevel.Restricted)`.
 
 Host: `builder.UseInMemoryReadModels().AddProjections(p => p.Add<VendorRow>().Add<SystemRow>().Add<ComponentRow>().Add<LinkRow>())`.
@@ -112,6 +128,9 @@ Test: `ProjectionTest<SystemRow>.Create()` hosts the components projection too; 
 * Erasure and retention of a component recompute its system.
 * `Within`: a need written recomputes its space and every space above; a space moved, retired (`WithinWhere`) or removed
   recomputes its old and new parent and theirs.
+* `On`: a need written recomputes every row whose `On` column holds its reference (before and after); a row whose `On` or
+  `AndOn` changes is computed with its new values, and its ancestors with it.
+* A rollup over a rollup: a recompute that changes rows recomputes the rollups over them, down the chain, in one transaction.
 * A rebuild of either side alone (a new `Version`) ends with the same rows.
 
 ## Common mistakes
@@ -121,7 +140,9 @@ Test: `ProjectionTest<SystemRow>.Create()` hosts the components projection too; 
 | `[Count]` on a `long`, `[Collect]` on `List<Guid>` or of an enum column | TQRY008 "the rollup type … is not supported" |
 | `[Max]` on a non-nullable member, or over a `bool`, `Guid`, list | TQRY008 "is not nullable" / "is not orderable" |
 | `[Max]` over an enum `{ High = 3, Low = 1 }` | TQRY008 "do not rise in declaration order" |
-| a reference that is a `string`, the key `Id`, or a rollup of `TFrom` | TQRY008 "is no reference column" / "is itself a rollup" |
+| a reference that is a `string`, or the key `Id` without `On` | TQRY008 "is no reference column" / "is the referencing row's own id" |
+| `On`/`AndOn` naming a `string`, a list, a copy or a rollup; `AndReference` without `AndOn` | TQRY008 "is no id column" / "is a rollup or a copy" / "needs AndOn" |
+| two rows whose rollups read each other's rollups | `InvalidOperationException` "a cycle of rollups over rollups" |
 | `Where` on a `bool?` or a non-bool member | TQRY008 "the filter … is no bool column" |
 | `Within` naming a `string`, a list, `Id`, a copy or a rollup; `WithinWhere` without `Within` | TQRY008 "is no parent column" / "is a rollup or a copy" / "needs Within" |
 | `[Count<ComponentRow>]` inside `ComponentRow`, on an `Sql = true` row, with `[From]` or a second rollup | TQRY008 |

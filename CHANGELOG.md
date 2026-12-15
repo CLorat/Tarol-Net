@@ -14,6 +14,10 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   (Tarol-Language N-40, Tarol Atlas 54; [persistence.md](docs/migration/persistence.md) §32).
 * `AuditRegistry.AddModule(module)` audits every aggregate a module registers (the generated `GeneratedModule.Module`), and
   `AuditRegistry.Remove<T>()` leaves one out (Tarol Atlas 57; [audit.md](docs/migration/audit.md)).
+* Rollups matched by the row's own columns and rollups over rollups (Tarol Atlas 55; [queries.md](docs/migration/queries.md)
+  §29): `On`, `AndReference` and `AndOn` on `[Count]`, `[Collect]`, `[Max]` and `[Min]`; `Reference = "Id"` with `On`; a
+  reference, member or second reference may be a rollup of the referencing row, kept in step down the chain, and a cycle is
+  refused when registered. TQRY008 checks the new members.
 
 ## [0.1.0]
 
