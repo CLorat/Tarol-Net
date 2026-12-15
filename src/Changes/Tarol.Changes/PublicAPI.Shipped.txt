@@ -294,6 +294,36 @@ Tarol.Changes.ScheduledAttribute.PerTenant.init -> void
 Tarol.Changes.ScheduledAttribute.ScheduledAttribute(string! cron) -> void
 Tarol.Changes.ScheduledAttribute.TimeZone.get -> string?
 Tarol.Changes.ScheduledAttribute.TimeZone.init -> void
+Tarol.Changes.SeedCommand
+Tarol.Changes.SeedCommand.Aggregate.get -> string!
+Tarol.Changes.SeedCommand.Lists.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Tarol.Changes.SeedCommand.Lists.init -> void
+Tarol.Changes.SeedCommand.Members.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Tarol.Changes.SeedCommand.Members.init -> void
+Tarol.Changes.SeedCommand.Name.get -> string!
+Tarol.Changes.SeedCommand.References.get -> System.Collections.Generic.IReadOnlyList<Tarol.Changes.SeedReference!>!
+Tarol.Changes.SeedCommand.References.init -> void
+Tarol.Changes.SeedCommand.Required.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Tarol.Changes.SeedCommand.Required.init -> void
+Tarol.Changes.SeedCommand.Title.get -> string?
+Tarol.Changes.SeedCommand.Title.init -> void
+Tarol.Changes.SeedCommand<TCommand>
+Tarol.Changes.SeedCommand<TCommand>.SeedCommand(string! name, string! aggregate, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TCommand>! json, System.Func<Tarol.Changes.ChangePipeline!, TCommand, Tarol.Kernel.OperationContext!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Changes.ChangeOutcome>>>! run) -> void
+Tarol.Changes.SeedReference
+Tarol.Changes.SeedReference.<Clone>$() -> Tarol.Changes.SeedReference!
+Tarol.Changes.SeedReference.Aggregate.get -> string!
+Tarol.Changes.SeedReference.Aggregate.init -> void
+Tarol.Changes.SeedReference.Deconstruct(out string! Member, out string! Aggregate) -> void
+Tarol.Changes.SeedReference.Equals(Tarol.Changes.SeedReference? other) -> bool
+Tarol.Changes.SeedReference.Member.get -> string!
+Tarol.Changes.SeedReference.Member.init -> void
+Tarol.Changes.SeedReference.SeedReference(string! Member, string! Aggregate) -> void
+Tarol.Changes.SeedRunner
+Tarol.Changes.SeedRunner.Commands.get -> System.Collections.Generic.IReadOnlyCollection<Tarol.Changes.SeedCommand!>!
+Tarol.Changes.SeedRunner.Run(System.IServiceProvider! services, string! path, Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
+Tarol.Changes.SeedRunner.Run(Tarol.Changes.ChangePipeline! pipeline, Tarol.Kernel.OperationContext! context, System.IO.Stream! file, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
+Tarol.Changes.SeedRunner.RunIfEmpty(System.IServiceProvider! services, string! path, Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+Tarol.Changes.SeedRunner.SeedRunner(string! context, System.Collections.Generic.IEnumerable<Tarol.Changes.SeedCommand!>! commands) -> void
 Tarol.Changes.TarolServiceCollectionExtensions
 Tarol.Changes.TenantAggregates
 Tarol.Changes.Verdict
@@ -339,6 +369,9 @@ override Tarol.Changes.ReactionRun.ToString() -> string!
 ~override Tarol.Changes.ReadScope.Equals(object obj) -> bool
 override Tarol.Changes.ReadScope.GetHashCode() -> int
 ~override Tarol.Changes.ReadScope.ToString() -> string
+override Tarol.Changes.SeedReference.Equals(object? obj) -> bool
+override Tarol.Changes.SeedReference.GetHashCode() -> int
+override Tarol.Changes.SeedReference.ToString() -> string!
 static Tarol.Changes.ChangeContext.operator !=(Tarol.Changes.ChangeContext left, Tarol.Changes.ChangeContext right) -> bool
 static Tarol.Changes.ChangeContext.operator ==(Tarol.Changes.ChangeContext left, Tarol.Changes.ChangeContext right) -> bool
 static Tarol.Changes.ChangeOptions.operator !=(Tarol.Changes.ChangeOptions left, Tarol.Changes.ChangeOptions right) -> bool
@@ -382,6 +415,8 @@ static Tarol.Changes.ReactionSet.Reader<TReader>(Tarol.Changes.ChangePipeline! p
 static Tarol.Changes.ReactionSet.Skip() -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Changes.ChangeOutcome>>
 static Tarol.Changes.ReadScope.operator !=(Tarol.Changes.ReadScope left, Tarol.Changes.ReadScope right) -> bool
 static Tarol.Changes.ReadScope.operator ==(Tarol.Changes.ReadScope left, Tarol.Changes.ReadScope right) -> bool
+static Tarol.Changes.SeedReference.operator !=(Tarol.Changes.SeedReference? left, Tarol.Changes.SeedReference? right) -> bool
+static Tarol.Changes.SeedReference.operator ==(Tarol.Changes.SeedReference? left, Tarol.Changes.SeedReference? right) -> bool
 static Tarol.Changes.TarolServiceCollectionExtensions.AddTarol(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Collections.Generic.IReadOnlyList<System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver!>! json, System.Action<Tarol.Persistence.EventCodec!>! aggregates) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Changes.TarolServiceCollectionExtensions.AddTarol(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Text.Json.Serialization.JsonSerializerContext! json, System.Action<Tarol.Persistence.EventCodec!>! aggregates) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Changes.TarolServiceCollectionExtensions.AddTarol(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, params Tarol.Persistence.TarolModule![]! modules) -> Tarol.Persistence.TarolBuilder!
