@@ -11,8 +11,14 @@ internal interface INpgsqlRollups
     /// <summary>The qualified table name: the key of the rollup lock.</summary>
     string Table { get; }
 
-    /// <summary>Recomputes the rollups of <paramref name="keys"/> (every row for <see langword="null"/>) in the caller's transaction.</summary>
-    ValueTask RecomputeIn(IReadOnlySet<RowKey>? keys, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken);
+    /// <summary>
+    /// Recomputes the rollups of <paramref name="keys"/> (every row for <see langword="null"/>) in the caller's transaction; with
+    /// <paramref name="on"/> the keys are values of that member's column (§29), resolved to the rows holding them.
+    /// </summary>
+    ValueTask RecomputeIn(IReadOnlySet<RowKey>? keys, string? on, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>Adds this table and the tables of the rollups over its rows, to any depth (§29), to <paramref name="into"/>.</summary>
+    void Tables(ISet<string> into, ISet<string> visited);
 }
 
 /// <summary>The rollups (Tarol Atlas 07, queries.md §23) of a read table: as the referenced and as the referencing side.</summary>
@@ -38,7 +44,7 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
         foreach (var rollup in TRow.Rollups)
         {
             await rollup.PrepareFrom(models, cancellationToken).ConfigureAwait(false);
-            if (rollup.ReferenceIsArray)
+            if (rollup.ReferenceIsArray || rollup.ReferenceColumn == "id")         // §29: the row's own key has its index
                 continue;
             var from = $"rm_{rollup.FromName.Replace('-', '_')}_v{rollup.FromVersion.ToString(CultureInfo.InvariantCulture)}";
             await using var index = Db.CreateCommand(
@@ -47,6 +53,13 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
         }
         // §27: the rows below a row are found by their parent column
         var own = $"rm_{TRow.Name.Replace('-', '_')}_v{TRow.Version.ToString(CultureInfo.InvariantCulture)}";
+        // §29: a referencing row's change finds the rows matched by their own column On
+        foreach (var on in TRow.Rollups.Select(static r => r.OnColumn?.Name).OfType<string>().Distinct(StringComparer.Ordinal))
+        {
+            await using var index = Db.CreateCommand(
+                $"CREATE INDEX IF NOT EXISTS {IndexName(own, "on", on)} ON {Table} (tenant, {NpgsqlReadModelSchema.Quote(on)})");
+            await index.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
         foreach (var parent in ProjectionRollups<TRow>.Hierarchies.Select(static h => h.Within.Name).Distinct(StringComparer.Ordinal))
         {
             await using var index = Db.CreateCommand(
@@ -74,16 +87,29 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
         var tables = new SortedSet<string>(StringComparer.Ordinal);
         if (ProjectionRollups<TRow>.Any)
             tables.Add(Table);
+        // §29: a recompute of a dependent recomputes the rollups over its rollups in turn: every table down the chain, up front
+        var visited = new HashSet<string>(StringComparer.Ordinal) { Table };
         if (ReadModels is { } models)
             foreach (var dependent in ProjectionRollups<TRow>.Dependents)
                 if (dependent.Store(models) is INpgsqlRollups target)
-                    tables.Add(target.Table);
+                    target.Tables(tables, visited);
         foreach (var table in tables)
         {
             await using var command = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", connection, transaction);
             command.Parameters.Add(new NpgsqlParameter { Value = "tarol.rollups:" + table });
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <inheritdoc />
+    void INpgsqlRollups.Tables(ISet<string> into, ISet<string> visited)
+    {
+        into.Add(Table);
+        if (!visited.Add(Table) || ReadModels is not { } models)
+            return;
+        foreach (var dependent in ProjectionRollups<TRow>.Dependents)
+            if (dependent.Store(models) is INpgsqlRollups target)
+                target.Tables(into, visited);
     }
 
     /// <summary>The stored state of this projection's checkpoint, locked: a batch that makes it current recomputes every dependent rollup.</summary>
@@ -121,25 +147,34 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
     }
 
     /// <summary>
-    /// The values of this row's rollups for <paramref name="keys"/>, computed in SQL from the referencing tables (one statement per
+    /// The values of this row's rollups for <paramref name="rows"/> (§29: with their own columns as written), computed in SQL from the referencing tables (one statement per
     /// rollup: <c>count(DISTINCT id)</c> or <c>max</c>/<c>min</c> grouped by the referenced id, or the distinct collected values).
     /// </summary>
-    private async ValueTask<RollupValues[]> ComputeIn(IReadOnlyCollection<RowKey> keys, NpgsqlConnection connection, NpgsqlTransaction transaction,
+    private async ValueTask<RollupValues[]> ComputeIn(IReadOnlyDictionary<RowKey, TRow> rows, NpgsqlConnection connection, NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
     {
         var rollups = TRow.Rollups;
         var sql = _rollupSql ??= [.. rollups.Select(RollupSql)];
+        var keys = rows.Keys.ToArray();
         var tenants = keys.Select(static k => k.Tenant).ToArray();
         var ids = keys.Select(static k => k.Id).ToArray();
         var values = new RollupValues[rollups.Count];
         for (var i = 0; i < rollups.Count; i++)
         {
             values[i] = new RollupValues();
-            if (keys.Count == 0)
+            if (keys.Length == 0)
                 continue;
             await using var command = new NpgsqlCommand(sql[i], connection, transaction);
             command.Parameters.Add(new NpgsqlParameter { Value = tenants });
             command.Parameters.Add(new NpgsqlParameter { Value = ids });
+            if (rollups[i].Matched)
+            {
+                // §29: the wanted rows' own On and AndOn as they are written (a write computes before it stores)
+                var on = rollups[i].OnColumn;
+                var andOn = rollups[i].AndOnColumn;
+                command.Parameters.Add(new NpgsqlParameter { Value = keys.Select(k => on is null ? k.Id : IdOf(on.Value(rows[k]))).ToArray() });
+                command.Parameters.Add(new NpgsqlParameter { Value = keys.Select(k => andOn is null ? null : IdOf(andOn.Value(rows[k]))).ToArray() });
+            }
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
@@ -160,6 +195,9 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
         }
         return values;
     }
+
+    // a stored id, or none for null and Guid.Empty
+    private static Guid? IdOf(object? value) => value is Guid id && id != Guid.Empty ? id : null;
 
     // a max or min in the form the column map stores: GetValue gives a DateTime for timestamptz (Npgsql 11; date already gives
     // a DateOnly, read explicitly all the same)
@@ -191,6 +229,8 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
         }
         if (rollup.WhereColumn is { } where)
             filter += $" AND c.{NpgsqlReadModelSchema.Quote(where)}";
+        if (rollup.Matched)
+            return MatchedSql(rollup, from, reference);
         if (rollup.WithinColumn is { } within)
             return WithinSql(rollup, within, from, reference);
         if (rollup.Kind == RollupKind.Count)
@@ -245,6 +285,60 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
     }
 
     /// <summary>
+    /// A rollup matched by this row's columns (§29): the wanted rows come as parameters with the values they are written with
+    /// (<c>$3</c> On, or the id; <c>$4</c> AndOn); with Within the rows below them are walked as in §27, each with its stored values (the
+    /// wanted row itself is not entered again, so a loop does not bring back its stored values). A referencing row counts for a reached
+    /// row whose On its reference holds (equal, or in a list) and whose AndOn its second reference holds.
+    /// </summary>
+    private string MatchedSql(ProjectionRollup<TRow> rollup, string from, string reference)
+    {
+        const string Nil = "'00000000-0000-0000-0000-000000000000'::uuid";
+        static string Match(string column, bool array, string value) => array ? $"c.{column} @> ARRAY[{value}]" : $"c.{column} = {value}";
+        var on = Match(reference, rollup.ReferenceIsArray, "w.o");
+        if (rollup.AndReferenceColumn is { } and)
+            on += " AND " + Match(NpgsqlReadModelSchema.Quote(and), rollup.AndReferenceIsArray, "w.a");
+        string walk;
+        if (rollup.WithinColumn is { } within)
+        {
+            var enter = rollup.WithinWhereColumn is { } entered ? $" AND t.{NpgsqlReadModelSchema.Quote(entered.Name)}" : "";
+            var o = rollup.OnColumn is { } onColumn ? $"NULLIF(t.{NpgsqlReadModelSchema.Quote(onColumn.Name)}, {Nil})" : "t.id";
+            var a = rollup.AndOnColumn is { } andOn ? $"NULLIF(t.{NpgsqlReadModelSchema.Quote(andOn.Name)}, {Nil})" : "NULL::uuid";
+            walk = "WITH RECURSIVE w(tenant, root, id, o, a) AS (SELECT k.tenant, k.id, k.id, k.o, k.a FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::uuid[]) AS k(tenant, id, o, a) "
+                + $"UNION SELECT w.tenant, w.root, t.id, {o}, {a} FROM w JOIN {Table} t ON t.tenant = w.tenant AND t.{NpgsqlReadModelSchema.Quote(within.Name)} = w.id AND t.id <> w.root{enter}) ";
+        }
+        else
+        {
+            walk = "WITH w(tenant, root, id, o, a) AS (SELECT k.tenant, k.id, k.id, k.o, k.a FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::uuid[]) AS k(tenant, id, o, a)) ";
+        }
+        var joins = new StringBuilder();
+        var filter = rollup.WhereColumn is { } where ? $" AND c.{NpgsqlReadModelSchema.Quote(where)}" : "";
+        var source = $"FROM w JOIN {from} c ON c.tenant = w.tenant AND {on}";
+        switch (rollup.Kind)
+        {
+            case RollupKind.Count:
+                return walk + $"SELECT w.tenant, w.root, count(DISTINCT c.id) {source} WHERE true{filter} GROUP BY 1, 2";
+            case RollupKind.Max or RollupKind.Min:
+                var of = $"c.{NpgsqlReadModelSchema.Quote(rollup.OfColumn!)}";
+                return walk + $"SELECT w.tenant, w.root, {(rollup.Kind == RollupKind.Max ? "max" : "min")}({of}) {source} WHERE {of} IS NOT NULL{filter} GROUP BY 1, 2";
+        }
+        string value;
+        if (rollup.OfColumn == "id")
+        {
+            value = "c.id";
+        }
+        else if (rollup.OfIsArray)
+        {
+            joins.Append(CultureInfo.InvariantCulture, $" CROSS JOIN LATERAL unnest(c.{NpgsqlReadModelSchema.Quote(rollup.OfColumn!)}) AS v(value)");
+            value = "v.value";
+        }
+        else
+        {
+            value = $"c.{NpgsqlReadModelSchema.Quote(rollup.OfColumn!)}";
+        }
+        return walk + $"SELECT DISTINCT w.tenant, w.root, {value} {source}{joins} WHERE {value} IS NOT NULL{filter}";
+    }
+
+    /// <summary>
     /// <paramref name="keys"/> and the rows above them whose rollups within a hierarchy a change below may change (§27): up through
     /// the parent column while a row may be entered; <c>UNION</c> ends a loop.
     /// </summary>
@@ -280,12 +374,16 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
     {
         if (!ProjectionRollups<TRow>.Any || rows.Count == 0)
             return rows;
-        var values = await ComputeIn([.. rows.Select(static r => r.Key).Distinct()], connection, transaction, cancellationToken).ConfigureAwait(false);
+        var written = new Dictionary<RowKey, TRow>();
+        foreach (var row in rows)
+            written[row.Key] = row.Row;
+        var values = await ComputeIn(written, connection, transaction, cancellationToken).ConfigureAwait(false);
         return [.. rows.Select(r => ProjectionRollups<TRow>.Apply(r, values))];
     }
 
     /// <inheritdoc />
-    async ValueTask INpgsqlRollups.RecomputeIn(IReadOnlySet<RowKey>? keys, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+    async ValueTask INpgsqlRollups.RecomputeIn(IReadOnlySet<RowKey>? keys, string? on, NpgsqlConnection connection, NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
     {
         if (!_exists)
         {
@@ -296,14 +394,36 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
                 return;
             _exists = true;
         }
+        if (keys is not null && on is not null)
+            keys = await MatchingIn(keys, on, connection, transaction, cancellationToken).ConfigureAwait(false);    // §29: the rows holding the values
         if (keys is not null)
             keys = await AboveIn(keys, connection, transaction, cancellationToken).ConfigureAwait(false);   // §27: and the rows above
         var rows = await LoadIn(keys, connection, transaction, cancellationToken).ConfigureAwait(false);
         if (rows.Count == 0)
             return;
-        var values = await ComputeIn([.. rows.Keys], connection, transaction, cancellationToken).ConfigureAwait(false);
+        var values = await ComputeIn(rows.ToDictionary(static r => r.Key, static r => r.Value.Row), connection, transaction, cancellationToken).ConfigureAwait(false);
         var changed = rows.Values.Select(r => ProjectionRollups<TRow>.Apply(r, values)).Where(r => !ReferenceEquals(r, rows[r.Key])).ToList();
         await ReplaceIn(changed, connection, transaction, cancellationToken).ConfigureAwait(false);
+        // §29: the rollups over these rows' rollups, in this transaction (their tables are under the rollup lock already)
+        await Touch([.. changed.Select(r => (r.Key.Tenant, (TRow?)rows[r.Key].Row, (TRow?)r.Row))], false, connection, transaction, cancellationToken).ConfigureAwait(false);
+    }
+
+    // §29: the rows whose column `on` holds one of the (tenant, value) pairs
+    private async ValueTask<IReadOnlySet<RowKey>> MatchingIn(IReadOnlySet<RowKey> values, string on, NpgsqlConnection connection, NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var found = new HashSet<RowKey>();
+        if (values.Count == 0)
+            return found;
+        var column = NpgsqlReadModelSchema.Quote(TRow.Columns.First(c => c.Member == on).Name);
+        await using var command = new NpgsqlCommand(
+            $"SELECT tenant, id FROM {Table} WHERE (tenant, {column}) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[]))", connection, transaction);
+        command.Parameters.Add(new NpgsqlParameter { Value = values.Select(static k => k.Tenant).ToArray() });
+        command.Parameters.Add(new NpgsqlParameter { Value = values.Select(static k => k.Id).ToArray() });
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            found.Add(new RowKey(reader.GetGuid(0), reader.GetGuid(1)));
+        return found;
     }
 
     /// <summary>Test hook (§23): a store that leaves the rollups of other projections stale, to show a test fails without the recompute.</summary>
@@ -322,12 +442,12 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
         {
             foreach (var dependent in ProjectionRollups<TRow>.Dependents)
                 if (dependent.Store(models) is INpgsqlRollups target)
-                    await target.RecomputeIn(null, connection, transaction, cancellationToken).ConfigureAwait(false);
+                    await target.RecomputeIn(null, null, connection, transaction, cancellationToken).ConfigureAwait(false);
             return;
         }
         foreach (var (dependent, touched) in ProjectionRollups<TRow>.Touched(changes))
             if (dependent.Store(models) is INpgsqlRollups target)
-                await target.RecomputeIn(touched, connection, transaction, cancellationToken).ConfigureAwait(false);
+                await target.RecomputeIn(touched, dependent.MatchedBy, connection, transaction, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Rewrites rows whatever their version (an erasure's re-fold) with the rollup lock, the rollups filled and the dependents recomputed.</summary>
