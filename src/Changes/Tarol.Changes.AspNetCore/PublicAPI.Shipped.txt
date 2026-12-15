@@ -43,6 +43,7 @@ Tarol.Changes.AspNetCore.ChangeEndpoints.Edge(Microsoft.AspNetCore.Http.HttpCont
 Tarol.Changes.AspNetCore.ChangeEndpoints.Is(ref System.Text.Json.Utf8JsonReader reader, string! name) -> bool
 Tarol.Changes.AspNetCore.ChangeEndpoints.Json.get -> System.Text.Json.JsonSerializerOptions!
 Tarol.Changes.AspNetCore.ChangeEndpoints.List<TRow>(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Queries.ListQuery! query) -> System.Threading.Tasks.Task!
+Tarol.Changes.AspNetCore.ChangeEndpoints.List<TRow>(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Queries.ListQuery! query, System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.ListFacet!>! facets) -> System.Threading.Tasks.Task!
 Tarol.Changes.AspNetCore.ChangeEndpoints.ListAccess<TAggregate>(Microsoft.AspNetCore.Http.HttpContext! http) -> System.Threading.Tasks.ValueTask<System.Guid?>
 Tarol.Changes.AspNetCore.ChangeEndpoints.ListAccess<TAggregate>(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Changes.ReadScope? scope) -> System.Threading.Tasks.ValueTask<System.Guid?>
 Tarol.Changes.AspNetCore.ChangeEndpoints.Load<T>(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.StronglyTypedId.Id<T!> id) -> System.Threading.Tasks.ValueTask<T?>
@@ -115,6 +116,11 @@ Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>
 Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>.From(TAggregate! aggregate) -> TSelf
 Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>.From(TAggregate! aggregate, Tarol.Changes.AspNetCore.ViewContext context) -> TSelf
 Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>.From(TAggregate! aggregate, Tarol.Changes.AspNetCore.ViewContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<TSelf>
+Tarol.Changes.AspNetCore.ListFacet
+Tarol.Changes.AspNetCore.ListFacet.Column.get -> string!
+Tarol.Changes.AspNetCore.ListFacet.Kind.get -> string!
+Tarol.Changes.AspNetCore.ListFacet.Name.get -> string!
+Tarol.Changes.AspNetCore.ListFacet.WriteValue(System.Text.Json.Utf8JsonWriter! writer, object? value) -> void
 Tarol.Changes.AspNetCore.MeEndpoint
 Tarol.Changes.AspNetCore.ModuleEndpointExtensions
 Tarol.Changes.AspNetCore.OpenApiModule
@@ -285,6 +291,7 @@ const Tarol.Changes.AspNetCore.CacheHeaders.CacheControl = "private, no-cache" -
 const Tarol.Changes.AspNetCore.CacheHeaders.Vary = "Authorization" -> string!
 const Tarol.Changes.AspNetCore.ChangeEndpoints.BuildingCode = "Projection.Building" -> string!
 const Tarol.Changes.AspNetCore.ChangeEndpoints.CapabilityInvalidCode = "Capability.Invalid" -> string!
+const Tarol.Changes.AspNetCore.ChangeEndpoints.FacetsKey = "facets" -> string!
 const Tarol.Changes.AspNetCore.ChangeEndpoints.UnknownKeyCode = "Unknown" -> string!
 const Tarol.Changes.AspNetCore.DeviceGateExtensions.EndedCode = "Device.Ended" -> string!
 const Tarol.Changes.AspNetCore.DeviceGateExtensions.MismatchCode = "Device.Mismatch" -> string!
@@ -331,6 +338,7 @@ static Tarol.Changes.AspNetCore.CacheHeaders.Apply(Microsoft.AspNetCore.Http.Htt
 static Tarol.Changes.AspNetCore.CapabilityRequest.operator !=(Tarol.Changes.AspNetCore.CapabilityRequest? left, Tarol.Changes.AspNetCore.CapabilityRequest? right) -> bool
 static Tarol.Changes.AspNetCore.CapabilityRequest.operator ==(Tarol.Changes.AspNetCore.CapabilityRequest? left, Tarol.Changes.AspNetCore.CapabilityRequest? right) -> bool
 static Tarol.Changes.AspNetCore.ChangeEndpoints.Claim(Microsoft.AspNetCore.Http.HttpContext! http, string! type) -> string?
+static Tarol.Changes.AspNetCore.ChangeEndpoints.Facets(Microsoft.AspNetCore.Http.HttpContext! http, System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.ListFacet!>! known, ref System.Collections.Generic.List<Tarol.Results.FieldError!>? errors) -> System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.ListFacet!>!
 static Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(System.IServiceProvider! services, System.Type! intent, Tarol.Changes.ReadScope? scope, string! entry) -> bool
 static Tarol.Changes.AspNetCore.ChangeEndpoints.HasScope<TQuery>(System.IServiceProvider! services, bool required) -> bool
 static Tarol.Changes.AspNetCore.ChangeEndpoints.IsJson(string? contentType) -> bool
@@ -351,6 +359,9 @@ static Tarol.Changes.AspNetCore.EndpointModule.operator !=(Tarol.Changes.AspNetC
 static Tarol.Changes.AspNetCore.EndpointModule.operator ==(Tarol.Changes.AspNetCore.EndpointModule? left, Tarol.Changes.AspNetCore.EndpointModule? right) -> bool
 static Tarol.Changes.AspNetCore.EndpointsTarolBuilderExtensions.AddEndpoints(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Changes.AspNetCore.ChangeEndpointOptions!>? configure = null) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Changes.AspNetCore.FindingsEndpoints.MapTarolFindings(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern = "/findings", string? policy = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Tarol.Changes.AspNetCore.ListFacet.Boolean(string! name, string! column) -> Tarol.Changes.AspNetCore.ListFacet!
+static Tarol.Changes.AspNetCore.ListFacet.Enum<TEnum>(string! name, string! column) -> Tarol.Changes.AspNetCore.ListFacet!
+static Tarol.Changes.AspNetCore.ListFacet.Id(string! name, string! column) -> Tarol.Changes.AspNetCore.ListFacet!
 static Tarol.Changes.AspNetCore.MeEndpoint.MapTarolMe(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern = "/me") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
 static Tarol.Changes.AspNetCore.ModuleEndpointExtensions.ConfigureOpenApi(this System.Collections.Generic.IEnumerable<Tarol.Persistence.TarolModule!>! modules, object! openApiOptions) -> void
 static Tarol.Changes.AspNetCore.ModuleEndpointExtensions.MapModules(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! app, System.Func<Tarol.Persistence.TarolModule!, string?>? names = null) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!

@@ -6,24 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-* `Tarol.Queries`, `Tarol.Queries.Npgsql`: a max or min within a hierarchy (Tarol Atlas upstream suggestion 45).
-  `[Max<TFrom>(…, Within = nameof(Parent), WithinWhere = nameof(IsActive))]` (and `[Min]`) also reads the referencing rows of every
-  row below this one through its own parent column, to any depth, entering only rows where `WithinWhere` is true; a loop in the
-  hierarchy ends. A move, a retirement or a removal recomputes the old and new chain; PostgreSQL walks it with a recursive query.
-  TQRY008 checks both members. Upgrade: additive; a table with such a rollup gets an index on `(tenant, parent)` when it is
-  prepared ([docs/migration/queries.md](docs/migration/queries.md) §27).
-* Facet counts on lists (Tarol Atlas, Tarol-Svelte suggestion 47): `ListQuery.Facets` / `Page<T>.Facets` count every row of
-  the filters and the list scope per value of an id, text, boolean or enum column (an array per element), in memory and in
-  PostgreSQL; a generated list takes `?facets=` over its own enum, `bool?` and `Guid?` filters and answers `facets` and
-  `facetsCapped`, typed in the OpenAPI document ([queries.md §28](docs/migration/queries.md)).
-
-### Fixed
-
-* `Tarol.Caching`: a list page's cache key includes its range filters; a ranged and an unranged list no longer share a
-  cached page ([caching.md §20](docs/migration/caching.md)).
-
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
@@ -74,6 +56,29 @@ guards that ask a list (N-37; upgrade: additive, no schema change). `0.1.0-previ
 `@clorat/tarol` of the same version (lockstep).
 `0.1.0-preview.26` adds max and min rollups (`[Max<TRow>]`, `[Min<TRow>]`) for Tarol Atlas's highest protection need and
 Tarol-Language's `max`/`min` columns (D-59; upgrade: additive, no schema change).
+`0.1.0-preview.27` adds a max or min within a hierarchy (`Within`, `WithinWhere`) and a list's facet counts
+(`?facets=`) for Tarol Atlas, Tarol-Language's `within` and `figures` (D-63, N-42; upgrade: additive, an index on `(tenant, parent)`
+for a table with a rollup within a hierarchy).
+
+### In 0.1.0-preview.27: rollups within a hierarchy, facet counts (Tarol Atlas 45, 47)
+
+#### Added
+
+* `Tarol.Queries`, `Tarol.Queries.Npgsql`: a max or min within a hierarchy (Tarol Atlas upstream suggestion 45).
+  `[Max<TFrom>(…, Within = nameof(Parent), WithinWhere = nameof(IsActive))]` (and `[Min]`) also reads the referencing rows of every
+  row below this one through its own parent column, to any depth, entering only rows where `WithinWhere` is true; a loop in the
+  hierarchy ends. A move, a retirement or a removal recomputes the old and new chain; PostgreSQL walks it with a recursive query.
+  TQRY008 checks both members. Upgrade: additive; a table with such a rollup gets an index on `(tenant, parent)` when it is
+  prepared ([docs/migration/queries.md](docs/migration/queries.md) §27).
+* `Tarol.Queries`, `Tarol.Queries.Npgsql`, `Tarol.Changes.AspNetCore`: facet counts on lists (Tarol Atlas, Tarol-Svelte
+  suggestion 47): `ListQuery.Facets` / `Page<T>.Facets` count every row of the filters and the list scope per value of an id,
+  text, boolean or enum column (an array per element), in memory and in PostgreSQL; a generated list takes `?facets=` over its own enum, `bool?` and `Guid?` filters and answers `facets` and
+  `facetsCapped`, typed in the OpenAPI document ([queries.md §28](docs/migration/queries.md)).
+
+#### Fixed
+
+* `Tarol.Caching`: a list page's cache key includes its range filters; a ranged and an unranged list no longer share a
+  cached page ([caching.md §20](docs/migration/caching.md)).
 
 ### In 0.1.0-preview.26: max and min rollups (Tarol Atlas D-21)
 

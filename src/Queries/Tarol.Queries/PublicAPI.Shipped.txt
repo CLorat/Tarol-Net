@@ -41,6 +41,26 @@ Tarol.Queries.CountAttribute<TFrom>.Where.set -> void
 Tarol.Queries.Cursor
 Tarol.Queries.DescendingAttribute
 Tarol.Queries.DescendingAttribute.DescendingAttribute() -> void
+Tarol.Queries.Facet
+Tarol.Queries.Facet.<Clone>$() -> Tarol.Queries.Facet!
+Tarol.Queries.Facet.Capped.get -> bool
+Tarol.Queries.Facet.Capped.init -> void
+Tarol.Queries.Facet.Column.get -> string!
+Tarol.Queries.Facet.Column.init -> void
+Tarol.Queries.Facet.Deconstruct(out string! Column, out System.Collections.Generic.IReadOnlyList<Tarol.Queries.FacetCount>! Values, out bool Capped) -> void
+Tarol.Queries.Facet.Equals(Tarol.Queries.Facet? other) -> bool
+Tarol.Queries.Facet.Facet(string! Column, System.Collections.Generic.IReadOnlyList<Tarol.Queries.FacetCount>! Values, bool Capped) -> void
+Tarol.Queries.Facet.Values.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.FacetCount>!
+Tarol.Queries.Facet.Values.init -> void
+Tarol.Queries.FacetCount
+Tarol.Queries.FacetCount.Count.get -> long
+Tarol.Queries.FacetCount.Count.init -> void
+Tarol.Queries.FacetCount.Deconstruct(out object? Value, out long Count) -> void
+Tarol.Queries.FacetCount.Equals(Tarol.Queries.FacetCount other) -> bool
+Tarol.Queries.FacetCount.FacetCount() -> void
+Tarol.Queries.FacetCount.FacetCount(object? Value, long Count) -> void
+Tarol.Queries.FacetCount.Value.get -> object?
+Tarol.Queries.FacetCount.Value.init -> void
 Tarol.Queries.Finding
 Tarol.Queries.Finding.<Clone>$() -> Tarol.Queries.Finding!
 Tarol.Queries.Finding.Aggregate.get -> string!
@@ -221,6 +241,8 @@ Tarol.Queries.ListQuery.Deconstruct(out System.Guid Tenant) -> void
 Tarol.Queries.ListQuery.Descending.get -> bool
 Tarol.Queries.ListQuery.Descending.init -> void
 Tarol.Queries.ListQuery.Equals(Tarol.Queries.ListQuery? other) -> bool
+Tarol.Queries.ListQuery.Facets.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Tarol.Queries.ListQuery.Facets.init -> void
 Tarol.Queries.ListQuery.Filters.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.ColumnFilter>!
 Tarol.Queries.ListQuery.Filters.init -> void
 Tarol.Queries.ListQuery.Limit.get -> int
@@ -238,8 +260,10 @@ Tarol.Queries.ListQuery.Tenant.get -> System.Guid
 Tarol.Queries.ListQuery.Tenant.init -> void
 Tarol.Queries.ListQuery.Within(Tarol.Queries.ListScope! scope) -> Tarol.Queries.ListQuery!
 Tarol.Queries.ListQueryPlan<TRow>
+Tarol.Queries.ListQueryPlan<TRow>.CountFacets(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.Versioned<TRow!>!>! matching) -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.Facet!>!
 Tarol.Queries.ListQueryPlan<TRow>.CursorId.get -> System.Guid
 Tarol.Queries.ListQueryPlan<TRow>.CursorValue.get -> object?
+Tarol.Queries.ListQueryPlan<TRow>.Facets.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.ProjectionColumn<TRow!>!>!
 Tarol.Queries.ListQueryPlan<TRow>.FilterHash.get -> ulong
 Tarol.Queries.ListQueryPlan<TRow>.Filters.get -> System.Collections.Generic.IReadOnlyList<(Tarol.Queries.ProjectionColumn<TRow!>! Column, object? Value)>!
 Tarol.Queries.ListQueryPlan<TRow>.HasCursor.get -> bool
@@ -252,6 +276,7 @@ Tarol.Queries.ListQueryPlan<TRow>.Sets.get -> System.Collections.Generic.IReadOn
 Tarol.Queries.ListQueryPlan<TRow>.Sort.get -> Tarol.Queries.ProjectionColumn<TRow!>?
 Tarol.Queries.ListQueryPlan<TRow>.SortKey.get -> string!
 Tarol.Queries.ListQueryPlan<TRow>.ToPage(System.Collections.Generic.IReadOnlyList<Tarol.Queries.Versioned<TRow!>!>! fetched, Tarol.Persistence.GlobalPosition position, long? total) -> Tarol.Queries.Page<TRow!>!
+Tarol.Queries.ListQueryPlan<TRow>.ToPage(System.Collections.Generic.IReadOnlyList<Tarol.Queries.Versioned<TRow!>!>! fetched, Tarol.Persistence.GlobalPosition position, long? total, System.Collections.Generic.IReadOnlyList<Tarol.Queries.Facet!>? facets) -> Tarol.Queries.Page<TRow!>!
 Tarol.Queries.ListScope
 Tarol.Queries.ListScope.AndIn<T>(string! column, System.Collections.Generic.IEnumerable<T>! values) -> Tarol.Queries.ListScope!
 Tarol.Queries.ListScope.AndWhere(string! column, object? value) -> Tarol.Queries.ListScope!
@@ -264,18 +289,28 @@ Tarol.Queries.MaxAttribute<TFrom>.Member.get -> string!
 Tarol.Queries.MaxAttribute<TFrom>.Reference.get -> string!
 Tarol.Queries.MaxAttribute<TFrom>.Where.get -> string?
 Tarol.Queries.MaxAttribute<TFrom>.Where.set -> void
+Tarol.Queries.MaxAttribute<TFrom>.Within.get -> string?
+Tarol.Queries.MaxAttribute<TFrom>.Within.set -> void
+Tarol.Queries.MaxAttribute<TFrom>.WithinWhere.get -> string?
+Tarol.Queries.MaxAttribute<TFrom>.WithinWhere.set -> void
 Tarol.Queries.MinAttribute<TFrom>
 Tarol.Queries.MinAttribute<TFrom>.Member.get -> string!
 Tarol.Queries.MinAttribute<TFrom>.MinAttribute(string! reference, string! member) -> void
 Tarol.Queries.MinAttribute<TFrom>.Reference.get -> string!
 Tarol.Queries.MinAttribute<TFrom>.Where.get -> string?
 Tarol.Queries.MinAttribute<TFrom>.Where.set -> void
+Tarol.Queries.MinAttribute<TFrom>.Within.get -> string?
+Tarol.Queries.MinAttribute<TFrom>.Within.set -> void
+Tarol.Queries.MinAttribute<TFrom>.WithinWhere.get -> string?
+Tarol.Queries.MinAttribute<TFrom>.WithinWhere.set -> void
 Tarol.Queries.Page<T>
 Tarol.Queries.Page<T>.<Clone>$() -> Tarol.Queries.Page<T>!
 Tarol.Queries.Page<T>.Deconstruct(out System.Collections.Generic.IReadOnlyList<T>! Items, out string? Next, out string! ETag, out Tarol.Persistence.GlobalPosition Position, out long? Total) -> void
 Tarol.Queries.Page<T>.ETag.get -> string!
 Tarol.Queries.Page<T>.ETag.init -> void
 Tarol.Queries.Page<T>.Equals(Tarol.Queries.Page<T>? other) -> bool
+Tarol.Queries.Page<T>.Facets.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.Facet!>?
+Tarol.Queries.Page<T>.Facets.init -> void
 Tarol.Queries.Page<T>.Items.get -> System.Collections.Generic.IReadOnlyList<T>!
 Tarol.Queries.Page<T>.Items.init -> void
 Tarol.Queries.Page<T>.Next.get -> string?
@@ -423,6 +458,12 @@ Tarol.Queries.ProjectionRollup<TRow>.Member.get -> string!
 Tarol.Queries.ProjectionRollup<TRow>.Of.get -> string?
 Tarol.Queries.ProjectionRollup<TRow>.Reference.get -> string!
 Tarol.Queries.ProjectionRollup<TRow>.Where.get -> string?
+Tarol.Queries.ProjectionRollup<TRow>.Within.get -> string?
+Tarol.Queries.ProjectionRollup<TRow>.Within.init -> void
+Tarol.Queries.ProjectionRollup<TRow>.WithinColumn.get -> Tarol.Queries.ProjectionColumn<TRow!>?
+Tarol.Queries.ProjectionRollup<TRow>.WithinWhere.get -> string?
+Tarol.Queries.ProjectionRollup<TRow>.WithinWhere.init -> void
+Tarol.Queries.ProjectionRollup<TRow>.WithinWhereColumn.get -> Tarol.Queries.ProjectionColumn<TRow!>?
 Tarol.Queries.ProjectionRollups<TRow>
 Tarol.Queries.ProjectionState
 Tarol.Queries.ProjectionState.Building = 0 -> Tarol.Queries.ProjectionState
@@ -576,6 +617,8 @@ abstract Tarol.Queries.RollupDependent<TFrom>.Touched(System.Guid tenant, TFrom?
 abstract Tarol.Queries.RollupDependent<TFrom>.Version.get -> int
 const Tarol.Queries.FindingValues.None = "" -> string!
 const Tarol.Queries.ListQuery.DefaultLimit = 50 -> int
+const Tarol.Queries.ListQuery.MaxFacetValues = 500 -> int
+const Tarol.Queries.ListQuery.MaxFacets = 8 -> int
 const Tarol.Queries.ListQuery.MaxLimit = 200 -> int
 const Tarol.Queries.ListQuery.MaxOffset = 1000 -> int
 const Tarol.Queries.ProjectionHost.ActivitySourceName = "Tarol.Queries" -> string!
@@ -585,6 +628,12 @@ const Tarol.Queries.SetFilter.IdColumn = "id" -> string!
 ~override Tarol.Queries.ColumnFilter.Equals(object obj) -> bool
 override Tarol.Queries.ColumnFilter.GetHashCode() -> int
 ~override Tarol.Queries.ColumnFilter.ToString() -> string
+override Tarol.Queries.Facet.Equals(object? obj) -> bool
+override Tarol.Queries.Facet.GetHashCode() -> int
+override Tarol.Queries.Facet.ToString() -> string!
+~override Tarol.Queries.FacetCount.Equals(object obj) -> bool
+override Tarol.Queries.FacetCount.GetHashCode() -> int
+~override Tarol.Queries.FacetCount.ToString() -> string
 override Tarol.Queries.Finding.Equals(object? obj) -> bool
 override Tarol.Queries.Finding.GetHashCode() -> int
 override Tarol.Queries.Finding.ToString() -> string!
@@ -672,10 +721,16 @@ static Tarol.Queries.ColumnValues.Timestamp(System.DateTimeOffset? value) -> Sys
 static Tarol.Queries.ColumnValues.TryParse(Tarol.Queries.ColumnType type, string! text, out object? value) -> bool
 static Tarol.Queries.Cursor.ETag(System.Collections.Generic.IEnumerable<(System.Guid Id, long Version)>! rows) -> string!
 static Tarol.Queries.Cursor.ETag(System.Collections.Generic.IEnumerable<(System.Guid Id, long Version)>! rows, string? next, long? total) -> string!
+static Tarol.Queries.Cursor.ETag(System.Collections.Generic.IEnumerable<(System.Guid Id, long Version)>! rows, string? next, long? total, System.Collections.Generic.IReadOnlyList<(Tarol.Queries.Facet! Facet, Tarol.Queries.ColumnType Type)>? facets) -> string!
 static Tarol.Queries.Cursor.Encode(string! sort, ulong filters, string! value, System.Guid id) -> string!
 static Tarol.Queries.Cursor.Hash(System.Collections.Generic.IEnumerable<(string! Column, Tarol.Queries.ColumnType Type, object? Value)>! filters) -> ulong
 static Tarol.Queries.Cursor.Hash(System.Collections.Generic.IEnumerable<(string! Column, Tarol.Queries.ColumnType Type, object? Value)>! filters, System.Collections.Generic.IEnumerable<(string! Column, Tarol.Queries.ColumnType Type, System.Collections.Generic.IReadOnlyList<object!>! Values)>! sets) -> ulong
 static Tarol.Queries.Cursor.TryDecode(string! text, string! sort, ulong filters, out string! value, out System.Guid id) -> bool
+static Tarol.Queries.Facet.Of(string! column, Tarol.Queries.ColumnType type, System.Collections.Generic.IEnumerable<Tarol.Queries.FacetCount>! counts) -> Tarol.Queries.Facet!
+static Tarol.Queries.Facet.operator !=(Tarol.Queries.Facet? left, Tarol.Queries.Facet? right) -> bool
+static Tarol.Queries.Facet.operator ==(Tarol.Queries.Facet? left, Tarol.Queries.Facet? right) -> bool
+static Tarol.Queries.FacetCount.operator !=(Tarol.Queries.FacetCount left, Tarol.Queries.FacetCount right) -> bool
+static Tarol.Queries.FacetCount.operator ==(Tarol.Queries.FacetCount left, Tarol.Queries.FacetCount right) -> bool
 static Tarol.Queries.Finding.operator !=(Tarol.Queries.Finding? left, Tarol.Queries.Finding? right) -> bool
 static Tarol.Queries.Finding.operator ==(Tarol.Queries.Finding? left, Tarol.Queries.Finding? right) -> bool
 static Tarol.Queries.FindingAccess.All.get -> Tarol.Queries.IFindingAccess!
@@ -698,6 +753,7 @@ static Tarol.Queries.FindingsQuery.operator ==(Tarol.Queries.FindingsQuery? left
 static Tarol.Queries.ListQuery.operator !=(Tarol.Queries.ListQuery? left, Tarol.Queries.ListQuery? right) -> bool
 static Tarol.Queries.ListQuery.operator ==(Tarol.Queries.ListQuery? left, Tarol.Queries.ListQuery? right) -> bool
 static Tarol.Queries.ListQueryPlan<TRow>.Create(Tarol.Queries.ListQuery! query) -> Tarol.Results.Result<Tarol.Queries.ListQueryPlan<TRow!>!>
+static Tarol.Queries.ListQueryPlan<TRow>.IsFacet(Tarol.Queries.ProjectionColumn<TRow!>! column) -> bool
 static Tarol.Queries.ListScope.All.get -> Tarol.Queries.ListScope!
 static Tarol.Queries.ListScope.In<T>(string! column, System.Collections.Generic.IEnumerable<T>! values) -> Tarol.Queries.ListScope!
 static Tarol.Queries.ListScope.None.get -> Tarol.Queries.ListScope!
@@ -717,10 +773,12 @@ static Tarol.Queries.ProjectionFailure.operator !=(Tarol.Queries.ProjectionFailu
 static Tarol.Queries.ProjectionFailure.operator ==(Tarol.Queries.ProjectionFailure? left, Tarol.Queries.ProjectionFailure? right) -> bool
 static Tarol.Queries.ProjectionModule.operator !=(Tarol.Queries.ProjectionModule? left, Tarol.Queries.ProjectionModule? right) -> bool
 static Tarol.Queries.ProjectionModule.operator ==(Tarol.Queries.ProjectionModule? left, Tarol.Queries.ProjectionModule? right) -> bool
+static Tarol.Queries.ProjectionRollups<TRow>.Above(System.Collections.Generic.IEnumerable<Tarol.Queries.RowKey>! keys, System.Func<Tarol.Queries.RowKey, TRow?>! find) -> System.Collections.Generic.IReadOnlySet<Tarol.Queries.RowKey>!
 static Tarol.Queries.ProjectionRollups<TRow>.Any.get -> bool
 static Tarol.Queries.ProjectionRollups<TRow>.Apply(Tarol.Queries.Versioned<TRow!>! row, System.Collections.Generic.IReadOnlyList<Tarol.Queries.RollupValues!>! values) -> Tarol.Queries.Versioned<TRow!>!
 static Tarol.Queries.ProjectionRollups<TRow>.Checkpoint(Tarol.Queries.IReadModels! models, Tarol.Queries.ProjectionCheckpoint own, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ProjectionCheckpoint>
 static Tarol.Queries.ProjectionRollups<TRow>.Dependents.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.RollupDependent<TRow!>!>!
+static Tarol.Queries.ProjectionRollups<TRow>.Hierarchies.get -> System.Collections.Generic.IReadOnlyList<(Tarol.Queries.ProjectionColumn<TRow!>! Within, Tarol.Queries.ProjectionColumn<TRow!>? Where)>!
 static Tarol.Queries.ProjectionRollups<TRow>.Participates.get -> bool
 static Tarol.Queries.ProjectionRollups<TRow>.Register() -> void
 static Tarol.Queries.ProjectionRollups<TRow>.Sources.get -> System.Collections.Generic.IReadOnlyList<(string! Name, int Version)>!
