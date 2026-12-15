@@ -13,7 +13,7 @@ namespace Tarol.Caching;
 /// <param name="Version">The projection's version.</param>
 /// <param name="Query">
 /// The canonical query: the sort and direction, the filters sorted by column (a <c>[FromClaim]</c> value is a filter, so each
-/// claim value has its own key), the set filters of a list scope with their values (each scope has its own key), the cursor, the offset, the limit and the count flag. Every part is length-prefixed, so no
+/// claim value has its own key), the set filters of a list scope with their values (each scope has its own key), the range filters, the cursor, the offset, the limit and the count flag. Every part is length-prefixed, so no
 /// value can make two queries share a key.
 /// </param>
 public readonly record struct PageKey(Guid Tenant, string Projection, int Version, string Query)
@@ -55,6 +55,18 @@ public readonly record struct PageKey(Guid Tenant, string Projection, int Versio
         sets.Sort(StringComparer.Ordinal);
         foreach (var set in sets)
             query.Append(set);
+        // the range filters (TN-44): "at least 10" and "at most 10" are different pages
+        var ranges = new List<string>(plan.Ranges.Count);
+        foreach (var (column, bound, value) in plan.Ranges)
+        {
+            var part = new StringBuilder();
+            Part(part, "r", column.Name);
+            Part(part, RangeBounds.Operator(bound), ColumnValues.Format(column.Type, value));
+            ranges.Add(part.ToString());
+        }
+        ranges.Sort(StringComparer.Ordinal);
+        foreach (var range in ranges)
+            query.Append(range);
         Part(query, "a", plan.HasCursor ? plan.Query.After : null);
         query.Append(CultureInfo.InvariantCulture, $"o{plan.Offset};l{plan.Limit};c{(plan.Query.Count ? 1 : 0)}");
         return new PageKey(plan.Query.Tenant, NameOf<TRow>(), VersionOf<TRow>(), query.ToString());

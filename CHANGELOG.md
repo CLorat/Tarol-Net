@@ -6,6 +6,11 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Fixed
+
+* `Tarol.Caching`: a list page's cache key includes its range filters; a ranged and an unranged list no longer share a
+  cached page ([caching.md §20](docs/migration/caching.md)).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline

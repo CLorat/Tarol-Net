@@ -58,4 +58,19 @@ public sealed class PageKeyTests
         new[] { plain, parent, otherParent, nobody }.Distinct().Count().ShouldBe(4);
         nobody.Query.ShouldBe("s2:id;i2:id;n0;a-;o0;l50;c0");
     }
+
+    [Fact]
+    public void Two_queries_that_differ_only_by_a_range_never_share_a_page()
+    {
+        var plain = KeyOf(new ListQuery(Lab.TenantA));
+        var atLeast = KeyOf(new ListQuery(Lab.TenantA) { Ranges = [new("highest_bid", RangeBound.AtLeast, 10m)] });
+        var atMost = KeyOf(new ListQuery(Lab.TenantA) { Ranges = [new("highest_bid", RangeBound.AtMost, 10m)] });
+        var higher = KeyOf(new ListQuery(Lab.TenantA) { Ranges = [new("highest_bid", RangeBound.AtLeast, 20m)] });
+        var both = KeyOf(new ListQuery(Lab.TenantA) { Ranges = [new("highest_bid", RangeBound.AtMost, 30m), new("highest_bid", RangeBound.AtLeast, 10m)] });
+        var bothSwapped = KeyOf(new ListQuery(Lab.TenantA) { Ranges = [new("highest_bid", RangeBound.AtLeast, 10m), new("highest_bid", RangeBound.AtMost, 30m)] });
+
+        new[] { plain, atLeast, atMost, higher, both }.Distinct().Count().ShouldBe(5);
+        bothSwapped.ShouldBe(both);                                         // the order of the ranges does not matter
+        plain.Query.ShouldBe("s2:id;a-;o0;l50;c0");                         // no range: the key of before
+    }
 }
