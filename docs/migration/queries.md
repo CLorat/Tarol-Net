@@ -1683,6 +1683,116 @@ design review. Recommendation: after (2), and only if Atlas confirms that hosts 
   its tests against this branch packed into a local feed (`eng/verify-net.sh examples/rentals <feed>`).
 * Every new check was broken once on purpose and failed as §27.4 lists.
 
+## 28. Facet counts: a list's figures without its rows (Tarol Atlas, Tarol-Svelte suggestion 47, 2026-12-15)
+
+Tarol Atlas's overview (`ui/src/lib/Overview.svelte`, `overview.ts`, `context.ts`, `leadership.ts`) reads one page of up to
+200 rows of about 25 lists only to count them: open sites per site category (a list column), requirements in force per
+source, active processes per kind, policies in force, drafts, open objectives. Past 200 rows its figures are wrong
+**[verified by reading]** (`overview()` filters the page it was given). Atlas filed it as Tarol-Svelte suggestion 47: "a list's
+facet counts (`?facets=state,kind` → counts per value)".
+
+### 28.1 Design
+
+* **The store counts.** `ListQuery.Facets` names columns (by column name or member); `Page<T>.Facets` answers one `Facet`
+  per column, in the query's order: `Values` (`FacetCount(Value, Count)`) and `Capped`. The query's filters, sets and ranges
+  apply, so a list scope (TN-6) limits the counts to the rows the caller may read; the cursor, offset, limit and sort do not.
+  A page with `Limit = 1` is the cheapest way to ask.
+* **Which columns.** An id (`uuid`), a text, a boolean or an integer column (an enum is stored as its number), or an array of
+  those, counted **per element**, a row once however often its array holds a value. A `null` of a nullable column is a value
+  of its own (Atlas's "without category"); an empty array adds nothing. Other types (`numeric`, `double`, dates, times) are an
+  `ArgumentException`: a count per amount or instant is no figure, and `double`'s `NaN` would differ between the stores (§26).
+* **Order and cap.** The most frequent first, equal counts by value (`ColumnValues.Compare`, null last: the same order in both
+  stores, text ordinal as `COLLATE "C"`). At most `ListQuery.MaxFacetValues` (500) values per facet; `Capped` says more
+  exist. At most `ListQuery.MaxFacets` (8) facets per query (`Invalid` `facets` otherwise).
+* **In PostgreSQL** each facet is one more command in the page's batch (one round trip): `GROUP BY` the column under the
+  page's `WHERE`, or for an array `unnest` over `SELECT DISTINCT id, v`, `ORDER BY count(*) DESC, v`, `LIMIT 501`. The values
+  are read with the typed getters. No new index: the counts read the rows the filters select, like `Count`.
+* **Caching.** The page's ETag covers the counts (`Cursor.ETag(rows, next, total, facets)`): a row on another page that
+  changes a count changes the tag. Without facets the tag is the one of before. `PageKey` adds `g<column>;` per facet, so a
+  page with counts never answers a request without them. While adding this, `PageKey` was found to leave the **range filters**
+  out of the key, so a ranged and an unranged list shared a cached page: fixed in its own commit (caching.md §20).
+* **Over HTTP** the facets of a generated list are its **own query-string filters** of an enum, a `bool?` or a `Guid?`
+  (and set filters over them, `Guid[]?` or an enum list, per element): `?facets=state,categories` or the key repeated. A
+  facet reads like the filter it counts, so a client turns a value straight into a filter, and a column that is not a filter
+  is no facet (the list's author decides what may be counted). Text filters are no facets (unbounded). The answer adds
+  `"facets": { "state": [{ "value": "Open", "count": 4 }, …] }` (an enum by its member's name, an id as a UUID, a boolean as
+  `true`/`false`, `null` for the rows without one) and `"facetsCapped": [names]`. An unknown name is 400 `facets: Unknown`; a
+  list without such a filter refuses the key as an unknown key, as before.
+* **OpenAPI.** The `facets` parameter is an exploded array of the facet names (`maxItems` 8); the page schema gains
+  `facets` (per name an array of `{ value, count }`, `value` typed as its filter's parameter plus `null`, `count` int64) and
+  `facetsCapped`. Tarol-Svelte's codegen types them as `<List>Facets`.
+* **AOT.** No reflection: the generated list creates `ListFacet.Enum<T>` / `Boolean` / `Id` descriptors; the enum names
+  come from `Enum.GetValues<T>()` once. A number no member has (a member removed since) is written as the number.
+
+What is not here: a sum or average per value; a facet over a text filter; a count per value of a column that is no filter
+(add the filter member).
+
+### 28.2 Public API and behaviour changes
+
+* `Tarol.Queries`: `ListQuery.Facets`, `ListQuery.MaxFacets` (8), `ListQuery.MaxFacetValues` (500); `Facet`, `FacetCount`;
+  `Page<T>.Facets`; `ListQueryPlan<TRow>.Facets`, `CountFacets`, `IsFacet`, `ToPage(…, facets)`; `Cursor.ETag(rows, next,
+  total, facets)`. Additive; a query without facets plans, pages and tags as before.
+* `Tarol.Queries.Npgsql`: `Search` answers `Facets` (one more batch command per facet). No schema change.
+* `Tarol.Caching`: `PageKey` has a `g` part per facet (and the range fix, caching.md §20).
+* `Tarol.Changes.AspNetCore`: `ListFacet`, `ChangeEndpoints.FacetsKey`, `ChangeEndpoints.Facets(…)`,
+  `ChangeEndpoints.List<TRow>(http, query, facets)`. **Behaviour:** every generated list with an enum, `bool?` or `Guid?`
+  query filter accepts `facets` and documents it (the OpenAPI document of such lists gains the parameter and the two page
+  properties; two endpoint tests that listed the parameters exactly were updated).
+
+### 28.3 Tests
+
+| Project | Tests | What |
+|---|---:|---|
+| `Tarol.Queries.Tests` | +8 (`FacetTests`) | per value of an enum, a boolean and a nullable reference (null a value); per element with a row once; filters, scope (`In`, `None`) and tenant apply; cursor and offset don't; no facets: no `Facets`, the tag of before; a count changed on another page changes the tag; refused types and names, too many, a column once; order and cap |
+| `Tarol.Caching.Tests` | +2 (`PageKeyTests`) | a facet is part of the key, in its order; ranges are part of the key (the fix) |
+| `Tarol.Queries.Npgsql.IntegrationTests` | +3 (`FacetTests`) | every facet (enum, bool, uuid, uuid[], text[], int2) under seven filters and scopes equals the in-memory store, ETag included; the stored types; 501 values cap a scalar and an array facet |
+| `Tarol.Changes.AspNetCore.Tests` | +10 (`FacetEndpointTests`) | counts per enum name, boolean, id and id array over HTTP; filters apply, none asked none answered; a scoped list counts the caller's rows only; unknown, text and `sort` names 400; a list without facets refuses the key; a name twice or in another case once; the ETag follows a count; the document types the parameter and the counts |
+| `Tarol.Changes.AspNetCore.Generators.Tests` | snapshots | the `lists` snapshot gains the facets parameter, the descriptors and the `List` call; the OpenAPI transformer's page schema |
+| AOT smoke | +1 each | `Tarol.Queries.AotSmoke`, `Tarol.Queries.Npgsql.AotSmoke`, `Tarol.Changes.AspNetCore.AotSmoke` (counts per enum name, none past an empty scope, an unknown facet 400) |
+
+Red on purpose **[verified]**, each switched off on its own:
+
+| Switched off | Failing |
+|---|---|
+| in memory: a row counted once per array value | `An_array_facet_counts_each_row_once_per_element`, `The_filters_and_the_scope_apply_to_the_counts` |
+| in memory: the null bucket | `A_facet_counts_every_row_of_the_filters_not_the_page` |
+| in memory: counting all rows instead of the filtered | 4 `FacetTests` |
+| the ETag without the counts | `No_facet_asked_…`, `A_change_of_a_count_on_another_page_changes_the_tag` |
+| the order ascending | 5 `FacetTests` |
+| the column type check | `A_facet_is_an_id_a_text_a_boolean_or_an_integer_column` |
+| the page key without facets | `A_page_with_facets_never_shares_a_key_with_the_page_without_them` |
+| SQL: `DISTINCT` over (row, element) | Npgsql `Each_facet_is_counted_…`, `Facets_answer_like_the_in_memory_store` |
+| SQL: the page's `WHERE` on the array count | Npgsql `Facets_answer_like_the_in_memory_store` |
+| SQL: `LIMIT 501` (scalar, then array) | Npgsql `More_values_than_the_cap_…` (the scalar case only after the test gained an owner per plant) |
+| SQL: count descending | Npgsql `More_values_than_the_cap_…` |
+| HTTP: enum names, booleans as JSON booleans, unknown names refused, a name once, case-insensitive | the matching `FacetEndpointTests` |
+| HTTP: the list scope dropped from the counts | `A_scoped_list_counts_only_the_rows_the_caller_may_read` |
+| OpenAPI: `null` among an enum facet's values | `The_document_types_the_facets_parameter_and_the_counts` |
+
+### 28.4 Skill evaluation checklist (`tarol-list-endpoints`, `tarol-queries`)
+
+| Task | Expected API | Mistakes to avoid |
+|---|---|---|
+| a start page shows open sites per category | `GET /sites?state=Open&facets=categories&limit=1` (the list has `Guid[]? Categories`) | reading pages of rows and counting in the browser; a new endpoint |
+| count by a column that is not a filter | add the filter member to the query record | `?facets=owner_name` (400 `facets: Unknown`) |
+| a reading change counts per state | `ListQuery { Facets = ["state"], Limit = 1 }` through the store | `Count` once per state value |
+| show "and more" | `facetsCapped` / `Facet.Capped` | assuming the counts are complete past 500 values |
+
+### 28.5 Suppressions and analyzer configuration
+
+None.
+
+### 28.6 Verification (SDK 11.0.101, 2026-12-15) **[verified]**
+
+* `dotnet build Tarol.slnx`: 0 warnings, 0 errors. `dotnet format Tarol.slnx --verify-no-changes`: clean.
+* `dotnet test --solution Tarol.slnx` with Docker: **2,793 tests, 0 failed**. In the first run 91 tests of the OpenSearch,
+  Typesense, NATS and RabbitMQ integration projects could not start their containers (Docker Hub answered 429 Too Many
+  Requests); with the same images pulled from `mirror.gcr.io` and tagged, those four projects ran 91/91.
+* `dotnet pack Tarol.slnx -c Release` and `eng/verify-packages.sh`: OK.
+* `eng/aot-smoke.sh` with `TAROL_PG` (PostgreSQL 17 in Docker): 30 apps, 0 IL warnings each, all checks passed (the three
+  facet checks included).
+* Every new check was broken once on purpose and failed as §28.3 lists.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

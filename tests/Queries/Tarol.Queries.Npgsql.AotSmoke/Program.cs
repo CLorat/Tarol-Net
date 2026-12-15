@@ -93,6 +93,10 @@ else
         Check("a bad cursor is Invalid", (await reads.Search(query with { After = "x" }, default)).IsFailure);
         var scoped = Ok(await reads.Search(new ListQuery(Guid.Empty) { Count = true }.Within(ListScope.In("bidders", ["b1"])), default));
         var none = Ok(await reads.Search(new ListQuery(Guid.Empty) { Count = true }.Within(ListScope.None), default));
+        var facets = Ok(await reads.Search(new ListQuery(Guid.Empty) { Limit = 1, Count = true, Facets = ["status", "bidders"] }, default));
+        Check("facets in PostgreSQL: a status per row, a bidder per element (queries.md §28)",
+            facets.Facets is [{ Column: "status" } byStatus, { Column: "bidders" } byBidder] && byStatus.Values.Sum(v => v.Count) == facets.Total
+            && byStatus.Values.All(v => v.Value is int) && byBidder.Values.All(v => v.Value is string) && byBidder.Values.Count > 0);
         var firstDay = seen[0].EndsOn;
         var days = Ok(await reads.Search(new ListQuery(Guid.Empty) { Sort = "ends_on", Descending = true, Filters = [new ColumnFilter("ends_on", firstDay)], Count = true }, default));
         Check("a DateOnly filter and sort, a TimeOnly column (TN-7)", days.Total > 0 && days.Items.All(r => r.EndsOn == firstDay)

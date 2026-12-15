@@ -14,6 +14,15 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   hierarchy ends. A move, a retirement or a removal recomputes the old and new chain; PostgreSQL walks it with a recursive query.
   TQRY008 checks both members. Upgrade: additive; a table with such a rollup gets an index on `(tenant, parent)` when it is
   prepared ([docs/migration/queries.md](docs/migration/queries.md) §27).
+* Facet counts on lists (Tarol Atlas, Tarol-Svelte suggestion 47): `ListQuery.Facets` / `Page<T>.Facets` count every row of
+  the filters and the list scope per value of an id, text, boolean or enum column (an array per element), in memory and in
+  PostgreSQL; a generated list takes `?facets=` over its own enum, `bool?` and `Guid?` filters and answers `facets` and
+  `facetsCapped`, typed in the OpenAPI document ([queries.md §28](docs/migration/queries.md)).
+
+### Fixed
+
+* `Tarol.Caching`: a list page's cache key includes its range filters; a ranged and an unranged list no longer share a
+  cached page ([caching.md §20](docs/migration/caching.md)).
 
 ## [0.1.0]
 

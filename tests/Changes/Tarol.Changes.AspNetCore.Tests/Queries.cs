@@ -127,3 +127,27 @@ public sealed partial record AuctionMoodRow(Guid Id, Mood? Previous, Mood Mood);
 /// <summary>The auctions' moods.</summary>
 [Endpoint("GET /auction-moods", Policy = "auctions:read")]
 public sealed record AuctionMoods(Mood? Mood) : IQuery<AuctionMoodRow>;
+
+/// <summary>Facets (queries.md §28): the auctions with an enum, a boolean, an optional category and tags (an id array) to count by.</summary>
+[Projection("auction-facets")]
+public sealed partial record AuctionFacetRow(Guid Id, [Sort] string Title, AuctionStatus Status, bool HighReserve, Guid? Category, Guid[] Tags)
+{
+    public static readonly Guid Antiques = Guid.Parse("0196f000-0000-7000-8000-0000000000a1");
+    public static readonly Guid Furniture = Guid.Parse("0196f000-0000-7000-8000-0000000000a2");
+    public static readonly Guid Glass = Guid.Parse("0196f000-0000-7000-8000-0000000000a3");
+
+    // a title's first word is its category ("Old …": antiques), its other words its tags
+    private static Guid? Tag(string word) => word switch { "Old" => Antiques, "Chair" => Furniture, "Vase" => Glass, _ => null };
+
+    public static AuctionFacetRow When(Auction.Opened e, RecordedEvent r)
+    {
+        var words = e.Title.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return new(r.StreamId, e.Title, AuctionStatus.Open, e.Reserve >= 500, Tag(words[0]), [.. words.Skip(1).Select(Tag).OfType<Guid>()]);
+    }
+
+    public AuctionFacetRow When(Auction.Closed e) => this with { Status = AuctionStatus.Closed };
+}
+
+/// <summary>Facets: ?facets=status,highReserve,category,tags counts the rows of the filters per value; the title is no facet.</summary>
+[Endpoint("GET /auctions/facets", Policy = "auctions:read")]
+public sealed record AuctionFacets(AuctionStatus? Status, bool? HighReserve, Guid? Category, Guid[]? Tags, string? Title) : IQuery<AuctionFacetRow>;

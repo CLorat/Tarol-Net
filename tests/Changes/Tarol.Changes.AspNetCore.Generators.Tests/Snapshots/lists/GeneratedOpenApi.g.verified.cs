@@ -558,7 +558,7 @@ public static class GeneratedOpenApi
             var row = page.Content is { } content && content.TryGetValue("application/json", out var media) ? media.Schema : null;
             page.Content = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiMediaType>
             {
-                ["application/json"] = new global::Microsoft.OpenApi.OpenApiMediaType { Schema = metadata.Kind == "list" ? PageSchema(metadata.Input == typeof(global::Tarol.Queries.Finding) ? FindingSchema(metadata) : row) : SearchSchema() },
+                ["application/json"] = new global::Microsoft.OpenApi.OpenApiMediaType { Schema = metadata.Kind == "list" ? PageSchema(metadata.Input == typeof(global::Tarol.Queries.Finding) ? FindingSchema(metadata) : row, metadata) : SearchSchema() },
             };
             operation.Responses["304"] = new global::Microsoft.OpenApi.OpenApiResponse { Description = "Not modified (If-None-Match)" };
             operation.Responses["503"] = new global::Microsoft.OpenApi.OpenApiResponse
@@ -662,17 +662,68 @@ public static class GeneratedOpenApi
             }
     }
 
-    private static global::Microsoft.OpenApi.OpenApiSchema PageSchema(global::Microsoft.OpenApi.IOpenApiSchema? row) => new()
+    private static global::Microsoft.OpenApi.OpenApiSchema PageSchema(global::Microsoft.OpenApi.IOpenApiSchema? row, global::Tarol.Changes.AspNetCore.TarolEndpointMetadata metadata)
     {
-        Type = global::Microsoft.OpenApi.JsonSchemaType.Object,
-        Required = new global::System.Collections.Generic.HashSet<string> { "items", "next" },
-        Properties = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiSchema>
+        var schema = new global::Microsoft.OpenApi.OpenApiSchema
         {
-            ["items"] = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Array, Items = row },
-            ["next"] = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.String | global::Microsoft.OpenApi.JsonSchemaType.Null, Description = "The cursor of the next page (after); null on the last" },
-            ["total"] = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Integer, Format = "int64", Description = "With count=true: the rows of the filters" },
-        },
-    };
+            Type = global::Microsoft.OpenApi.JsonSchemaType.Object,
+            Required = new global::System.Collections.Generic.HashSet<string> { "items", "next" },
+            Properties = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiSchema>
+            {
+                ["items"] = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Array, Items = row },
+                ["next"] = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.String | global::Microsoft.OpenApi.JsonSchemaType.Null, Description = "The cursor of the next page (after); null on the last" },
+                ["total"] = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Integer, Format = "int64", Description = "With count=true: the rows of the filters" },
+            },
+        };
+        // queries.md §28: with facets=…, the rows of the filters per value of each facet, the value typed as its filter reads it
+        global::Tarol.Changes.AspNetCore.QueryParameter? facets = null;
+        foreach (var parameter in metadata.Query ?? global::System.Array.Empty<global::Tarol.Changes.AspNetCore.QueryParameter>())
+            if (parameter.Name == "facets" && parameter.Multiple)
+                facets = parameter;
+        if (facets is null)
+            return schema;
+        var counted = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiSchema>();
+        foreach (var name in facets.Values)
+        {
+            global::Microsoft.OpenApi.OpenApiSchema value = Text();
+            foreach (var parameter in metadata.Query!)
+                if (parameter.Name == name && parameter.Name != "facets")
+                    value = QuerySchema(parameter);
+            value.Type |= global::Microsoft.OpenApi.JsonSchemaType.Null;            // the rows whose column is null
+            if (value.Enum is { Count: > 0 } names)
+                names.Add(null!);
+            value.Description = "A value of " + name + " (null: the rows without one)";
+            counted[name] = new global::Microsoft.OpenApi.OpenApiSchema
+            {
+                Type = global::Microsoft.OpenApi.JsonSchemaType.Array,
+                Description = "The values of " + name + " held by the rows of the filters, the most frequent first (an array column: per element)",
+                Items = new global::Microsoft.OpenApi.OpenApiSchema
+                {
+                    Type = global::Microsoft.OpenApi.JsonSchemaType.Object,
+                    Required = new global::System.Collections.Generic.HashSet<string> { "value", "count" },
+                    Properties = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiSchema>
+                    {
+                        ["value"] = value,
+                        ["count"] = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Integer, Format = "int64", Description = "The rows that hold the value" },
+                    },
+                },
+            };
+        }
+        schema.Properties["facets"] = new global::Microsoft.OpenApi.OpenApiSchema
+        {
+            Type = global::Microsoft.OpenApi.JsonSchemaType.Object,
+            Description = "With facets=…: the rows of the filters (and the caller's scope) per value of each asked facet; not limited by the page",
+            Properties = counted,
+        };
+        var cappedNames = QuerySchema(facets);
+        schema.Properties["facetsCapped"] = new global::Microsoft.OpenApi.OpenApiSchema
+        {
+            Type = global::Microsoft.OpenApi.JsonSchemaType.Array,
+            Items = cappedNames,
+            Description = "With facets=…: the facets that hold more values than answered (" + global::Tarol.Queries.ListQuery.MaxFacetValues.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + ", the most frequent)",
+        };
+        return schema;
+    }
 
     /// <summary>A finding of MapTarolFindings: its code, severity and aggregate are the endpoint's enums.</summary>
     private static global::Microsoft.OpenApi.OpenApiSchema FindingSchema(global::Tarol.Changes.AspNetCore.TarolEndpointMetadata metadata)

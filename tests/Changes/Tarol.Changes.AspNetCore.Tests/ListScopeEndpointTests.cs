@@ -93,7 +93,7 @@ public sealed class ListScopeEndpointTests : IAsyncLifetime
         family.GetProperty("x-tarol-scoped").GetBoolean().ShouldBeTrue();
         family.GetProperty("description").GetString()!.ShouldContain("only the rows the caller may see");
         family.GetProperty("parameters").EnumerateArray().Select(p => p.GetProperty("name").GetString()).ShouldBe(
-            ["status", "after", "limit", "offset", "count", "Tarol-Read-After"]);
+            ["status", "after", "limit", "offset", "count", "facets", "Tarol-Read-After"]);
         paths.GetProperty("/auctions").GetProperty("get").TryGetProperty("x-tarol-scoped", out _).ShouldBeFalse();
     }
 

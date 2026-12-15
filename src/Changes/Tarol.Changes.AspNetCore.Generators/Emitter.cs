@@ -123,6 +123,12 @@ internal static class Emitter
             sb.Append("                        new(\"limit\", \"int32\", global::System.Array.Empty<string>(), \"The page size (default and maximum: the endpoint options)\"),\n");
             sb.Append("                        new(\"offset\", \"int32\", global::System.Array.Empty<string>(), \"Rows to skip, bounded; page deeper with after\"),\n");
             sb.Append("                        new(\"count\", \"boolean\", global::System.Array.Empty<string>(), \"Also count every row of the filters (total)\"),\n");
+            var facetable = q.Filters.Where(IsFacet).ToArray();
+            if (facetable.Length > 0)
+                sb.Append("                        new(\"facets\", \"string\", new string[] { ")
+                  .Append(string.Join(", ", facetable.Select(f => $"web.Names((\"{f.Member}\", null))[0]")))
+                  .Append(" }, \"Also count the rows of the filters per value of these filters (facets); repeat the key or separate by commas\") { Multiple = true, MaxItems = ")
+                  .Append("global::Tarol.Queries.ListQuery.MaxFacets },\n");
             sb.Append("                    }");
         }
         sb.Append(")\n                {\n                    Errors = new string[] { ").Append(string.Join(", ", e.Errors.Select(Literal))).Append(" },\n");
@@ -223,12 +229,18 @@ internal static class Emitter
     }
 
     // a list (step 12C): access (tenant, Read<T>), filters from claims, route and query string, sort, paging, then the answer
+    // queries.md §28: the query-string filters a list counts its rows by: an enum, a boolean or an id (a set over an array too)
+    private static bool IsFacet(FilterModel f) => f.Source == "query" && f.Bound is null && f.OpenApiKind is "enum" or "boolean" or "uuid";
+
     private static void List(StringBuilder sb, EntryModel e)
     {
         var q = e.Query!;
         var query = q.Filters.Where(f => f.Source == "query").ToArray();
+        var faceted = query.Any(IsFacet);
         if (query.Length > 0)
             sb.Append("\n    private static string[]? names_").Append(Key(e)).Append(";\n");
+        if (faceted)
+            sb.Append("\n    private static global::Tarol.Changes.AspNetCore.ListFacet[]? facets_").Append(Key(e)).Append(";\n");
         sb.Append("\n    private static async global::System.Threading.Tasks.Task ").Append(Method(e)).Append('(').Append(Http).Append(".HttpContext http)\n    {\n");
         sb.Append("        var web = ").Append(Web).Append(".Of(http);\n");
         foreach (var m in e.Members)
@@ -255,6 +267,19 @@ internal static class Emitter
             sb.Append("        filters.Add(new(").Append(Literal(f.Column)).Append(", route_").Append(f.Member).Append("));\n");
         if (query.Length > 0)
             sb.Append("        var names = names_").Append(Key(e)).Append(" ??= web.Names(").Append(string.Join(", ", query.Select(f => $"(\"{f.Member}\", null)"))).Append(");\n");
+        if (faceted)
+        {
+            sb.Append("        var facets = facets_").Append(Key(e)).Append(" ??= new global::Tarol.Changes.AspNetCore.ListFacet[]\n        {\n");
+            for (var i = 0; i < query.Length; i++)
+            {
+                var f = query[i];
+                if (!IsFacet(f))
+                    continue;
+                sb.Append("            global::Tarol.Changes.AspNetCore.ListFacet.").Append(f.OpenApiKind switch { "enum" => "Enum<" + f.Type + ">", "boolean" => "Boolean", _ => "Id" })
+                  .Append("(names[").Append(i).Append("], ").Append(Literal(f.Column)).Append("),\n");
+            }
+            sb.Append("        };\n");
+        }
         for (var i = 0; i < query.Length; i++)
         {
             var f = query[i];
@@ -302,12 +327,14 @@ internal static class Emitter
             sb.Append(q.Sorts.Count > 0 ? "            else\n    " : "").Append("            (errors ??= new()).Add(new(\"sort\", \"Format\"));\n");
             sb.Append("        }\n");
         }
+        if (faceted)
+            sb.Append("        var asked = ").Append(Web).Append(".Facets(http, facets, ref errors);          // ?facets=…: counts per value (queries.md §28)\n");
         sb.Append("        var query = web.Paging(http, new global::Tarol.Queries.ListQuery(tenant.Value) { Filters = filters").Append(ranged ? ", Ranges = ranges" : "").Append(setted ? ", Sets = sets" : "")
           .Append(", Sort = sort, Descending = descending }, ref errors);\n");
         sb.Append("        if (errors is not null)\n        {\n            await web.Problem(http, new global::Tarol.Results.Invalid(errors));\n            return;\n        }\n");
         sb.Append("        query = await web.Scope<").Append(e.FullName).Append(">(http, query").Append(q.RequiresScope ? ", required: true" : "")
           .Append(");          // the caller's rows (IListScope, TN-6)\n");
-        sb.Append("        await web.List<").Append(q.Row).Append(">(http, query);\n    }\n");
+        sb.Append("        await web.List<").Append(q.Row).Append(">(http, query").Append(faceted ? ", asked" : "").Append(");\n    }\n");
     }
 
     // N-19: a set filter from the repeated key (?tags=a&tags=b); every value must parse, an absent key filters nothing

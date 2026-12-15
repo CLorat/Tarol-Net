@@ -63,6 +63,7 @@ public static class GeneratedEndpoints
                         new("limit", "int32", global::System.Array.Empty<string>(), "The page size (default and maximum: the endpoint options)"),
                         new("offset", "int32", global::System.Array.Empty<string>(), "Rows to skip, bounded; page deeper with after"),
                         new("count", "boolean", global::System.Array.Empty<string>(), "Also count every row of the filters (total)"),
+                        new("facets", "string", new string[] { web.Names(("State", null))[0] }, "Also count the rows of the filters per value of these filters (facets); repeat the key or separate by commas") { Multiple = true, MaxItems = global::Tarol.Queries.ListQuery.MaxFacets },
                     })
                 {
                     Errors = new string[] { "Auth.Forbidden", "Projection.Building" },
@@ -91,6 +92,7 @@ public static class GeneratedEndpoints
                         new("limit", "int32", global::System.Array.Empty<string>(), "The page size (default and maximum: the endpoint options)"),
                         new("offset", "int32", global::System.Array.Empty<string>(), "Rows to skip, bounded; page deeper with after"),
                         new("count", "boolean", global::System.Array.Empty<string>(), "Also count every row of the filters (total)"),
+                        new("facets", "string", new string[] { web.Names(("State", null))[0] }, "Also count the rows of the filters per value of these filters (facets); repeat the key or separate by commas") { Multiple = true, MaxItems = global::Tarol.Queries.ListQuery.MaxFacets },
                     })
                 {
                     Errors = new string[] { "Auth.Forbidden", "Projection.Building" },
@@ -119,6 +121,7 @@ public static class GeneratedEndpoints
                         new("limit", "int32", global::System.Array.Empty<string>(), "The page size (default and maximum: the endpoint options)"),
                         new("offset", "int32", global::System.Array.Empty<string>(), "Rows to skip, bounded; page deeper with after"),
                         new("count", "boolean", global::System.Array.Empty<string>(), "Also count every row of the filters (total)"),
+                        new("facets", "string", new string[] { web.Names(("State", null))[0] }, "Also count the rows of the filters per value of these filters (facets); repeat the key or separate by commas") { Multiple = true, MaxItems = global::Tarol.Queries.ListQuery.MaxFacets },
                     })
                 {
                     Errors = new string[] { "Auth.Forbidden", "Projection.Building" },
@@ -162,6 +165,8 @@ public static class GeneratedEndpoints
 
     private static string[]? names_Shop_MyOrders;
 
+    private static global::Tarol.Changes.AspNetCore.ListFacet[]? facets_Shop_MyOrders;
+
     private static async global::System.Threading.Tasks.Task List_Shop_MyOrders(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
         var web = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Of(http);
@@ -171,6 +176,10 @@ public static class GeneratedEndpoints
         global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
         var filters = new global::System.Collections.Generic.List<global::Tarol.Queries.ColumnFilter>(3);
         var names = names_Shop_MyOrders ??= web.Names(("State", null), ("Day", null), ("Slot", null));
+        var facets = facets_Shop_MyOrders ??= new global::Tarol.Changes.AspNetCore.ListFacet[]
+        {
+            global::Tarol.Changes.AspNetCore.ListFacet.Enum<global::Shop.OrderState>(names[0], "state"),
+        };
         if (!global::Tarol.Changes.AspNetCore.ChangeEndpoints.One(http, names[0], out var q_State))
             (errors ??= new()).Add(new("State", "Multiple"));
         else if (q_State is not null)
@@ -200,6 +209,7 @@ public static class GeneratedEndpoints
         }
         string? sort = null;
         var descending = false;
+        var asked = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Facets(http, facets, ref errors);          // ?facets=…: counts per value (queries.md §28)
         var query = web.Paging(http, new global::Tarol.Queries.ListQuery(tenant.Value) { Filters = filters, Sort = sort, Descending = descending }, ref errors);
         if (errors is not null)
         {
@@ -207,10 +217,12 @@ public static class GeneratedEndpoints
             return;
         }
         query = await web.Scope<global::Shop.MyOrders>(http, query, required: true);          // the caller's rows (IListScope, TN-6)
-        await web.List<global::Shop.OrderRow>(http, query);
+        await web.List<global::Shop.OrderRow>(http, query, asked);
     }
 
     private static string[]? names_Shop_OrderSearch;
+
+    private static global::Tarol.Changes.AspNetCore.ListFacet[]? facets_Shop_OrderSearch;
 
     private static async global::System.Threading.Tasks.Task List_Shop_OrderSearch(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
@@ -221,6 +233,10 @@ public static class GeneratedEndpoints
         global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
         var filters = new global::System.Collections.Generic.List<global::Tarol.Queries.ColumnFilter>(2);
         var names = names_Shop_OrderSearch ??= web.Names(("State", null), ("Customer", null));
+        var facets = facets_Shop_OrderSearch ??= new global::Tarol.Changes.AspNetCore.ListFacet[]
+        {
+            global::Tarol.Changes.AspNetCore.ListFacet.Enum<global::Shop.OrderState>(names[0], "state"),
+        };
         if (!global::Tarol.Changes.AspNetCore.ChangeEndpoints.One(http, names[0], out var q_State))
             (errors ??= new()).Add(new("State", "Multiple"));
         else if (q_State is not null)
@@ -249,6 +265,7 @@ public static class GeneratedEndpoints
             else
                 (errors ??= new()).Add(new("sort", "Format"));
         }
+        var asked = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Facets(http, facets, ref errors);          // ?facets=…: counts per value (queries.md §28)
         var query = web.Paging(http, new global::Tarol.Queries.ListQuery(tenant.Value) { Filters = filters, Sort = sort, Descending = descending }, ref errors);
         if (errors is not null)
         {
@@ -256,10 +273,12 @@ public static class GeneratedEndpoints
             return;
         }
         query = await web.Scope<global::Shop.OrderSearch>(http, query);          // the caller's rows (IListScope, TN-6)
-        await web.List<global::Shop.OrderRow>(http, query);
+        await web.List<global::Shop.OrderRow>(http, query, asked);
     }
 
     private static string[]? names_Shop_TaggedOrders;
+
+    private static global::Tarol.Changes.AspNetCore.ListFacet[]? facets_Shop_TaggedOrders;
 
     private static async global::System.Threading.Tasks.Task List_Shop_TaggedOrders(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
@@ -271,6 +290,10 @@ public static class GeneratedEndpoints
         var filters = new global::System.Collections.Generic.List<global::Tarol.Queries.ColumnFilter>(3);
         var sets = new global::System.Collections.Generic.List<global::Tarol.Queries.SetFilter>(3);
         var names = names_Shop_TaggedOrders ??= web.Names(("Tags", null), ("State", null), ("Day", null));
+        var facets = facets_Shop_TaggedOrders ??= new global::Tarol.Changes.AspNetCore.ListFacet[]
+        {
+            global::Tarol.Changes.AspNetCore.ListFacet.Enum<global::Shop.OrderState>(names[1], "state"),
+        };
         var t_Tags = http.Request.Query[names[0]];
         if (t_Tags.Count > 0)
         {
@@ -321,6 +344,7 @@ public static class GeneratedEndpoints
         }
         string? sort = null;
         var descending = false;
+        var asked = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Facets(http, facets, ref errors);          // ?facets=…: counts per value (queries.md §28)
         var query = web.Paging(http, new global::Tarol.Queries.ListQuery(tenant.Value) { Filters = filters, Sets = sets, Sort = sort, Descending = descending }, ref errors);
         if (errors is not null)
         {
@@ -328,6 +352,6 @@ public static class GeneratedEndpoints
             return;
         }
         query = await web.Scope<global::Shop.TaggedOrders>(http, query);          // the caller's rows (IListScope, TN-6)
-        await web.List<global::Shop.OrderRow>(http, query);
+        await web.List<global::Shop.OrderRow>(http, query, asked);
     }
 }

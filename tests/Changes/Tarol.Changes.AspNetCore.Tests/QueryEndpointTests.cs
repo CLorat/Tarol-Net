@@ -243,7 +243,7 @@ public sealed class QueryEndpointTests : IAsyncLifetime
         var get = JsonElement.Parse(document.Body).GetProperty("paths").GetProperty("/auctions").GetProperty("get");
 
         var parameters = get.GetProperty("parameters").EnumerateArray().Select(p => p.GetProperty("name").GetString()).ToArray();
-        parameters.ShouldBe(["status", "seller", "sort", "after", "limit", "offset", "count", "Tarol-Read-After"], ignoreOrder: true);
+        parameters.ShouldBe(["status", "seller", "sort", "after", "limit", "offset", "count", "facets", "Tarol-Read-After"], ignoreOrder: true);
         var sort = get.GetProperty("parameters").EnumerateArray().Single(p => p.GetProperty("name").GetString() == "sort");
         sort.GetProperty("schema").GetProperty("enum").EnumerateArray().Select(v => v.GetString()).ShouldBe(["EndsAt", "HighestBid", "Id"]);
         var responses = get.GetProperty("responses");

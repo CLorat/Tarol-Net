@@ -215,6 +215,7 @@ internal static class TestStores
             Tarol.Queries.QueriesTarolBuilderExtensions.UseInMemoryReadModels(builder);
         return hosted ? Tarol.Queries.QueriesTarolBuilderExtensions.AddProjections(builder, p => p.Add<AuctionRow>(o => o.Poll = TimeSpan.FromMilliseconds(5)).Add<HouseRow>(o => o.Poll = TimeSpan.FromMilliseconds(5))
             .Add<AuctionWordsRow>(o => o.Poll = TimeSpan.FromMilliseconds(5))
+            .Add<AuctionFacetRow>(o => o.Poll = TimeSpan.FromMilliseconds(5))
             .Add<BidRow>(o => o.Poll = TimeSpan.FromMilliseconds(5)).Add<AuctionBidsRow>(o => o.Poll = TimeSpan.FromMilliseconds(5))) : builder;
     }
 

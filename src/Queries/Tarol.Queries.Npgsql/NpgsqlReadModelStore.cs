@@ -589,6 +589,19 @@ public sealed partial class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
                 batch.BatchCommands.Add(count);
             }
 
+            foreach (var facet in plan.Facets)
+            {
+                // per value (null included) of a scalar column; per element of an array, a row counted once however often it holds it
+                var counts = new NpgsqlBatchCommand();
+                var filtered = Where(plan, counts.Parameters);
+                var column = NpgsqlReadModelSchema.Quote(facet.Name);
+                counts.CommandText = facet.IsArray
+                    ? $"SELECT v, count(*) FROM (SELECT DISTINCT id, v FROM {Table} CROSS JOIN LATERAL unnest({column}) AS u(v) WHERE {filtered}) AS d "
+                      + $"GROUP BY v ORDER BY count(*) DESC, v LIMIT {ListQuery.MaxFacetValues + 1}"
+                    : $"SELECT {column}, count(*) FROM {Table} WHERE {filtered} GROUP BY {column} ORDER BY count(*) DESC, {column} NULLS LAST LIMIT {ListQuery.MaxFacetValues + 1}";
+                batch.BatchCommands.Add(counts);
+            }
+
             var connection = await Db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             await using (connection.ConfigureAwait(false))
             {
@@ -615,10 +628,34 @@ public sealed partial class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
                 if (query.Count && await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)
                                 && await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                     total = reader.GetInt64(0);
-                return plan.ToPage(fetched, position, total);
+                if (plan.Facets.Count == 0)
+                    return plan.ToPage(fetched, position, total);
+                var facets = new Facet[plan.Facets.Count];
+                for (var i = 0; i < facets.Length; i++)
+                {
+                    var column = plan.Facets[i];
+                    var counts = new List<FacetCount>();
+                    if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+                        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                            counts.Add(new FacetCount(reader.IsDBNull(0) ? null : FacetValue(column.Type, reader, 0), reader.GetInt64(1)));
+                    facets[i] = Facet.Of(column.Name, column.Type, counts);    // the 501st value marks the facet capped
+                }
+                return plan.ToPage(fetched, position, total, facets);
             }
         }
     }
+
+    // the stored type of a facet value, read with the typed getters (no boxing through GetValue's provider types)
+    private static object FacetValue(ColumnType type, NpgsqlDataReader reader, int ordinal) => type switch
+    {
+        ColumnType.Uuid => reader.GetGuid(ordinal),
+        ColumnType.Text => reader.GetString(ordinal),
+        ColumnType.Boolean => reader.GetBoolean(ordinal),
+        ColumnType.Int2 => reader.GetInt16(ordinal),
+        ColumnType.Int4 => reader.GetInt32(ordinal),
+        ColumnType.BigInt => reader.GetInt64(ordinal),
+        _ => throw new InvalidOperationException($"A {type} column is not a facet."),
+    };
 
     private static string Where(ListQueryPlan<TRow> plan, NpgsqlParameterCollection parameters)
     {

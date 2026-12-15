@@ -38,7 +38,10 @@ description: >-
 7. Lists are always tenant-scoped: set `new ListQuery(tenant)` from the caller, never from the request. Row rules do not
    run on lists; filter by the caller instead (a seller column equal to the caller's subject).
 8. Page with the cursor: pass `page.Next` as `After`. `Offset` is bounded (≤ 1,000) and repeats a row when one is
-   inserted before the page. `Count = true` only when the UI shows a total.
+   inserted before the page. `Count = true` only when the UI shows a total. Figures ("open sites per category") are
+   `Facets = ["state", "categories"]`: `page.Facets` counts every row of the filters and scope per value of an id, text,
+   bool or enum column (an enum as its number, `null` a value of its own; an array per element, a row once), the most
+   frequent first, ≤ 500 (`Capped`), ≤ 8 facets. Never read pages of rows to count them in the client.
 9. A decision (a change's `Execute`) never reads a projection: it lags the commit. Read-your-writes is opt-in:
    `IProjectionPositions.WaitFor<TRow>(position, timeout, ct)`.
    A reaction that needs one change per row (a policy for each asset of a type) takes `QueryRows` (skill `tarol-reactions`).

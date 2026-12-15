@@ -1,1 +1,12 @@
 #nullable enable
+Tarol.Changes.AspNetCore.ChangeEndpoints.List<TRow>(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Queries.ListQuery! query, System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.ListFacet!>! facets) -> System.Threading.Tasks.Task!
+Tarol.Changes.AspNetCore.ListFacet
+Tarol.Changes.AspNetCore.ListFacet.Column.get -> string!
+Tarol.Changes.AspNetCore.ListFacet.Kind.get -> string!
+Tarol.Changes.AspNetCore.ListFacet.Name.get -> string!
+Tarol.Changes.AspNetCore.ListFacet.WriteValue(System.Text.Json.Utf8JsonWriter! writer, object? value) -> void
+const Tarol.Changes.AspNetCore.ChangeEndpoints.FacetsKey = "facets" -> string!
+static Tarol.Changes.AspNetCore.ChangeEndpoints.Facets(Microsoft.AspNetCore.Http.HttpContext! http, System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.ListFacet!>! known, ref System.Collections.Generic.List<Tarol.Results.FieldError!>? errors) -> System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.ListFacet!>!
+static Tarol.Changes.AspNetCore.ListFacet.Boolean(string! name, string! column) -> Tarol.Changes.AspNetCore.ListFacet!
+static Tarol.Changes.AspNetCore.ListFacet.Enum<TEnum>(string! name, string! column) -> Tarol.Changes.AspNetCore.ListFacet!
+static Tarol.Changes.AspNetCore.ListFacet.Id(string! name, string! column) -> Tarol.Changes.AspNetCore.ListFacet!

@@ -716,3 +716,12 @@ other rows are cached as before. A later step could stamp those pages with the p
 Test: `RollupCacheTests.A_list_with_rollups_is_read_from_the_store_every_time` (served the stale count 0 without the change
 **[verified]**).
 
+
+## 20. Fix: a range filter is part of a page's key (2026-12-15)
+
+**Behaviour change (fix).** `PageKey.Of` left the range filters (`[AtLeast]`/`[AtMost]`, TN-44) out of the canonical query,
+so `?minBid=10` and the unfiltered list, or "at least 10" and "at most 10", had the same key: the second request was answered
+with the first one's cached page until the checkpoint moved. The key now carries each range as `r<column>;<op><value>;`,
+sorted, after the set filters; a query without a range keeps the key it had.
+
+Test: `PageKeyTests.Two_queries_that_differ_only_by_a_range_never_share_a_page` (failed without the fix **[verified]**).
