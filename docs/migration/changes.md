@@ -883,6 +883,56 @@ the position of the caller's last commit, as lists do with `Tarol-Read-After`) i
 | "Test it" | `ChangeTest` with `ChangeTestOptions.Services` (a container with the read stores) | a bare `ChangePipeline` (`InvalidOperationException`) |
 | "Right after a deploy the change answers 503" | the projection is building: the client retries, as for a list | catching it in `Read` and counting 0 |
 
+## 22. N-40: the seed runner (Tarol-Language's `seed`, 2026-12-15)
+
+Tarol-Language's `seed` (its D-62) generated `<Context>Seed`, a class that runs a JSON file of steps through the context's
+commands: about 7 lines per command and about 120 lines that were the same in every context (reading a step, checking its
+members, the table of names, the refusals). Tarol-Language writes what a framework lacks into the framework, not into generated
+code (its N-40), so the generic part moves here; the generated class only lists the commands.
+
+### 22.1 Design
+
+* `SeedCommand` (abstract) describes a command: its `Name` in the file, the `Aggregate` of the item it creates or changes,
+  `Members`, `Required`, `Lists` (an absent list is empty), `References` (`SeedReference(Member, Aggregate)`: an input that names
+  an item of an earlier step) and `Title` (the input whose text names the created item). `SeedCommand<TCommand>` adds how it
+  runs: the command's `JsonTypeInfo<TCommand>` (value objects read as the API reads them) and a delegate that calls the
+  pipeline's change or creation `Run`, chosen at compile time. No reflection; the AOT smoke app runs a seed.
+* `SeedRunner(context, commands)`: `Run(pipeline, context, stream, ct)` runs the steps in order; `Run(services, path, tenant,
+  ct)` in a scope of the host's services as `Actor.System("Seed")` at the host's clock; `RunIfEmpty(…)` only into a store with
+  no event (`TarolStore.IsEmpty`, persistence.md §32). The first step that fails stops the seed with an
+  `InvalidOperationException` naming the step: `seed step 4 (ReportDamage): unknown Rental B-9`.
+* The behaviour, the file format and every message are the generated runner's, so Tarol-Language's example and Tarol Atlas
+  keep their seed files and tests: a step names one command (`"$comment"` allowed), `"as"` names its item, a name two items share
+  names neither, a name given with `"as"` wins over another item's title.
+* Not built (Tarol-Language's `cannot-say.md`): a step at a time of its own, a reference inside a record input, naming items the
+  seed didn't create. Each is now one change here.
+
+### 22.2 Public API (generated: `PublicAPI.Unshipped.txt`) and behaviour
+
+* Added: `SeedCommand`, `SeedCommand<TCommand>`, `SeedReference`, `SeedRunner`. No behaviour change elsewhere.
+
+### 22.3 Tests **[verified]**
+
+* `SeedTests` (14): steps run in order, items named by their title and by `"as"`, an absent list left empty; each refusal with
+  its message (unknown command, unknown or missing input, unknown item, a reference that is no text, two commands in a step, a
+  step that is no object, an input that is no object, a name two items share, a name given twice, an input the API can't read, a
+  file without steps); the pipeline's refusal names the step; `RunIfEmpty` fills an empty store once, as `System("Seed")` in the
+  tenant; two commands of one name are refused. With titles left out of the name table 4 tests fail; without the required-input
+  check the "is missing" case fails **[verified]**.
+* `Tarol.Changes.AotSmoke`: a seed of two steps (a creation named with `"as"`, a change that refers to it); Native AOT publish
+  with 0 IL warnings, all checks pass **[verified]**.
+
+### 22.4 Skill evaluation checklist (`tarol-changes`)
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| "Load the demo data in development, only into an empty store" | `runner.RunIfEmpty(app.Services, path, tenant, ct)` with a `SeedCommand<T>` per command | reading `IEventFeed` first (`42P01` on a new database); calling the store's methods (no history, no rules) |
+| "A step refers to an item an earlier step created" | `References = [new("order", "Order")]`, the file names it by its title or `"as"` | ids in the file |
+
+### 22.5 Suppressions and analyzer configuration
+
+None.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

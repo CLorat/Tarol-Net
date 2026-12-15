@@ -70,6 +70,12 @@ public sealed partial record CloseByNumber(string Number) : ILoads<Order>
     public Result Execute(Order order, ChangeContext context) => order.Close(context.Now);
 }
 
+/// <summary>Closes an order by its id: a seed step refers to it by the name of the step that opened it (N-40).</summary>
+public sealed partial record CloseOrder(Id<Order> Order) : IChange<Order>
+{
+    public Result Execute(Order order, ChangeContext context) => order.Close(context.Now);
+}
+
 /// <summary>A reaction (step 9A): a closed order opens a follow-up, due at the closing time.</summary>
 public sealed partial record OpenFollowUp(string Number) : ICreation<Order>
 {
@@ -89,4 +95,6 @@ public sealed partial record OpenNightlyOrder(string Number) : ICreation<Order>
 }
 
 [JsonSerializable(typeof(int))]
+[JsonSerializable(typeof(OpenOrder))]
+[JsonSerializable(typeof(CloseOrder))]
 internal sealed partial class SmokeJson : JsonSerializerContext;

@@ -21,6 +21,10 @@
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
+    <!-- N-40: the seed runner's RunIfEmpty takes the host's services -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- step 15: an IMeterFactory per test and its measurements -->
     <Compile Include="../../Shared/Metrics/*.cs" LinkBase="Shared" />
   </ItemGroup>
