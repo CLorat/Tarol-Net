@@ -73,4 +73,18 @@ public sealed class PageKeyTests
         bothSwapped.ShouldBe(both);                                         // the order of the ranges does not matter
         plain.Query.ShouldBe("s2:id;a-;o0;l50;c0");                         // no range: the key of before
     }
+
+    [Fact]
+    public void A_page_with_facets_never_shares_a_key_with_the_page_without_them()
+    {
+        var plain = KeyOf(new ListQuery(Lab.TenantA));
+        var status = KeyOf(new ListQuery(Lab.TenantA) { Facets = ["status"] });
+        var seller = KeyOf(new ListQuery(Lab.TenantA) { Facets = ["seller"] });
+        var both = KeyOf(new ListQuery(Lab.TenantA) { Facets = ["status", "seller"] });
+        var swapped = KeyOf(new ListQuery(Lab.TenantA) { Facets = ["seller", "status"] });
+
+        new[] { plain, status, seller, both, swapped }.Distinct().Count().ShouldBe(5);   // the answer lists them in the asked order
+        KeyOf(new ListQuery(Lab.TenantA) { Facets = ["status", "Status"] }).ShouldBe(status);   // a column once, by name or member
+        status.Query.ShouldBe("s2:id;g6:status;a-;o0;l50;c0");
+    }
 }

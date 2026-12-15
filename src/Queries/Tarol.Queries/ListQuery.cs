@@ -176,6 +176,52 @@ public sealed record ListQuery(Guid Tenant)
 
     /// <summary>Whether to count every row of the filters (<see cref="Page{T}.Total"/>; 62 ms at 1e6 rows: opt-in).</summary>
     public bool Count { get; init; }
+
+    /// <summary>The most facets one query may ask for (8).</summary>
+    public const int MaxFacets = 8;
+
+    /// <summary>The most values a facet answers (500): the most frequent first; <see cref="Facet.Capped"/> tells that more exist.</summary>
+    public const int MaxFacetValues = 500;
+
+    /// <summary>
+    /// The columns (or member names) to count the rows of the filters by (<see cref="Page{T}.Facets"/>): per value of a
+    /// <see cref="ColumnType.Uuid"/>, <see cref="ColumnType.Text"/>, <see cref="ColumnType.Boolean"/> or integer column (an enum is
+    /// stored as its number), per element of an array column of those types. The filters, sets and ranges apply (a list scope's
+    /// too: a caller counts only the rows they may read); the sort, cursor, offset and limit do not. At most <see cref="MaxFacets"/>.
+    /// </summary>
+    public IReadOnlyList<string> Facets { get; init; } = [];
+}
+
+/// <summary>One value of a facet and how many rows of the filters hold it.</summary>
+/// <param name="Value">The stored value (an enum as its number); <see langword="null"/> for the rows whose nullable column is null.</param>
+/// <param name="Count">The rows (for an array column: the rows whose array holds the value at least once).</param>
+public readonly record struct FacetCount(object? Value, long Count);
+
+/// <summary>The counts of one facet column of a page (<see cref="ListQuery.Facets"/>).</summary>
+/// <param name="Column">The column's name (<see cref="ProjectionColumn{TRow}.Name"/>).</param>
+/// <param name="Values">
+/// The values held by at least one row, the most frequent first, equal counts by value (<see cref="ColumnValues.Compare"/>, null
+/// last); at most <see cref="ListQuery.MaxFacetValues"/>.
+/// </param>
+/// <param name="Capped">Whether more values exist than <paramref name="Values"/> holds.</param>
+public sealed record Facet(string Column, IReadOnlyList<FacetCount> Values, bool Capped)
+{
+    /// <summary>Orders and caps the counts of one column the way every store answers them.</summary>
+    /// <param name="column">The column's name.</param>
+    /// <param name="type">The column's stored type.</param>
+    /// <param name="counts">(value, count) of each value held; any order.</param>
+    /// <returns>The facet.</returns>
+    public static Facet Of(string column, ColumnType type, IEnumerable<FacetCount> counts)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(column);
+        ArgumentNullException.ThrowIfNull(counts);
+        var values = counts.Where(static c => c.Count > 0).ToList();
+        values.Sort((a, b) => a.Count != b.Count ? b.Count.CompareTo(a.Count) : ColumnValues.Compare(type, a.Value, b.Value));
+        var capped = values.Count > ListQuery.MaxFacetValues;
+        if (capped)
+            values.RemoveRange(ListQuery.MaxFacetValues, values.Count - ListQuery.MaxFacetValues);
+        return new Facet(column, values, capped);
+    }
 }
 
 /// <summary>A page of a list query.</summary>
@@ -185,7 +231,11 @@ public sealed record ListQuery(Guid Tenant)
 /// <param name="ETag">A weak ETag: a hash of the page's (id, version) pairs (equal while the page's rows are unchanged).</param>
 /// <param name="Position">The projection's checkpoint when the page was read (the <c>Tarol-Position</c> of the answer).</param>
 /// <param name="Total">The number of rows of the filters, when <see cref="ListQuery.Count"/> asked for it.</param>
-public sealed record Page<T>(IReadOnlyList<T> Items, string? Next, string ETag, GlobalPosition Position, long? Total = null);
+public sealed record Page<T>(IReadOnlyList<T> Items, string? Next, string ETag, GlobalPosition Position, long? Total = null)
+{
+    /// <summary>The counts of <see cref="ListQuery.Facets"/>, in the query's order; <see langword="null"/> when none was asked.</summary>
+    public IReadOnlyList<Facet>? Facets { get; init; }
+}
 
 /// <summary>
 /// The opaque keyset cursor (base64url): the sort, a hash of the filters, the last row's sort value and id. A cursor of
@@ -338,6 +388,33 @@ public static class Cursor
         return $"W/\"{h:x16}\"";
     }
 
+    /// <summary>
+    /// The weak ETag of a page with facet counts: <see cref="ETag(IEnumerable{ValueTuple{Guid, long}}, string?, long?)"/>'s,
+    /// with every facet's values and counts folded in (a row of another page can change a count). Without facets it is that tag.
+    /// </summary>
+    /// <param name="rows">The page's ids and versions.</param>
+    /// <param name="next">The page's next cursor; <see langword="null"/> on the last page.</param>
+    /// <param name="total">The count, if asked.</param>
+    /// <param name="facets">The facets with their column types; <see langword="null"/> or empty for none.</param>
+    /// <returns><c>W/"&lt;16 hex digits&gt;"</c>.</returns>
+    public static string ETag(IEnumerable<(Guid Id, long Version)> rows, string? next, long? total, IReadOnlyList<(Facet Facet, ColumnType Type)>? facets)
+    {
+        var tag = ETag(rows, next, total);
+        if (facets is not { Count: > 0 })
+            return tag;
+        var h = Fnv(Encoding.UTF8.GetBytes(tag), Seed);
+        foreach (var (facet, type) in facets)
+        {
+            h = Fold(h, facet.Column + (facet.Capped ? "+" : ""));
+            foreach (var value in facet.Values)
+            {
+                h = Fnv(value.Value is null ? "\u0001"u8 : Encoding.UTF8.GetBytes("=" + ColumnValues.Format(type, value.Value)), h);
+                h = Fnv(Encoding.UTF8.GetBytes(":" + value.Count.ToString(CultureInfo.InvariantCulture)), h);
+            }
+        }
+        return $"W/\"{h:x16}\"";
+    }
+
     internal static ulong Fold(ulong h, string part) => Fnv(Encoding.UTF8.GetBytes(part), Fnv("~"u8, h));
 
     /// <summary>
@@ -384,9 +461,11 @@ public sealed class ListQueryPlan<TRow>
     private static readonly ProjectionColumn<TRow>[] Derived = [.. TRow.Copies.Select(static c => c.Column), .. TRow.Rollups.Select(static r => r.Column)];
 
     private ListQueryPlan(ListQuery query, IReadOnlyList<(ProjectionColumn<TRow> Column, object? Value)> filters, IReadOnlyList<SetFilterPlan<TRow>> sets,
-        IReadOnlyList<(ProjectionColumn<TRow> Column, RangeBound Bound, object Value)> ranges, ProjectionColumn<TRow>? sort, string sortKey, ulong filterHash, int limit)
+        IReadOnlyList<(ProjectionColumn<TRow> Column, RangeBound Bound, object Value)> ranges, ProjectionColumn<TRow>? sort, string sortKey, ulong filterHash, int limit,
+        IReadOnlyList<ProjectionColumn<TRow>> facets)
     {
         Query = query;
+        Facets = facets;
         Filters = filters;
         Sets = sets;
         Ranges = ranges;
@@ -407,6 +486,60 @@ public sealed class ListQueryPlan<TRow>
 
     /// <summary>The checked range filters: (column, bound, stored value).</summary>
     public IReadOnlyList<(ProjectionColumn<TRow> Column, RangeBound Bound, object Value)> Ranges { get; }
+
+    /// <summary>The facet columns (<see cref="ListQuery.Facets"/>), distinct, in the query's order; empty for none.</summary>
+    public IReadOnlyList<ProjectionColumn<TRow>> Facets { get; }
+
+    /// <summary>
+    /// Counts <paramref name="matching"/> by every facet column (the in-memory evaluation; a store that counts in its database
+    /// orders and caps its counts with <see cref="Facet.Of"/>).
+    /// </summary>
+    /// <param name="matching">Every row that passes the plan's filters (<see cref="Matches"/>).</param>
+    /// <returns>The facets in <see cref="Facets"/>' order; empty when none was asked.</returns>
+    public IReadOnlyList<Facet> CountFacets(IReadOnlyCollection<Versioned<TRow>> matching)
+    {
+        ArgumentNullException.ThrowIfNull(matching);
+        if (Facets.Count == 0)
+            return [];
+        var facets = new Facet[Facets.Count];
+        for (var i = 0; i < facets.Length; i++)
+        {
+            var column = Facets[i];
+            var counts = new Dictionary<object, long>();
+            long nulls = 0;
+            var seen = new HashSet<object>();
+            foreach (var row in matching)
+            {
+                var value = column.Value(row.Row);
+                if (!column.IsArray)
+                {
+                    if (value is null)
+                        nulls++;
+                    else
+                        counts[value] = counts.GetValueOrDefault(value) + 1;
+                    continue;
+                }
+                if (value is not System.Collections.IEnumerable items)
+                    continue;
+                seen.Clear();
+                foreach (var item in items)
+                    if (item is not null && seen.Add(item))                   // a row counts once per value, however often it holds it
+                        counts[item] = counts.GetValueOrDefault(item) + 1;
+            }
+            var all = counts.Select(static c => new FacetCount(c.Key, c.Value));
+            facets[i] = Facet.Of(column.Name, column.Type, nulls > 0 ? all.Append(new FacetCount(null, nulls)) : all);
+        }
+        return facets;
+    }
+
+    /// <summary>Whether a column can be a facet: an id, a text, a boolean or an integer (an enum), or an array of those.</summary>
+    /// <param name="column">The column.</param>
+    /// <returns>Whether its rows can be counted per value.</returns>
+    public static bool IsFacet(ProjectionColumn<TRow> column)
+    {
+        ArgumentNullException.ThrowIfNull(column);
+        return column.Type is ColumnType.Uuid or ColumnType.Text or ColumnType.Boolean or ColumnType.Int2 or ColumnType.Int4 or ColumnType.BigInt;
+    }
 
     /// <summary>Whether <paramref name="row"/> passes every filter, set and range of the plan (the in-memory evaluation).</summary>
     /// <param name="row">The row.</param>
@@ -510,6 +643,18 @@ public sealed class ListQueryPlan<TRow>
             ranges.Add((column, range.Bound, ColumnValues.Normalize(column.Type, range.Value
                 ?? throw new ArgumentException($"The range filter on '{range.Column}' has no value.", nameof(query)))!));
         }
+        if (query.Facets.Count > ListQuery.MaxFacets)
+            return Invalid.Field("facets", "Query.Facets", $"At most {ListQuery.MaxFacets} facets.");
+        var facets = new List<ProjectionColumn<TRow>>(query.Facets.Count);
+        foreach (var name in query.Facets)
+        {
+            var column = Column(columns, name ?? "")
+                ?? throw new ArgumentException($"The projection '{TRow.Name}' has no column '{name}' to count by.", nameof(query));
+            if (!IsFacet(column))
+                throw new ArgumentException($"The column '{column.Name}' of '{TRow.Name}' is a {column.Type}: a facet counts ids, texts, booleans and integers (enums).", nameof(query));
+            if (!facets.Contains(column))
+                facets.Add(column);
+        }
         ProjectionColumn<TRow>? sort = null;
         if (query.Sort is { } sortName && sortName != "id")
         {
@@ -524,7 +669,7 @@ public sealed class ListQueryPlan<TRow>
         foreach (var part in ranges.Select(static r => r.Item1.Name + RangeBounds.Operator(r.Item2) + ColumnValues.Format(r.Item1.Type, r.Item3))
                      .Order(StringComparer.Ordinal))
             hash = Cursor.Fold(hash, part); // no range: the hash (and every cursor) is the one of before TN-44
-        var plan = new ListQueryPlan<TRow>(query, filters, sets, ranges, sort, sortKey, hash, query.Limit);
+        var plan = new ListQueryPlan<TRow>(query, filters, sets, ranges, sort, sortKey, hash, query.Limit, facets);
         if (query.After is { } after)
         {
             if (!Cursor.TryDecode(after, sortKey, hash, out var text, out var id))
@@ -548,8 +693,19 @@ public sealed class ListQueryPlan<TRow>
     /// <param name="position">The projection's checkpoint.</param>
     /// <param name="total">The count, if asked.</param>
     /// <returns>The page.</returns>
-    public Page<TRow> ToPage(IReadOnlyList<Versioned<TRow>> fetched, GlobalPosition position, long? total)
+    public Page<TRow> ToPage(IReadOnlyList<Versioned<TRow>> fetched, GlobalPosition position, long? total) => ToPage(fetched, position, total, null);
+
+    /// <summary>Builds the page with its facet counts (<see cref="CountFacets"/>, or a database's counts ordered by <see cref="Facet.Of"/>).</summary>
+    /// <param name="fetched">The rows (at most <see cref="Limit"/> + 1).</param>
+    /// <param name="position">The projection's checkpoint.</param>
+    /// <param name="total">The count, if asked.</param>
+    /// <param name="facets">The facets in <see cref="Facets"/>' order; <see langword="null"/> when none was asked.</param>
+    /// <returns>The page; its ETag covers the counts.</returns>
+    /// <exception cref="ArgumentException"><paramref name="facets"/> are not the plan's facets.</exception>
+    public Page<TRow> ToPage(IReadOnlyList<Versioned<TRow>> fetched, GlobalPosition position, long? total, IReadOnlyList<Facet>? facets)
     {
+        if (Facets.Count > 0 && (facets is null || facets.Count != Facets.Count || facets.Where((f, i) => f.Column != Facets[i].Name).Any()))
+            throw new ArgumentException("The facets are not the plan's (one per facet column, in its order).", nameof(facets));
         ArgumentNullException.ThrowIfNull(fetched);
         var more = fetched.Count > Limit;
         var count = more ? Limit : fetched.Count;
@@ -566,7 +722,12 @@ public sealed class ListQueryPlan<TRow>
             var last = fetched[count - 1];
             next = Cursor.Encode(SortKey, FilterHash, Sort is null ? "" : ColumnValues.Format(Sort.Type, Sort.Value(last.Row)), last.Key.Id);
         }
-        return new Page<TRow>(items, next, Cursor.ETag(pairs, next, total), position, total);
+        if (Facets.Count == 0)
+            return new Page<TRow>(items, next, Cursor.ETag(pairs, next, total), position, total);
+        var typed = new (Facet, ColumnType)[Facets.Count];
+        for (var i = 0; i < typed.Length; i++)
+            typed[i] = (facets![i], Facets[i].Type);
+        return new Page<TRow>(items, next, Cursor.ETag(pairs, next, total, typed), position, total) { Facets = facets };
     }
 
     private static ProjectionColumn<TRow>? Column(IReadOnlyList<ProjectionColumn<TRow>> columns, string name)

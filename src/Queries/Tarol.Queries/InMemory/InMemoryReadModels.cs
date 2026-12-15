@@ -301,7 +301,8 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>, IInMem
             rows = rows.Where(r => sign * CompareToCursor(plan, r) > 0);
         else if (plan.Offset > 0)
             rows = rows.Skip(plan.Offset);
-        var page = plan.ToPage([.. rows.Take(plan.Limit + 1)], checkpoint.Position, query.Count ? matching.Count : null);
+        var page = plan.ToPage([.. rows.Take(plan.Limit + 1)], checkpoint.Position, query.Count ? matching.Count : null,
+            plan.Facets.Count > 0 ? plan.CountFacets(matching) : null);
         return ValueTask.FromResult<Result<Page<TRow>>>(page);
     }
 

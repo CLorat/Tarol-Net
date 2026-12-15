@@ -13,7 +13,7 @@ namespace Tarol.Caching;
 /// <param name="Version">The projection's version.</param>
 /// <param name="Query">
 /// The canonical query: the sort and direction, the filters sorted by column (a <c>[FromClaim]</c> value is a filter, so each
-/// claim value has its own key), the set filters of a list scope with their values (each scope has its own key), the range filters, the cursor, the offset, the limit and the count flag. Every part is length-prefixed, so no
+/// claim value has its own key), the set filters of a list scope with their values (each scope has its own key), the range filters, the facets, the cursor, the offset, the limit and the count flag. Every part is length-prefixed, so no
 /// value can make two queries share a key.
 /// </param>
 public readonly record struct PageKey(Guid Tenant, string Projection, int Version, string Query)
@@ -67,6 +67,9 @@ public readonly record struct PageKey(Guid Tenant, string Projection, int Versio
         ranges.Sort(StringComparer.Ordinal);
         foreach (var range in ranges)
             query.Append(range);
+        // the facets (a page with counts is not the page without them); their order is the answer's, so it stays
+        foreach (var facet in plan.Facets)
+            Part(query, "g", facet.Name);
         Part(query, "a", plan.HasCursor ? plan.Query.After : null);
         query.Append(CultureInfo.InvariantCulture, $"o{plan.Offset};l{plan.Limit};c{(plan.Query.Count ? 1 : 0)}");
         return new PageKey(plan.Query.Tenant, NameOf<TRow>(), VersionOf<TRow>(), query.ToString());

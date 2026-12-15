@@ -1,1 +1,43 @@
 #nullable enable
+Tarol.Queries.Facet
+Tarol.Queries.Facet.<Clone>$() -> Tarol.Queries.Facet!
+Tarol.Queries.Facet.Capped.get -> bool
+Tarol.Queries.Facet.Capped.init -> void
+Tarol.Queries.Facet.Column.get -> string!
+Tarol.Queries.Facet.Column.init -> void
+Tarol.Queries.Facet.Deconstruct(out string! Column, out System.Collections.Generic.IReadOnlyList<Tarol.Queries.FacetCount>! Values, out bool Capped) -> void
+Tarol.Queries.Facet.Equals(Tarol.Queries.Facet? other) -> bool
+Tarol.Queries.Facet.Facet(string! Column, System.Collections.Generic.IReadOnlyList<Tarol.Queries.FacetCount>! Values, bool Capped) -> void
+Tarol.Queries.Facet.Values.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.FacetCount>!
+Tarol.Queries.Facet.Values.init -> void
+Tarol.Queries.FacetCount
+Tarol.Queries.FacetCount.Count.get -> long
+Tarol.Queries.FacetCount.Count.init -> void
+Tarol.Queries.FacetCount.Deconstruct(out object? Value, out long Count) -> void
+Tarol.Queries.FacetCount.Equals(Tarol.Queries.FacetCount other) -> bool
+Tarol.Queries.FacetCount.FacetCount() -> void
+Tarol.Queries.FacetCount.FacetCount(object? Value, long Count) -> void
+Tarol.Queries.FacetCount.Value.get -> object?
+Tarol.Queries.FacetCount.Value.init -> void
+Tarol.Queries.ListQuery.Facets.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Tarol.Queries.ListQuery.Facets.init -> void
+Tarol.Queries.ListQueryPlan<TRow>.CountFacets(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.Versioned<TRow!>!>! matching) -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.Facet!>!
+Tarol.Queries.ListQueryPlan<TRow>.Facets.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.ProjectionColumn<TRow!>!>!
+Tarol.Queries.ListQueryPlan<TRow>.ToPage(System.Collections.Generic.IReadOnlyList<Tarol.Queries.Versioned<TRow!>!>! fetched, Tarol.Persistence.GlobalPosition position, long? total, System.Collections.Generic.IReadOnlyList<Tarol.Queries.Facet!>? facets) -> Tarol.Queries.Page<TRow!>!
+Tarol.Queries.Page<T>.Facets.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.Facet!>?
+Tarol.Queries.Page<T>.Facets.init -> void
+const Tarol.Queries.ListQuery.MaxFacetValues = 500 -> int
+const Tarol.Queries.ListQuery.MaxFacets = 8 -> int
+override Tarol.Queries.Facet.Equals(object? obj) -> bool
+override Tarol.Queries.Facet.GetHashCode() -> int
+override Tarol.Queries.Facet.ToString() -> string!
+~override Tarol.Queries.FacetCount.Equals(object obj) -> bool
+override Tarol.Queries.FacetCount.GetHashCode() -> int
+~override Tarol.Queries.FacetCount.ToString() -> string
+static Tarol.Queries.Cursor.ETag(System.Collections.Generic.IEnumerable<(System.Guid Id, long Version)>! rows, string? next, long? total, System.Collections.Generic.IReadOnlyList<(Tarol.Queries.Facet! Facet, Tarol.Queries.ColumnType Type)>? facets) -> string!
+static Tarol.Queries.Facet.Of(string! column, Tarol.Queries.ColumnType type, System.Collections.Generic.IEnumerable<Tarol.Queries.FacetCount>! counts) -> Tarol.Queries.Facet!
+static Tarol.Queries.Facet.operator !=(Tarol.Queries.Facet? left, Tarol.Queries.Facet? right) -> bool
+static Tarol.Queries.Facet.operator ==(Tarol.Queries.Facet? left, Tarol.Queries.Facet? right) -> bool
+static Tarol.Queries.FacetCount.operator !=(Tarol.Queries.FacetCount left, Tarol.Queries.FacetCount right) -> bool
+static Tarol.Queries.FacetCount.operator ==(Tarol.Queries.FacetCount left, Tarol.Queries.FacetCount right) -> bool
+static Tarol.Queries.ListQueryPlan<TRow>.IsFacet(Tarol.Queries.ProjectionColumn<TRow!>! column) -> bool
