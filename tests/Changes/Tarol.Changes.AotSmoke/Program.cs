@@ -62,5 +62,16 @@ Check("job runs as the system with the occurrence key", ran.IsSuccess && nightly
                                                        && nightlyOpened.Event.Event is Order.Opened { Number: "nightly-20261116" });
 Check("job occurrence replays", (await GeneratedJobs.Set.Run(test.Pipeline, nightly, test.Clock)).TryGetValue(out ChangeOutcome rerun) && rerun.Replayed);
 
+// N-40: a seed file through the runner, the commands read with the source-generated JSON type info
+var seed = new SeedRunner("Shop", [
+    new SeedCommand<OpenOrder>("OpenOrder", "Order", SmokeJson.Default.OpenOrder, static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+        { Members = ["Number"], Required = ["Number"], Title = "Number" },
+    new SeedCommand<CloseOrder>("CloseOrder", "Order", SmokeJson.Default.CloseOrder, static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+        { Members = ["Order"], Required = ["Order"], References = [new("Order", "Order")] },
+]);
+var seedFile = new MemoryStream("""{ "steps": [{ "OpenOrder": { "Number": "S-1" }, "as": "first" }, { "CloseOrder": { "Order": "first" } }] }"""u8.ToArray());
+var seeded = await seed.Run(test.Pipeline, test.Context(Actor.System("Seed")), seedFile, CancellationToken.None);
+Check("seed runs steps by name", seeded == 2 && test.Store.Recorded[^1].Event.Event is Order.WasClosed && test.Store.Recorded[^1].Context.Actor.Id == "Seed");
+
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
 return failures == 0 ? 0 : 1;

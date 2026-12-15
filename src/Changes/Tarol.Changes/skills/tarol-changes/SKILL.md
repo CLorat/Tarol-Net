@@ -3,7 +3,7 @@ name: tarol-changes
 description: >-
   Use when writing a Tarol change (the input record an actor sends to change an aggregate) or running one: IChange<T>,
   ICreation<T>, ILoads<T>, IReads<T, TReader, TData>, [Read], [Reads<T>], ChangeContext (Operation, Now, Read<T>, TryRead, Confirmed), ChangePipeline.Run,
-  ChangeOptions, ChangeOutcome, IChangeAuthorization, Error.ConfirmationRequired, the conflict of a taken [Unique] key, ChangeTest and ChangeTestOptions, and fixing
+  ChangeOptions, ChangeOutcome, IChangeAuthorization, SeedRunner and SeedCommand<T>, Error.ConfirmationRequired, the conflict of a taken [Unique] key, ChangeTest and ChangeTestOptions, and fixing
   TCHG001-TCHG005 and TCHG013. Reactions and scheduled changes are skill tarol-reactions. Do not decompile or web-search, do not
   hand-write a load/commit handler or IHasReads, do not call Raise from a change, do not retry inside Execute.
 ---
@@ -107,6 +107,14 @@ var result = await pipeline.Run(new SettleAuction(id), OperationContext.Start(Ac
 | a second change to store a failed attempt, then refuse | `Raise(…)` then `return Result.Rejected(Error.Conflict("X.WrongAnswer"));`: the events commit, the caller gets the refusal, a replay under the key gets it again (TN-46) |
 | `if (await reader.Find<Shelf>("name", Name, …) is { IsSome: true }) return Error.Conflict(…)` in an `ILoads` or a projection query before a creation | a race: two requests both see the name free; declare `[Unique]` and let the commit refuse |
 | a warning with an input flag (`bool ConfirmQuota`) and the data in `detail` | `if (!context.Confirmed("Absence.QuotaExceeded")) return Error.ConfirmationRequired("Absence.QuotaExceeded", args);` — the client resends with `Tarol-Confirm: Absence.QuotaExceeded` |
+
+## Seeds (N-40)
+
+`new SeedRunner("Shop", [new SeedCommand<OpenOrder>("OpenOrder", "Order", json.OpenOrder, static (p, c, x, t) => p.Run(c, x,
+cancellationToken: t)) { Members = ["number"], Required = ["number"], Title = "number" }, …])` runs a file of steps
+(`{ "steps": [{ "OpenOrder": { … }, "as": "first" }] }`) as `System("Seed")`; `References = [new("order", "Order")]` turns a
+step's name for an earlier item into its id. `RunIfEmpty(services, path, tenant, ct)` seeds a store with no event only
+(`TarolStore.IsEmpty`, also before the host starts). Tarol-Language's `seed` generates the list; refusals name the step.
 
 ## Operations
 
