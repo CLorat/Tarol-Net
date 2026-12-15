@@ -136,6 +136,19 @@ public sealed partial record HouseStatsRow(Guid Id, string Name, Guid? Within)
     public static HouseStatsRow When(House.Founded e, RecordedEvent r) => new(r.StreamId, e.Name, e.Within);
 }
 
+/// <summary>§29: the listings of the house a house lies inside, matched by this row's own column (On), and the largest size of the houses inside it, a max over their rollup.</summary>
+[Projection("house-groups")]
+public sealed partial record HouseGroupRow(Guid Id, string Name, Guid? Within)
+{
+    [Count<ListingRow>(nameof(ListingRow.House), On = nameof(Within))]
+    public int ParentListings { get; init; }
+
+    [Max<HouseStatsRow>(nameof(HouseStatsRow.Within), nameof(HouseStatsRow.Largest))]
+    public LotSize? LargestInside { get; init; }
+
+    public static HouseGroupRow When(House.Founded e, RecordedEvent r) => new(r.StreamId, e.Name, e.Within);
+}
+
 [JsonSerializable(typeof(Auction.Opened))]
 [JsonSerializable(typeof(Auction.BidPlaced))]
 [JsonSerializable(typeof(Auction.WasClosed))]
@@ -146,4 +159,5 @@ public sealed partial record HouseStatsRow(Guid Id, string Name, Guid? Within)
 [JsonSerializable(typeof(HouseRow))]
 [JsonSerializable(typeof(ListingRow))]
 [JsonSerializable(typeof(HouseStatsRow))]
+[JsonSerializable(typeof(HouseGroupRow))]
 internal sealed partial class SmokeJson : JsonSerializerContext;

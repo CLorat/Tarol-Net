@@ -107,6 +107,15 @@ Check("the largest enum within the houses inside a house ([Max] Within)",
     stats.Row(christies.Id.Value) is { Largest: null, LargestWithin: LotSize.Large } && stats.Row(sothebys.Id.Value) is { LargestWithin: LotSize.Large }
     && stats.Row(annex.Id.Value) is { Largest: LotSize.Large });
 
+// §29: a count matched by the row's own column (the parent's listings), and a max over the houses' own rollup
+var groups = ProjectionTest<HouseGroupRow>.Create();
+var phillips = House.Found("Phillips", start);
+var wing = House.Found("Phillips Wing", start, phillips.Id.Value);
+groups.Given(phillips).Given(wing).Given(Listing.List("Desk", phillips.Id.Value, start)).Given(Listing.List("Wardrobe", wing.Id.Value, start));
+await groups.CatchUp();
+Check("a count matched by the row's own column, and a max over a rollup ([Count] On, [Max] over [Max])",
+    groups.Row(wing.Id.Value) is { ParentListings: 1, LargestInside: null } && groups.Row(phillips.Id.Value) is { ParentListings: 0, LargestInside: LotSize.Large });
+
 // the hosted service with DI, read-your-writes through IProjectionPositions
 var json = new JsonSerializerOptions { TypeInfoResolver = SmokeJson.Default };
 var services = new ServiceCollection();

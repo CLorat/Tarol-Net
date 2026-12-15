@@ -148,6 +148,17 @@ else
         var whole = await stats.Find(new RowKey(Guid.Empty, dorotheum.Id.Value), default);
         Check("the largest enum within the houses inside a house, walked in SQL ([Max] Within)",
             whole?.Row is { Largest: LotSize.Small, LargestWithin: LotSize.Large });
+
+        // §29: a count matched by the row's own column, and a max over the houses' rollup, kept in step through the chain
+        var groups = readModels.Store<HouseGroupRow>();
+        await new ProjectionHost<HouseGroupRow>(store, groups).CatchUp(default);
+        var wardrobe = Listing.List("Wardrobe", kinsky.Id.Value, start);
+        _ = await store.Append(wardrobe, 0, context, Option.None, default);
+        await new ProjectionHost<ListingRow>(store, readModels.Store<ListingRow>()).CatchUp(default);
+        var group = await groups.Find(new RowKey(Guid.Empty, dorotheum.Id.Value), default);
+        var inner = await groups.Find(new RowKey(Guid.Empty, kinsky.Id.Value), default);
+        Check("a count matched by the row's own column, and a max over a rollup, in SQL ([Count] On, [Max] over [Max])",
+            group?.Row is { ParentListings: 0, LargestInside: LotSize.Large } && inner?.Row is { ParentListings: 2 });
     }
     finally
     {
