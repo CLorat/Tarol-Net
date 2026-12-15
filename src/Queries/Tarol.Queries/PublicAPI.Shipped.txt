@@ -6,8 +6,14 @@ Tarol.Queries.AtMostAttribute
 Tarol.Queries.AtMostAttribute.AtMostAttribute(string! member) -> void
 Tarol.Queries.AtMostAttribute.Member.get -> string!
 Tarol.Queries.CollectAttribute<TFrom>
+Tarol.Queries.CollectAttribute<TFrom>.AndOn.get -> string?
+Tarol.Queries.CollectAttribute<TFrom>.AndOn.set -> void
+Tarol.Queries.CollectAttribute<TFrom>.AndReference.get -> string?
+Tarol.Queries.CollectAttribute<TFrom>.AndReference.set -> void
 Tarol.Queries.CollectAttribute<TFrom>.CollectAttribute(string! reference, string! member) -> void
 Tarol.Queries.CollectAttribute<TFrom>.Member.get -> string!
+Tarol.Queries.CollectAttribute<TFrom>.On.get -> string?
+Tarol.Queries.CollectAttribute<TFrom>.On.set -> void
 Tarol.Queries.CollectAttribute<TFrom>.Reference.get -> string!
 Tarol.Queries.CollectAttribute<TFrom>.Where.get -> string?
 Tarol.Queries.CollectAttribute<TFrom>.Where.set -> void
@@ -34,7 +40,13 @@ Tarol.Queries.ColumnType.TimestampTz = 8 -> Tarol.Queries.ColumnType
 Tarol.Queries.ColumnType.Uuid = 0 -> Tarol.Queries.ColumnType
 Tarol.Queries.ColumnValues
 Tarol.Queries.CountAttribute<TFrom>
+Tarol.Queries.CountAttribute<TFrom>.AndOn.get -> string?
+Tarol.Queries.CountAttribute<TFrom>.AndOn.set -> void
+Tarol.Queries.CountAttribute<TFrom>.AndReference.get -> string?
+Tarol.Queries.CountAttribute<TFrom>.AndReference.set -> void
 Tarol.Queries.CountAttribute<TFrom>.CountAttribute(string! reference) -> void
+Tarol.Queries.CountAttribute<TFrom>.On.get -> string?
+Tarol.Queries.CountAttribute<TFrom>.On.set -> void
 Tarol.Queries.CountAttribute<TFrom>.Reference.get -> string!
 Tarol.Queries.CountAttribute<TFrom>.Where.get -> string?
 Tarol.Queries.CountAttribute<TFrom>.Where.set -> void
@@ -284,8 +296,14 @@ Tarol.Queries.ListScope.Filters.get -> System.Collections.Generic.IReadOnlyList<
 Tarol.Queries.ListScope.IsAll.get -> bool
 Tarol.Queries.ListScope.Sets.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.SetFilter!>!
 Tarol.Queries.MaxAttribute<TFrom>
+Tarol.Queries.MaxAttribute<TFrom>.AndOn.get -> string?
+Tarol.Queries.MaxAttribute<TFrom>.AndOn.set -> void
+Tarol.Queries.MaxAttribute<TFrom>.AndReference.get -> string?
+Tarol.Queries.MaxAttribute<TFrom>.AndReference.set -> void
 Tarol.Queries.MaxAttribute<TFrom>.MaxAttribute(string! reference, string! member) -> void
 Tarol.Queries.MaxAttribute<TFrom>.Member.get -> string!
+Tarol.Queries.MaxAttribute<TFrom>.On.get -> string?
+Tarol.Queries.MaxAttribute<TFrom>.On.set -> void
 Tarol.Queries.MaxAttribute<TFrom>.Reference.get -> string!
 Tarol.Queries.MaxAttribute<TFrom>.Where.get -> string?
 Tarol.Queries.MaxAttribute<TFrom>.Where.set -> void
@@ -294,8 +312,14 @@ Tarol.Queries.MaxAttribute<TFrom>.Within.set -> void
 Tarol.Queries.MaxAttribute<TFrom>.WithinWhere.get -> string?
 Tarol.Queries.MaxAttribute<TFrom>.WithinWhere.set -> void
 Tarol.Queries.MinAttribute<TFrom>
+Tarol.Queries.MinAttribute<TFrom>.AndOn.get -> string?
+Tarol.Queries.MinAttribute<TFrom>.AndOn.set -> void
+Tarol.Queries.MinAttribute<TFrom>.AndReference.get -> string?
+Tarol.Queries.MinAttribute<TFrom>.AndReference.set -> void
 Tarol.Queries.MinAttribute<TFrom>.Member.get -> string!
 Tarol.Queries.MinAttribute<TFrom>.MinAttribute(string! reference, string! member) -> void
+Tarol.Queries.MinAttribute<TFrom>.On.get -> string?
+Tarol.Queries.MinAttribute<TFrom>.On.set -> void
 Tarol.Queries.MinAttribute<TFrom>.Reference.get -> string!
 Tarol.Queries.MinAttribute<TFrom>.Where.get -> string?
 Tarol.Queries.MinAttribute<TFrom>.Where.set -> void
@@ -451,11 +475,22 @@ Tarol.Queries.ProjectionPositions.PollInterval.init -> void
 Tarol.Queries.ProjectionPositions.ProjectionPositions(Tarol.Queries.IReadModels! readModels, System.Collections.Generic.IEnumerable<Tarol.Queries.ProjectionHost!>? hosts = null, System.TimeProvider? time = null) -> void
 Tarol.Queries.ProjectionPositions.WaitFor<TRow>(Tarol.Persistence.GlobalPosition position, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 Tarol.Queries.ProjectionRollup<TRow, TFrom>
+Tarol.Queries.ProjectionRollup<TRow, TFrom>.ReferenceKey.get -> System.Func<TFrom!, System.Guid>?
+Tarol.Queries.ProjectionRollup<TRow, TFrom>.ReferenceKey.init -> void
 Tarol.Queries.ProjectionRollup<TRow>
+Tarol.Queries.ProjectionRollup<TRow>.AndOn.get -> string?
+Tarol.Queries.ProjectionRollup<TRow>.AndOn.init -> void
+Tarol.Queries.ProjectionRollup<TRow>.AndOnColumn.get -> Tarol.Queries.ProjectionColumn<TRow!>?
+Tarol.Queries.ProjectionRollup<TRow>.AndReference.get -> string?
+Tarol.Queries.ProjectionRollup<TRow>.AndReference.init -> void
 Tarol.Queries.ProjectionRollup<TRow>.Column.get -> Tarol.Queries.ProjectionColumn<TRow!>!
 Tarol.Queries.ProjectionRollup<TRow>.Kind.get -> Tarol.Queries.RollupKind
+Tarol.Queries.ProjectionRollup<TRow>.Matched.get -> bool
 Tarol.Queries.ProjectionRollup<TRow>.Member.get -> string!
 Tarol.Queries.ProjectionRollup<TRow>.Of.get -> string?
+Tarol.Queries.ProjectionRollup<TRow>.On.get -> string?
+Tarol.Queries.ProjectionRollup<TRow>.On.init -> void
+Tarol.Queries.ProjectionRollup<TRow>.OnColumn.get -> Tarol.Queries.ProjectionColumn<TRow!>?
 Tarol.Queries.ProjectionRollup<TRow>.Reference.get -> string!
 Tarol.Queries.ProjectionRollup<TRow>.Where.get -> string?
 Tarol.Queries.ProjectionRollup<TRow>.Within.get -> string?
@@ -602,12 +637,15 @@ abstract Tarol.Queries.ProjectionCopy<TRow>.ReferenceOf(TRow! row) -> System.Gui
 abstract Tarol.Queries.ProjectionHost.LoadCheckpoint(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ProjectionCheckpoint>
 abstract Tarol.Queries.ProjectionHost.Prepare(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 abstract Tarol.Queries.ProjectionHost.Write(System.Collections.Generic.IReadOnlyList<Tarol.Persistence.PositionedEvent!>! events, Tarol.Persistence.GlobalPosition from, Tarol.Persistence.GlobalPosition through, Tarol.Queries.ProjectionState state, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<(bool Written, int Rows)>
+abstract Tarol.Queries.ProjectionRollup<TRow>.AndReferenceColumn.get -> string?
+abstract Tarol.Queries.ProjectionRollup<TRow>.AndReferenceIsArray.get -> bool
 abstract Tarol.Queries.ProjectionRollup<TRow>.Apply(Tarol.Queries.RowKey key, TRow! row, Tarol.Queries.RollupValues! values) -> TRow!
 abstract Tarol.Queries.ProjectionRollup<TRow>.FromName.get -> string!
 abstract Tarol.Queries.ProjectionRollup<TRow>.FromVersion.get -> int
 abstract Tarol.Queries.ProjectionRollup<TRow>.OfColumn.get -> string?
 abstract Tarol.Queries.ProjectionRollup<TRow>.OfIsArray.get -> bool
 abstract Tarol.Queries.ProjectionRollup<TRow>.PrepareFrom(Tarol.Queries.IReadModels! models, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+abstract Tarol.Queries.ProjectionRollup<TRow>.ReadsRollup.get -> bool
 abstract Tarol.Queries.ProjectionRollup<TRow>.ReferenceColumn.get -> string!
 abstract Tarol.Queries.ProjectionRollup<TRow>.ReferenceIsArray.get -> bool
 abstract Tarol.Queries.ProjectionRollup<TRow>.WhereColumn.get -> string?
@@ -685,11 +723,14 @@ override Tarol.Queries.ProjectionMin<TRow, TFrom, TValue>.Apply(Tarol.Queries.Ro
 override Tarol.Queries.ProjectionModule.Equals(object? obj) -> bool
 override Tarol.Queries.ProjectionModule.GetHashCode() -> int
 override Tarol.Queries.ProjectionModule.ToString() -> string!
+override Tarol.Queries.ProjectionRollup<TRow, TFrom>.AndReferenceColumn.get -> string?
+override Tarol.Queries.ProjectionRollup<TRow, TFrom>.AndReferenceIsArray.get -> bool
 override Tarol.Queries.ProjectionRollup<TRow, TFrom>.FromName.get -> string!
 override Tarol.Queries.ProjectionRollup<TRow, TFrom>.FromVersion.get -> int
 override Tarol.Queries.ProjectionRollup<TRow, TFrom>.OfColumn.get -> string?
 override Tarol.Queries.ProjectionRollup<TRow, TFrom>.OfIsArray.get -> bool
 override Tarol.Queries.ProjectionRollup<TRow, TFrom>.PrepareFrom(Tarol.Queries.IReadModels! models, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+override Tarol.Queries.ProjectionRollup<TRow, TFrom>.ReadsRollup.get -> bool
 override Tarol.Queries.ProjectionRollup<TRow, TFrom>.ReferenceColumn.get -> string!
 override Tarol.Queries.ProjectionRollup<TRow, TFrom>.ReferenceIsArray.get -> bool
 override Tarol.Queries.ProjectionRollup<TRow, TFrom>.WhereColumn.get -> string?
@@ -807,3 +848,4 @@ static Tarol.Queries.SetFilter.operator !=(Tarol.Queries.SetFilter? left, Tarol.
 static Tarol.Queries.SetFilter.operator ==(Tarol.Queries.SetFilter? left, Tarol.Queries.SetFilter? right) -> bool
 static Tarol.Queries.Versioned<TRow>.operator !=(Tarol.Queries.Versioned<TRow>? left, Tarol.Queries.Versioned<TRow>? right) -> bool
 static Tarol.Queries.Versioned<TRow>.operator ==(Tarol.Queries.Versioned<TRow>? left, Tarol.Queries.Versioned<TRow>? right) -> bool
+virtual Tarol.Queries.RollupDependent<TFrom>.MatchedBy.get -> string?

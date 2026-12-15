@@ -6,19 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-* `TarolStore.IsEmpty(services, ct)` and `TarolStore.Prepare(services, ct)` with `StorePreparation` (Tarol.Persistence):
-  whether the store holds no event yet, also before the host starts. `UseNpgsqlStore` registers its `EnsureSchema` as a
-  preparation, so a seed on a new PostgreSQL database no longer fails with `42P01: relation "tarol.events" does not exist`
-  (Tarol-Language N-40, Tarol Atlas 54; [persistence.md](docs/migration/persistence.md) §32).
-* `AuditRegistry.AddModule(module)` audits every aggregate a module registers (the generated `GeneratedModule.Module`), and
-  `AuditRegistry.Remove<T>()` leaves one out (Tarol Atlas 57; [audit.md](docs/migration/audit.md)).
-* Rollups matched by the row's own columns and rollups over rollups (Tarol Atlas 55; [queries.md](docs/migration/queries.md)
-  §29): `On`, `AndReference` and `AndOn` on `[Count]`, `[Collect]`, `[Max]` and `[Min]`; `Reference = "Id"` with `On`; a
-  reference, member or second reference may be a rollup of the referencing row, kept in step down the chain, and a cycle is
-  refused when registered. TQRY008 checks the new members.
-
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
@@ -72,6 +59,24 @@ Tarol-Language's `max`/`min` columns (D-59; upgrade: additive, no schema change)
 `0.1.0-preview.27` adds a max or min within a hierarchy (`Within`, `WithinWhere`) and a list's facet counts
 (`?facets=`) for Tarol Atlas, Tarol-Language's `within` and `figures` (D-63, N-42; upgrade: additive, an index on `(tenant, parent)`
 for a table with a rollup within a hierarchy).
+`0.1.0-preview.28` asks the store whether it is empty before the host starts, audits every aggregate of a module, and matches
+a rollup by the row's own columns or rolls up over a rollup, for Tarol Atlas and Tarol-Language's seed and `on` (N-40, D-64;
+upgrade: additive, an index on `(tenant, <on>)` for a table with a matched rollup).
+
+### In 0.1.0-preview.28: the store before the host starts, every aggregate audited, matched rollups (Tarol Atlas 54, 55, 57)
+
+#### Added
+
+* `TarolStore.IsEmpty(services, ct)` and `TarolStore.Prepare(services, ct)` with `StorePreparation` (Tarol.Persistence):
+  whether the store holds no event yet, also before the host starts. `UseNpgsqlStore` registers its `EnsureSchema` as a
+  preparation, so a seed on a new PostgreSQL database no longer fails with `42P01: relation "tarol.events" does not exist`
+  (Tarol-Language N-40, Tarol Atlas 54; [persistence.md](docs/migration/persistence.md) §32).
+* `AuditRegistry.AddModule(module)` audits every aggregate a module registers (the generated `GeneratedModule.Module`), and
+  `AuditRegistry.Remove<T>()` leaves one out (Tarol Atlas 57; [audit.md](docs/migration/audit.md)).
+* Rollups matched by the row's own columns and rollups over rollups (Tarol Atlas 55; [queries.md](docs/migration/queries.md)
+  §29): `On`, `AndReference` and `AndOn` on `[Count]`, `[Collect]`, `[Max]` and `[Min]`; `Reference = "Id"` with `On`; a
+  reference, member or second reference may be a rollup of the referencing row, kept in step down the chain, and a cycle is
+  refused when registered. TQRY008 checks the new members.
 
 ### In 0.1.0-preview.27: rollups within a hierarchy, facet counts (Tarol Atlas 45, 47)
 
