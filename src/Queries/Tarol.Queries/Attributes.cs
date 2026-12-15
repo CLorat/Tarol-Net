@@ -122,6 +122,23 @@ public sealed class CountAttribute<TFrom>(string reference) : Attribute
     /// it is <see langword="true"/> count. <see langword="null"/> (the default): every referencing row counts.
     /// </summary>
     public string? Where { get; set; }
+
+    /// <summary>
+    /// A <see cref="System.Guid"/> or <see cref="System.Guid"/>? column of <b>this</b> row that the reference is matched to instead of
+    /// this row's id (<c>nameof(SpaceRow.Type)</c>, queries.md §29): a referencing row counts for every row whose column holds the id
+    /// its reference holds. <see langword="null"/> (the default): the reference holds this row's id.
+    /// </summary>
+    public string? On { get; set; }
+
+    /// <summary>
+    /// A second reference of the referencing row (a <see cref="System.Guid"/>, <see cref="System.Guid"/>? or a list of them,
+    /// <c>nameof(SpaceTypeNeedRow.Sites)</c>, §29), matched to <see cref="AndOn"/>: a referencing row counts for a row only where both
+    /// match. Set both or neither.
+    /// </summary>
+    public string? AndReference { get; set; }
+
+    /// <summary>With <see cref="AndReference"/>: the <see cref="System.Guid"/> or <see cref="System.Guid"/>? column of <b>this</b> row it is matched to (<c>nameof(SpaceRow.Site)</c>).</summary>
+    public string? AndOn { get; set; }
 }
 
 /// <summary>
@@ -153,6 +170,23 @@ public sealed class CollectAttribute<TFrom>(string reference, string member) : A
 
     /// <summary>A non-nullable <see cref="bool"/> column of the referencing row: only the rows where it is <see langword="true"/> are collected.</summary>
     public string? Where { get; set; }
+
+    /// <summary>
+    /// A <see cref="System.Guid"/> or <see cref="System.Guid"/>? column of <b>this</b> row that the reference is matched to instead of
+    /// this row's id (<c>nameof(SpaceRow.Type)</c>, queries.md §29): a referencing row counts for every row whose column holds the id
+    /// its reference holds. <see langword="null"/> (the default): the reference holds this row's id.
+    /// </summary>
+    public string? On { get; set; }
+
+    /// <summary>
+    /// A second reference of the referencing row (a <see cref="System.Guid"/>, <see cref="System.Guid"/>? or a list of them,
+    /// <c>nameof(SpaceTypeNeedRow.Sites)</c>, §29), matched to <see cref="AndOn"/>: a referencing row counts for a row only where both
+    /// match. Set both or neither.
+    /// </summary>
+    public string? AndReference { get; set; }
+
+    /// <summary>With <see cref="AndReference"/>: the <see cref="System.Guid"/> or <see cref="System.Guid"/>? column of <b>this</b> row it is matched to (<c>nameof(SpaceRow.Site)</c>).</summary>
+    public string? AndOn { get; set; }
 }
 
 /// <summary>
@@ -187,6 +221,23 @@ public sealed class MaxAttribute<TFrom>(string reference, string member) : Attri
 
     /// <summary>A non-nullable <see cref="bool"/> column of the referencing row: only the rows where it is <see langword="true"/> take part.</summary>
     public string? Where { get; set; }
+
+    /// <summary>
+    /// A <see cref="System.Guid"/> or <see cref="System.Guid"/>? column of <b>this</b> row that the reference is matched to instead of
+    /// this row's id (<c>nameof(SpaceRow.Type)</c>, queries.md §29): a referencing row counts for every row whose column holds the id
+    /// its reference holds. <see langword="null"/> (the default): the reference holds this row's id.
+    /// </summary>
+    public string? On { get; set; }
+
+    /// <summary>
+    /// A second reference of the referencing row (a <see cref="System.Guid"/>, <see cref="System.Guid"/>? or a list of them,
+    /// <c>nameof(SpaceTypeNeedRow.Sites)</c>, §29), matched to <see cref="AndOn"/>: a referencing row counts for a row only where both
+    /// match. Set both or neither.
+    /// </summary>
+    public string? AndReference { get; set; }
+
+    /// <summary>With <see cref="AndReference"/>: the <see cref="System.Guid"/> or <see cref="System.Guid"/>? column of <b>this</b> row it is matched to (<c>nameof(SpaceRow.Site)</c>).</summary>
+    public string? AndOn { get; set; }
 
     /// <summary>
     /// A <see cref="System.Guid"/> or <see cref="System.Guid"/>? column of <b>this</b> row naming the row it lies inside
@@ -228,6 +279,23 @@ public sealed class MinAttribute<TFrom>(string reference, string member) : Attri
 
     /// <summary>A non-nullable <see cref="bool"/> column of the referencing row: only the rows where it is <see langword="true"/> take part.</summary>
     public string? Where { get; set; }
+
+    /// <summary>
+    /// A <see cref="System.Guid"/> or <see cref="System.Guid"/>? column of <b>this</b> row that the reference is matched to instead of
+    /// this row's id (<c>nameof(SpaceRow.Type)</c>, queries.md §29): a referencing row counts for every row whose column holds the id
+    /// its reference holds. <see langword="null"/> (the default): the reference holds this row's id.
+    /// </summary>
+    public string? On { get; set; }
+
+    /// <summary>
+    /// A second reference of the referencing row (a <see cref="System.Guid"/>, <see cref="System.Guid"/>? or a list of them,
+    /// <c>nameof(SpaceTypeNeedRow.Sites)</c>, §29), matched to <see cref="AndOn"/>: a referencing row counts for a row only where both
+    /// match. Set both or neither.
+    /// </summary>
+    public string? AndReference { get; set; }
+
+    /// <summary>With <see cref="AndReference"/>: the <see cref="System.Guid"/> or <see cref="System.Guid"/>? column of <b>this</b> row it is matched to (<c>nameof(SpaceRow.Site)</c>).</summary>
+    public string? AndOn { get; set; }
 
     /// <summary>
     /// A <see cref="System.Guid"/> or <see cref="System.Guid"/>? column of <b>this</b> row naming the row it lies inside

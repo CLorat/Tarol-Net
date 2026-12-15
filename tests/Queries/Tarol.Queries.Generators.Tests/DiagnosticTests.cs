@@ -253,7 +253,7 @@ public sealed class DiagnosticTests
     [InlineData("[Count<Row>(nameof(Row.Id))] public int Orders { get; init; }", "a row cannot roll up its own projection's rows")]
     // the reference member is not a reference column
     [InlineData("[Count<OrderRow>(nameof(OrderRow.Code))] public int Orders { get; init; }", "OrderRow.Code is no reference column")]
-    [InlineData("[Count<OrderRow>(nameof(OrderRow.Id))] public int Orders { get; init; }", "OrderRow.Id is no reference column")]
+    [InlineData("[Count<OrderRow>(nameof(OrderRow.Id))] public int Orders { get; init; }", "OrderRow.Id is the referencing row's own id; it matches a column of Row named by On")]
     [InlineData("[Count<OrderRow>(\"Missing\")] public int Orders { get; init; }", "'Missing' is no public member of OrderRow")]
     // the filter member is not a bool column
     [InlineData("[Count<OrderRow>(nameof(OrderRow.Customer), Where = nameof(OrderRow.Code))] public int Orders { get; init; }", "the filter OrderRow.Code is no bool column")]
@@ -269,7 +269,6 @@ public sealed class DiagnosticTests
     [InlineData("[Count<OrderRow>(nameof(OrderRow.Customer))] public int Orders { get; }", "needs a public init or set accessor")]
     [InlineData("[Count<OrderRow>(nameof(OrderRow.Customer))] [Count<OrderRow>(nameof(OrderRow.Payer))] public int Orders { get; init; }", "a member holds one rollup")]
     // chains: a rollup over a rollup is refused
-    [InlineData("[Collect<OrderRow>(nameof(OrderRow.Customer), nameof(OrderRow.Counted))] public int[] Counts { get; init; } = [];", "OrderRow.Counted is itself a rollup")]
     public void TQRY008_a_rollup_the_store_cannot_keep(string member, string message)
         => Message(Rollup(member), "TQRY008").ShouldContain(message);
 
@@ -350,7 +349,6 @@ public sealed class DiagnosticTests
     // the source column
     [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours))] public decimal? Hours { get; init; }", "RatingRow.Hours is int; a max of decimal reads a scalar column of decimal or decimal?")]
     [InlineData("[Min<RatingRow>(nameof(RatingRow.Target), \"Missing\")] public int? Hours { get; init; }", "'Missing' is no public member of RatingRow")]
-    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Counted))] public int? Counted { get; init; }", "RatingRow.Counted is itself a rollup")]
     [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Where = nameof(RatingRow.Hours))] public int? Hours { get; init; }", "the filter RatingRow.Hours is no bool column")]
     [InlineData("[Max<RatingRow>(nameof(RatingRow.Code), nameof(RatingRow.Hours))] public int? Hours { get; init; }", "RatingRow.Code is no reference column")]
     public void TQRY008_a_max_or_min_the_store_cannot_keep(string member, string message)
@@ -385,6 +383,29 @@ public sealed class DiagnosticTests
     [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Within = nameof(Parent), WithinWhere = \"Missing\")] public int? Hours { get; init; }", "WithinWhere = Missing is no bool column")]
     [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), Within = nameof(Parent), WithinWhere = nameof(RatingOpen))] public int? Hours { get; init; }", "WithinWhere = RatingOpen is a rollup or a copy")]
     public void TQRY008_a_hierarchy_the_store_cannot_follow(string member, string message)
+        => Message(Hierarchy(member), "TQRY008").ShouldContain(message);
+
+    // Tarol Atlas 55 (§29): matched by the row's own columns, a second reference, the referencing row's own id, a rollup over a rollup
+    [Fact]
+    public void A_rollup_matched_by_the_rows_columns_or_over_a_rollup_has_no_diagnostics()
+        => Diagnose(Hierarchy("""
+            [Max<RatingRow>(nameof(RatingRow.Other), nameof(RatingRow.Hours), On = nameof(Owner), AndReference = nameof(RatingRow.Target), AndOn = nameof(Rating), Within = nameof(Parent))] public int? Hours { get; init; }
+            [Count<RatingRow>(nameof(RatingRow.Target), On = nameof(Parent))] public int Under { get; init; }
+            [Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Counted))] public int? Counted { get; init; }
+            [Collect<RatingRow>("Id", nameof(RatingRow.Other), On = nameof(Rating), Where = nameof(RatingRow.IsOpen))] public Guid[] Others { get; init; } = [];
+            """)).ShouldBeEmpty();
+
+    [Theory]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), On = nameof(Name))] public int? Hours { get; init; }", "On = Name is no id column")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), On = nameof(Parents))] public int? Hours { get; init; }", "On = Parents is no id column")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), On = \"Missing\")] public int? Hours { get; init; }", "On = Missing is no public member of Row")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), On = nameof(CopiedParent))] public int? Hours { get; init; }", "On = CopiedParent is a rollup or a copy")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), AndReference = nameof(RatingRow.Other))] public int? Hours { get; init; }", "AndReference = Other needs AndOn")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), AndOn = nameof(Rating))] public int? Hours { get; init; }", "AndOn = Rating needs AndReference")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), AndReference = nameof(RatingRow.Code), AndOn = nameof(Rating))] public int? Hours { get; init; }", "AndReference = Code is no reference column of RatingRow")]
+    [InlineData("[Max<RatingRow>(nameof(RatingRow.Target), nameof(RatingRow.Hours), AndReference = nameof(RatingRow.Other), AndOn = nameof(Lines))] public int? Hours { get; init; }", "AndOn = Lines is a rollup or a copy")]
+    [InlineData("[Count<RatingRow>(\"Id\")] public int Self { get; init; }", "RatingRow.Id is the referencing row's own id; it matches a column of Row named by On")]
+    public void TQRY008_a_match_the_store_cannot_keep(string member, string message)
         => Message(Hierarchy(member), "TQRY008").ShouldContain(message);
 
     [Fact]

@@ -65,7 +65,7 @@ internal static class Sources
         }
         """;
 
-    /// <summary>Rollups (Tarol Atlas 07, D-21): a count with a filter, a collection of ids over a list of ids, of a column, of an array column, a positional rollup; a max of an enum, a min of a date over a list reference, a max of a decimal and of a string; a max and a min within a hierarchy (§27).</summary>
+    /// <summary>Rollups (Tarol Atlas 07, D-21): a count with a filter, a collection of ids over a list of ids, of a column, of an array column, a positional rollup; a max of an enum, a min of a date over a list reference, a max of a decimal and of a string; a max and a min within a hierarchy (§27); a max matched by the row's columns with a second reference, a max over a rollup and a collection through the referencing row's own id (§29).</summary>
     public const string Rollups = """
         using System;
         using System.Collections.Generic;
@@ -107,6 +107,11 @@ internal static class Sources
             [Min<OrderRow>(nameof(OrderRow.Watchers), nameof(OrderRow.Due), Within = nameof(Parent))]
             public DateOnly? NextDueBelow { get; init; }
 
+            [Max<OrderRow>(nameof(OrderRow.Payer), nameof(OrderRow.Priority), On = nameof(Region), AndReference = nameof(OrderRow.Watchers), AndOn = nameof(Parent), Within = nameof(Parent))]
+            public Priority? HighestInRegion { get; init; }
+
+            public Guid Region { get; init; }
+
             public Guid? Parent { get; init; }
 
             public bool IsListed => Name.Length > 0;
@@ -115,6 +120,18 @@ internal static class Sources
         }
 
         public enum Priority { Low, Normal, Urgent }
+
+        [Projection("teams")]
+        public sealed partial record TeamRow(Guid Id, Guid Lead)
+        {
+            [Max<CustomerRow>(nameof(CustomerRow.Parent), nameof(CustomerRow.Highest))]
+            public Priority? Highest { get; init; }
+
+            [Collect<OrderRow>("Id", nameof(OrderRow.Watchers), On = nameof(Lead))]
+            public Guid[] Watched { get; init; } = [];
+
+            public static TeamRow When(Customer.Registered e, RecordedEvent r) => new(r.StreamId, Guid.Empty);
+        }
 
         [Projection("orders")]
         public sealed partial record OrderRow(Guid Id, Guid Customer, Guid? Payer, IReadOnlyList<Guid> Watchers, string? Code, int[] Tags, bool IsOpen,

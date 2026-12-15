@@ -32,6 +32,18 @@ internal sealed record RollupModel(string Member, string Kind, string From, stri
 
     /// <summary>See <see cref="Within"/>.</summary>
     public string? WithinWhere { get; init; }
+
+    /// <summary>§29: the column of this row the reference is matched to instead of its id.</summary>
+    public string? On { get; init; }
+
+    /// <summary>§29: the second reference of the referencing row.</summary>
+    public string? AndReference { get; init; }
+
+    /// <summary>§29: the column of this row the second reference is matched to.</summary>
+    public string? AndOn { get; init; }
+
+    /// <summary>§29: the reference is the referencing row's own Id (read by a generated <c>ReferenceKey</c>).</summary>
+    public bool ReferenceKey { get; init; }
 }
 
 /// <summary>What the source is emitted from: no locations, no symbols, no bodies.</summary>

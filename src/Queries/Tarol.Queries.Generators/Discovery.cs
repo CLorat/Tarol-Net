@@ -434,6 +434,9 @@ internal static class Discovery
         var where = attribute.NamedArguments.Where(static a => a.Key == "Where").Select(static a => a.Value.Value as string).FirstOrDefault();
         var within = attribute.NamedArguments.Where(static a => a.Key == "Within").Select(static a => a.Value.Value as string).FirstOrDefault();
         var withinWhere = attribute.NamedArguments.Where(static a => a.Key == "WithinWhere").Select(static a => a.Value.Value as string).FirstOrDefault();
+        var on = attribute.NamedArguments.Where(static a => a.Key == "On").Select(static a => a.Value.Value as string).FirstOrDefault();
+        var andReference = attribute.NamedArguments.Where(static a => a.Key == "AndReference").Select(static a => a.Value.Value as string).FirstOrDefault();
+        var andOn = attribute.NamedArguments.Where(static a => a.Key == "AndOn").Select(static a => a.Value.Value as string).FirstOrDefault();
         if (SymbolEqualityComparer.Default.Equals(from, row))
             return (null, "a row cannot roll up its own projection's rows");
         var projection = from.GetAttributes().FirstOrDefault(static a => a.AttributeClass?.ToDisplayString() == AttributeName);
@@ -471,15 +474,49 @@ internal static class Discovery
             element = e.ToDisplayString(Qualified);
         }
 
-        // the reference: a Guid, Guid? or list of Guid column of TFrom, written by its own events
+        // the reference: a Guid, Guid? or list of Guid column of TFrom (a copy, or a rollup of TFrom: §29); or with On its own Id
         var target = Readable(from, reference);
         if (target is null)
             return (null, $"'{reference}' is no public member of {from.Name}");
-        if (IsRollup(from, reference))
-            return (null, $"the reference {from.Name}.{reference} is itself a rollup; a rollup reads columns {from.Name}'s own events write");
-        var referenceType = ElementOf(target.Type) ?? Unwrap(target.Type);
-        if (referenceType.ToDisplayString() != "System.Guid" || Reserved.Contains(Snake(reference)) || Column(target.Type) is null)
-            return (null, $"{from.Name}.{reference} is no reference column: a Guid, Guid? or a list of Guid (Guid[], IReadOnlyList<Guid>) holding this row's id");
+        var referenceKey = reference == "Id" && Snake(reference) == "id";
+        if (referenceKey)
+        {
+            if (on is null)
+                return (null, $"the reference {from.Name}.Id is the referencing row's own id; it matches a column of {row.Name} named by On, never {row.Name}'s own id");
+            if (target.Type.ToDisplayString() != "System.Guid")
+                return (null, $"{from.Name}.Id is {target.Type.ToDisplayString()}; the reference Id reads a non-nullable Guid member holding the row's id");
+        }
+        else
+        {
+            var referenceType = ElementOf(target.Type) ?? Unwrap(target.Type);
+            if (referenceType.ToDisplayString() != "System.Guid" || Reserved.Contains(Snake(reference)) || Column(target.Type) is null)
+                return (null, $"{from.Name}.{reference} is no reference column: a Guid, Guid? or a list of Guid (Guid[], IReadOnlyList<Guid>) holding this row's id");
+        }
+
+        // §29: the second reference of TFrom (a copy or a rollup allowed) and the columns of this row both references are matched to
+        if ((andReference is null) != (andOn is null))
+            return (null, andReference is null ? $"AndOn = {andOn} needs AndReference: name the second reference of {from.Name}" : $"AndReference = {andReference} needs AndOn: name the column of {row.Name} it holds");
+        if (andReference is not null)
+        {
+            var second = Readable(from, andReference);
+            if (second is null)
+                return (null, $"'{andReference}' is no public member of {from.Name}");
+            var secondType = ElementOf(second.Type) ?? Unwrap(second.Type);
+            if (secondType.ToDisplayString() != "System.Guid" || Reserved.Contains(Snake(andReference)) || Column(second.Type) is null)
+                return (null, $"AndReference = {andReference} is no reference column of {from.Name}: a Guid, Guid? or a list of Guid");
+        }
+        foreach (var (name, matched) in new[] { ("On", on), ("AndOn", andOn) })
+        {
+            if (matched is null)
+                continue;
+            var column = Readable(row, matched);
+            if (column is null)
+                return (null, $"{name} = {matched} is no public member of {row.Name}");
+            if (IsRollup(row, matched) || IsCopy(row, matched, parameters))
+                return (null, $"{name} = {matched} is a rollup or a copy; it names a column {row.Name}'s own events write");
+            if (Unwrap(column.Type).ToDisplayString() != "System.Guid" || Reserved.Contains(Snake(matched)) || Column(column.Type) is not { Array: false })
+                return (null, $"{name} = {matched} is no id column: it names a Guid or Guid? member of {row.Name}");
+        }
 
         // the filter: a non-nullable bool column of TFrom
         if (where is not null)
@@ -497,8 +534,6 @@ internal static class Discovery
             var source = Readable(from, of!);
             if (source is null)
                 return (null, $"'{of}' is no public member of {from.Name}");
-            if (IsRollup(from, of!))
-                return (null, $"{from.Name}.{of} is itself a rollup; a rollup reads columns {from.Name}'s own events write");
             var shown = element!.Replace("global::", "");
             if (Reserved.Contains(Snake(of!)) || Column(source.Type) is not { Array: false }
                 || Unwrap(source.Type).ToDisplayString(Qualified) != element)
@@ -511,8 +546,6 @@ internal static class Discovery
             var source = Readable(from, of);
             if (source is null)
                 return (null, $"'{of}' is no public member of {from.Name}");
-            if (IsRollup(from, of))
-                return (null, $"{from.Name}.{of} is itself a rollup; a rollup reads columns {from.Name}'s own events write");
             var sourceElement = ElementOf(source.Type) ?? Unwrap(source.Type);
             var key = of == "Id" && Snake(of) == "id";
             if ((!key && (Reserved.Contains(Snake(of)) || Column(source.Type) is null))
@@ -546,6 +579,10 @@ internal static class Discovery
             FromStored = fromStored,
             Within = within,
             WithinWhere = withinWhere,
+            On = on,
+            AndReference = andReference,
+            AndOn = andOn,
+            ReferenceKey = referenceKey,
         }, null);
     }
 
