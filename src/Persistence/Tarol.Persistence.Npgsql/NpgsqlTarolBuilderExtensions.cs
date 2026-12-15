@@ -18,7 +18,7 @@ public static class NpgsqlTarolBuilderExtensions
     /// <param name="builder">The builder.</param>
     /// <param name="connectionString">The connection string.</param>
     /// <param name="options">Schema, lookups, notify, …</param>
-    /// <param name="ensureSchema">Run <see cref="NpgsqlAggregateStore.EnsureSchema(CancellationToken)"/> when the host starts, ahead of every other hosted service, also those registered before the store (upgrade, or verify with <see cref="NpgsqlStoreOptions.SchemaMode"/>).</param>
+    /// <param name="ensureSchema">Run <see cref="NpgsqlAggregateStore.EnsureSchema(CancellationToken)"/> when the host starts, ahead of every other hosted service, also those registered before the store (upgrade, or verify with <see cref="NpgsqlStoreOptions.SchemaMode"/>), and register it as a <see cref="StorePreparation"/>, so <see cref="TarolStore.IsEmpty"/> works before the host starts.</param>
     /// <returns>The builder.</returns>
     public static TarolBuilder UseNpgsqlStore(this TarolBuilder builder, string connectionString, NpgsqlStoreOptions? options = null, bool ensureSchema = true)
     {
@@ -42,7 +42,7 @@ public static class NpgsqlTarolBuilderExtensions
     /// <param name="builder">The builder.</param>
     /// <param name="dataSource">Resolves the data source; it needs arrays enabled.</param>
     /// <param name="options">Schema, lookups, notify, …</param>
-    /// <param name="ensureSchema">Run <see cref="NpgsqlAggregateStore.EnsureSchema(CancellationToken)"/> when the host starts, ahead of every other hosted service, also those registered before the store (upgrade, or verify with <see cref="NpgsqlStoreOptions.SchemaMode"/>).</param>
+    /// <param name="ensureSchema">Run <see cref="NpgsqlAggregateStore.EnsureSchema(CancellationToken)"/> when the host starts, ahead of every other hosted service, also those registered before the store (upgrade, or verify with <see cref="NpgsqlStoreOptions.SchemaMode"/>), and register it as a <see cref="StorePreparation"/>, so <see cref="TarolStore.IsEmpty"/> works before the host starts.</param>
     /// <returns>The builder.</returns>
     public static TarolBuilder UseNpgsqlStore(this TarolBuilder builder, Func<IServiceProvider, NpgsqlDataSource> dataSource, NpgsqlStoreOptions? options = null,
         bool ensureSchema = true)
@@ -74,7 +74,13 @@ public static class NpgsqlTarolBuilderExtensions
                 ? $"the schema '{store.Schema}' is not ensured yet"
                 : null));
         if (ensureSchema)
+        {
+            // N-40: code that uses the store before the host starts (a seed) prepares it through TarolStore.Prepare or IsEmpty
+            builder.Services.AddSingleton(new StorePreparation("schema", static (provider, cancellationToken)
+                => provider.GetRequiredService<NpgsqlAggregateStore>().EnsureSchema(cancellationToken)));
             EnsureSchemaFirst(builder.Services);
+        }
+
         return builder;
     }
 
