@@ -130,6 +130,9 @@ public sealed class MatchTests
         world.Shown(rooms.HamburgHall).ShouldBe("hamburg-hall: earned=High own=null needs=0");             // the cold room inside it
         world.Shown(rooms.BerlinCold).ShouldBe("berlin-cold: earned=null own=null needs=1");               // its kind, not at the errand's site
         world.Shown(rooms.BerlinHall).ShouldBe("berlin-hall: earned=null own=null needs=0");
+        world.Cell(rooms.HamburgHall).Highest.ShouldBe(Tier.High);                                     // a computed column over two rollups
+        var high = await world.Models.Store<CellRow>().Search(Query(A) with { Filters = [new ColumnFilter("highest", Tier.High)], Sort = "name" }, Ct);
+        high.GetValueOrThrow().Items.Select(r => r.Name).ShouldBe(["hamburg-cold", "hamburg-hall"]);
     }
 
     [Fact]

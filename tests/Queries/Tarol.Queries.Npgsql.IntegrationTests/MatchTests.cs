@@ -97,6 +97,8 @@ public sealed class MatchTests(Postgres postgres)
         (await world.Shown(rooms.HamburgHall)).ShouldBe("hamburg-hall: earned=High own=null needs=0");
         (await world.Shown(rooms.BerlinCold)).ShouldBe("berlin-cold: earned=null own=null needs=1");
         (await world.Shown(rooms.BerlinHall)).ShouldBe("berlin-hall: earned=null own=null needs=0");
+        (await world.Models.Store<CellRow>().All(Query(TenantA) with { Filters = [new ColumnFilter("highest", Tier.High)], Sort = "name" }))
+            .Select(r => r.Name).ShouldBe(["hamburg-cold", "hamburg-hall"]);                         // a computed column over two rollups, filtered in SQL
         var table = $"{setup.Schema}.rm_cells_v1";
         (await postgres.Scalar($"SELECT count(*) FROM {table} WHERE earned = 2 AND (doc->>'earned') = '2' AND name = 'hamburg-hall'")).ShouldBe(1L);   // column and document agree
         (await postgres.Scalar($"SELECT count(*) FROM pg_indexes WHERE schemaname = '{setup.Schema}' AND indexname = 'rm_cells_v1_on_kind'")).ShouldBe(1L);

@@ -181,6 +181,9 @@ public sealed partial record CellRow(Guid Id, [Sort] string Name, Guid Kind, Gui
     [Count<CellNeedRow>(nameof(CellNeedRow.Kind), Where = nameof(CellNeedRow.IsOpen), On = nameof(Kind))]
     public int Needs { get; init; }
 
+    /// <summary>The higher of two rollups, a computed column: written from the row after its rollups are applied (§29).</summary>
+    public Tier? Highest => Earned is null || (Own is { } own && own > Earned) ? Own : Earned;
+
     public static CellRow When(Cell.Created e, RecordedEvent r) => new(r.StreamId, e.Name, e.Kind, e.Site, e.Parent, true);
 
     public CellRow When(Cell.Retyped e) => this with { Kind = e.Kind };
