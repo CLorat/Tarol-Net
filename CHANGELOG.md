@@ -6,6 +6,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `TarolStore.IsEmpty(services, ct)` and `TarolStore.Prepare(services, ct)` with `StorePreparation` (Tarol.Persistence):
+  whether the store holds no event yet, also before the host starts. `UseNpgsqlStore` registers its `EnsureSchema` as a
+  preparation, so a seed on a new PostgreSQL database no longer fails with `42P01: relation "tarol.events" does not exist`
+  (Tarol-Language N-40, Tarol Atlas 54; [persistence.md](docs/migration/persistence.md) §32).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
