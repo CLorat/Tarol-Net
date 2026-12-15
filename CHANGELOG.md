@@ -6,6 +6,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* Rollups matched by the row's own columns and rollups over rollups (Tarol Atlas 55; [queries.md](docs/migration/queries.md)
+  §29): `On`, `AndReference` and `AndOn` on `[Count]`, `[Collect]`, `[Max]` and `[Min]`; `Reference = "Id"` with `On`; a
+  reference, member or second reference may be a rollup of the referencing row, kept in step down the chain, and a cycle is
+  refused when registered. TQRY008 checks the new members.
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline

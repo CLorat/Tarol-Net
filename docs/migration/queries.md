@@ -1629,6 +1629,8 @@ None.
 
 ### 27.7 Not built: a second reference and a chain (assessed)
 
+Built since in §29 (Tarol Atlas 55): `On`/`AndReference`/`AndOn` for (2), a rollup over a rollup for (3). The assessment as it was:
+
 **(2) A second reference: a space earns the needs of its type by an active process at its site.** The type need's row
 (`SpaceTypeNeedRow`: `SpaceType`, a copied list of the process's sites, a copied "process active") is matched to a space by two of
 the **space's** columns, `Type` and `Site`, not by its id. A sound design:
@@ -1792,6 +1794,166 @@ None.
 * `eng/aot-smoke.sh` with `TAROL_PG` (PostgreSQL 17 in Docker): 30 apps, 0 IL warnings each, all checks passed (the three
   facet checks included).
 * Every new check was broken once on purpose and failed as §28.3 lists.
+
+## 29. A rollup matched by the row's columns, and a rollup over a rollup (Tarol Atlas suggestion 55, 2026-12-15)
+
+The two paths §27.7 assessed and left out. Tarol Atlas computes them in the browser (`ui/src/lib/protection.ts`): a space earns
+the needs of its **type** by an active process whose sites include the space's site, and a host earns what the technical
+systems of the applications and data stores on it earn, and what the hosts running on it earn.
+
+### 29.1 Design
+
+**(a) Matched by the row's own columns.** `On`, `AndReference` and `AndOn` on `[Count]`, `[Collect]`, `[Max]` and `[Min]`:
+
+```csharp
+[Projection("spaces", Version = 5)]
+public sealed partial record SpaceRow(Guid Id, string Name, Guid Type, Guid Site, Guid? Parent, bool IsActive)
+{
+    [Max<SpaceTypeNeedRow>(nameof(SpaceTypeNeedRow.SpaceType), nameof(SpaceTypeNeedRow.Protection), Where = nameof(SpaceTypeNeedRow.IsActive),
+        On = nameof(Type), AndReference = nameof(SpaceTypeNeedRow.Sites), AndOn = nameof(Site), Within = nameof(Parent), WithinWhere = nameof(IsActive))]
+    public ProtectionLevel? TypeProtection { get; init; }
+}
+```
+
+* **The value.** A referencing row `c` counts for a row `x` (same tenant, `Where` true) when `c.Reference` holds `x.On` (or
+  `x`'s id without `On`) and, with `AndReference`, `c.AndReference` holds `x.AndOn`; "holds" is equal, or contains for a list,
+  and a null or empty id is never held. With `Within`, every row reached below a row is matched by **its own** `On`/`AndOn`.
+* **`Reference = "Id"`** (the referencing row's own key) with `On`: a row collects from the row its `On` names, a copy through a
+  rollup. Atlas's type need collects its process's sites while the process is active:
+  `[Collect<ProcessRow>("Id", nameof(ProcessRow.Sites), Where = nameof(ProcessRow.IsActive), On = nameof(Process))] Guid[] Sites`.
+  Tarol-Net refuses an array `[From]` copy (TQRY007), and this keeps the list in step without one. A row has no generic key
+  reader, so the generator writes one: `ReferenceKey = static c => c.Id` (TQRY008 requires a non-nullable `Guid Id` and `On`).
+* **Touching by value.** A referencing row's write touches the **values** its reference held before and after, not rows. The
+  dependent says so (`RollupDependent<TFrom>.MatchedBy`, the member `On`), and the store resolves the values to its rows: in
+  memory a scan, in PostgreSQL `SELECT tenant, id FROM <own> WHERE (tenant, <on>) IN (unnest …)` over an index
+  `rm_<name>_v<n>_on_<column>` created with the table. `AndOn` is not used to narrow the touched rows: a superset is correct. A
+  change of `AndReference` alone (a process's sites re-collected) touches like a change of the reference.
+* **A row's own write.** Its rollups are computed **before** it is stored (both stores), so its own `On`/`AndOn` must be the
+  values it is written with: the in-memory computation takes the written rows, the SQL takes them as parameters (`$3`, `$4`) and
+  walks only the rows below from the table (the written row itself is not entered again, so a loop does not bring back its
+  stored values). With `Within`, a change of a row's `On` or `AndOn` touches its parent like a move (`RollupHierarchy`), so its
+  ancestors are recomputed.
+
+**(b) A rollup over a rollup.** `Reference`, `Of` and `AndReference` may be a rollup of `TFrom` (`Where` stays a `bool`
+column, which a rollup never is). Atlas's host:
+
+```csharp
+public sealed partial record TechnicalSystemRow(…)
+{
+    [Collect<ApplicationRow>(nameof(ApplicationRow.System), nameof(ApplicationRow.Hosts), Where = nameof(ApplicationRow.InUse))]
+    public Guid[] Hosts { get; init; } = [];                                                  // and from the data stores
+    // Confidentiality: [Max<SystemNeedRow>(…, Within = nameof(Parent), WithinWhere = nameof(InUse))]
+}
+
+public sealed partial record HostRow(Guid Id, string Name, Guid? RunsOn, bool InUse)
+{
+    [Max<TechnicalSystemRow>(nameof(TechnicalSystemRow.Hosts), nameof(TechnicalSystemRow.Confidentiality), Where = nameof(TechnicalSystemRow.InUse),
+        Within = nameof(RunsOn), WithinWhere = nameof(InUse))]
+    public ProtectionLevel? Confidentiality { get; init; }
+}
+```
+
+The two reasons §27.7 gave against it are met:
+
+* **A recompute touches in turn.** When a recompute changes rows of a projection, it touches that projection's own dependents
+  with (before, after), recursively: in memory under the rollup gate, in PostgreSQL in the writing transaction
+  (`INpgsqlRollups.RecomputeIn` ends with `Touch`). Rule 3 (a projection that becomes current recomputes every dependent)
+  cascades through it. A dependent touches only where a column it reads changed, so a chain ends where nothing reads a rollup.
+* **The lock covers the chain.** `LockRollups` takes the advisory lock of every table down the chain of dependents, collected up
+  front and taken in name order, so two writers still meet in one order.
+* **Checkpoints and waits follow the chain.** `ProjectionRollups<TRow>.Sources`, `Checkpoint` (503 while building) and
+  `WaitForSources` (read-your-writes) take the projections the rollups read and, where a rollup reads a rollup, the projections
+  that one reads, to any depth (all waited for at one level: two projections may still roll up over each other's own columns).
+  `ProjectionTest` hosts them too.
+* **A cycle is refused.** A rollup over a rollup whose chain of rollups-over-rollups leads back to its own projection is an
+  `InvalidOperationException` when registered, naming the chain (`loop-a → loop-b → loop-a`). Two projections rolling up over
+  each other's own columns stay allowed, as before.
+
+**A computed column over rollups** (§27.7 left it unverified): a member such as
+`public ProtectionLevel? Highest => Earned is null || TypeProtection > Earned ? TypeProtection : Earned;` is written from the row
+after its rollups are applied, in memory and in PostgreSQL, and filters in SQL **[verified]** (`MatchTests`). Atlas's one
+"earned" column is such a member.
+
+**Not built.** Atlas's "a part nothing needs is covered by its whole" (`covering` in `protection.ts`): the first ancestor with a
+value, a nearest-ancestor rule, not a maximum. Atlas keeps it, or it becomes a rollup kind of its own.
+
+### 29.2 Public API (generated: `PublicAPI.Unshipped.txt`)
+
+| Package | API | Role |
+|---|---|---|
+| `Tarol.Queries` | `CountAttribute<TFrom>`, `CollectAttribute<TFrom>`, `MaxAttribute<TFrom>`, `MinAttribute<TFrom>`: `On`, `AndReference`, `AndOn` | declare the match |
+| | `ProjectionRollup<TRow>.On`, `.AndReference`, `.AndOn` (`init`), `.OnColumn`, `.AndOnColumn`, `.Matched`; abstract `.AndReferenceColumn`, `.AndReferenceIsArray`, `.ReadsRollup` | the descriptor (generated: `new ProjectionMax<…>(…) { Within = "Parent", WithinWhere = "IsActive", On = "Type", AndReference = "Sites", AndOn = "Site" }`) |
+| | `ProjectionRollup<TRow, TFrom>.ReferenceKey` (`Func<TFrom, Guid>?`, `init`) | `Reference = "Id"`: generated `ReferenceKey = static c => c.Id` |
+| | `RollupDependent<TFrom>.MatchedBy` (virtual) | a store resolves touched values of that member to its rows |
+| generator | TQRY008 covers `On`, `AndReference`, `AndOn`, `Reference = "Id"`; it no longer refuses a rollup of `TFrom` as reference or member | |
+
+### 29.3 Behaviour changes
+
+* A rollup may read a rollup of the referencing row: TQRY008 no longer reports "is itself a rollup" for a reference, a collected
+  or maximised member. `Reference = "Id"` without `On` now reports "is the referencing row's own id" (before: "is no reference
+  column").
+* `ProjectionRollups<TRow>.Sources` lists the chain of a rollup over a rollup, not only the projections read directly.
+* A recompute that changes rows recomputes the rollups over them (a no-op where nothing reads a rollup).
+* The rollup lock takes the tables down the chain of dependents (the same tables as before where nothing reads a rollup).
+* An Npgsql table with a matched rollup gets the index `rm_<name>_v<n>_on_<column>` when it is prepared.
+* Unchanged: every rollup without `On`, `AndReference` or a rollup read, its SQL and its writes.
+
+### 29.4 Tests **[verified]**
+
+| Project | Tests | Covers |
+|---|---:|---|
+| `Tarol.Queries.Tests` | +11 (`MatchTests`, domain `MatchDomain.cs`) | the descriptors and `Sources`; a cell earns its kind's need by an active errand at its site, and the cells around it; a need re-rated, retyped and dropped; a cell retyped, relocated, moved and retired (its new values, its old and new ancestors); an errand placed elsewhere and stopped reaching the cells through the needs' collected sites (`Reference = "Id"`, then a rollup over that rollup); a machine earning through two rollups (a need re-rated, an applet moved, a unit re-parented, a machine within another and retired); the cycle refused; a computed column over two rollups, filtered; rebuilds of either side alone in batches of 1 and 1000 |
+| `Tarol.Queries.Generators.Tests` | +8 (+10, two former TQRY008 cases now allowed) | the `rollups` snapshot gains a max matched by `On` with a second reference within a hierarchy, a max over a rollup and a collection through `Reference = "Id"` (`TeamRow`); no diagnostics for those; TQRY008: `On` a `string`, a list, missing, a copy; `AndReference` without `AndOn` and the reverse; `AndReference` a `string`; `AndOn` a rollup; `Reference = "Id"` without `On` |
+| `Tarol.Queries.Npgsql.IntegrationTests` | +9 (`MatchTests`, the same domain linked) | PostgreSQL 17: the in-memory cases, column and `doc` agree, the `on` indexes exist, the computed column filtered in SQL, rebuilds into another schema in batches of 1 and 1000 |
+| AOT smoke | +1 each | `Tarol.Queries.AotSmoke` (in memory) and `Tarol.Queries.Npgsql.AotSmoke` (PostgreSQL): a house counts the listings of the house it lies inside (`On`) and keeps the largest size of the houses inside it (a max over their rollup); 0 IL warnings |
+
+Red when broken **[verified]**, each switched off on its own:
+
+| Switched off | Failing |
+|---|---|
+| touch by value in memory (the values taken as row keys) | 2 of 11 in-memory `MatchTests` (a need retyped, an errand placed elsewhere) |
+| the cascade of a recompute to its dependents (in memory) | 2 (the errand's sites through the needs, the machine through two rollups) |
+| the ancestors of a re-matched row (`RollupHierarchy` ignoring `On`/`AndOn`) | 5 (a cell retyped and relocated, the four rebuilds) |
+| the second reference ignored (in memory) | 3 |
+| a written row matched by its stored values (in memory) | 5 (a cell relocated, the four rebuilds) |
+| a change of the second reference alone not touching | 1 (the errand's sites) |
+| the cycle check | `A_cycle_of_rollups_over_rollups_is_refused_when_registered` |
+| touch by value in SQL | 2 of 9 Npgsql `MatchTests` |
+| the cascade in SQL | 2 |
+| the second reference ignored in SQL | 3 |
+| the written `On` replaced by the id in SQL | 6 |
+
+Not switched off: the transitive rollup lock (a race of two writers down a chain, which no test provokes deterministically; it
+takes a superset of the tables it took before) and `t.id <> w.root` in the matched walk (it matters only in a loop through a
+row written with a new `On`).
+
+### 29.5 Skill evaluation checklist (`tarol-queries-rollups`)
+
+| Task | Expected API | Mistakes to avoid |
+|---|---|---|
+| a space earns its type's needs by an active process at its site | `[Max<TypeNeedRow>(…, On = nameof(Type), AndReference = nameof(TypeNeedRow.Sites), AndOn = nameof(Site), Within = nameof(Parent))]` | computing it in the client; a copy of the space's id into each need |
+| a need carries its process's sites | `[Collect<ProcessRow>("Id", nameof(ProcessRow.Sites), On = nameof(Process))] Guid[] Sites` | an array `[From]` copy (TQRY007) |
+| a host earns from the systems on it | a `[Collect]` of the hosts on the system, then `[Max<SystemRow>(nameof(SystemRow.Hosts), nameof(SystemRow.Confidentiality), Within = nameof(RunsOn))]` | a copy of a rollup (TQRY007); a cycle of rollups over rollups |
+| one filterable column of two rollups | a computed member over both | a third rollup |
+
+The skill grows to 11 KB (the guide is ≈ 8 KB): two rules, one example, three mistake rows, two lines on how it stays right.
+
+### 29.6 Suppressions and analyzer configuration
+
+None.
+
+### 29.7 Verification (SDK 11.0.101, 2026-12-15) **[verified]**
+
+* `dotnet build Tarol.slnx`: 0 warnings, 0 errors. `dotnet format Tarol.slnx --verify-no-changes`: clean.
+* `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"`: 2,304 tests, 0 failed (`Tarol.Queries.Tests`
+  169, `Tarol.Queries.Generators.Tests` 116). The `rollups` generator snapshot changed by the new members only (`HighestInRegion`,
+  `Region`, the new `TeamRow`) and was accepted after review.
+* `Tarol.Queries.Npgsql.IntegrationTests` 103/103 (PostgreSQL 17 in Testcontainers).
+* The two queries AOT smoke apps published with Native AOT, 0 IL warnings, all checks passed (the Npgsql one with `TAROL_PG`
+  against a PostgreSQL 17 container).
+* `dotnet pack Tarol.slnx -c Release` and `eng/verify-packages.sh`: OK.
+* Not run: the other integration suites (they read no rollup code beyond the queries packages, whose suite ran).
+* Every new mechanism was switched off once and failed as §29.4 lists.
 
 ## Tatalu round 3
 
