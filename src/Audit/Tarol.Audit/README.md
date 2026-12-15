@@ -6,7 +6,7 @@ event feed, so nothing can be forgotten, and personal values stay sealed, so era
 ```csharp
 builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Child>().Add<Guardian>())
     .UseInMemoryStore()
-    .AddAudit(a => a.Add<Child>().Add<Guardian>())      // every event of these aggregates
+    .AddAudit(a => a.Add<Child>().Add<Guardian>())      // every event of these aggregates; or a.AddModule(GeneratedModule.Module)
     .UseInMemoryAudit();                                 // or UseNpgsqlAudit() from Tarol.Audit.Npgsql
 app.MapAudit("/protokoll", policy: "audit:read");       // GET ?target=(repeatable)&actor=&streamType=&field=&kind=&from=&to=&after=&limit=
                                                         // a list entry in the OpenAPI document: { items: AuditRow[], next }

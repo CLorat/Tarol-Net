@@ -1,1 +1,3 @@
 #nullable enable
+Tarol.Audit.AuditRegistry.AddModule(Tarol.Persistence.TarolModule! module) -> Tarol.Audit.AuditRegistry!
+Tarol.Audit.AuditRegistry.Remove<T>() -> Tarol.Audit.AuditRegistry!
