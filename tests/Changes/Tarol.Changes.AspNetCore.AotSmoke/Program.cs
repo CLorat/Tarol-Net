@@ -138,7 +138,7 @@ Check("list scope natively: a parent sees the followed sellers' rows, a stranger
 var faceted = await Send(HttpMethod.Get, "/auctions?facets=status&limit=1", null, "alice", h => h.Add(Positions.ReadAfterHeader, position));
 var familyFacets = await Send(HttpMethod.Get, "/family/auctions?facets=status", null, "sam", h => h.Add(Positions.ReadAfterHeader, position));
 var unknownFacet = await Send(HttpMethod.Get, "/auctions?facets=seller", null, "alice");
-Check("facets natively: counts per enum name, none past the scope, an unknown facet 400 (queries.md §27)",
+Check("facets natively: counts per enum name, none past the scope, an unknown facet 400 (queries.md §28)",
     faceted.Status == HttpStatusCode.OK && JsonElement.Parse(faceted.Body).GetProperty("facets").GetProperty("status").EnumerateArray()
         .Any(v => v.GetProperty("value").GetString() == "Open" && v.GetProperty("count").GetInt64() >= 1)
     && familyFacets.Status == HttpStatusCode.OK && JsonElement.Parse(familyFacets.Body).GetProperty("facets").GetProperty("status").GetArrayLength() == 0

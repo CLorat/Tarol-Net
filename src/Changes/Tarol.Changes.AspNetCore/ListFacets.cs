@@ -8,7 +8,7 @@ using Tarol.Results;
 namespace Tarol.Changes.AspNetCore;
 
 /// <summary>
-/// A facet of a generated list (queries.md §27): a query-string filter of an enum, a boolean or an id that the list can count its
+/// A facet of a generated list (queries.md §28): a query-string filter of an enum, a boolean or an id that the list can count its
 /// rows by (<c>?facets=state,categories</c>). Its name is the filter's key, its values are written as the filter reads them: an
 /// enum by its member's name, an id as a UUID, a boolean as <c>true</c>/<c>false</c>.
 /// </summary>
@@ -96,7 +96,7 @@ public sealed partial class ChangeEndpoints
     public const string FacetsKey = "facets";
 
     /// <summary>
-    /// The facets a list request asks for (queries.md §27): the <c>facets</c> key, repeated or comma-separated, each one of
+    /// The facets a list request asks for (queries.md §28): the <c>facets</c> key, repeated or comma-separated, each one of
     /// <paramref name="known"/> by name (case-insensitive), at most <see cref="ListQuery.MaxFacets"/>; a name twice counts once.
     /// An unknown name is a field error <c>facets</c>/<c>Unknown</c>, too many <c>facets</c>/<c>Range</c>.
     /// </summary>

@@ -57,16 +57,16 @@ public partial class House : AggregateRoot<House>
 {
     public string Name { get; private set; } = "";
 
-    public static House Found(string name, DateTimeOffset now)
+    public static House Found(string name, DateTimeOffset now, Guid? within = null)
     {
         var house = new House(Id<House>.New(now));
-        house.Raise(new Founded(name));
+        house.Raise(new Founded(name, within));
         return house;
     }
 
     public Result Rename(string name) => Raise(new Renamed(name));
 
-    public sealed record Founded(string Name) : Event;
+    public sealed record Founded(string Name, Guid? Within = null) : Event;
     public sealed record Renamed(string Name) : Event;
 
     private void On(Founded e) => Name = e.Name;
@@ -116,9 +116,9 @@ public sealed partial record ListingRow(Guid Id, string Title, Guid House)
     public static ListingRow When(Listing.Listed e, RecordedEvent r) => new(r.StreamId, e.Title, e.House);
 }
 
-/// <summary>Rollups (queries.md §23, §26): the listings of a house counted, their ids collected, the largest size and shortest title.</summary>
+/// <summary>Rollups (queries.md §23, §26, §27): the listings of a house counted, their ids collected, the largest size and shortest title, the largest size within the houses inside it.</summary>
 [Projection("house-stats")]
-public sealed partial record HouseStatsRow(Guid Id, string Name)
+public sealed partial record HouseStatsRow(Guid Id, string Name, Guid? Within)
 {
     [Count<ListingRow>(nameof(ListingRow.House))]
     [Sort] public int Listings { get; init; }
@@ -132,7 +132,10 @@ public sealed partial record HouseStatsRow(Guid Id, string Name)
     [Min<ListingRow>(nameof(ListingRow.House), nameof(ListingRow.TitleLength))]
     public int? Shortest { get; init; }
 
-    public static HouseStatsRow When(House.Founded e, RecordedEvent r) => new(r.StreamId, e.Name);
+    [Max<ListingRow>(nameof(ListingRow.House), nameof(ListingRow.Size), Within = nameof(Within))]
+    public LotSize? LargestWithin { get; init; }
+
+    public static HouseStatsRow When(House.Founded e, RecordedEvent r) => new(r.StreamId, e.Name, e.Within);
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]

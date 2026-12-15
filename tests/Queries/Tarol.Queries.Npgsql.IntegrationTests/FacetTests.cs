@@ -3,7 +3,7 @@ using static Tarol.Queries.Npgsql.IntegrationTests.Setup;
 namespace Tarol.Queries.Npgsql.IntegrationTests;
 
 /// <summary>
-/// Facet counts in PostgreSQL (queries.md §27): GROUP BY per scalar column (null included), unnest per array element with a row
+/// Facet counts in PostgreSQL (queries.md §28): GROUP BY per scalar column (null included), unnest per array element with a row
 /// counted once, under the page's WHERE; the answer equals the in-memory store's for every facet, filter and scope.
 /// </summary>
 [Trait("Category", "Integration")]

@@ -128,7 +128,7 @@ public sealed partial record AuctionMoodRow(Guid Id, Mood? Previous, Mood Mood);
 [Endpoint("GET /auction-moods", Policy = "auctions:read")]
 public sealed record AuctionMoods(Mood? Mood) : IQuery<AuctionMoodRow>;
 
-/// <summary>Facets (queries.md §27): the auctions with an enum, a boolean, an optional category and tags (an id array) to count by.</summary>
+/// <summary>Facets (queries.md §28): the auctions with an enum, a boolean, an optional category and tags (an id array) to count by.</summary>
 [Projection("auction-facets")]
 public sealed partial record AuctionFacetRow(Guid Id, [Sort] string Title, AuctionStatus Status, bool HighReserve, Guid? Category, Guid[] Tags)
 {

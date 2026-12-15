@@ -4,7 +4,7 @@ using Tarol.StronglyTypedId;
 
 namespace Tarol.Queries.Tests;
 
-// Facets (queries.md §27): Tarol Atlas's start page counts its open sites by category without reading them. A plant has a state
+// Facets (queries.md §28): Tarol Atlas's start page counts its open sites by category without reading them. A plant has a state
 // (an enum), categories (uuid[]), an optional owner (uuid), a staffed flag, labels (text[]) and an area (not a facet).
 
 public enum PlantState

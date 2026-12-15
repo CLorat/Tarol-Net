@@ -8,10 +8,16 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ### Added
 
+* `Tarol.Queries`, `Tarol.Queries.Npgsql`: a max or min within a hierarchy (Tarol Atlas upstream suggestion 45).
+  `[Max<TFrom>(…, Within = nameof(Parent), WithinWhere = nameof(IsActive))]` (and `[Min]`) also reads the referencing rows of every
+  row below this one through its own parent column, to any depth, entering only rows where `WithinWhere` is true; a loop in the
+  hierarchy ends. A move, a retirement or a removal recomputes the old and new chain; PostgreSQL walks it with a recursive query.
+  TQRY008 checks both members. Upgrade: additive; a table with such a rollup gets an index on `(tenant, parent)` when it is
+  prepared ([docs/migration/queries.md](docs/migration/queries.md) §27).
 * Facet counts on lists (Tarol Atlas, Tarol-Svelte suggestion 47): `ListQuery.Facets` / `Page<T>.Facets` count every row of
   the filters and the list scope per value of an id, text, boolean or enum column (an array per element), in memory and in
   PostgreSQL; a generated list takes `?facets=` over its own enum, `bool?` and `Guid?` filters and answers `facets` and
-  `facetsCapped`, typed in the OpenAPI document ([queries.md §27](docs/migration/queries.md)).
+  `facetsCapped`, typed in the OpenAPI document ([queries.md §28](docs/migration/queries.md)).
 
 ### Fixed
 

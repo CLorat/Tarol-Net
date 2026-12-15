@@ -229,7 +229,7 @@ internal static class Emitter
     }
 
     // a list (step 12C): access (tenant, Read<T>), filters from claims, route and query string, sort, paging, then the answer
-    // queries.md §27: the query-string filters a list counts its rows by: an enum, a boolean or an id (a set over an array too)
+    // queries.md §28: the query-string filters a list counts its rows by: an enum, a boolean or an id (a set over an array too)
     private static bool IsFacet(FilterModel f) => f.Source == "query" && f.Bound is null && f.OpenApiKind is "enum" or "boolean" or "uuid";
 
     private static void List(StringBuilder sb, EntryModel e)
@@ -328,7 +328,7 @@ internal static class Emitter
             sb.Append("        }\n");
         }
         if (faceted)
-            sb.Append("        var asked = ").Append(Web).Append(".Facets(http, facets, ref errors);          // ?facets=…: counts per value (queries.md §27)\n");
+            sb.Append("        var asked = ").Append(Web).Append(".Facets(http, facets, ref errors);          // ?facets=…: counts per value (queries.md §28)\n");
         sb.Append("        var query = web.Paging(http, new global::Tarol.Queries.ListQuery(tenant.Value) { Filters = filters").Append(ranged ? ", Ranges = ranges" : "").Append(setted ? ", Sets = sets" : "")
           .Append(", Sort = sort, Descending = descending }, ref errors);\n");
         sb.Append("        if (errors is not null)\n        {\n            await web.Problem(http, new global::Tarol.Results.Invalid(errors));\n            return;\n        }\n");

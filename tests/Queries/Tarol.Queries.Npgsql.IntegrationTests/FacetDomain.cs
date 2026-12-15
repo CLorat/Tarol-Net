@@ -4,7 +4,7 @@ using Tarol.StronglyTypedId;
 
 namespace Tarol.Queries.Npgsql.IntegrationTests;
 
-// Facets in PostgreSQL (queries.md §27): the in-memory tests' plants. A plant has a state (an enum, int4), categories (uuid[]), an
+// Facets in PostgreSQL (queries.md §28): the in-memory tests' plants. A plant has a state (an enum, int4), categories (uuid[]), an
 // optional owner (uuid), a staffed flag, labels (text[] COLLATE "C"), a code (int2) and an area (not a facet).
 
 public enum PlantState

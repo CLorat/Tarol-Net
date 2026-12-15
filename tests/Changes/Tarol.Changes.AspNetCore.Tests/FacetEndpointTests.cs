@@ -5,7 +5,7 @@ using static Tarol.Changes.AspNetCore.Tests.TestApp;
 namespace Tarol.Changes.AspNetCore.Tests;
 
 /// <summary>
-/// Facets over HTTP (queries.md §27): <c>?facets=</c> names the list's enum, boolean and id filters; the page adds the counts of
+/// Facets over HTTP (queries.md §28): <c>?facets=</c> names the list's enum, boolean and id filters; the page adds the counts of
 /// every row of the filters and the caller's scope, values written as the filter reads them; the document types them.
 /// </summary>
 public sealed class FacetEndpointTests : IAsyncLifetime

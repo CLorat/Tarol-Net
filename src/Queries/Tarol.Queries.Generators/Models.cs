@@ -26,6 +26,12 @@ internal sealed record RollupModel(string Member, string Kind, string From, stri
 
     /// <summary>A max or min: the stored value (<c>object v</c>) converted to the member's type.</summary>
     public string? FromStored { get; init; }
+
+    /// <summary>A max or min within a hierarchy (§27): the row's parent member, and the bool member a row below must hold.</summary>
+    public string? Within { get; init; }
+
+    /// <summary>See <see cref="Within"/>.</summary>
+    public string? WithinWhere { get; init; }
 }
 
 /// <summary>What the source is emitted from: no locations, no symbols, no bodies.</summary>

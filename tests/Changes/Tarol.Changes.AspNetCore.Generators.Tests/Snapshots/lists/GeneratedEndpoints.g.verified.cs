@@ -209,7 +209,7 @@ public static class GeneratedEndpoints
         }
         string? sort = null;
         var descending = false;
-        var asked = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Facets(http, facets, ref errors);          // ?facets=…: counts per value (queries.md §27)
+        var asked = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Facets(http, facets, ref errors);          // ?facets=…: counts per value (queries.md §28)
         var query = web.Paging(http, new global::Tarol.Queries.ListQuery(tenant.Value) { Filters = filters, Sort = sort, Descending = descending }, ref errors);
         if (errors is not null)
         {
@@ -265,7 +265,7 @@ public static class GeneratedEndpoints
             else
                 (errors ??= new()).Add(new("sort", "Format"));
         }
-        var asked = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Facets(http, facets, ref errors);          // ?facets=…: counts per value (queries.md §27)
+        var asked = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Facets(http, facets, ref errors);          // ?facets=…: counts per value (queries.md §28)
         var query = web.Paging(http, new global::Tarol.Queries.ListQuery(tenant.Value) { Filters = filters, Sort = sort, Descending = descending }, ref errors);
         if (errors is not null)
         {
@@ -344,7 +344,7 @@ public static class GeneratedEndpoints
         }
         string? sort = null;
         var descending = false;
-        var asked = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Facets(http, facets, ref errors);          // ?facets=…: counts per value (queries.md §27)
+        var asked = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Facets(http, facets, ref errors);          // ?facets=…: counts per value (queries.md §28)
         var query = web.Paging(http, new global::Tarol.Queries.ListQuery(tenant.Value) { Filters = filters, Sets = sets, Sort = sort, Descending = descending }, ref errors);
         if (errors is not null)
         {

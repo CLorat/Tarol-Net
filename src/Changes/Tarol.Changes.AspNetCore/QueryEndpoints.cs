@@ -271,7 +271,7 @@ public sealed partial class ChangeEndpoints
         => List<TRow>(http, query, []);
 
     /// <summary>
-    /// As <see cref="List{TRow}(HttpContext, ListQuery)"/>, with the counts of <paramref name="facets"/> (queries.md §27): the
+    /// As <see cref="List{TRow}(HttpContext, ListQuery)"/>, with the counts of <paramref name="facets"/> (queries.md §28): the
     /// query counts by their columns, and the page adds <c>"facets"</c> (per facet the values held with their counts, the most
     /// frequent first) and <c>"facetsCapped"</c> (the facets with more values than answered).
     /// </summary>

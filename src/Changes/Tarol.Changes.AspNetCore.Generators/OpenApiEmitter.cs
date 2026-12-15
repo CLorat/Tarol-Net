@@ -848,7 +848,7 @@ internal static class OpenApiEmitter
                         ["total"] = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Integer, Format = "int64", Description = "With count=true: the rows of the filters" },
                     },
                 };
-                // queries.md §27: with facets=…, the rows of the filters per value of each facet, the value typed as its filter reads it
+                // queries.md §28: with facets=…, the rows of the filters per value of each facet, the value typed as its filter reads it
                 global::Tarol.Changes.AspNetCore.QueryParameter? facets = null;
                 foreach (var parameter in metadata.Query ?? global::System.Array.Empty<global::Tarol.Changes.AspNetCore.QueryParameter>())
                     if (parameter.Name == "facets" && parameter.Multiple)

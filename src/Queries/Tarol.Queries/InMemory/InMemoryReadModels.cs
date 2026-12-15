@@ -141,7 +141,8 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>, IInMem
         var models = Models();
         HashSet<RowKey> wanted;
         lock (_gate)
-            wanted = keys is null ? _rows.Keys.ToHashSet() : keys.Where(_rows.ContainsKey).ToHashSet();
+            wanted = keys is null ? _rows.Keys.ToHashSet()
+                : ProjectionRollups<TRow>.Above(keys, k => _rows.TryGetValue(k, out var r) ? r.Row : null).Where(_rows.ContainsKey).ToHashSet();   // §27: and the rows above
         if (wanted.Count == 0)
             return;
         var values = ProjectionRollups<TRow>.Compute(models, wanted);           // other stores' rows, outside this store's lock

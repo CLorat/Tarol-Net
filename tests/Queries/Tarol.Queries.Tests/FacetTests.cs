@@ -3,7 +3,7 @@ using static Tarol.Queries.Tests.Fixtures;
 namespace Tarol.Queries.Tests;
 
 /// <summary>
-/// Facet counts on the in-memory store (queries.md §27): per value of an enum, a boolean and a nullable reference, per element of
+/// Facet counts on the in-memory store (queries.md §28): per value of an enum, a boolean and a nullable reference, per element of
 /// an array, under the query's filters and scope, never limited by the page; ordered by count, capped, covered by the ETag.
 /// </summary>
 public sealed class FacetTests

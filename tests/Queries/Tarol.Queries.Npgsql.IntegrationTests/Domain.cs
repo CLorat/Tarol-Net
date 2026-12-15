@@ -265,4 +265,13 @@ public sealed partial record SellerRow(Guid Id, string Seller, [Sort] int Auctio
 [System.Text.Json.Serialization.JsonSerializable(typeof(MissionRow))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(ClaimRow))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(BayRow))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(Deck.Created), TypeInfoPropertyName = "DeckCreated")]
+[System.Text.Json.Serialization.JsonSerializable(typeof(Deck.Moved), TypeInfoPropertyName = "DeckMoved")]
+[System.Text.Json.Serialization.JsonSerializable(typeof(Deck.Retired), TypeInfoPropertyName = "DeckRetired")]
+[System.Text.Json.Serialization.JsonSerializable(typeof(Post.Created), TypeInfoPropertyName = "PostCreated")]
+[System.Text.Json.Serialization.JsonSerializable(typeof(Post.Rated), TypeInfoPropertyName = "PostRated")]
+[System.Text.Json.Serialization.JsonSerializable(typeof(Post.Moved), TypeInfoPropertyName = "PostMoved")]
+[System.Text.Json.Serialization.JsonSerializable(typeof(Post.Closed), TypeInfoPropertyName = "PostClosed")]
+[System.Text.Json.Serialization.JsonSerializable(typeof(PostRow))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(DeckRow))]
 public sealed partial class TestJson : System.Text.Json.Serialization.JsonSerializerContext;

@@ -24,8 +24,22 @@ Tarol.Queries.ListQuery.Facets.init -> void
 Tarol.Queries.ListQueryPlan<TRow>.CountFacets(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.Versioned<TRow!>!>! matching) -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.Facet!>!
 Tarol.Queries.ListQueryPlan<TRow>.Facets.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.ProjectionColumn<TRow!>!>!
 Tarol.Queries.ListQueryPlan<TRow>.ToPage(System.Collections.Generic.IReadOnlyList<Tarol.Queries.Versioned<TRow!>!>! fetched, Tarol.Persistence.GlobalPosition position, long? total, System.Collections.Generic.IReadOnlyList<Tarol.Queries.Facet!>? facets) -> Tarol.Queries.Page<TRow!>!
+Tarol.Queries.MaxAttribute<TFrom>.Within.get -> string?
+Tarol.Queries.MaxAttribute<TFrom>.Within.set -> void
+Tarol.Queries.MaxAttribute<TFrom>.WithinWhere.get -> string?
+Tarol.Queries.MaxAttribute<TFrom>.WithinWhere.set -> void
+Tarol.Queries.MinAttribute<TFrom>.Within.get -> string?
+Tarol.Queries.MinAttribute<TFrom>.Within.set -> void
+Tarol.Queries.MinAttribute<TFrom>.WithinWhere.get -> string?
+Tarol.Queries.MinAttribute<TFrom>.WithinWhere.set -> void
 Tarol.Queries.Page<T>.Facets.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.Facet!>?
 Tarol.Queries.Page<T>.Facets.init -> void
+Tarol.Queries.ProjectionRollup<TRow>.Within.get -> string?
+Tarol.Queries.ProjectionRollup<TRow>.Within.init -> void
+Tarol.Queries.ProjectionRollup<TRow>.WithinColumn.get -> Tarol.Queries.ProjectionColumn<TRow!>?
+Tarol.Queries.ProjectionRollup<TRow>.WithinWhere.get -> string?
+Tarol.Queries.ProjectionRollup<TRow>.WithinWhere.init -> void
+Tarol.Queries.ProjectionRollup<TRow>.WithinWhereColumn.get -> Tarol.Queries.ProjectionColumn<TRow!>?
 const Tarol.Queries.ListQuery.MaxFacetValues = 500 -> int
 const Tarol.Queries.ListQuery.MaxFacets = 8 -> int
 override Tarol.Queries.Facet.Equals(object? obj) -> bool
@@ -41,3 +55,5 @@ static Tarol.Queries.Facet.operator ==(Tarol.Queries.Facet? left, Tarol.Queries.
 static Tarol.Queries.FacetCount.operator !=(Tarol.Queries.FacetCount left, Tarol.Queries.FacetCount right) -> bool
 static Tarol.Queries.FacetCount.operator ==(Tarol.Queries.FacetCount left, Tarol.Queries.FacetCount right) -> bool
 static Tarol.Queries.ListQueryPlan<TRow>.IsFacet(Tarol.Queries.ProjectionColumn<TRow!>! column) -> bool
+static Tarol.Queries.ProjectionRollups<TRow>.Above(System.Collections.Generic.IEnumerable<Tarol.Queries.RowKey>! keys, System.Func<Tarol.Queries.RowKey, TRow?>! find) -> System.Collections.Generic.IReadOnlySet<Tarol.Queries.RowKey>!
+static Tarol.Queries.ProjectionRollups<TRow>.Hierarchies.get -> System.Collections.Generic.IReadOnlyList<(Tarol.Queries.ProjectionColumn<TRow!>! Within, Tarol.Queries.ProjectionColumn<TRow!>? Where)>!
