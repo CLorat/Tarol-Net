@@ -1669,11 +1669,18 @@ design review. Recommendation: after (2), and only if Atlas confirms that hosts 
 
 ### 27.8 Verification (SDK 11.0.101, 2026-12-15) **[verified]**
 
-* `dotnet build Tarol.slnx`: 0 warnings, 0 errors.
-* `Tarol.Queries.Tests` 150/150, `Tarol.Queries.Generators.Tests` 108/108.
+* `dotnet build Tarol.slnx`: 0 warnings, 0 errors. `dotnet format Tarol.slnx --verify-no-changes`: clean.
+* `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"`: 2,265 tests, 0 failed (`Tarol.Queries.Tests`
+  150, `Tarol.Queries.Generators.Tests` 108). The `rollups` generator snapshot changed by the two new members only and was
+  accepted after review.
 * `Tarol.Queries.Npgsql.IntegrationTests` 91/91 (PostgreSQL 17 in Testcontainers; the image pulled from `mirror.gcr.io`, Docker
   Hub answered 429).
 * `eng/aot-smoke.sh` for the two queries smoke apps with `TAROL_PG`: 0 IL warnings, all checks passed.
+* `dotnet pack Tarol.slnx -c Release` and `eng/verify-packages.sh`: OK; the skill is in the package.
+* Not run: the other integration suites (Caching, Changes.AspNetCore): the change touches neither their packages nor what
+  they read, beyond the queries packages whose own integration suite ran.
+* Tarol-Language (branch `claude/rollup-within`, D-60) generates `within parent [where …]` and its example builds and passes
+  its tests against this branch packed into a local feed (`eng/verify-net.sh examples/rentals <feed>`).
 * Every new check was broken once on purpose and failed as §27.4 lists.
 
 ## Tatalu round 3
