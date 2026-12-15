@@ -104,6 +104,23 @@ the audit, which reads the feed (design §5); it is not built.
   `EndpointTests.A_repeated_target_lists_several_objects_and_too_many_are_a_field_error`: paged with `limit` 1 or 2, the same row
   ids as the separate queries merged newest first; all three fail without the change.
 
+### Every aggregate of a module (Tarol Atlas 57, 2026-12-15)
+
+* **Need:** Tarol Atlas audits all 31 aggregates of its model and named each in `AddAudit(a => a.Add<Site>()…)`; an aggregate
+  added later was left out unnoticed (its own test compared the list with the codec's stream types).
+* **Public API:** `AuditRegistry.AddModule(TarolModule module)`: every aggregate the module registers with the event codec
+  (`module.Aggregates`), read through a codec of the module's own (its `Json`), so another module's aggregates are not added.
+  `AuditRegistry.Remove<T>()` leaves one out again, e.g. an aggregate kept only for its stored events. A module without
+  aggregates adds none; one with aggregates and no `Json` is refused (`InvalidOperationException` naming the module).
+* **Behaviour:** none for existing registrations. With the generated module (`[assembly: GenerateTarolModule]`) a new
+  aggregate is audited from its first build: `AddAudit(a => a.AddModule(GeneratedModule.Module).Remove<Issue>())`.
+* **Not chosen:** `[NotAudited]` on an aggregate class (a third meaning of the attribute, read by no generator yet), and a
+  registry that reads the application's codec (`AddAudit` would need it before the services exist, and an application of
+  several modules could not audit one of them).
+* **Tests:** `RegistryTests` (3: the module's aggregates, `Remove`, no aggregates and no JSON context) and
+  `WiringTests.AddModule_feeds_the_log_of_an_application_registered_by_its_module`; with `AddModule` adding nothing the first and
+  the wiring test fail **[verified]**.
+
 ## Tests and verification
 
 * `Tarol.Audit.Tests` (13): `ChangeLogTests` (7: before/after, device time, entities and removal, sealing and erasure, same name
@@ -126,6 +143,7 @@ Full verification 2026-11-26 **[verified]**: `dotnet format --verify-no-changes`
 | Task | Expected skill and API | Mistakes to avoid |
 |---|---|---|
 | a change log of the children's data | `tarol-audit`: `AddAudit(a => a.Add<Child>())`, `UseNpgsqlAudit()`, `MapAudit` | one reaction per event, an audit aggregate |
+| audit every aggregate of the model | `AddAudit(a => a.AddModule(GeneratedModule.Module))`, `.Remove<T>()` for one left out | listing each `Add<T>()` by hand |
 | a checksum member that is no fact | `[property: NotAudited(Reason = …)]` | filtering rows after the fact |
 | the time of an offline capture | `[property: AuditTime] DateTimeOffset At` or `Tarol-Captured-At` | a string member |
 | erase a child but keep "who changed what when" | `EraseSubject`; values read `null`, rows stay | deleting rows |

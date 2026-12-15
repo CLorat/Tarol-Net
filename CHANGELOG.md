@@ -12,6 +12,8 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   whether the store holds no event yet, also before the host starts. `UseNpgsqlStore` registers its `EnsureSchema` as a
   preparation, so a seed on a new PostgreSQL database no longer fails with `42P01: relation "tarol.events" does not exist`
   (Tarol-Language N-40, Tarol Atlas 54; [persistence.md](docs/migration/persistence.md) §32).
+* `AuditRegistry.AddModule(module)` audits every aggregate a module registers (the generated `GeneratedModule.Module`), and
+  `AuditRegistry.Remove<T>()` leaves one out (Tarol Atlas 57; [audit.md](docs/migration/audit.md)).
 
 ## [0.1.0]
 

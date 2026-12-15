@@ -50,6 +50,23 @@ public sealed class WiringTests
     }
 
     [Fact]
+    public async Task AddModule_feeds_the_log_of_an_application_registered_by_its_module()
+    {
+        var module = new TarolModule("DayCare") { Json = AuditJson.Default, Aggregates = static codec => codec.Add<Child>() };
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddTarol(module).UseInMemoryStore().AddAudit(a => a.AddModule(module)).UseInMemoryAudit();
+        await using var provider = services.BuildServiceProvider();
+        var context = OperationContext.Start(Actor.User("anna"), Tenant, TimeProvider.System);
+        (await provider.GetRequiredService<IAggregateStore>().Append(Child.Register(Id<Child>.New(), "Mia", "Bären"), 0, context, Option.None, Ct))
+            .IsSuccess.ShouldBeTrue();
+
+        await provider.GetRequiredService<AuditHost>().CatchUp(Ct);
+
+        (await provider.GetRequiredService<IAuditLog>().Query(new AuditQuery(), context, Ct)).GetValueOrThrow().Items.Count.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task Sensitive_reads_and_denials_of_signed_in_callers_are_rows_anonymous_ones_are_not()
     {
         await using var provider = Provider();
