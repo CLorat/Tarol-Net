@@ -144,14 +144,14 @@ public partial class Process : AggregateRoot<Process>
 [StreamType("rollup_skill_space")]
 public partial class Space : AggregateRoot<Space>
 {
-    public static Space Create(string name)
+    public static Space Create(string name, Guid? parent = null)
     {
         var space = new Space(Id<Space>.New(Now));
-        space.Raise(new Created(name));
+        space.Raise(new Created(name, parent));
         return space;
     }
 
-    public sealed record Created(string Name) : Event;
+    public sealed record Created(string Name, Guid? Parent) : Event;
 
 #pragma warning disable CA1822 // decides nothing; its event still needs its On handler
     private void On(Created e) { }
@@ -203,12 +203,15 @@ public sealed partial record NeedRow(Guid Id, Guid Process, Guid Space, bool IsA
 }
 
 [Projection("spaces")]
-public sealed partial record SpaceRow(Guid Id, [Sort] string Name)
+public sealed partial record SpaceRow(Guid Id, [Sort] string Name, Guid? Parent)
 {
     [Max<NeedRow>(nameof(NeedRow.Space), nameof(NeedRow.ProcessProtection), Where = nameof(NeedRow.IsActive))]
     public ProtectionLevel? Protection { get; init; }                         // null: no active need
 
-    public static SpaceRow When(Space.Created e, RecordedEvent r) => new(r.StreamId, e.Name);
+    [Max<NeedRow>(nameof(NeedRow.Space), nameof(NeedRow.ProcessProtection), Where = nameof(NeedRow.IsActive), Within = nameof(Parent))]
+    public ProtectionLevel? Earned { get; init; }                             // and the spaces inside it, to any depth
+
+    public static SpaceRow When(Space.Created e, RecordedEvent r) => new(r.StreamId, e.Name, e.Parent);
 }
 
 public sealed class RollupSkillExampleTests
@@ -248,13 +251,15 @@ public sealed class RollupSkillExampleTests
     public async Task The_skill_max_example_runs()
     {
         var (payroll, intranet) = (Process.Create("payroll", ProtectionLevel.Restricted), Process.Create("intranet", ProtectionLevel.Internal));
-        var (lab, empty) = (Space.Create("lab"), Space.Create("empty"));
+        var building = Space.Create("building");
+        var (lab, empty) = (Space.Create("lab", building.Id.Value), Space.Create("empty"));
         var need = Need.Create(payroll.Id.Value, lab.Id.Value);
-        var spaces = ProjectionTest<SpaceRow>.Create().Given(payroll, A).Given(intranet, A).Given(lab, A).Given(empty, A)
+        var spaces = ProjectionTest<SpaceRow>.Create().Given(payroll, A).Given(intranet, A).Given(building, A).Given(lab, A).Given(empty, A)
             .Given(need, A).Given(Need.Create(intranet.Id.Value, lab.Id.Value), A);
         await spaces.CatchUp();
         spaces.Row(lab.Id.Value, A).ShouldNotBeNull().Protection.ShouldBe(ProtectionLevel.Restricted);
         spaces.Row(empty.Id.Value, A).ShouldNotBeNull().Protection.ShouldBeNull();
+        spaces.Row(building.Id.Value, A).ShouldNotBeNull().ShouldSatisfyAllConditions(b => b.Protection.ShouldBeNull(), b => b.Earned.ShouldBe(ProtectionLevel.Restricted));
 
         payroll.Rate(ProtectionLevel.HighSecurity).IsSuccess.ShouldBeTrue();
         spaces.Given(payroll, A);

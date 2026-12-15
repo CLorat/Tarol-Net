@@ -350,6 +350,10 @@ internal static class Discovery
     };
 
     /// <summary>Whether <paramref name="member"/> of <paramref name="type"/> is a rollup (on the property or its positional parameter).</summary>
+    private static bool IsCopy(INamedTypeSymbol type, string member, List<IParameterSymbol> parameters)
+        => type.GetMembers(member).OfType<IPropertySymbol>().Any(static p => FromOf(p) is not null)
+           || parameters.Any(p => p.Name == member && FromOf(p) is not null);
+
     private static bool IsRollup(INamedTypeSymbol type, string member)
         => type.GetMembers(member).OfType<IPropertySymbol>().Any(static p => RollupsOf(p).Any())
            || type.InstanceConstructors.SelectMany(static c => c.Parameters).Any(p => p.Name == member && RollupsOf(p).Any());
@@ -428,6 +432,8 @@ internal static class Discovery
             return (null, count ? "write [Count<TFrom>(nameof(TFrom.Reference))]" : $"write [{kind}<TFrom>(nameof(TFrom.Reference), nameof(TFrom.Member))]");
         var of = count ? null : (string)attribute.ConstructorArguments[1].Value!;
         var where = attribute.NamedArguments.Where(static a => a.Key == "Where").Select(static a => a.Value.Value as string).FirstOrDefault();
+        var within = attribute.NamedArguments.Where(static a => a.Key == "Within").Select(static a => a.Value.Value as string).FirstOrDefault();
+        var withinWhere = attribute.NamedArguments.Where(static a => a.Key == "WithinWhere").Select(static a => a.Value.Value as string).FirstOrDefault();
         if (SymbolEqualityComparer.Default.Equals(from, row))
             return (null, "a row cannot roll up its own projection's rows");
         var projection = from.GetAttributes().FirstOrDefault(static a => a.AttributeClass?.ToDisplayString() == AttributeName);
@@ -513,10 +519,33 @@ internal static class Discovery
                 || sourceElement.ToDisplayString(Qualified) != element)
                 return (null, $"{from.Name}.{of} is {source.Type.ToDisplayString()}; a collection of {element!.Replace("global::", "")} collects a column of {element.Replace("global::", "")}, its nullable type or a list of it");
         }
+        // the hierarchy (§27): a Guid or Guid? column of this row naming its parent, and the bool column a row below must hold
+        if (withinWhere is not null && within is null)
+            return (null, $"WithinWhere = {withinWhere} needs Within: name the column of {row.Name} holding the parent row's id");
+        if (within is not null)
+        {
+            var parent = Readable(row, within);
+            if (parent is null)
+                return (null, $"'{within}' is no public member of {row.Name}");
+            if (IsRollup(row, within) || IsCopy(row, within, parameters))
+                return (null, $"the hierarchy {row.Name}.{within} is a rollup or a copy; Within names a column {row.Name}'s own events write");
+            if (Unwrap(parent.Type).ToDisplayString() != "System.Guid" || Reserved.Contains(Snake(within)) || Column(parent.Type) is not { Array: false })
+                return (null, $"{row.Name}.{within} is no parent column: Within names a Guid or Guid? member of {row.Name} holding the id of the row it lies inside");
+        }
+        if (withinWhere is not null)
+        {
+            var entered = Readable(row, withinWhere);
+            if (entered is null || entered.Type.SpecialType != SpecialType.System_Boolean || Reserved.Contains(Snake(withinWhere)))
+                return (null, $"WithinWhere = {withinWhere} is no bool column: it names a non-nullable bool member of {row.Name}");
+            if (IsRollup(row, withinWhere) || IsCopy(row, withinWhere, parameters))
+                return (null, $"WithinWhere = {withinWhere} is a rollup or a copy; it names a column {row.Name}'s own events write");
+        }
         return (new RollupModel(property.Name, kind, from.ToDisplayString(Qualified), reference, of, where, extreme ? null : element)
         {
             ValueType = extreme ? property.Type.ToDisplayString(QualifiedNullable) : null,
             FromStored = fromStored,
+            Within = within,
+            WithinWhere = withinWhere,
         }, null);
     }
 

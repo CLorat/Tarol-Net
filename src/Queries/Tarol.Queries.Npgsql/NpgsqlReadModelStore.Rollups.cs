@@ -41,13 +41,26 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
             if (rollup.ReferenceIsArray)
                 continue;
             var from = $"rm_{rollup.FromName.Replace('-', '_')}_v{rollup.FromVersion.ToString(CultureInfo.InvariantCulture)}";
-            var name = $"{from}_ref_{rollup.ReferenceColumn}";
-            if (name.Length > 63)
-                name = $"{from}_ref_{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(rollup.ReferenceColumn)))[..8]}"[..Math.Min(63, from.Length + 13)];
             await using var index = Db.CreateCommand(
-                $"CREATE INDEX IF NOT EXISTS {name} ON {SourceSchema}.{from} (tenant, {NpgsqlReadModelSchema.Quote(rollup.ReferenceColumn)})");
+                $"CREATE INDEX IF NOT EXISTS {IndexName(from, "ref", rollup.ReferenceColumn)} ON {SourceSchema}.{from} (tenant, {NpgsqlReadModelSchema.Quote(rollup.ReferenceColumn)})");
             await index.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
+        // §27: the rows below a row are found by their parent column
+        var own = $"rm_{TRow.Name.Replace('-', '_')}_v{TRow.Version.ToString(CultureInfo.InvariantCulture)}";
+        foreach (var parent in ProjectionRollups<TRow>.Hierarchies.Select(static h => h.Within.Name).Distinct(StringComparer.Ordinal))
+        {
+            await using var index = Db.CreateCommand(
+                $"CREATE INDEX IF NOT EXISTS {IndexName(own, "within", parent)} ON {Table} (tenant, {NpgsqlReadModelSchema.Quote(parent)})");
+            await index.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    // rm_<name>_v<n>_<kind>_<column>, at most 63 bytes (a hash of the column when longer)
+    private static string IndexName(string table, string kind, string column)
+    {
+        var name = $"{table}_{kind}_{column}";
+        return name.Length <= 63 ? name
+            : $"{table}_{kind}_{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(column)))[..8]}"[..Math.Min(63, table.Length + kind.Length + 10)];
     }
 
     /// <summary>
@@ -178,6 +191,8 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
         }
         if (rollup.WhereColumn is { } where)
             filter += $" AND c.{NpgsqlReadModelSchema.Quote(where)}";
+        if (rollup.WithinColumn is { } within)
+            return WithinSql(rollup, within, from, reference);
         if (rollup.Kind == RollupKind.Count)
         {
             sql.Append(CultureInfo.InvariantCulture, $"SELECT c.tenant, {referenced}, count(DISTINCT c.id) FROM {from} c{joins} WHERE {filter} GROUP BY 1, 2");
@@ -211,6 +226,54 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
         return sql.ToString();
     }
 
+    /// <summary>
+    /// A max or min within a hierarchy (§27): a recursive walk from each wanted row down through this table's parent column (<c>UNION</c>
+    /// keeps each (row, row below) once, so a loop ends), joined to the referencing rows of every row reached.
+    /// </summary>
+    private string WithinSql(ProjectionRollup<TRow> rollup, ProjectionColumn<TRow> within, string from, string reference)
+    {
+        if (rollup.Kind is not (RollupKind.Max or RollupKind.Min))
+            throw new NotSupportedException($"The rollup '{rollup.Member}' of {typeof(TRow).Name} is a {rollup.Kind}; Within is offered for a max or min (TQRY008).");
+        var enter = rollup.WithinWhereColumn is { } entered ? $" AND t.{NpgsqlReadModelSchema.Quote(entered.Name)}" : "";
+        var on = rollup.ReferenceIsArray ? $"c.{reference} @> ARRAY[w.id]" : $"c.{reference} = w.id";
+        var filter = rollup.WhereColumn is { } where ? $" AND c.{NpgsqlReadModelSchema.Quote(where)}" : "";
+        var of = $"c.{NpgsqlReadModelSchema.Quote(rollup.OfColumn!)}";
+        return "WITH RECURSIVE w(tenant, root, id) AS (SELECT k.tenant, k.id, k.id FROM unnest($1::uuid[], $2::uuid[]) AS k(tenant, id) "
+            + $"UNION SELECT w.tenant, w.root, t.id FROM w JOIN {Table} t ON t.tenant = w.tenant AND t.{NpgsqlReadModelSchema.Quote(within.Name)} = w.id{enter}) "
+            + $"SELECT w.tenant, w.root, {(rollup.Kind == RollupKind.Max ? "max" : "min")}({of}) FROM w JOIN {from} c ON c.tenant = w.tenant AND {on} "
+            + $"WHERE {of} IS NOT NULL{filter} GROUP BY 1, 2";
+    }
+
+    /// <summary>
+    /// <paramref name="keys"/> and the rows above them whose rollups within a hierarchy a change below may change (§27): up through
+    /// the parent column while a row may be entered; <c>UNION</c> ends a loop.
+    /// </summary>
+    private async ValueTask<IReadOnlySet<RowKey>> AboveIn(IReadOnlySet<RowKey> keys, NpgsqlConnection connection, NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var hierarchies = ProjectionRollups<TRow>.Hierarchies;
+        if (hierarchies.Count == 0 || keys.Count == 0)
+            return keys;
+        var all = keys.ToHashSet();
+        var tenants = keys.Select(static k => k.Tenant).ToArray();
+        var ids = keys.Select(static k => k.Id).ToArray();
+        foreach (var (within, where) in hierarchies)
+        {
+            var parent = NpgsqlReadModelSchema.Quote(within.Name);
+            var enter = where is null ? "" : $" AND t.{NpgsqlReadModelSchema.Quote(where.Name)}";
+            await using var command = new NpgsqlCommand(
+                "WITH RECURSIVE a(tenant, id) AS (SELECT * FROM unnest($1::uuid[], $2::uuid[]) "
+                + $"UNION SELECT t.tenant, t.{parent} FROM a JOIN {Table} t ON t.tenant = a.tenant AND t.id = a.id WHERE t.{parent} IS NOT NULL{enter}) "
+                + "SELECT tenant, id FROM a", connection, transaction);
+            command.Parameters.Add(new NpgsqlParameter { Value = tenants });
+            command.Parameters.Add(new NpgsqlParameter { Value = ids });
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                all.Add(new RowKey(reader.GetGuid(0), reader.GetGuid(1)));
+        }
+        return all;
+    }
+
     /// <summary>The rows with this row's rollups computed from the referencing tables as they are now (under the rollup lock).</summary>
     private async ValueTask<IReadOnlyList<Versioned<TRow>>> FillIn(IReadOnlyList<Versioned<TRow>> rows, NpgsqlConnection connection, NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
@@ -233,6 +296,8 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
                 return;
             _exists = true;
         }
+        if (keys is not null)
+            keys = await AboveIn(keys, connection, transaction, cancellationToken).ConfigureAwait(false);   // §27: and the rows above
         var rows = await LoadIn(keys, connection, transaction, cancellationToken).ConfigureAwait(false);
         if (rows.Count == 0)
             return;

@@ -1417,6 +1417,9 @@ builds, and read-your-writes all apply unchanged. Only the value is new:
   Recommendation: build `Within` as its own step once Atlas confirms that filtering or sorting by the subtree value is needed in a list. For a
   detail page, a query endpoint that walks the tree is enough.
 
+  **Built in §27** (2026-12-15) for a max or min, with `WithinWhere`; the self-dependency is solved by registering the
+  hierarchy as a dependent of its own projection, so the one-level wait and the TQRY008 rule stay as they are.
+
 ### 26.3 Public API (all additions)
 
 | Package | API | Role |
@@ -1484,6 +1487,201 @@ None.
 * `eng/aot-smoke.sh` with `TAROL_PG` set: all 30 apps published with Native AOT, 0 IL warnings, all checks passed (the
   new max/min checks in `Tarol.Queries.AotSmoke` and `Tarol.Queries.Npgsql.AotSmoke` included).
 * Every new check was broken once on purpose and failed as §26.5 lists.
+
+## 27. A max or min within a hierarchy (Tarol Atlas upstream suggestion 45, 2026-12-15)
+
+Tarol Atlas computes what a space or technical system **earns** in the browser (`ui/src/lib/protection.ts`, about 300 lines,
+over pages of 200 rows, so wrong past 200 rows), because a `[Max]` follows one reference (§26.2 "transitive rollup … asked,
+not built"; Tarol-Language D-59 "not chosen"). Atlas suggestion 45 names three shapes:
+
+1. **a hierarchy**: a space earns the highest level of the active spaces inside it (`Space.parent`, recursively); a technical
+   system the highest C/I/A of its parts in use (`TechnicalSystem.parent`, recursively);
+2. **a second reference**: a space earns the needs of its *type* by an active process whose sites include the space's site;
+3. **a chain**: a host earns from the systems of the applications and data stores on it (a list of hosts on the component),
+   and from the hosts running on it (`Host.runsOn`, recursively).
+
+This step builds (1). (2) and (3) are assessed in §27.7; neither is built.
+
+### 27.1 Design
+
+`Within` and `WithinWhere` on `[Max]` and `[Min]`:
+
+```csharp
+[Projection("spaces", Version = 3)]
+public sealed partial record SpaceRow(Guid Id, string Name, Guid? Parent, bool IsActive)
+{
+    [Max<NeedRow>(nameof(NeedRow.Space), nameof(NeedRow.ProcessProtection), Where = nameof(NeedRow.IsActive),
+        Within = nameof(Parent), WithinWhere = nameof(IsActive))]
+    public ProtectionLevel? Protection { get; init; }
+}
+```
+
+* **The value.** The highest (lowest) non-null `member` among the referencing rows (same tenant, `Where` true) of the row
+  itself **and of every row below it**: a row `c` is below `r` when `c.Parent = r.Id` or `c.Parent` is a row below `r`. With
+  `WithinWhere`, a row below is entered (with the rows below it) only where that `bool` column is true. The row itself always
+  counts, whatever its own `WithinWhere`: Atlas shows a retired space's own level on its page, and lists filter by state anyway.
+* **Loops.** The model has no cycle check (Atlas D-20, Tarol-Language 43), so a loop must end. Every walk keeps the rows it
+  has seen: in memory a `HashSet`, in PostgreSQL `WITH RECURSIVE … UNION` (not `UNION ALL`), which drops a row already
+  produced, so a walk over `(tenant, root, id)` is finite. In a loop every row is below every other, so each earns the loop's
+  highest value. A row naming itself as its parent changes nothing.
+* **Only max and min.** A count or a collection within a hierarchy is the same walk but was not asked; the descriptor's
+  `Register` refuses it (`InvalidOperationException`) and the attributes do not offer `Within`.
+* **`Within` and `WithinWhere` are this row's own columns** (`Guid`/`Guid?` and non-nullable `bool`), not a copy and not a
+  rollup (TQRY008), so every change to them is a write of this projection.
+
+**The invariant.** A rollup within a hierarchy is a function of the referencing table **and of this projection's own table**.
+The three rules of §23.1 keep the referencing side. The new part:
+
+1. **A row's ancestors are recomputed with it.** Every recompute of a set of rows (the stores' `RecomputeIn` /
+   `IInMemoryRollups.Recompute`) first adds the rows above them (`ProjectionRollups<TRow>.Above`, an upward walk through the
+   parent column while the row may be entered). So a need written deep down recomputes its space and every space above.
+2. **This projection is a dependent of itself.** `ProjectionRollups<TRow>.Register()` registers a `RollupHierarchy<TRow>` at
+   `ProjectionRollups<TRow>.Dependents` when a rollup has `Within`. Its `Touched` gives, for a row whose parent or
+   `WithinWhere` changed, or that was created or removed, its parent **before and after**; rule 1 adds their ancestors. All the
+   existing write paths (a batch, a re-fold, an erasure, retention, a copy re-fill) already call `Touch` for every dependent in
+   the writing transaction, so a move recomputes the old and the new chain with no new path. A batch that writes a parent and its
+   children together is right because `Touch` runs after the batch's rows are stored.
+
+   That the union of the old and new parents' chains in the *new* hierarchy covers every row whose value can change, also when
+   one batch moves several rows of one chain, follows by induction over the moved edges on a path: the nearest moved edge's
+   old (or new) parent is touched, and the walk up from it reaches the row. Tested by the rebuilds below, in one-event and large batches.
+3. Rule 3 of §23.1 (the batch that makes a projection current recomputes all its dependents) now also recomputes every row of
+   this projection when **it** becomes current, which a rebuild of it needs.
+
+**Concurrency.** Unchanged: the rollup lock of §23.1 is per rolled-up table, and the hierarchy's dependent is that same table,
+so a write of either side serializes on it.
+
+**PostgreSQL.**
+
+* The value: `WITH RECURSIVE w(tenant, root, id) AS (SELECT k.tenant, k.id, k.id FROM unnest($1, $2) AS k(tenant, id) UNION
+  SELECT w.tenant, w.root, t.id FROM w JOIN <table> t ON t.tenant = w.tenant AND t.parent = w.id [AND t.is_active])
+  SELECT w.tenant, w.root, max(c.<of>) FROM w JOIN <from> c ON c.tenant = w.tenant AND c.<ref> = w.id WHERE … GROUP BY 1, 2`
+  (a list reference: `c.<ref> @> ARRAY[w.id]`, the GIN index).
+* The ancestors: `WITH RECURSIVE a(tenant, id) AS (SELECT * FROM unnest($1, $2) UNION SELECT t.tenant, t.parent FROM a JOIN
+  <table> t ON t.tenant = a.tenant AND t.id = a.id WHERE t.parent IS NOT NULL [AND t.is_active]) SELECT tenant, id FROM a`.
+* An index `rm_<name>_v<n>_within_<parent>` on `(tenant, parent)` of the row's own table, created with the table.
+* **Cost.** One recursive query per rollup per recompute; its depth is the tree's (Atlas's trees are a few levels deep). A
+  write deep in a tree recomputes its chain (depth rows), a write high up computes its subtree.
+
+**What was chosen against.** (a) A closure table (every ancestor–descendant pair as rows): a second table to keep in step on
+every move, for trees of a few levels. (b) Computing at query time: no stored column to filter by, and the in-memory store would
+need a query engine. (c) Recomputing every row of the projection on each write: right, but a cost per write of the whole table.
+
+### 27.2 Public API (all additions)
+
+| Package | API | Role |
+|---|---|---|
+| `Tarol.Queries` | `MaxAttribute<TFrom>.Within`, `.WithinWhere`, `MinAttribute<TFrom>.Within`, `.WithinWhere` | declare the hierarchy |
+| | `ProjectionRollup<TRow>.Within`, `.WithinWhere` (`init`), `.WithinColumn`, `.WithinWhereColumn` | the descriptor's hierarchy (generated: `new ProjectionMax<…>(…) { Within = "Parent", WithinWhere = "IsActive" }`) |
+| | `ProjectionRollups<TRow>.Hierarchies`, `ProjectionRollups<TRow>.Above(keys, find)` | for a store: the hierarchies and the rows above a set of rows |
+| generator | TQRY008 covers `Within` and `WithinWhere` | |
+
+### 27.3 Behaviour changes
+
+* A row with a rollup within a hierarchy is a rollup dependent of its own projection: its writes take the Npgsql path of a
+  projection with dependents (§23.4: the previous rows read `FOR UPDATE`, the checkpoint's state `FOR UPDATE`, `Replace`,
+  `Remove`, `RemoveStreams` in one transaction with the recompute).
+* Its Npgsql table gets the index `rm_<name>_v<n>_within_<parent>` when it is prepared.
+* `NpgsqlReadModelStore` builds the `(tenant, reference)` index name of §23 with a helper now; the names are the same.
+* Unchanged: every rollup without `Within`, its SQL and its writes (`AboveIn` / `Above` return the keys as they are when no
+  rollup has `Within`).
+
+### 27.4 Tests **[verified]**
+
+| Project | Tests | Covers |
+|---|---:|---|
+| `Tarol.Queries.Tests` | +14 (`WithinTests`), 1 assertion in `RollupSkillExampleTests` | the descriptors and `Hierarchies`; four levels deep, with `Own` (no `Within`) unchanged; a need re-rated, moved to another branch and closed (every row above); a zone moved, and moved to the top (old and new chain); a zone retired (`WithinWhere`: not entered; the row itself still counts; `NextDue` without `WithinWhere` keeps it); a loop of two and a row inside itself, then the loop broken; a zone written before its parent; a list reference below; a row removed (retention); filter and range on the value; rebuilds of the zones alone and of the needs alone in batches of 1 and 1000 against a history with a move, a retirement, a loop of three and moved and closed needs |
+| `Tarol.Queries.Generators.Tests` | +12 | the `rollups` snapshot gains a max within a hierarchy with `WithinWhere` and a min over a list reference within one; no diagnostics for `Guid?` and `Guid` parents and a computed `WithinWhere`; TQRY008: `WithinWhere` without `Within`, a missing member, a `string`, a list, `Id`, a copy and a rollup as `Within`, a non-bool, missing and copied `WithinWhere` |
+| `Tarol.Queries.Npgsql.IntegrationTests` | +11 (`WithinTests`) | PostgreSQL 17 (Testcontainers): column and `doc` agree, the index exists; the cases of the in-memory tests (deep re-rate, move and close; a deck moved and retired; a loop; a deck before its parent with a list reference; a row removed; filter and range in SQL); rebuilds of either side alone into another schema in batches of 1 and 1000 |
+| AOT smoke | +1 each | `Tarol.Queries.AotSmoke` (in memory) and `Tarol.Queries.Npgsql.AotSmoke` (PostgreSQL): a house's largest lot within the houses inside it; 0 IL warnings |
+
+Red when broken **[verified]**, each switched off on its own:
+
+| Switched off | Failing |
+|---|---|
+| the self-dependent (`RollupHierarchy` not registered) | 11 of 14 in-memory `WithinTests` |
+| the ancestors in memory (`Above` returns the keys) | 8 of 14 in-memory `WithinTests` (deep re-rate, moves, retirement, removal, the four rebuilds) |
+| `WithinWhere` ignored by the walk down (in memory) | `A_retired_zone_no_longer_lends_its_level_…` |
+| the loop guard of the walk down (in memory) | `A_loop_in_the_hierarchy_…` fails after 48 s (memory), the run hangs |
+| the loop guard of the walk up (in memory) | the run hangs (stopped by a 90 s timeout) |
+| `Within` ignored in SQL | 8 of 11 Npgsql `WithinTests` |
+| the ancestors in SQL (`AboveIn` returns the keys) | 7 of 11 Npgsql `WithinTests` |
+| `WithinWhere` ignored in SQL | `Moving_and_retiring_a_deck_…` |
+| `UNION ALL` in the walk down (SQL) | `A_loop_in_the_hierarchy_ends_in_SQL` (the command timeout, 30 s) |
+| `UNION ALL` in the walk up (SQL) | the run hangs (stopped by a 150 s timeout) |
+| the generator's copy check, `WithinWhere` without `Within` | the two `TQRY008_a_hierarchy_the_store_cannot_follow` cases |
+
+Not red, by design: ignoring `WithinWhere` on the walk **up** only recomputes more rows than needed (their values do not change).
+
+### 27.5 Skill evaluation checklist (`tarol-queries-rollups`)
+
+| Task | Expected API | Mistakes to avoid |
+|---|---|---|
+| a space shows the highest level of its active needs and of the active spaces inside it | `[Max<NeedRow>(…, Where = nameof(NeedRow.IsActive), Within = nameof(Parent), WithinWhere = nameof(IsActive))] public ProtectionLevel? Protection` | computing it in the client; a `[From]` copy of the parent's value (TQRY007); a count `Within` (not offered) |
+| a system shows the highest C, I and A of its parts | three `[Max<SystemNeedRow>(…, Within = nameof(Parent))]` | a rollup over its own rows (`[Max<SystemRow>]` inside `SystemRow`, TQRY008) |
+| the hierarchy may contain a loop | nothing: the walk ends | a guard in the application |
+
+The skill grows to 8.9 KB (the guide is ≈ 8 KB): one rule, one example member, one mistake row, one line on how it stays right.
+
+### 27.6 Suppressions and analyzer configuration
+
+None.
+
+### 27.7 Not built: a second reference and a chain (assessed)
+
+**(2) A second reference: a space earns the needs of its type by an active process at its site.** The type need's row
+(`SpaceTypeNeedRow`: `SpaceType`, a copied list of the process's sites, a copied "process active") is matched to a space by two of
+the **space's** columns, `Type` and `Site`, not by its id. A sound design:
+
+* `On = nameof(SpaceRow.Type)`: the reference matches this row's column instead of its id; and a second pair
+  (`AndReference = nameof(SpaceTypeNeedRow.Sites)`, `AndOn = nameof(SpaceRow.Site)`) for "the list holds the site".
+* Rule 2 (a write of the space) holds unchanged: the value depends on the row's own columns and the referencing table.
+* Rule 1 changes: a type need's write touches **values** (`(tenant, type)`), not rows; the store resolves them with
+  `WHERE (tenant, type) IN …` (an index on `(tenant, type)`). One need of a type touches every space of that type.
+* With `Within` it joins the walk's rows to their columns: `JOIN spaces m ON m.id = w.id JOIN type_needs c ON c.space_type =
+  m.type AND m.site = ANY(c.sites)`.
+* Atlas then needs **one** filterable column, the higher of the two rollups. A computed member over two rollup members
+  (`public ProtectionLevel? Earned => Max(Protection, TypeProtection)`) is written from the row after the rollups are applied,
+  so it may already work **[unverified]**; it needs a test before anyone relies on it.
+
+Not built here: it is a new kind of reference (by value) with its own touched-set path in both stores, generator checks and
+tests, a step of its own. Recommendation: build it as the next step, with the computed member tested.
+
+**(3) A chain: a host earns from the systems on it.** A host's value is the maximum over the applications and data stores
+listing the host of their **system's earned value** (itself a rollup within `TechnicalSystem.parent`), and over the hosts
+running on it (`Within = nameof(HostRow.RunsOn)`, which this step offers). The first part is a **rollup over a rollup**, which
+TQRY008 refuses today, for two reasons that hold:
+
+* A rollup recompute is a write of the rolled-up table, but it does **not** call `Touch` for that table's own dependents, so a
+  rollup over it would go stale. Making `RecomputeIn` touch recursively is the core of it, and then:
+  * the rollup lock must cover the **transitive** dependents' tables, taken up front in name order (deadlock freedom);
+  * `Checkpoint` (503) and `WaitForSources` (read-your-writes) must follow the chain, not one level;
+  * rule 3 must cascade; and a cycle of rollups (A over B over A) must be refused when registered.
+* Atlas's "a part nothing needs is covered by its whole" (`covering` in `protection.ts`) is not a maximum: it is the first
+  ancestor with a value. It would need a rollup kind of its own ("nearest above"), or Atlas keeps that rule.
+
+A `by` through a copied reference (the system's earned value copied into the application) is a `[From]` copy of a rollup,
+TQRY007, for the same reason: the copying projection hears of a change only through the referenced aggregate's events.
+
+Not built: the transitive registry changes the lock, wait and 503 contracts of §23 for every rollup, which needs its own
+design review. Recommendation: after (2), and only if Atlas confirms that hosts must be filtered by what they earn in a list
+(the Protection needs page can read the systems' and hosts' rows and take the maximum of one host's few components).
+
+### 27.8 Verification (SDK 11.0.101, 2026-12-15) **[verified]**
+
+* `dotnet build Tarol.slnx`: 0 warnings, 0 errors. `dotnet format Tarol.slnx --verify-no-changes`: clean.
+* `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"`: 2,265 tests, 0 failed (`Tarol.Queries.Tests`
+  150, `Tarol.Queries.Generators.Tests` 108). The `rollups` generator snapshot changed by the two new members only and was
+  accepted after review.
+* `Tarol.Queries.Npgsql.IntegrationTests` 91/91 (PostgreSQL 17 in Testcontainers; the image pulled from `mirror.gcr.io`, Docker
+  Hub answered 429).
+* `eng/aot-smoke.sh` for the two queries smoke apps with `TAROL_PG`: 0 IL warnings, all checks passed.
+* `dotnet pack Tarol.slnx -c Release` and `eng/verify-packages.sh`: OK; the skill is in the package.
+* Not run: the other integration suites (Caching, Changes.AspNetCore): the change touches neither their packages nor what
+  they read, beyond the queries packages whose own integration suite ran.
+* Tarol-Language (branch `claude/rollup-within`, D-60) generates `within parent [where …]` and its example builds and passes
+  its tests against this branch packed into a local feed (`eng/verify-net.sh examples/rentals <feed>`).
+* Every new check was broken once on purpose and failed as §27.4 lists.
 
 ## Tatalu round 3
 

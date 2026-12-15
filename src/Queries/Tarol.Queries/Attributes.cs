@@ -187,6 +187,20 @@ public sealed class MaxAttribute<TFrom>(string reference, string member) : Attri
 
     /// <summary>A non-nullable <see cref="bool"/> column of the referencing row: only the rows where it is <see langword="true"/> take part.</summary>
     public string? Where { get; set; }
+
+    /// <summary>
+    /// A <see cref="System.Guid"/> or <see cref="System.Guid"/>? column of <b>this</b> row naming the row it lies inside
+    /// (<c>nameof(SpaceRow.Parent)</c>, queries.md §27): the highest value is then taken over the referencing rows of this row <b>and of every row
+    /// below it</b> through that column, to any depth. A loop in the hierarchy ends at the first row seen again. <see langword="null"/>
+    /// (the default): this row's referencing rows only.
+    /// </summary>
+    public string? Within { get; set; }
+
+    /// <summary>
+    /// With <see cref="Within"/>: a non-nullable <see cref="bool"/> column of <b>this</b> row (<c>nameof(SpaceRow.IsActive)</c>); a row
+    /// below is entered (with the rows below it) only where it is <see langword="true"/>. The row itself always counts.
+    /// </summary>
+    public string? WithinWhere { get; set; }
 }
 
 /// <summary>
@@ -214,6 +228,20 @@ public sealed class MinAttribute<TFrom>(string reference, string member) : Attri
 
     /// <summary>A non-nullable <see cref="bool"/> column of the referencing row: only the rows where it is <see langword="true"/> take part.</summary>
     public string? Where { get; set; }
+
+    /// <summary>
+    /// A <see cref="System.Guid"/> or <see cref="System.Guid"/>? column of <b>this</b> row naming the row it lies inside
+    /// (<c>nameof(SpaceRow.Parent)</c>, queries.md §27): the lowest value is then taken over the referencing rows of this row <b>and of every row
+    /// below it</b> through that column, to any depth. A loop in the hierarchy ends at the first row seen again. <see langword="null"/>
+    /// (the default): this row's referencing rows only.
+    /// </summary>
+    public string? Within { get; set; }
+
+    /// <summary>
+    /// With <see cref="Within"/>: a non-nullable <see cref="bool"/> column of <b>this</b> row (<c>nameof(SpaceRow.IsActive)</c>); a row
+    /// below is entered (with the rows below it) only where it is <see langword="true"/>. The row itself always counts.
+    /// </summary>
+    public string? WithinWhere { get; set; }
 }
 
 /// <summary>

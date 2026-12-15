@@ -1,1 +1,17 @@
 #nullable enable
+Tarol.Queries.MaxAttribute<TFrom>.Within.get -> string?
+Tarol.Queries.MaxAttribute<TFrom>.Within.set -> void
+Tarol.Queries.MaxAttribute<TFrom>.WithinWhere.get -> string?
+Tarol.Queries.MaxAttribute<TFrom>.WithinWhere.set -> void
+Tarol.Queries.MinAttribute<TFrom>.Within.get -> string?
+Tarol.Queries.MinAttribute<TFrom>.Within.set -> void
+Tarol.Queries.MinAttribute<TFrom>.WithinWhere.get -> string?
+Tarol.Queries.MinAttribute<TFrom>.WithinWhere.set -> void
+Tarol.Queries.ProjectionRollup<TRow>.Within.get -> string?
+Tarol.Queries.ProjectionRollup<TRow>.Within.init -> void
+Tarol.Queries.ProjectionRollup<TRow>.WithinColumn.get -> Tarol.Queries.ProjectionColumn<TRow!>?
+Tarol.Queries.ProjectionRollup<TRow>.WithinWhere.get -> string?
+Tarol.Queries.ProjectionRollup<TRow>.WithinWhere.init -> void
+Tarol.Queries.ProjectionRollup<TRow>.WithinWhereColumn.get -> Tarol.Queries.ProjectionColumn<TRow!>?
+static Tarol.Queries.ProjectionRollups<TRow>.Above(System.Collections.Generic.IEnumerable<Tarol.Queries.RowKey>! keys, System.Func<Tarol.Queries.RowKey, TRow?>! find) -> System.Collections.Generic.IReadOnlySet<Tarol.Queries.RowKey>!
+static Tarol.Queries.ProjectionRollups<TRow>.Hierarchies.get -> System.Collections.Generic.IReadOnlyList<(Tarol.Queries.ProjectionColumn<TRow!>! Within, Tarol.Queries.ProjectionColumn<TRow!>? Where)>!

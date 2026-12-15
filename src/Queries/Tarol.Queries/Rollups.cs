@@ -28,6 +28,8 @@ public abstract class ProjectionRollup<TRow>
     where TRow : class, IProjection<TRow>
 {
     private ProjectionColumn<TRow>? _column;
+    private ProjectionColumn<TRow>? _within;
+    private ProjectionColumn<TRow>? _withinWhere;
 
     private protected ProjectionRollup(string member, RollupKind kind, string reference, string? of, string? where)
     {
@@ -58,6 +60,23 @@ public abstract class ProjectionRollup<TRow>
     /// <summary>The rollup's column in this row's table.</summary>
     public ProjectionColumn<TRow> Column => _column ??= TRow.Columns.FirstOrDefault(c => c.Member == Member)
         ?? throw new InvalidOperationException($"'{Member}' of {typeof(TRow).Name} is not a column; the generator checks this (TQRY008).");
+
+    /// <summary>
+    /// The member of <b>this</b> row naming the row it lies inside (<c>Parent</c>, <see cref="MaxAttribute{TFrom}.Within"/>, queries.md §27):
+    /// the rollup reads the referencing rows of this row and of every row below it. <see langword="null"/>: this row's only.
+    /// </summary>
+    public string? Within { get; init; }
+
+    /// <summary>With <see cref="Within"/>: the <see cref="bool"/> member of this row a row below must hold to be entered; <see langword="null"/> = every row.</summary>
+    public string? WithinWhere { get; init; }
+
+    /// <summary>The column of <see cref="Within"/> in this row's table (a <see cref="ColumnType.Uuid"/>); <see langword="null"/> without it.</summary>
+    public ProjectionColumn<TRow>? WithinColumn => Within is null ? null : _within ??= TRow.Columns.FirstOrDefault(c => c.Member == Within)
+        ?? throw new InvalidOperationException($"'{Within}' of {typeof(TRow).Name} is not a column; the generator checks this (TQRY008).");
+
+    /// <summary>The column of <see cref="WithinWhere"/> in this row's table; <see langword="null"/> without it.</summary>
+    public ProjectionColumn<TRow>? WithinWhereColumn => WithinWhere is null ? null : _withinWhere ??= TRow.Columns.FirstOrDefault(c => c.Member == WithinWhere)
+        ?? throw new InvalidOperationException($"'{WithinWhere}' of {typeof(TRow).Name} is not a column; the generator checks this (TQRY008).");
 
     /// <summary>The referencing projection's name.</summary>
     public abstract string FromName { get; }
@@ -267,18 +286,38 @@ public abstract class ProjectionRollup<TRow, TFrom> : ProjectionRollup<TRow>
             return values;
         if (models.Store<TFrom>() is not InMemoryReadModelStore<TFrom> from)
             throw new NotSupportedException($"The rollup '{Member}' of {typeof(TRow).Name} reads the rows of {typeof(TFrom).Name} from an in-memory store only.");
+        // §27: with Within, a referencing row counts for every wanted row its referenced row lies below (or is)
+        Dictionary<RowKey, List<RowKey>>? below = null;
+        if (WithinColumn is { } within)
+        {
+            if (models.Store<TRow>() is not InMemoryReadModelStore<TRow> tree)
+                throw new NotSupportedException($"The rollup '{Member}' of {typeof(TRow).Name} reads the rows below a row from an in-memory store only.");
+            below = RollupHierarchy<TRow>.Below(tree.Rows, keys, within, WithinWhereColumn);
+        }
         var ids = new HashSet<Guid>();
+        var wanted = new HashSet<RowKey>();
         foreach (var row in from.Rows)
         {
             if (WhereOf is { } where && where.Value(row.Row) is not true)
                 continue;
             ids.Clear();
             References(row.Row, ids);
+            wanted.Clear();
             foreach (var id in ids)
             {
-                var key = new RowKey(row.Key.Tenant, id);
-                if (!keys.Contains(key))
-                    continue;
+                var referenced = new RowKey(row.Key.Tenant, id);
+                if (below is null)
+                {
+                    if (keys.Contains(referenced))
+                        wanted.Add(referenced);
+                }
+                else if (below.TryGetValue(referenced, out var roots))
+                {
+                    wanted.UnionWith(roots);
+                }
+            }
+            foreach (var key in wanted)
+            {
                 if (Kind == RollupKind.Count)
                 {
                     values.Increment(key);
@@ -323,6 +362,10 @@ public abstract class ProjectionRollup<TRow, TFrom> : ProjectionRollup<TRow>
 
     internal override void Register()
     {
+        if (WithinWhere is not null && Within is null)
+            throw new InvalidOperationException($"The rollup '{Member}' of {typeof(TRow).Name} has WithinWhere without Within; the generator checks this (TQRY008).");
+        if (Within is not null && Kind is not (RollupKind.Max or RollupKind.Min))
+            throw new InvalidOperationException($"The rollup '{Member}' of {typeof(TRow).Name} is a {Kind}; Within is offered for a max or min (TQRY008).");
         if (Interlocked.Exchange(ref _registered, 1) == 0)
             ProjectionRollups<TFrom>.Add(new Dependent(this));
     }
@@ -597,6 +640,8 @@ public static class ProjectionRollups<TRow>
 {
     private static readonly Lock Gate = new();
     private static RollupDependent<TRow>[] _dependents = [];
+    private static (ProjectionColumn<TRow> Within, ProjectionColumn<TRow>? Where)[]? _hierarchies;
+    private static int _hierarchy;
 
     /// <summary>Whether <typeparamref name="TRow"/> has rollups.</summary>
     public static bool Any => TRow.Rollups.Count > 0;
@@ -619,6 +664,47 @@ public static class ProjectionRollups<TRow>
     {
         foreach (var rollup in TRow.Rollups)
             rollup.Register();
+        // §27: a rollup within a hierarchy depends on this projection's own rows too: a row moved, entered or left recomputes its
+        // old and new parent (and the stores their ancestors)
+        if (Hierarchies.Count > 0 && Interlocked.Exchange(ref _hierarchy, 1) == 0)
+            Add(new RollupHierarchy<TRow>(Hierarchies));
+    }
+
+    /// <summary>
+    /// The hierarchies the rollups of <typeparamref name="TRow"/> are taken within (<see cref="ProjectionRollup{TRow}.Within"/>, §27): each
+    /// distinct pair of the parent column and the column a row below must hold (or <see langword="null"/>). Empty without one.
+    /// </summary>
+    public static IReadOnlyList<(ProjectionColumn<TRow> Within, ProjectionColumn<TRow>? Where)> Hierarchies =>
+        _hierarchies ??= [.. TRow.Rollups.Where(static r => r.WithinColumn is not null).Select(static r => (r.WithinColumn!, r.WithinWhereColumn)).Distinct()];
+
+    /// <summary>
+    /// <paramref name="keys"/> and every row above them in <see cref="Hierarchies"/> whose rollups a change below may change (§27): a row's
+    /// parent, while the row itself may be entered (its <c>WithinWhere</c> holds), and so on up; a loop ends at the first row seen again.
+    /// </summary>
+    /// <param name="keys">The rows whose rollups are recomputed.</param>
+    /// <param name="find">Reads a stored row (<see langword="null"/>: none).</param>
+    /// <returns>The rows, <paramref name="keys"/> included.</returns>
+    public static IReadOnlySet<RowKey> Above(IEnumerable<RowKey> keys, Func<RowKey, TRow?> find)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        ArgumentNullException.ThrowIfNull(find);
+        var all = keys.ToHashSet();
+        foreach (var (within, where) in Hierarchies)
+        {
+            var queue = new Queue<RowKey>(all);
+            var seen = new HashSet<RowKey>(all);
+            while (queue.TryDequeue(out var key))
+            {
+                if (find(key) is not { } row || (where is not null && where.Value(row) is not true)
+                    || RollupHierarchy<TRow>.Parent(within, row) is not { } parent)
+                    continue;
+                var up = new RowKey(key.Tenant, parent);
+                if (seen.Add(up))
+                    queue.Enqueue(up);
+                all.Add(up);
+            }
+        }
+        return all;
     }
 
     internal static void Add(RollupDependent<TRow> dependent)
@@ -732,6 +818,82 @@ public static class ProjectionRollups<TRow>
 
     internal static IEnumerable<ProjectionHost> Hosts(Persistence.IEventFeed feed, IReadModels models, ProjectionOptions? options, HashSet<(string, int)> seen)
         => TRow.Rollups.SelectMany(r => r.Hosts(feed, models, options, seen));
+}
+
+/// <summary>
+/// The rollups of <typeparamref name="TRow"/> taken within a hierarchy of its own rows (§27), seen as a dependent of
+/// <typeparamref name="TRow"/> itself: a row whose parent or whose <c>WithinWhere</c> changed (or that was created or removed) touches its
+/// parent before and after; the store adds their ancestors.
+/// </summary>
+internal sealed class RollupHierarchy<TRow>(IReadOnlyList<(ProjectionColumn<TRow> Within, ProjectionColumn<TRow>? Where)> hierarchies) : RollupDependent<TRow>
+    where TRow : class, IProjection<TRow>
+{
+    public override string Name => TRow.Name;
+
+    public override int Version => TRow.Version;
+
+    public override void Touched(Guid tenant, TRow? before, TRow? after, ISet<RowKey> touched)
+    {
+        ArgumentNullException.ThrowIfNull(touched);
+        foreach (var (within, where) in hierarchies)
+        {
+            if (before is not null && after is not null
+                && Equals(within.Value(before), within.Value(after)) && (where is null || Equals(where.Value(before), where.Value(after))))
+                continue;
+            if (before is not null && Parent(within, before) is { } old)
+                touched.Add(new RowKey(tenant, old));
+            if (after is not null && Parent(within, after) is { } parent)
+                touched.Add(new RowKey(tenant, parent));
+        }
+    }
+
+    public override object Store(IReadModels models)
+    {
+        ArgumentNullException.ThrowIfNull(models);
+        return models.Store<TRow>();
+    }
+
+    /// <summary>The row's parent id (<see langword="null"/> for none or <see cref="Guid.Empty"/>).</summary>
+    public static Guid? Parent(ProjectionColumn<TRow> within, TRow row) => within.Value(row) is Guid id && id != Guid.Empty ? id : null;
+
+    /// <summary>
+    /// For each row of <paramref name="roots"/> the rows below it, itself included, to any depth (a loop ends at the first row seen
+    /// again): as a map from each such row to the roots it lies below.
+    /// </summary>
+    public static Dictionary<RowKey, List<RowKey>> Below(IReadOnlyList<Versioned<TRow>> rows, IReadOnlySet<RowKey> roots, ProjectionColumn<TRow> within,
+        ProjectionColumn<TRow>? where)
+    {
+        var children = new Dictionary<RowKey, List<RowKey>>();
+        foreach (var row in rows)
+        {
+            if (Parent(within, row.Row) is not { } parent || (where is not null && where.Value(row.Row) is not true))
+                continue;
+            var key = new RowKey(row.Key.Tenant, parent);
+            if (!children.TryGetValue(key, out var list))
+                children[key] = list = [];
+            list.Add(row.Key);
+        }
+        var below = new Dictionary<RowKey, List<RowKey>>();
+        var seen = new HashSet<RowKey>();
+        var queue = new Queue<RowKey>();
+        foreach (var root in roots)
+        {
+            seen.Clear();
+            seen.Add(root);
+            queue.Enqueue(root);
+            while (queue.TryDequeue(out var key))
+            {
+                if (!below.TryGetValue(key, out var of))
+                    below[key] = of = [];
+                of.Add(root);
+                if (children.TryGetValue(key, out var inside))
+                    foreach (var child in inside)
+                        if (seen.Add(child))
+                            queue.Enqueue(child);
+            }
+        }
+        return below;
+    }
 }
 
 /// <summary>Set while <see cref="ProjectionRollups{TRow}.WaitForSources"/> waits for the referencing projections (an async-local scope).</summary>

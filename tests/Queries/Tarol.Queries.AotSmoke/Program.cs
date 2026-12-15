@@ -96,6 +96,12 @@ Check("the largest enum and the shortest title over the referencing rows, null f
     stats.Row(sothebys.Id.Value) is { Largest: LotSize.Large, Shortest: 5 } && stats.Row(christies.Id.Value) is { Largest: null, Shortest: null }
     && (await stats.Search(new ListQuery(Guid.Empty) { Filters = [new ColumnFilter("largest", LotSize.Large)] })).TryGetValue(out Page<HouseStatsRow>? large)
     && large.Items.Count == 1);
+var annex = House.Found("Christie's Annex", start, christies.Id.Value);
+stats.Given(annex).Given(Listing.List("Grandfather clock", annex.Id.Value, start));
+await stats.CatchUp();
+Check("the largest enum within the houses inside a house ([Max] Within)",
+    stats.Row(christies.Id.Value) is { Largest: null, LargestWithin: LotSize.Large } && stats.Row(sothebys.Id.Value) is { LargestWithin: LotSize.Large }
+    && stats.Row(annex.Id.Value) is { Largest: LotSize.Large });
 
 // the hosted service with DI, read-your-writes through IProjectionPositions
 var json = new JsonSerializerOptions { TypeInfoResolver = SmokeJson.Default };
