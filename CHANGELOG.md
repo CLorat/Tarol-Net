@@ -6,6 +6,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `SeedRunner`, `SeedCommand<TCommand>`, `SeedReference` (Tarol.Changes): run a JSON file of steps through an application's
+  commands as `System("Seed")`, items named by their title or `"as"`, only into an empty store with `RunIfEmpty`; what
+  Tarol-Language's generated seeds ran themselves (N-40; [changes.md](docs/migration/changes.md) §22).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
