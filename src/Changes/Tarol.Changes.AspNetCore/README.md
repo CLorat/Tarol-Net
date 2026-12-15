@@ -45,7 +45,9 @@ app.MapChanges();
   overlap on an array column, one of the values on a scalar column), a `Sort` enum member names `[Sort]` columns (`[Descending]`; the id breaks ties), route members
   filter too, `[FromClaim("sub")]` members come from the caller only, and an `IListScope<TQuery>` adds the rows the
   caller may see from domain data (`RequiresScope = true`: startup fails without one; an empty set is an empty page). Paging: `limit` (≤ 200), `after` (the opaque cursor of
-  the previous page's `next`), `offset` (≤ 1,000), `count=true`. Any other key is 400 with the field code `Unknown` (a typo
+  the previous page's `next`), `offset` (≤ 1,000), `count=true`, and `facets=status,categories` (the list's own enum, `bool`
+  and `Guid` filters, arrays per element): the answer adds `"facets":{"status":[{"value":"Open","count":4},…]}` and
+  `"facetsCapped":[…]`, counted over every row of the filters and the scope (queries.md §27). Any other key is 400 with the field code `Unknown` (a typo
   would list unfiltered rows; a claim-bound member such as `?seller=` is refused, not ignored). The answer is `{"items":[…],"next":…,"total":…}` with a weak
   `ETag` (304 on `If-None-Match`) and `Tarol-Position`; `Tarol-Read-After: <position>` waits up to 2 s for the projection,
   then answers with `Tarol-Stale: true`; 503 + `Retry-After` while a projection version builds. A list needs the role map's

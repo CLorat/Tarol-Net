@@ -2,7 +2,7 @@
 name: tarol-list-endpoints
 description: >-
   Use when a Tarol projection is read over HTTP: [Endpoint("GET …")] on an IQuery<TRow> record (filters, a Sort enum,
-  [FromClaim], paging with after/limit/offset/count, Tarol-Read-After, 503 while building), one row with IRowQuery<TRow>, rows
+  [FromClaim], paging with after/limit/offset/count, facet counts (?facets=), Tarol-Read-After, 503 while building), one row with IRowQuery<TRow>, rows
   scoped by domain data with IListScope<TQuery> and RequiresScope, set filters from repeated query keys (string[]? Tags), and fixing TQRY005, TQRY006 and TWEB002 for queries. The
   projection itself is skill tarol-queries. Do not add a request parameter for "my" rows, and do not write a Minimal API
   endpoint that reads IReadModels.
@@ -40,6 +40,11 @@ public sealed record MyAuctions([FromClaim("sub")] string Seller) : IQuery<Aucti
   column must hold the same value (store the actor's id, e.g. `context.Operation.Actor.Id`, in the event).
 * Paging keys: `limit` (default 50, ≤ 200), `after` = the previous page's `next`, `offset` (≤ 1,000), `count=true`. Answer:
   `{ "items": […], "next": "…" | null, "total": n }`, weak `ETag` (304), `Tarol-Position`.
+* Figures without rows: `?facets=status,categories&limit=1` counts every row of the filters and the caller's scope per value
+  of the list's **own** enum, `bool?` or `Guid?` filters (and `Guid[]?`/enum-array set filters, per element). Answer adds
+  `"facets": { "status": [{ "value": "Open", "count": 4 }, …] }` (the filter's text: an enum's name, a UUID, `true`; `null`
+  for rows without one; most frequent first, ≤ 500) and `"facetsCapped": [names]`. Another name is 400 `facets: Unknown`:
+  add the filter member to count by a column. Never page through a list to count it.
 * Read your own write: send the change answer's `Tarol-Position` (text `<transaction>.<position>`, e.g. `7341.1000412`;
   copy it as it is) as `Tarol-Read-After`; after 2 s the list answers with
   `Tarol-Stale: true`. 503 + `Retry-After` while a new projection version builds. A test or start-up step waits for all hosts of

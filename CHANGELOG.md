@@ -6,6 +6,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* Facet counts on lists (Tarol Atlas, Tarol-Svelte suggestion 47): `ListQuery.Facets` / `Page<T>.Facets` count every row of
+  the filters and the list scope per value of an id, text, boolean or enum column (an array per element), in memory and in
+  PostgreSQL; a generated list takes `?facets=` over its own enum, `bool?` and `Guid?` filters and answers `facets` and
+  `facetsCapped`, typed in the OpenAPI document ([queries.md §27](docs/migration/queries.md)).
+
 ### Fixed
 
 * `Tarol.Caching`: a list page's cache key includes its range filters; a ranged and an unranged list no longer share a
