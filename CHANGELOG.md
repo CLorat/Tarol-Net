@@ -6,6 +6,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `Tarol.Security.EntraId` (new, optional): Microsoft Entra ID as the identity provider. `AddEntraId(o => …)` configures
+  JwtBearer against the v2.0 authority of one directory, or `organizations` with `AllowedTenants` checked per token (the
+  issuer of the token's own directory); app roles and `GroupRoles` become roles, `tid` the tenant, app-only tokens
+  `Actor.Service(azp)`, users `Actor.User(oid)` ([rest.md](docs/migration/rest.md) §19).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline

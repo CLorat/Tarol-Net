@@ -11,7 +11,7 @@ description: >-
 
 * Reference `Tarol` for the in-process framework, then add the implementations you run on: `Tarol.Persistence.Npgsql` (the
   event store), `Tarol.Queries.Npgsql` (read tables), one transport (`Tarol.Messaging.Npgsql`, `.Nats`, `.RabbitMq`),
-  `Tarol.Messaging.SignalR` (UI push) and `Tarol.Security.Zitadel` as needed.
+  `Tarol.Messaging.SignalR` (UI push) and `Tarol.Security.Zitadel` or `Tarol.Security.EntraId` as needed.
 * Every included package's generator runs in your project. Do not add a package's `*.Generators` assembly yourself: generators
   ship inside their runtime package.
 * `Tarol` brings the ASP.NET Core shared framework (through `Tarol.Changes.AspNetCore`, `Tarol.Security`, `Tarol.Operations`).
