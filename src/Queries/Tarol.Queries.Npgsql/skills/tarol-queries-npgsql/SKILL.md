@@ -35,7 +35,8 @@ description: >-
 7. **One runner per projection version** (step 15, on by default, `NpgsqlReadModelOptions.SingleRunner`): every host
    asks `NpgsqlProjectionGate` (a session `pg_try_advisory_lock`; all locks of a process share one connection); the others
    wait (`IsRunner` false) and take over within a second when the runner's session ends. Scale workers freely; the
-   checkpoint guard stays. A process needs its pool plus about five listener/gate sessions (README "Connections").
+   checkpoint guard stays. A process needs its pool plus about five listener/gate sessions (README "Connections");
+   the projections borrow at most `MaxConcurrentBatches` (8) of the pool at once, however many there are.
 8. **`DropVersion`** has a `lock_timeout` (`DropLockTimeout` 200 ms, `DropAttempts` 5) and throws `TimeoutException` while
    another session still reads the table; drop only after no pod of the old version runs (else readers fail with `42P01`).
 9. **Lag**: the snapshot signal `tarol.projections.lag` (seconds, tag `tarol.projection`) and the meter `"Tarol.Queries"`

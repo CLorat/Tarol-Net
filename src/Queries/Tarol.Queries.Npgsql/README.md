@@ -70,8 +70,10 @@ with `DropVersion` once no running code reads it. Never `ALTER` or `TRUNCATE` a 
   Without it 4 runners wasted 75 % of their batches. The checkpoint guard stays.
 * **Connections per process**: the store's pool (`Maximum Pool Size`, default 100) plus at most one session each for the
   gate, `PushCheckpoints` (positions), `Listen` (feed signal), the outbox's `Notify` and the key store's listener; the bus
-  on the same `NpgsqlDataSource` (`UseNpgsqlBus()`) adds its `Notify` listener only. Size `max_connections` for
-  processes × (pool + 5) plus other clients (Zitadel, tools).
+  on the same `NpgsqlDataSource` (`UseNpgsqlBus()`) adds its `Notify` listener only. Of the pool, the projections borrow
+  at most `MaxConcurrentBatches` (default 8) at once however many projections there are; requests, the reaction worker
+  (`Workers`, 4) and jobs (`Workers`, 2) borrow the rest. Cap the pool (`Maximum Pool Size=…` in the connection string)
+  and size `max_connections` for processes × (pool + 5) plus other clients (Zitadel, tools).
 * **`DropVersion`** tries with `lock_timeout` (`DropLockTimeout` 200 ms, `DropAttempts` 5) and throws `TimeoutException`
   while a session reads the old table, so readers never queue behind it.
 * **Lag**: the snapshot signal `tarol.projections.lag` (seconds, per projection), for `Tarol.Operations`.

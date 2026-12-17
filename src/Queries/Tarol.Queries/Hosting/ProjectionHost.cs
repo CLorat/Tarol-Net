@@ -131,6 +131,13 @@ public abstract partial class ProjectionHost : BackgroundService
     /// </summary>
     public IReadOnlyList<IProjectionObserver> Observers { get; init; } = [];
 
+    /// <summary>
+    /// The process's limit on batches running at once (<see cref="ProjectionConcurrency"/>): the running loop waits for a slot
+    /// before each batch and gives it back after. <see cref="ProjectionsBuilder"/> sets the one in DI; <see langword="null"/>
+    /// (a host created directly) = no limit. <see cref="RunOnce"/> and <see cref="CatchUp"/> called by you are not limited.
+    /// </summary>
+    public ProjectionConcurrency? Concurrency { get; init; }
+
     /// <summary>Reads and writes one batch.</summary>
     /// <param name="cancellationToken">Cancels the batch (nothing is written).</param>
     /// <returns>The number of feed events read; 0 when the projection was caught up.</returns>
@@ -336,7 +343,7 @@ public abstract partial class ProjectionHost : BackgroundService
                     await Task.Delay(_runnerGate!.RetryEvery, _time, stoppingToken).ConfigureAwait(false);
                     continue;
                 }
-                var read = await RunOnce(stoppingToken).ConfigureAwait(false);
+                var read = await Batch(stoppingToken).ConfigureAwait(false);
                 failures = 0;
                 Volatile.Write(ref _failure, null);
                 if (read >= _options.Batch)
@@ -372,6 +379,15 @@ public abstract partial class ProjectionHost : BackgroundService
                 }
             }
         }
+    }
+
+    /// <summary>One batch of the running loop, inside a slot of <see cref="Concurrency"/> (it holds a pooled connection).</summary>
+    private async Task<int> Batch(CancellationToken cancellationToken)
+    {
+        if (Concurrency is null)
+            return await RunOnce(cancellationToken).ConfigureAwait(false);
+        using var slot = await Concurrency.Enter(cancellationToken).ConfigureAwait(false);
+        return await RunOnce(cancellationToken).ConfigureAwait(false);
     }
 
     private void Tell(IReadOnlyList<PositionedEvent> events, int rows, GlobalPosition to, ProjectionState state)

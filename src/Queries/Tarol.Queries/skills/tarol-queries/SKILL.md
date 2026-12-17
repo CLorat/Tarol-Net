@@ -34,7 +34,8 @@ description: >-
 5. To change a row's shape or logic, raise `Version`: the new version builds from the start of the feed next to the
    old one (`ProjectionState.Building` until it is `Current`). Never alter or truncate a read table.
 6. Host projections in the worker: `builder.UseInMemoryReadModels()` (or `UseNpgsqlReadModels()`) in every process that
-   reads, `.AddProjections(p => p.Add<AuctionRow>())` in the process that projects.
+   reads, `.AddProjections(p => p.Add<AuctionRow>())` in the process that projects. At most 8 batches run at once (each
+   holds a pooled connection); `p.MaxConcurrentBatches(n)` changes it. Never one host per projection with its own pool.
 7. Lists are always tenant-scoped: set `new ListQuery(tenant)` from the caller, never from the request. Row rules do not
    run on lists; filter by the caller instead (a seller column equal to the caller's subject).
 8. Page with the cursor: pass `page.Next` as `After`. `Offset` is bounded (≤ 1,000) and repeats a row when one is
@@ -138,6 +139,7 @@ come with it. `Write` returns `(false, 0)` when another runner moved the checkpo
 | a cursor reused with another sort or filter, `Limit = 500`, `Offset = 5000` | `Invalid` with field `after`, `limit` or `offset` (HTTP 400) |
 | reading `ProjectionHost.Position` in the API process | it is only this process's view: use `IProjectionPositions` |
 | an `ISqlProjection` without `UseNpgsqlReadModels()` | `InvalidOperationException` when the host is resolved |
+| `MaxConcurrentBatches(0)`, or raising it above the pool's `Maximum Pool Size` | `ArgumentOutOfRangeException`; above the pool, batches wait for connections and API requests with them |
 
 ## AOT
 

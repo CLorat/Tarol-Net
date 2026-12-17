@@ -1955,6 +1955,84 @@ None.
 * Not run: the other integration suites (they read no rollup code beyond the queries packages, whose suite ran).
 * Every new mechanism was switched off once and failed as §29.4 lists.
 
+## 30. A limit on projection batches running at once (Tarol Atlas, 2026-12-17)
+
+Tarol Atlas (0.1.0-preview.29, 96 projection runners) held about 97 of PostgreSQL's 100 connections at rest and 99–100
+while starting (measured by Atlas). Every projection added one more.
+
+### 30.1 Why the count scaled with the projections **[verified by reading]**
+
+* `ProjectionHost` holds **no** connection between batches: `RunOnce` borrows a pooled one for the feed read
+  (`NpgsqlAggregateStore.ReadAll`) and another, after the first is returned, for the write (`NpgsqlReadModelStore` /
+  `NpgsqlReadModels`, one transaction). The gate (`NpgsqlProjectionGate`, one session for all advisory locks, round 3) and
+  the feed signal (`NpgsqlFeedSignal`, one `LISTEN` connection) are per process already.
+* But all hosts start together, and `NpgsqlFeedSignal` completes **one** `TaskCompletionSource` per `NOTIFY`, which wakes
+  every idle host at the same moment; their 1 s polls then stay in step. So N projections borrow N connections at once, the
+  pool opens N physical connections, and Npgsql keeps idle ones open (`Connection Idle Lifetime` 300 s, pruned only while
+  idle): the count at rest is the peak, about one per projection.
+* The reaction worker (`ReactionOptions.Workers`, 4 loops) and jobs (`JobHostOptions.Workers`, 2 loops) are bounded and
+  borrow per claim; they are not the cause.
+
+### 30.2 Options weighed
+
+| Option | For | Against |
+|---|---|---|
+| (a) a configurable cap on batches running at once | small, local to the host loop; bounds connections to K whatever N; no change to locks or leases | a queued batch waits a few ms; catch-up of many projections in parallel is bounded by K |
+| (b) one listener fanning out, runners borrowing only while they work | — | already the design: one `LISTEN` per process, borrowed connections per batch; the burst is what remains |
+| (b') a dedicated bounded `NpgsqlDataSource` for projections | hard cap by Npgsql | a second pool (more connections in total), batches would time out instead of queueing, wiring in every store |
+| (c) both | — | (b) is in place, so (c) = (a) |
+
+Chosen: **(a)**, a FIFO limiter shared by the process's hosts, held only around the running loop's batch.
+
+* **Latency**: a host waits only while K others run a batch (milliseconds each); a `NOTIFY` burst of 96 drains in 12 rounds.
+* **Fairness**: slots go in arrival order; a host catching up in full batches queues again after each one, so one
+  projection rebuilding from the start cannot starve the others.
+* **Locks and leases**: unchanged. The gate is asked before the slot (on its one shared session), so a host waiting for a
+  slot holds no extra connection; the checkpoint guard is inside the batch's transaction as before.
+* **Several instances**: the limit is per process; the connections at most processes × K for projections. With
+  `SingleRunner` only the instance holding a version's lock runs its batches.
+* **Native AOT**: no reflection; a lock, a linked list and `TaskCompletionSource`s.
+* **Small apps**: with 8 projections or fewer nothing changes.
+
+### 30.3 Public API and behaviour changes
+
+* New `ProjectionConcurrency` (`Max`, `Running`, `Waiting`, `DefaultMax` = 8), `ProjectionHost.Concurrency` (init),
+  `ProjectionsBuilder.MaxConcurrentBatches(int)` (the last call wins).
+* **Behaviour change**: `AddProjections` registers one `ProjectionConcurrency` (8) and gives it to every host it adds, and
+  `AddSearch` to the search host when one is registered. At most 8 batches of a process run at once; before, all of them.
+  A host created with `new` (tests, `ProjectionTest`) has none and runs as before. `RunOnce` and `CatchUp` called directly
+  are never limited.
+
+### 30.4 Tests **[verified]**
+
+* `ProjectionConcurrencyTests` (unit): 24 hosts woken at once by one signal (three times) with a limit of 4 never hold more
+  than 4 feed reads at once and all turn current; **without the limit** the same hosts hold more than 4 at once (the
+  regression, it fails if the limit is not applied); `AddProjections` gives every host the default 8 and
+  `MaxConcurrentBatches` changes it; the limiter serves waiters in arrival order and a cancelled waiter gives up its place.
+* `ConnectionCapTests` (integration, PostgreSQL 17): 24 projections writing on a data source of their own keep **at most 4**
+  connections in `pg_stat_activity` with a limit of 4, and more than 12 without it.
+
+### 30.5 Skill evaluation checklist (`tarol-queries`, `tarol-queries-npgsql`)
+
+| Task | Expected API | Mistakes to avoid |
+|---|---|---|
+| an app with 100 projections runs out of connections | `AddProjections(p => p.MaxConcurrentBatches(8)…)` (the default) and `Maximum Pool Size` on the store's connection string | one data source per projection; raising `max_connections` only |
+| faster parallel rebuild on a large database | `p.MaxConcurrentBatches(16)` with a pool of at least 16 plus the requests' share | a value above the pool (batches then wait for connections) |
+
+### 30.6 Suppressions and analyzer configuration
+
+None.
+
+### 30.7 Verification (2026-12-17) **[verified]**
+
+* `dotnet build Tarol.slnx`: 0 warnings, 0 errors. `dotnet format Tarol.slnx --verify-no-changes`: clean.
+  `eng/public-api.py update`: no further change.
+* `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"`: 2,329 tests, 0 failed.
+* `Tarol.Queries.Npgsql.IntegrationTests` 105/105 (PostgreSQL 17 in Testcontainers), with `ConnectionCapTests`.
+* `Tarol.Queries.AotSmoke` and `Tarol.Search.AotSmoke` published with Native AOT, 0 IL warnings, checks passed.
+* Not run: the other integration suites, `dotnet pack` and `eng/verify-packages.sh` (no project or package layout changed),
+  and a measurement in Tarol Atlas itself (its count with the limit is [unverified] until Atlas upgrades).
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

@@ -10,7 +10,11 @@ namespace Tarol.Queries;
 /// <summary>The projections a process hosts (<see cref="QueriesTarolBuilderExtensions.AddProjections"/>).</summary>
 public sealed class ProjectionsBuilder
 {
-    internal ProjectionsBuilder(IServiceCollection services) => Services = services;
+    internal ProjectionsBuilder(IServiceCollection services)
+    {
+        Services = services;
+        services.TryAddSingleton(static _ => new ProjectionConcurrency());
+    }
 
     /// <summary>The application's services.</summary>
     public IServiceCollection Services { get; }
@@ -42,11 +46,28 @@ public sealed class ProjectionsBuilder
             provider.GetService<IFeedSignal>(),
             provider.GetService<IProjectionGate>(),
             provider.GetService<IMeterFactory>())
-        { Observers = [.. provider.GetServices<IProjectionObserver>()] });
+        { Observers = [.. provider.GetServices<IProjectionObserver>()], Concurrency = provider.GetService<ProjectionConcurrency>() });
         Services.AddSingleton<ProjectionHost>(static provider => provider.GetRequiredService<ProjectionHost<TRow>>());
         Services.AddSingleton<IHostedService>(static provider => provider.GetRequiredService<ProjectionHost<TRow>>());
         Services.AddSingleton<ErasureParticipant>(static provider => new ProjectionEraser<TRow>(provider));   // step 16C (DP-5)
         Services.TryAddSingleton(static provider => new ProjectionHosts(provider.GetServices<ProjectionHost>()));
+        return this;
+    }
+
+    /// <summary>
+    /// How many projection batches of this process run at once, and so how many pooled connections the projections hold at
+    /// most (<see cref="ProjectionConcurrency"/>; default <see cref="ProjectionConcurrency.DefaultMax"/>, 8). A feed
+    /// <c>NOTIFY</c> wakes every projection at once: without the limit an app with 96 projections borrowed 96 connections.
+    /// Raise it for faster parallel catch-up when the pool and <c>max_connections</c> allow; the last call wins.
+    /// </summary>
+    /// <param name="max">The limit (≥ 1).</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="max"/> is less than 1.</exception>
+    public ProjectionsBuilder MaxConcurrentBatches(int max)
+    {
+        var concurrency = new ProjectionConcurrency(max);
+        Services.RemoveAll<ProjectionConcurrency>();
+        Services.AddSingleton(concurrency);
         return this;
     }
 
@@ -138,7 +159,7 @@ public sealed class ProjectionsBuilder
                     provider.GetService<IFeedSignal>(),
                     provider.GetService<IProjectionGate>(),
                     provider.GetService<IMeterFactory>())
-                { Observers = [.. provider.GetServices<IProjectionObserver>()] };
+                { Observers = [.. provider.GetServices<IProjectionObserver>()], Concurrency = provider.GetService<ProjectionConcurrency>() };
         }
     }
 }

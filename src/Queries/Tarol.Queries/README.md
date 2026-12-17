@@ -86,6 +86,13 @@ Meter `"Tarol.Queries"`: `tarol.projections.events`, `tarol.projections.batches`
 `tarol.projections.batch.duration`. `IProjectionGate` lets one host of a projection version run (`IsRunner`); the
 PostgreSQL read stores provide one.
 
+* **Connections**: a batch borrows a pooled connection while it reads and writes, and a feed `NOTIFY` wakes every
+  projection at once. `AddProjections` therefore lets at most 8 batches of the process run at once
+  (`ProjectionConcurrency`, `ProjectionConcurrency.DefaultMax`); the others wait in arrival order, a few milliseconds each.
+  Change it with `p.MaxConcurrentBatches(n)` (more for faster parallel catch-up, when the pool and `max_connections`
+  allow). A host you create yourself has no limit unless you set `Concurrency`. Up to 0.1.0-preview.29 there was no
+  limit: 96 projections kept about 96 pooled connections.
+
 * **Personal data (step 16)**: `IReadModelStore.Replace`/`Remove` and `ProjectionEraser<TRow>`, the erasure participant `AddProjections` registers for every projection: it re-folds an erased subject's streams without moving the checkpoint.
 
 ## Links
