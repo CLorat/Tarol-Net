@@ -64,6 +64,7 @@
   </Folder>
   <Folder Name="/src/Security/">
     <Project Path="src/Security/Tarol.Security/Tarol.Security.csproj" />
+    <Project Path="src/Security/Tarol.Security.EntraId/Tarol.Security.EntraId.csproj" />
     <Project Path="src/Security/Tarol.Security.Zitadel/Tarol.Security.Zitadel.csproj" />
   </Folder>
   <Folder Name="/src/Persistence/">
@@ -173,6 +174,9 @@
   </Folder>
   <Folder Name="/tests/Security/">
     <Project Path="tests/Security/Tarol.Security.AotSmoke/Tarol.Security.AotSmoke.csproj" />
+    <Project Path="tests/Security/Tarol.Security.EntraId.AotSmoke/Tarol.Security.EntraId.AotSmoke.csproj" />
+    <Project Path="tests/Security/Tarol.Security.EntraId.IntegrationTests/Tarol.Security.EntraId.IntegrationTests.csproj" />
+    <Project Path="tests/Security/Tarol.Security.EntraId.Tests/Tarol.Security.EntraId.Tests.csproj" />
     <Project Path="tests/Security/Tarol.Security.Tests/Tarol.Security.Tests.csproj" />
     <Project Path="tests/Security/Tarol.Security.Zitadel.AotSmoke/Tarol.Security.Zitadel.AotSmoke.csproj" />
     <Project Path="tests/Security/Tarol.Security.Zitadel.IntegrationTests/Tarol.Security.Zitadel.IntegrationTests.csproj" />

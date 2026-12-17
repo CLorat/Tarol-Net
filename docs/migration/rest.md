@@ -706,3 +706,70 @@ organisation). With the organisation check it failed two checks; its token now u
   attendance and list only the children assigned to them" → one `IRelation`, `MayRelated<RecordAttendance, Child, Assigned>(…,
   "Child.NotAssigned")`, `May<Read<Child>>()` and `AddRelationScope<Children, Assigned>("id")`; mistakes to avoid: two hand-written
   copies of the assignment lookup, expecting the relation to grant the list, a scoped relation (the handlers are singletons).
+
+## 19. Microsoft Entra ID as an identity provider: `Tarol.Security.EntraId` (2026-12-17)
+
+* **Why**: Tarol Atlas, and Tarol apps in general, will use Entra ID (Azure AD) as their identity provider later. Until now
+  `Tarol.Security.Zitadel` was the only provider package. The owner asked for the provider without configuring it for any
+  test or deployment yet.
+* **What Entra needed beyond the generic hooks** **[verified by reading]** (`Tarol.Changes.AspNetCore` reads `sub`, `tenant`
+  and the actor rule; `Tarol.Security` reads `role`):
+  * the **authority and issuer** with the directory: `<instance><tid>/v2.0`; for a multi-tenant registration the
+    `organizations` discovery document names the issuer as a template (`…/{tenantid}/v2.0`), so JwtBearer's default issuer
+    check refuses every token. New: a per-token `IssuerValidator`. It accepts only the v2.0 issuer of the token's own `tid`,
+    and only directories that are `TenantId` or listed in `AllowedTenants`. `common`/`consumers` are refused (no directory).
+  * **v1.0 tokens** (`https://sts.windows.net/<tid>/`) are refused; the registration sets `requestedAccessTokenVersion: 2`.
+  * **roles**: app roles arrive as one `roles` claim per role (with `MapInboundClaims = false`), and are copied to `role`.
+    Security groups (`groups`, object ids) map to roles only through `GroupRoles`. Overage (more than 200 groups) sends no
+    `groups` claim, so app roles are the recommended way.
+  * **tenant**: `tid` is a Guid, so `EntraIdTenants.Of(tid)` is the tid itself (no hash as for Zitadel's numeric ids). A
+    client reads the same value from the ID token.
+  * **actor**: users are `Actor.User(sub)` like every provider; Entra's `sub` is stable per API registration, and
+    `[FromClaim("sub")]`, the UI push's `SubjectClaim` and row rules read it. `oid` stays in the principal. App-only tokens
+    (client credentials: no `scp`, or `idtyp` = `app`) are `Actor.Service(azp)` (`appid` for v1-shaped claims).
+  * **audience**: the API's client id (v2.0 tokens), plus optional `Audiences` such as `api://<client id>`.
+* **Public API (new package)**: `EntraIdOptions` (`Instance`, `TenantId`, `Organizations`, `ClientId`, `Audiences`,
+  `AllowedTenants`, `GroupRoles`, `RequireHttpsMetadata`, `HubPath`, `ClockSkew`), `EntraIdClaimsTransformation`,
+  `EntraIdTenants` (`Of`, `Actors`, `Issuers`), `EntraIdTarolBuilderExtensions.AddEntraId`. No change to other packages.
+  Not in the meta-package `Tarol` (like Zitadel).
+* **Tests** **[verified]**:
+  * `Tarol.Security.EntraId.Tests` (11): roles and mapped groups, tenant replaced and idempotent, anonymous untouched, actor
+    rule (user, app-only, `idtyp`), issuer check (allowed, other directory, another directory's issuer, v1.0, the template
+    itself, national cloud), options refused at registration, `AddEndpoints` first, JwtBearer settings, and the skill example
+    verbatim.
+  * `Tarol.Security.EntraId.IntegrationTests` (3) against **navikt/mock-oauth2-server 2.1.10** in Testcontainers. It issues
+    Entra-shaped v2.0 tokens: the `organizations/v2.0` authority signs every directory's tokens with one key, and each token
+    names its own directory's issuer and `tid`, as Entra does. Checked over HTTP:
+    * create 201 with the actor `User(sub)` and the tenant from `tid`;
+    * a bid by a role from a mapped group, 204;
+    * another seller's close 403 `Auction.NotSeller`;
+    * no role 403;
+    * an app-only token is `Service(azp)`;
+    * 401 for another directory, the issuer of another directory, a foreign audience, a v1.0 token and a tampered signature;
+    * a single-directory app accepts its own directory's tokens and refuses others.
+  * `Tarol.Security.EntraId.AotSmoke`: Native AOT, 0 IL warnings, 6 checks including the issuer validator.
+* **Skill evaluation checklist** (`tarol-entra-id`):
+
+| Task | Expected API | Mistakes to avoid |
+|---|---|---|
+| sign in with one company directory | `AddEntraId(o => (o.TenantId, o.ClientId) = (tid, apiClientId))` after `AddEndpoints` | Microsoft.Identity.Web; hand-written JwtBearer; `TenantId = "common"` |
+| accept two customer directories | `TenantId = EntraIdOptions.Organizations`, `AllowedTenants.Add(…)` | `ValidateIssuer = false` |
+| a group grants a role | `GroupRoles["<group object id>"] = "seller"` (better: an app role) | expecting group names in the token |
+| a nightly job calls the API | client credentials with scope `<client id>/.default` and an app role; the actor is `Service(azp)` | a user account for the job |
+| a row rule "only the owner" | compare `sub` | comparing `oid` while the actor records `sub` |
+
+* **Tarol-Svelte** (not changed here; a note for its session): `@clorat/tarol-oidc` has a Zitadel preset. An Entra preset
+  would need:
+  * the issuer `https://login.microsoftonline.com/<tenant>/v2.0` (or `organizations`);
+  * the scopes `openid offline_access api://<client id>/<scope>`: the API scope is required, or the access token is for Graph;
+  * claims mapping: `tenant` = the ID token's `tid` (lowercase Guid, the same as `EntraIdTenants.Of`), `roles` = the ID
+    token's `roles` (present when the SPA and the API share the registration, or the roles are assigned to the SPA too;
+    otherwise the UI must read them from the API).
+  
+  The default mapping (`tenant` claim) does not fit: Entra issues no `tenant` claim.
+* **Suppressions**: none.
+* **Not done**:
+  * no Aspire or sample wiring, and Atlas is not configured (the owner asked for it to be ready, not configured);
+  * no `common`/personal-account support;
+  * no Graph lookup for group overage;
+  * v1.0 tokens are refused rather than mapped.
