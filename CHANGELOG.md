@@ -6,13 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-* `Tarol.Security.EntraId` (new, optional): Microsoft Entra ID as the identity provider. `AddEntraId(o => …)` configures
-  JwtBearer against the v2.0 authority of one directory, or `organizations` with `AllowedTenants` checked per token (the
-  issuer of the token's own directory); app roles and `GroupRoles` become roles, `tid` the tenant, app-only tokens
-  `Actor.Service(azp)`, users `Actor.User(oid)` ([rest.md](docs/migration/rest.md) §19).
-
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
@@ -73,6 +66,17 @@ upgrade: additive, an index on `(tenant, <on>)` for a table with a matched rollu
 (N-40; upgrade: additive).
 `0.1.0-preview.30` lets at most 8 projection batches of a process run at once, for Tarol Atlas, whose 96 projections held
 about 97 of PostgreSQL's 100 connections (upgrade: a behaviour change, `MaxConcurrentBatches(n)` sets the limit; no schema change).
+`0.1.0-preview.31` adds `Tarol.Security.EntraId`, Microsoft Entra ID as an optional identity provider for Tarol Atlas and
+Tarol-Svelte's Entra preset (upgrade: additive, a new package).
+
+### In 0.1.0-preview.31: Microsoft Entra ID as an identity provider
+
+#### Added
+
+* `Tarol.Security.EntraId` (new, optional): Microsoft Entra ID as the identity provider. `AddEntraId(o => …)` configures
+  JwtBearer against the v2.0 authority of one directory, or `organizations` with `AllowedTenants` checked per token (the
+  issuer of the token's own directory); app roles and `GroupRoles` become roles, `tid` the tenant, app-only tokens
+  `Actor.Service(azp)`, users `Actor.User(oid)` ([rest.md](docs/migration/rest.md) §19).
 
 ### In 0.1.0-preview.30: a limit on projection batches running at once (Tarol Atlas)
 
