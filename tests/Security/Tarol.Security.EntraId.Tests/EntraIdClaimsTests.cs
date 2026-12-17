@@ -67,10 +67,10 @@ public sealed class EntraIdClaimsTests
     }
 
     [Fact]
-    public void Users_are_their_sub_and_app_only_tokens_are_services()
+    public void Users_are_their_object_id_not_the_pairwise_sub_and_app_only_tokens_are_services()
     {
         var actors = EntraIdTenants.Actors();
-        actors(Token()).ShouldBe(Actor.User("pairwise-alice"));
+        actors(Token()).ShouldBe(Actor.User("o-alice"));                                // oid: the same in every app of the directory
         var app = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "sp"), new Claim("azp", "billing-app"), new Claim("tid", Contoso)], "jwt"));
         actors(app).ShouldBe(Actor.Service("billing-app"));                              // no scp: client credentials
         var v1App = new ClaimsPrincipal(new ClaimsIdentity([new Claim("idtyp", "app"), new Claim("scp", "x"), new Claim("appid", "legacy")], "jwt"));
@@ -137,8 +137,9 @@ public sealed class EntraIdClaimsTests
         jwt.MapInboundClaims.ShouldBeFalse();
         jwt.TokenValidationParameters.ValidAudiences.ShouldBe([Api, $"api://{Api}"]);
         jwt.TokenValidationParameters.IssuerValidator.ShouldNotBeNull();
-        (jwt.TokenValidationParameters.NameClaimType, jwt.TokenValidationParameters.RoleClaimType).ShouldBe(("sub", "role"));
+        (jwt.TokenValidationParameters.NameClaimType, jwt.TokenValidationParameters.RoleClaimType).ShouldBe(("oid", "role"));
         provider.GetRequiredService<ChangeEndpointOptions>().Actor.ShouldNotBeNull();
+        provider.GetRequiredService<ChangeEndpointOptions>().SubjectClaim.ShouldBe("oid");
         provider.GetService<IChangeAuthorization>().ShouldBeNull();                       // AddSecurity is the app's call
     }
 }

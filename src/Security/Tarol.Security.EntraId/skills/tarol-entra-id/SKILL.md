@@ -18,8 +18,9 @@ description: >-
    (`AddSecurity(r => r.Role("seller")…)`). A security group grants a role only through `GroupRoles["<group id>"] = "role"`.
 4. The tenant is the directory: `tenant` = `EntraIdTenants.Of(tid)`, the tid as `Id<ITenant>`. Seed data and clients use the
    same value.
-5. A user is `Actor.User(sub)`; an app-only token (client credentials: no `scp`) is `Actor.Service(azp)`. Row rules compare
-   `sub`, as with every provider.
+5. A user is `Actor.User(oid)` (the object id: `sub` is pairwise per application); an app-only token (client credentials: no
+   `scp`) is `Actor.Service(azp)`. Row rules compare `oid` (`context.User.Identity.Name`), lists use `[FromClaim("oid")]`, and
+   the UI push sets `UiPushOptions.SubjectClaim = "oid"`.
 6. The registration's manifest sets `"requestedAccessTokenVersion": 2`; clients request the API's scope
    (`api://<client id>/access_as_user`, an app `<client id>/.default`).
 
@@ -56,7 +57,7 @@ app.MapChanges();
 | the client asks only for `openid profile` | the access token is for Microsoft Graph: 401 (audience) |
 | v1.0 tokens (manifest without `requestedAccessTokenVersion: 2`) | 401: the issuer `https://sts.windows.net/…` is refused |
 | roles as security groups without `GroupRoles` | the role map sees no role: 403 |
-| a row rule reading `oid` while Tarol records `sub` | the owner check never matches: read `sub` |
+| a row rule or `[FromClaim("sub")]` reading `sub` while Tarol records `oid` | the owner check never matches: read `oid` |
 | endpoint policies requiring scopes | Tarol's role map decides; let the policy require an authenticated user |
 
 ## AOT

@@ -43,7 +43,7 @@ public sealed class EntraIdOidcTests(EntraIdProvider entra)
                 (o.Instance, o.ClientId, o.RequireHttpsMetadata) = (entra.Instance, EntraIdProvider.Api, false);
                 configure(o);
             });
-        builder.Services.AddSingleton<IAuthorizationHandler, CloseAuctionRule>();
+        builder.Services.AddSingleton<IAuthorizationHandler, OwnerCloseRule>();
         builder.Services.AddAuthorizationBuilder()                                   // with an IdP the role map decides
             .AddPolicy("auctions:read", p => p.RequireAuthenticatedUser())
             .AddPolicy("auctions:write", p => p.RequireAuthenticatedUser())
@@ -86,7 +86,7 @@ public sealed class EntraIdOidcTests(EntraIdProvider entra)
         var id = System.Text.Json.JsonElement.Parse(created.Body).GetProperty("id").GetString()!;
         var store = app.Services.GetRequiredService<InMemoryAggregateStore>();
 
-        store.Recorded[^1].Context.Actor.ShouldBe(Actor.User("pairwise-o-alice"));       // sub, as for every provider
+        store.Recorded[^1].Context.Actor.ShouldBe(Actor.User("o-alice"));                // oid, not the pairwise sub
         store.Recorded[^1].Context.Tenant.ShouldBe(EntraIdTenants.Of(EntraIdProvider.Contoso));
         (await Post(app, $"/auctions/{id}/bids", """{"amount":150}""", await entra.Token("bob"))).Status.ShouldBe(HttpStatusCode.NoContent);   // role from a group
         var refused = await Post(app, $"/auctions/{id}/close", null, await entra.Token("bob"));
@@ -119,5 +119,16 @@ public sealed class EntraIdOidcTests(EntraIdProvider entra)
 
         (await Post(app, "/auctions", Auction(), await entra.Token("alice", EntraIdProvider.Contoso))).Status.ShouldBe(HttpStatusCode.Created);
         (await Post(app, "/auctions", Auction(), await entra.Token("eve"))).Status.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+}
+
+/// <summary>The sample's close rule with Entra's user id: the seller is the caller's <c>oid</c> (the principal's name).</summary>
+public sealed class OwnerCloseRule : ChangeHandler<CloseAuction, Auction>
+{
+    protected override Task Handle(AuthorizationHandlerContext context, ChangeRequirement requirement, CloseAuction change, Auction auction)
+    {
+        if (context.User.Identity?.Name != auction.Seller)
+            Deny(context, "Auction.NotSeller");
+        return Task.CompletedTask;
     }
 }

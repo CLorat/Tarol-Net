@@ -81,9 +81,9 @@ public static class EntraIdTenants
 
     /// <summary>
     /// The actor rule for Entra ID: an app-only token (client credentials: <c>idtyp</c> = <c>app</c>, or no <c>scp</c> claim)
-    /// is <c>Actor.Service(azp)</c>, the calling app's client id; a user is <c>Actor.User(sub)</c>, as with every Tarol identity
-    /// provider (<c>[FromClaim("sub")]</c>, the UI push and row rules read the same claim). Entra's <c>sub</c> is stable for one
-    /// API registration; the object id (<c>oid</c>, the same in every app of the directory) stays in the principal.
+    /// is <c>Actor.Service(azp)</c>, the calling app's client id; a user is <c>Actor.User(oid)</c>, the user's object id. Entra's
+    /// <c>sub</c> is pairwise per application: a separately registered SPA and API, or the directory's other apps, would see
+    /// different ids for one person, while <c>oid</c> is the same in all of them. <c>sub</c> stays in the principal.
     /// </summary>
     /// <returns>The rule for <c>ChangeEndpointOptions.Actor</c>.</returns>
     public static Func<ClaimsPrincipal, Actor> Actors() => static user =>
@@ -91,7 +91,7 @@ public static class EntraIdTenants
         var app = user.FindFirst("idtyp")?.Value == "app" || user.FindFirst("scp") is null;
         return app
             ? Actor.Service(user.FindFirst("azp")?.Value ?? user.FindFirst("appid")?.Value ?? user.FindFirst("oid")?.Value ?? "unknown")
-            : Actor.User(user.FindFirst("sub")?.Value ?? "unknown");
+            : Actor.User(user.FindFirst("oid")?.Value ?? "unknown");
     };
 
     /// <summary>

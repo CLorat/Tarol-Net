@@ -724,8 +724,11 @@ organisation). With the organisation check it failed two checks; its token now u
     `groups` claim, so app roles are the recommended way.
   * **tenant**: `tid` is a Guid, so `EntraIdTenants.Of(tid)` is the tid itself (no hash as for Zitadel's numeric ids). A
     client reads the same value from the ID token.
-  * **actor**: users are `Actor.User(sub)` like every provider; Entra's `sub` is stable per API registration, and
-    `[FromClaim("sub")]`, the UI push's `SubjectClaim` and row rules read it. `oid` stays in the principal. App-only tokens
+  * **actor**: users are `Actor.User(oid)` (owner's decision, 2026-12-17). Entra documents `sub` as pairwise per
+    application, so a separately registered SPA and API, or the directory's other apps, see different ids for one person;
+    `oid` is the same in all of them. `AddEntraId` also sets `ChangeEndpointOptions.SubjectClaim = "oid"` (unless changed) and
+    the name claim; `sub` stays in the principal. Row rules and `[FromClaim]` read `oid`; the UI push needs
+    `UiPushOptions.SubjectClaim = "oid"` (another package, set by the app). App-only tokens
     (client credentials: no `scp`, or `idtyp` = `app`) are `Actor.Service(azp)` (`appid` for v1-shaped claims).
   * **audience**: the API's client id (v2.0 tokens), plus optional `Audiences` such as `api://<client id>`.
 * **Public API (new package)**: `EntraIdOptions` (`Instance`, `TenantId`, `Organizations`, `ClientId`, `Audiences`,
@@ -756,7 +759,7 @@ organisation). With the organisation check it failed two checks; its token now u
 | accept two customer directories | `TenantId = EntraIdOptions.Organizations`, `AllowedTenants.Add(…)` | `ValidateIssuer = false` |
 | a group grants a role | `GroupRoles["<group object id>"] = "seller"` (better: an app role) | expecting group names in the token |
 | a nightly job calls the API | client credentials with scope `<client id>/.default` and an app role; the actor is `Service(azp)` | a user account for the job |
-| a row rule "only the owner" | compare `sub` | comparing `oid` while the actor records `sub` |
+| a row rule "only the owner" | compare `oid` (`User.Identity.Name`) | comparing `sub`, pairwise per application |
 
 * **Tarol-Svelte** (not changed here; a note for its session): `@clorat/tarol-oidc` has a Zitadel preset. An Entra preset
   would need:

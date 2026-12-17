@@ -21,7 +21,7 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>())
 | `roles` (app roles assigned to the user or the calling app; one claim per role) | `role` claims → the `Tarol.Security` role map |
 | `groups` (security group object ids) | a `role` for each group listed in `GroupRoles`; others are ignored |
 | `tid` (the directory, a Guid) | the `tenant` claim: `EntraIdTenants.Of(tid)` = the tid itself; it replaces a `tenant` claim the token carried |
-| `sub` (stable for this API) | `Actor.User(sub)` and the name, as with every Tarol provider (`[FromClaim("sub")]`, UI push); `oid` stays in the principal |
+| `oid` (the user's object id, the same in every app of the directory) | `Actor.User(oid)`, the name, and the HTTP entries' `SubjectClaim` (`/me`, search audiences); `sub` is pairwise per application and stays in the principal |
 | an app-only token (client credentials: no `scp`, or `idtyp` = `app`) | `Actor.Service(azp)`, the calling app's client id |
 | `iss` = `<instance><tid>/v2.0` | checked per token: the issuer of the token's own directory, which must be `TenantId` or in `AllowedTenants` |
 | `aud` = the API's client id | JwtBearer's audience (`ClientId`, plus `Audiences`); another audience → 401 |
@@ -39,7 +39,8 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>())
   `TenantId`, `ClientId`, `Audiences` (e.g. `api://<client id>`), `AllowedTenants`, `GroupRoles`, `RequireHttpsMetadata`
   (default true), `HubPath` (default `/tarol/messages`: under it the token may come from the query string `access_token`),
   `ClockSkew` (default `null`: JwtBearer's 5 minutes).
-* `AddEntraId` comes after `AddEndpoints` (it sets the actor rule unless the app set one).
+* `AddEntraId` comes after `AddEndpoints` (it sets the actor rule unless the app set one, and `SubjectClaim` = `oid` unless the
+  app changed it). Row rules and `[FromClaim("oid")]` read `oid`; with the UI push set `UiPushOptions.SubjectClaim = "oid"`.
 * Discovery and signing keys come from the authority (`<instance><tenant>/v2.0`, or `organizations/v2.0`); Native-AOT ready
   (0 IL warnings). Not a dependency of any other Tarol package. Tests use an OIDC provider in a container that issues
   Entra-shaped tokens (`tests/Security/Tarol.Security.EntraId.IntegrationTests`); no real directory is needed.

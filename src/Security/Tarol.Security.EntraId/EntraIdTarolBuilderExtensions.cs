@@ -13,8 +13,9 @@ public static class EntraIdTarolBuilderExtensions
     /// <summary>
     /// JwtBearer as the default scheme against Entra ID's v2.0 authority (one directory, or <c>organizations</c> with an
     /// allow-list checked per token), audience = the API's client id (and <see cref="EntraIdOptions.Audiences"/>), claims as
-    /// issued, <c>sub</c> as the name, <c>role</c> as the role claim; the <see cref="EntraIdClaimsTransformation"/>; and the Entra
-    /// actor rule on the HTTP entries. Call it after <c>AddEndpoints</c>. A client requests the API's scope
+    /// issued, <c>oid</c> as the name, <c>role</c> as the role claim; the <see cref="EntraIdClaimsTransformation"/>; the Entra
+    /// actor rule on the HTTP entries; and <c>oid</c> as their <c>SubjectClaim</c> (<c>/me</c>, search audiences) unless the app
+    /// changed it. Call it after <c>AddEndpoints</c>. A client requests the API's scope
     /// (<c>api://&lt;client id&gt;/&lt;scope&gt;</c>, or <c>&lt;client id&gt;/.default</c> for an app) so that the access token is for
     /// the API. Under <see cref="EntraIdOptions.HubPath"/> the token may also come from the query string <c>access_token</c>.
     /// </summary>
@@ -32,6 +33,8 @@ public static class EntraIdTarolBuilderExtensions
         var endpoints = builder.Services.FirstOrDefault(static d => d.ServiceType == typeof(ChangeEndpointOptions))?.ImplementationInstance as ChangeEndpointOptions
             ?? throw new InvalidOperationException("Call AddEndpoints() before AddEntraId(…): it sets the HTTP entries' actor rule.");
         endpoints.Actor ??= EntraIdTenants.Actors();
+        if (endpoints.SubjectClaim == "sub")
+            endpoints.SubjectClaim = "oid";                                            // sub is pairwise per application
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton<IClaimsTransformation>(new EntraIdClaimsTransformation(options));
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(jwt =>
@@ -41,7 +44,7 @@ public static class EntraIdTarolBuilderExtensions
             jwt.MapInboundClaims = false;
             jwt.TokenValidationParameters = new TokenValidationParameters
             {
-                NameClaimType = "sub",
+                NameClaimType = "oid",
                 RoleClaimType = "role",
                 ValidAudiences = [options.ClientId, .. options.Audiences],
                 IssuerValidator = EntraIdTenants.Issuers(options),
