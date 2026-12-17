@@ -773,3 +773,11 @@ organisation). With the organisation check it failed two checks; its token now u
   * no `common`/personal-account support;
   * no Graph lookup for group overage;
   * v1.0 tokens are refused rather than mapped.
+* **Verification (2026-12-17)** **[verified]**:
+  * `dotnet build Tarol.slnx`: 0 warnings. `dotnet format Tarol.slnx --verify-no-changes`: clean.
+  * `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"`: 2,341 passed.
+  * `Tarol.Security.EntraId.IntegrationTests`: 3/3.
+  * `dotnet pack` and `eng/verify-packages.sh`: OK. The package carries `skills/tarol-entra-id/SKILL.md`, and the consumer
+    lists it.
+  * The Native AOT smoke app: 0 IL warnings, 6/6 checks.
+  * Not run: the other integration suites and the other AOT smoke apps (no other package changed).
