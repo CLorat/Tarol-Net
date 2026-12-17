@@ -1,1 +1,10 @@
 #nullable enable
+Tarol.Queries.ProjectionConcurrency
+Tarol.Queries.ProjectionConcurrency.Max.get -> int
+Tarol.Queries.ProjectionConcurrency.ProjectionConcurrency(int max = 8) -> void
+Tarol.Queries.ProjectionConcurrency.Running.get -> int
+Tarol.Queries.ProjectionConcurrency.Waiting.get -> int
+Tarol.Queries.ProjectionHost.Concurrency.get -> Tarol.Queries.ProjectionConcurrency?
+Tarol.Queries.ProjectionHost.Concurrency.init -> void
+Tarol.Queries.ProjectionsBuilder.MaxConcurrentBatches(int max) -> Tarol.Queries.ProjectionsBuilder!
+const Tarol.Queries.ProjectionConcurrency.DefaultMax = 8 -> int

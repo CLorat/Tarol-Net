@@ -6,6 +6,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Changed
+
+* `AddProjections` lets at most 8 projection batches of a process run at once (`ProjectionConcurrency`,
+  `ProjectionsBuilder.MaxConcurrentBatches(n)`, `ProjectionHost.Concurrency`; Tarol.Queries, also the search host): a feed
+  NOTIFY woke every projection at once and each borrowed a pooled connection, so 96 projections kept about 96 connections
+  (Tarol Atlas). Hosts created with `new` are not limited ([queries.md](docs/migration/queries.md) §30).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline

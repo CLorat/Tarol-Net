@@ -41,7 +41,8 @@ public static class SearchTarolBuilderExtensions
             provider.GetService<ILogger<SearchHost>>(),
             provider.GetService<IFeedSignal>(),
             provider.GetService<IProjectionGate>(),
-            provider.GetService<IMeterFactory>()));
+            provider.GetService<IMeterFactory>())
+        { Concurrency = provider.GetService<ProjectionConcurrency>() });
         services.AddSingleton<ProjectionHost>(static provider => provider.GetRequiredService<SearchHost>());
         services.AddSingleton<IHostedService>(static provider => provider.GetRequiredService<SearchHost>());
         services.TryAddSingleton<ISearch>(static provider => new SearchService(provider.GetRequiredService<SearchRegistry>(),
