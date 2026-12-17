@@ -6,13 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Changed
-
-* `AddProjections` lets at most 8 projection batches of a process run at once (`ProjectionConcurrency`,
-  `ProjectionsBuilder.MaxConcurrentBatches(n)`, `ProjectionHost.Concurrency`; Tarol.Queries, also the search host): a feed
-  NOTIFY woke every projection at once and each borrowed a pooled connection, so 96 projections kept about 96 connections
-  (Tarol Atlas). Hosts created with `new` are not limited ([queries.md](docs/migration/queries.md) §30).
-
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
@@ -71,6 +64,17 @@ a rollup by the row's own columns or rolls up over a rollup, for Tarol Atlas and
 upgrade: additive, an index on `(tenant, <on>)` for a table with a matched rollup).
 `0.1.0-preview.29` adds the seed runner (`SeedRunner`, `SeedCommand<T>`) that Tarol-Language's generated seeds run through
 (N-40; upgrade: additive).
+`0.1.0-preview.30` lets at most 8 projection batches of a process run at once, for Tarol Atlas, whose 96 projections held
+about 97 of PostgreSQL's 100 connections (upgrade: a behaviour change, `MaxConcurrentBatches(n)` sets the limit; no schema change).
+
+### In 0.1.0-preview.30: a limit on projection batches running at once (Tarol Atlas)
+
+#### Changed
+
+* `AddProjections` lets at most 8 projection batches of a process run at once (`ProjectionConcurrency`,
+  `ProjectionsBuilder.MaxConcurrentBatches(n)`, `ProjectionHost.Concurrency`; Tarol.Queries, also the search host): a feed
+  NOTIFY woke every projection at once and each borrowed a pooled connection, so 96 projections kept about 96 connections
+  (Tarol Atlas). Hosts created with `new` are not limited ([queries.md](docs/migration/queries.md) §30).
 
 ### In 0.1.0-preview.29: the seed runner (Tarol-Language N-40)
 
