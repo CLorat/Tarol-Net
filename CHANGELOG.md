@@ -6,6 +6,14 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Changed
+
+* Dependencies: `RabbitMQ.Client` 7.3.1 (was 7.3.0; the dependency of `Tarol.Messaging.RabbitMq`, #196). CI:
+  `github/codeql-action` v4.39.6 (#194). `Microsoft.CodeAnalysis.CSharp`, `.CSharp.Workspaces` and `.Analyzers` stay at
+  5.12.0: 5.13.0 (#195) is newer than the compiler of SDK 11.0.101, which then refuses the generators (CS9057).
+  Dependabot no longer proposes minor or major updates of these three; they move with the SDK. Every other NuGet
+  package is already at its latest version of its channel.
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
