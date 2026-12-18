@@ -68,6 +68,8 @@ upgrade: additive, an index on `(tenant, <on>)` for a table with a matched rollu
 about 97 of PostgreSQL's 100 connections (upgrade: a behaviour change, `MaxConcurrentBatches(n)` sets the limit; no schema change).
 `0.1.0-preview.31` adds `Tarol.Security.EntraId`, Microsoft Entra ID as an optional identity provider for Tarol Atlas and
 Tarol-Svelte's Entra preset (upgrade: additive, a new package).
+`0.1.0-preview.32` is the same code as `0.1.0-preview.31`, cut so that `@clorat/tarol` of the same version (a faster
+check, Tarol-Language #47) ships in lockstep.
 
 ### In 0.1.0-preview.31: Microsoft Entra ID as an identity provider
 
