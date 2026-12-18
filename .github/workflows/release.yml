@@ -32,6 +32,15 @@ jobs:
     # The whole CI on the exact commit (RL-6): build, unit tests, package check, integration, AOT smoke.
     uses: ./.github/workflows/ci.yml
 
+  codeql:
+    # Code scanning of the release commit (RL-7; CodeQL no longer runs on pull requests, release.md §24). Only for a release:
+    # a dry run skips it, and `publish`, which needs it, is skipped on a dry run anyway.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/codeql.yml
+    permissions:
+      contents: read
+      security-events: write # upload the results to code scanning
+
   pack:
     name: pack
     needs: ci
@@ -96,7 +105,7 @@ jobs:
 
   publish:
     name: publish
-    needs: pack
+    needs: [pack, codeql]
     # a pushed tag, or tag.yml's dispatch on the tag it created (a tag pushed with GITHUB_TOKEN starts no push run)
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest

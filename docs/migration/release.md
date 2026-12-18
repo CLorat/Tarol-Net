@@ -142,8 +142,8 @@ workflow names the environment.
 
 ### 2.7 CodeQL (RL-7)
 
-* (a) **CodeQL** (`codeql.yml`, C#, `build-mode: manual` with the repository's own build, push to `main`, PRs, weekly,
-  `security-extended`): if the repository stays public (RL-1 b), or with GitHub Code Security.
+* (a) **CodeQL** (`codeql.yml`, C#, `build-mode: manual` with the repository's own build, push to `main`, weekly, every
+  release; on PRs until §24, `security-extended`): if the repository stays public (RL-1 b), or with GitHub Code Security.
 * (b) **.NET security rules** as errors (`AnalysisLevelSecurity=latest-all`; asked with "0 findings today", which was wrong: 31 in the
   packages, 49 in tests, §14): works in a private repository on any plan.
 Recommended: **(b)** if RL-1 is (a); **(a) and (b)** if the repository stays public.
@@ -704,6 +704,20 @@ integration project therefore runs without a CI change. Both missing suites pass
 Not done: NuGet lock files (`RestorePackagesWithLockFile` with `RestoreLockedMode` in CI). They pin transitive versions and
 hashes, but add a lock file per project (about 80) that Dependabot must keep current; left for the owner to decide. Not run here:
 the workflows themselves (they run on GitHub); the YAML parses, and the PR's own CI is the first run.
+
+## 24. CodeQL off pull requests (2026-12-18)
+
+CodeQL was the longest check on a pull request: 14:37 for `codeql (csharp)` against about 9 minutes for CI, so every PR waited
+about 15 minutes instead of 9. No branch rule requires it. On the owner's decision it no longer runs on `pull_request`; it runs
+* on every push to `main` (each merge), so a finding still shows up in code scanning right after the merge;
+* weekly (Mondays 04:17 UTC) and by hand (`workflow_dispatch`), unchanged;
+* in `release.yml` on the release tag: `codeql.yml` is also a `workflow_call`, the `codeql` job runs next to `ci` and `pack`,
+  and `publish` needs it. A tag created by `tag.yml` starts no push run (GITHUB_TOKEN), which is why the release calls the
+  workflow instead of `codeql.yml` listening on tag pushes. A dry run (PR, dispatch on a branch) skips it.
+
+What changes: a finding a PR introduces is reported after the merge, not on the PR. The .NET security rules (RL-7 b, §14) still
+run in every build. CodeQL reports findings and does not fail on them, so `publish` waits only for the scan to finish and upload
+(the release takes about 15 minutes instead of about 9), not for code scanning to be clean.
 
 ## 15. Lesson from the first publish: 403 when the package name belongs to another repository
 

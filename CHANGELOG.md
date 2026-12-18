@@ -13,6 +13,8 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   5.12.0: 5.13.0 (#195) is newer than the compiler of SDK 11.0.101, which then refuses the generators (CS9057).
   Dependabot no longer proposes minor or major updates of these three; they move with the SDK. Every other NuGet
   package is already at its latest version of its channel.
+* CI: CodeQL no longer runs on pull requests (the longest check, about 15 min against CI's 9). It runs on every merge to
+  `main`, weekly, and in `release.yml` before `publish` (docs/migration/release.md §24).
 
 ## [0.1.0]
 
