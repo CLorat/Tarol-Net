@@ -6,16 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Changed
-
-* Dependencies: `RabbitMQ.Client` 7.3.1 (was 7.3.0; the dependency of `Tarol.Messaging.RabbitMq`, #196). CI:
-  `github/codeql-action` v4.39.6 (#194). `Microsoft.CodeAnalysis.CSharp`, `.CSharp.Workspaces` and `.Analyzers` stay at
-  5.12.0: 5.13.0 (#195) is newer than the compiler of SDK 11.0.101, which then refuses the generators (CS9057).
-  Dependabot no longer proposes minor or major updates of these three; they move with the SDK. Every other NuGet
-  package is already at its latest version of its channel.
-* CI: CodeQL no longer runs on pull requests (the longest check, about 15 min against CI's 9). It runs on every merge to
-  `main`, weekly, and in `release.yml` before `publish` (docs/migration/release.md §24).
-
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
@@ -80,6 +70,22 @@ about 97 of PostgreSQL's 100 connections (upgrade: a behaviour change, `MaxConcu
 Tarol-Svelte's Entra preset (upgrade: additive, a new package).
 `0.1.0-preview.32` is the same code as `0.1.0-preview.31`, cut so that `@clorat/tarol` of the same version (a faster
 check, Tarol-Language #47) ships in lockstep.
+`0.1.0-preview.33` is maintenance: `RabbitMQ.Client` 7.3.1, Roslyn held at the SDK's compiler, CodeQL off pull requests
+and on every release (upgrade: none; no public API, behaviour or schema change).
+
+### In 0.1.0-preview.33: dependencies and CI
+
+#### Changed
+
+* Dependencies: `RabbitMQ.Client` 7.3.1 (was 7.3.0; the dependency of `Tarol.Messaging.RabbitMq`, #196). CI:
+  `github/codeql-action` v4.39.6 (#194). `Microsoft.CodeAnalysis.CSharp`, `.CSharp.Workspaces` and `.Analyzers` stay at
+  5.12.0: 5.13.0 (#195) is newer than the compiler of SDK 11.0.101, which then refuses the generators (CS9057).
+  Dependabot no longer proposes minor or major updates of these three; they move with the SDK. Every other NuGet
+  package is already at its latest version of its channel.
+* CI: CodeQL no longer runs on pull requests (the longest check, about 15 min against CI's 9). It runs on every merge to
+  `main`, weekly, and in `release.yml` before `publish` (docs/migration/release.md §24).
+* Tests: the transport contract test `A_dual_publish_keeps_both_versions_and_the_v1_consumer_buries_v2` also waits for both
+  deliveries, because a consumer buries a message before the harness records the delivery (a race seen on RabbitMQ).
 
 ### In 0.1.0-preview.31: Microsoft Entra ID as an identity provider
 
