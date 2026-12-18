@@ -17,7 +17,9 @@
   </ItemGroup>
 
   <ItemGroup Label="Roslyn (generators and generator tests)">
-    <!-- The compiler of SDK 11.0.100 (Roslyn 5.12, results.md §8); a consumer's compiler must be at least this. -->
+    <!-- The compiler of SDK 11.0.100 and 11.0.101 (Roslyn 5.12, results.md §8); a consumer's compiler must be at least this.
+         Never above the pinned SDK's compiler: 5.13 makes it refuse the generators (CS9057, PR #195). Raise with the SDK;
+         Dependabot ignores minor and major updates of these three (.github/dependabot.yml). -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />

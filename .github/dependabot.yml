@@ -9,6 +9,16 @@ updates:
         patterns: ["Microsoft.*", "System.*"]
       test:
         patterns: ["xunit*", "Shouldly", "Microsoft.Testing.*"]
+    ignore:
+      # The generators must not reference a newer Roslyn than the compiler of the pinned SDK (global.json),
+      # or that compiler refuses to load them (CS9057) and no generated code is emitted. Raise these three
+      # together with the SDK, by hand (Directory.Packages.props, "Roslyn").
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp.Workspaces"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "Microsoft.CodeAnalysis.Analyzers"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     open-pull-requests-limit: 10
 
   - package-ecosystem: github-actions
