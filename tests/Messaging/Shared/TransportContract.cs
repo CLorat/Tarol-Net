@@ -380,7 +380,9 @@ public abstract class TransportContract
         await publisher.Publish(v1, CancellationToken.None);
         await publisher.Publish(v2, CancellationToken.None);
 
-        await h.Until(() => Invoices(h, auction) == 1 && Dead(h).Result.Count == 2, "an invoice and two dead letters for v2");
+        // a consumer buries inside Handle, before the harness records the delivery: wait for both deliveries as well
+        await h.Until(() => Invoices(h, auction) == 1 && Dead(h).Result.Count == 2 && h.Of("IssueInvoice", v1.Id).Count() == 2,
+            "an invoice, two dead letters for v2 and both deliveries to IssueInvoice");
         h.Of("IssueInvoice", v1.Id).Select(s => s.Incoming.Message!.Version).Order().ShouldBe([1, 2]);   // the transport kept v2
     }
 
