@@ -6,6 +6,11 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Changed
+
+* CI: CodeQL no longer runs on pull requests (the longest check, about 15 min against CI's 9). It runs on every merge to
+  `main`, weekly, and in `release.yml` before `publish` (docs/migration/release.md §24).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline

@@ -2,13 +2,15 @@ name: CodeQL
 
 # C# code scanning (docs/migration/release.md RL-7). The repository is public, so code scanning is available without a licence.
 # build-mode manual: the repository's own build (SDK from global.json, the generators), as in CI.
+# Not on pull requests: it was the longest check (about 15 min against CI's 9). It runs on every merge to main, weekly,
+# and in release.yml before `publish` (workflow_call), so every release is scanned (release.md §24).
 on:
   push:
     branches: [main]
-  pull_request:
   schedule:
     - cron: "17 4 * * 1" # Mondays 04:17 UTC
   workflow_dispatch:
+  workflow_call: # release.yml, on the release tag
 
 permissions:
   contents: read
