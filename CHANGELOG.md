@@ -6,6 +6,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Changed
+
+- Tests: the Typesense integration tests run against Typesense 30.2 (was 28.0), and the contract's snippet tests say what
+  the index answered when a hit has no snippet, to find the cause of a failure seen once in CI
+  ([docs/migration/search.md](docs/migration/search.md#23-typesense-302-and-snippet-diagnostics-2026-12-19)).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline

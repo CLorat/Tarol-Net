@@ -908,3 +908,21 @@ Skill evaluation checklist (`tarol-search`):
 |---|---|---|
 | find an aggregate by the value objects of a list | `[Searchable] public List<PlacementReference> Placements` | a derived `List<string>` of the values' texts |
 | a list as a title or an exact token | not possible: one `[SearchTitle]` string member; `Exact` on one value | `[SearchTitle]` on a list (TSRCH002) |
+
+## 23. Typesense 30.2 and snippet diagnostics (2026-12-19)
+
+`A_snippet_is_plain_text_and_markup_in_the_document_stays_text` failed once in CI against Typesense 28.0 (`hit.Snippet` was
+`null`; CLorat/Tarol-Net#208) and passed on the same commit in the parallel run and on re-run. A hit without a snippet comes only
+from `TypesenseIndex`'s typo fallback (`highlight_fields: none`), which runs when the exact search finds nothing, so that search
+found nothing for a document just written. It did not reproduce **[verified]**: 36 runs of the project (also pinned to 2 CPUs
+under load), and against the bare image 500 import-then-search rounds, 1,200 under 8 threads with the index's import and delete,
+2,000 searches beside concurrent searches of other stemmed words, 1,200 beside concurrent stemmed imports, 400 from the first
+second after `/health`: no miss. The cause is open.
+
+* The Typesense tests run against **Typesense 30.2** (the newest stable tag on 2026-12-19; 31.0 is a release candidate), still
+  GPL-3.0 (`LICENSE.txt` at v30.2), so §2's licence reading holds. The contract suites pass unchanged: Typesense 21/21 (5 runs),
+  Npgsql 27/27, OpenSearch 21/21 **[verified]**. `docs/migration/probes/search/` keeps 28.0: it records what was measured then.
+* The two snippet tests take their hit through `SearchContract.SnippetHit`: without exactly one hit with a snippet, the failure
+  lists what the index answered and what the same search answers again at once (hits, titles, scores, snippets, highlights). A
+  hit that has its snippet on the second search points at timing, one without it both times at the engine's answer. With
+  highlighting switched off in `TypesenseIndex` on purpose, both tests fail with that message **[verified]**.

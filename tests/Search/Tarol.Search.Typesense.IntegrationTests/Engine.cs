@@ -11,7 +11,7 @@ namespace Tarol.Search.Typesense.IntegrationTests;
 /// <summary>One Typesense and one PostgreSQL container per run; the API key is generated per run (a throwaway, not a secret).</summary>
 public sealed class Engine : IAsyncLifetime
 {
-    public const string Image = "typesense/typesense:28.0";
+    public const string Image = "typesense/typesense:30.2";
     private readonly IContainer _typesense;
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17").Build();
     private int _next;

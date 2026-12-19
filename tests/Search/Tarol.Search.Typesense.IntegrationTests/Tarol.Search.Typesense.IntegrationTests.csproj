@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Integration tests of Tarol.Search.Typesense against Typesense 28.0 from Testcontainers (an API key generated per run; the
+    Integration tests of Tarol.Search.Typesense against Typesense 30.2 from Testcontainers (an API key generated per run; the
     key is a throwaway value, not a secret): the contract suite every index passes, and the
     checkpoints in PostgreSQL. Needs Docker; every class carries [Trait("Category", "Integration")].
   -->
