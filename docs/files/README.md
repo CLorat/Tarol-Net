@@ -40,6 +40,35 @@ var photo = put.GetValueOrThrow();        // raise new PhotoSet(photo)
 var opened = await files.Open(context, photo, ct);   // None: other tenant, deleted, header mismatch, erased tenant
 ```
 
+## Over HTTP (step FI-B)
+
+A change takes a file as a member, and a file view serves it; the endpoint generator of `Tarol.Changes.AspNetCore` writes
+both ([skill](../../src/Changes/Tarol.Changes.AspNetCore/skills/tarol-file-endpoints/SKILL.md)).
+
+```csharp
+[Endpoint("PUT /bikes/{bike}/photo")]
+public sealed partial record SetBikePhoto(Id<Bike> Bike, [File(Types = [FileTypes.Jpeg, FileTypes.Png, FileTypes.WebP])] FileRef Photo) : IChange<Bike>
+{
+    public Result Execute(Bike bike, ChangeContext context) => bike.SetPhoto(Photo);
+}
+
+[Endpoint("GET /bikes/{bike}/photo")]
+public sealed record BikePhoto : IFileView<Bike, BikePhoto>
+{
+    public static Option<FileRef> From(Bike bike) => bike.Photo.ToOption();
+}
+```
+
+* The request is `multipart/form-data`: the part `input` with the other members' JSON (none here), and the part `photo`.
+* A refused file is **400** with the code at the member (`errors.photo: ["File.TooLarge"]`), so a form shows it at the field
+  (the owner's decision, 2026-12-19; not 413/415). The `input` part above `MaxBody` is 413, a body that is not multipart 415.
+* Files are stored before the change runs and deleted when it doesn't commit them (a refusal, a failed or unauthorized change,
+  a replayed `Idempotency-Key`). The key's fingerprint covers the files' hashes: the same key with another photo is 422.
+* The download is authorized like a view, answers the stored type with `ETag` = the SHA-256 (304), `nosniff`,
+  `Content-Security-Policy: sandbox`, `inline` for images and `attachment` otherwise; no file is 404 `File.NotFound`.
+* Kestrel limits a request to 30 MB by default (`KestrelServerLimits.MaxRequestBodySize`) **[unverified]**;
+  raise it for larger `MaxBytes`.
+
 ## Limits
 
 * `Put` holds the content and its ciphertext in memory, up to `MaxBytes` (default 10 MiB) each.

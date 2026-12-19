@@ -69,9 +69,17 @@ internal static class Diagnostics
         Category, DiagnosticSeverity.Warning, isEnabledByDefault: true,
         description: "Microsoft.AspNetCore.OpenApi reads a constructor parameter's default value through the JSON converter, which fails for Option<T> (CC-5, docs/migration/client-contract.md). An Option<T> member is None when the JSON omits it; the default adds nothing.");
 
+    /// <summary>TWEB008: a file member the generator cannot bind (step FI-B).</summary>
+    public static readonly DiagnosticDescriptor FileMember = new(
+        "TWEB008", "File member cannot be bound",
+        "'{0}.{1}': {2}",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
+        description: "A file reaches a change as a direct constructor member FileRef (required) or FileRef? (optional) with [File(Types = [...])]; the request is multipart/form-data. A FileRef is never read from the request's JSON (a client could name a stored file), so it may not sit in a list, an Option<T> or a nested record, and a capability link takes no file.");
+
     public static DiagnosticDescriptor ById(string id) => id switch
     {
         "TWEB007" => OptionDefault,
+        "TWEB008" => FileMember,
         "TQRY005" => QueryMember,
         "TQRY006" => ClaimAlsoRouted,
         "TWEB001" => BadRoute,

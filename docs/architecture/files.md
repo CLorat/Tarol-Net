@@ -122,7 +122,8 @@ Asked for photos in Tarol-Language models (a dedicated `Photo` type, Tarol-Langu
 
 1. **FI-A** `Tarol.Files`: `FileRef`, `IFileStore`, in-memory store, encryption and sniffing, unit tests (limits, wrong type, erased key).
 2. **FI-B** AspNetCore generator: `[File]` members (multipart and raw body), `IFileView`, OpenAPI; endpoint tests (413, 415, 201/204,
-   download headers, 304 by hash).
+   download headers, 304 by hash). *Built 2026-12-19 without the raw body; refused files are 400 at the member, not 413/415
+   (the owner); see the [step note](../migration/files.md#files-step-fi-b-endpoints).*
 3. **FI-C** `Tarol.Files.Npgsql` (table, chunks, participant, retention), integration tests.
 4. **FI-D** signed links, export of files, skill `tarol-files`, AOT smoke app.
 5. **FI-E** (if decided) `Tarol.Files.S3`.

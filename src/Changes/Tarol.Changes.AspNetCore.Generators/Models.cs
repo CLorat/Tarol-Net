@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 
 namespace Tarol.Changes.AspNetCore.Generators;
 
-internal enum EntryKind { Change, Creation, View, List, Row }
+internal enum EntryKind { Change, Creation, View, List, Row, File }
 
 /// <summary>An input member: C# name, type, explicit JSON name, route value kind (null = body), optional, default literal.</summary>
 internal sealed record Member(string Name, string Type, string? JsonName, string? RouteName, string? RouteKind, bool Optional, string? DefaultLiteral)
@@ -13,7 +13,13 @@ internal sealed record Member(string Name, string Type, string? JsonName, string
 
     /// <summary>Whether the member is a list of those records.</summary>
     public bool NestedList { get; init; }
+
+    /// <summary>A file member (<c>[File] FileRef</c>, step FI-B): read from its multipart part, never from the JSON.</summary>
+    public FileModel? File { get; init; }
 }
+
+/// <summary>The rules of a file member: the accepted types and the largest size (its <c>[File]</c>).</summary>
+internal sealed record FileModel(EquatableArray<string> Types, long MaxBytes);
 
 /// <summary>A member of a nested input record: its name, JSON name, whether it may be missing, whether it is a list, its own members.</summary>
 internal sealed record RequiredModel(string Name, string? JsonName, bool Optional, bool List, EquatableArray<RequiredModel> Members);
@@ -59,7 +65,10 @@ internal sealed record EntryModel(string Name, string FullName, EntryKind Kind, 
     /// <summary>A capability link (<c>Capability = true</c>, TN-50): anonymous, tenant and token from the route, ICapabilityCheck.</summary>
     public bool Capability { get; init; }
 
-    public bool HasBody => Kind is not (EntryKind.View or EntryKind.List) && Members.Count > 0 && System.Linq.Enumerable.Any(Members, m => m.RouteKind is null);
+    /// <summary>A change that takes files: its body is multipart/form-data (step FI-B).</summary>
+    public bool HasFiles => System.Linq.Enumerable.Any(Members, static m => m.File is not null);
+
+    public bool HasBody => Kind is not (EntryKind.View or EntryKind.List or EntryKind.File) && Members.Count > 0 && System.Linq.Enumerable.Any(Members, m => m.RouteKind is null);
 
     // equality without the location, so a moved declaration regenerates nothing
     public bool Equals(EntryModel? other) => other is not null && Name == other.Name && FullName == other.FullName && Kind == other.Kind

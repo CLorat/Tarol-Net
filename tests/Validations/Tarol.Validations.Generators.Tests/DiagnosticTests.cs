@@ -285,6 +285,17 @@ public class DiagnosticTests
     }
 
     [Fact]
+    public void TVAL008_Not_For_A_File_Member()                        // Tarol.Files (FI-B): checked where it enters
+    {
+        var found = Of("TVAL008", """
+            public sealed partial record Cmd(Tarol.Files.FileRef Photo, Tarol.Files.FileRef? Manual, Blob Data) : IValidatable;
+            public sealed class Blob;
+            """, "namespace Tarol.Files { public sealed record FileRef(System.Guid Id); }");
+
+        found.Select(d => Message(d).Split('\'')[1]).ShouldBe(["Data"]);
+    }
+
+    [Fact]
     public void TVAL009_A_Same_Assembly_Context_Used_Directly()
     {
         var found = Of("TVAL009", """

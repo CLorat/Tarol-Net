@@ -39,7 +39,7 @@ internal static class Discovery
         var capability = attribute.NamedArguments.Any(static n => n.Key == "Capability" && n.Value.Value is true);
 
         if (capability && (type.AllInterfaces.Any(static i => i.OriginalDefinition.ToDisplayString() is "Tarol.Queries.IQuery<TRow>" or "Tarol.Queries.IRowQuery<TRow>"
-                                                              or "Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>")))
+                                                              or "Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>" or "Tarol.Changes.AspNetCore.IFileView<TAggregate, TSelf>")))
             return Fail(Diagnostics.NotAnEntry, type.Name, "a capability link is a change or a creation, not a read");
         if (capability && attribute.NamedArguments.Any(static n => n.Key == "Policy" && n.Value.Value is not null))
             return Fail(Diagnostics.NotAnEntry, type.Name, "a capability link has no Policy: the caller is not signed in, the token is the authorization");
@@ -59,21 +59,26 @@ internal static class Discovery
         foreach (var i in type.AllInterfaces)
         {
             var definition = i.OriginalDefinition.ToDisplayString();
-            if (definition is not ("Tarol.Changes.IChange<T>" or "Tarol.Changes.ICreation<T>" or "Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>"))
+            if (definition is not ("Tarol.Changes.IChange<T>" or "Tarol.Changes.ICreation<T>" or "Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>"
+                    or "Tarol.Changes.AspNetCore.IFileView<TAggregate, TSelf>"))
                 continue;
             (aggregate, kind) = (i.TypeArguments[0].ToDisplayString(Fq),
-                definition.Contains("IView") ? EntryKind.View : definition.Contains("ICreation") ? EntryKind.Creation : EntryKind.Change);
+                definition.Contains("IFileView") ? EntryKind.File : definition.Contains("IView") ? EntryKind.View
+                : definition.Contains("ICreation") ? EntryKind.Creation : EntryKind.Change);
             perTenant = i.TypeArguments[0].GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "Tarol.Primitives.PerTenantAttribute");
             aggregateSymbol = i.TypeArguments[0];
         }
         if (aggregate is null)
             return Fail(Diagnostics.NotAnEntry, type.Name, IsAggregate(type)
                 ? "an aggregate's stored state is not an API; declare a view (IView<TAggregate, TSelf>) with [Endpoint(\"GET …\")]"
-                : "it implements neither IChange<T>, ICreation<T> nor IView<TAggregate, TSelf>");
+                : "it implements neither IChange<T>, ICreation<T>, IView<TAggregate, TSelf> nor IFileView<TAggregate, TSelf>");
         if (type.IsGenericType || type.DeclaredAccessibility != Accessibility.Public)
             return Fail(Diagnostics.NotAnEntry, type.Name, "an entry is a public, non-generic type");
-        if ((kind == EntryKind.View) != (verb == "GET"))
-            return Fail(Diagnostics.NotAnEntry, type.Name, kind == EntryKind.View ? "a view is read with GET" : "a change is not read with GET; use POST, PUT, PATCH or DELETE");
+        var read = kind is EntryKind.View or EntryKind.File;
+        if (read != (verb == "GET"))
+            return Fail(Diagnostics.NotAnEntry, type.Name, read ? "a view is read with GET" : "a change is not read with GET; use POST, PUT, PATCH or DELETE");
+        if (kind == EntryKind.File && ViewFroms(type) is var fileFroms && ((fileFroms.Plain ? 1 : 0) + (fileFroms.Contextual ? 1 : 0) != 1 || fileFroms.Asking))
+            return Fail(Diagnostics.NotAnEntry, type.Name, "a file view declares one factory: a static From(aggregate) or From(aggregate, ViewContext) returning Option<FileRef>");
         if (kind == EntryKind.View && ViewFroms(type) is var froms && (froms.Plain ? 1 : 0) + (froms.Contextual ? 1 : 0) + (froms.Asking ? 1 : 0) != 1)
             return Fail(Diagnostics.NotAnEntry, type.Name, froms.Plain || froms.Contextual || froms.Asking
                 ? "a view declares one factory: From(aggregate), From(aggregate, ViewContext) or From(aggregate, ViewContext, CancellationToken)"
@@ -85,7 +90,7 @@ internal static class Discovery
         var warnings = new List<DiagnosticInfo>();
         var memberRules = new List<MemberRulesModel>();
         var reached = new HashSet<string>(StringComparer.Ordinal);
-        if (kind == EntryKind.View)
+        if (read)
         {
             if (perTenant && placeholders.Count == 0)
             {
@@ -97,7 +102,8 @@ internal static class Discovery
                     : "a view's route has exactly one value, the aggregate's id");
             else
                 members.Add(new Member("Id", $"global::Tarol.StronglyTypedId.Id<{aggregate}>", null, placeholders[0], "id", false, null));
-            if (type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public).OrderByDescending(c => c.Parameters.Length).FirstOrDefault() is { } shape)
+            if (kind == EntryKind.View
+                && type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public).OrderByDescending(c => c.Parameters.Length).FirstOrDefault() is { } shape)
                 foreach (var p in shape.Parameters)
                 {
                     if (IsOptionWithDefault(p))
@@ -135,14 +141,50 @@ internal static class Discovery
                 }
                 var property = type.GetMembers(name).OfType<IPropertySymbol>().FirstOrDefault();
                 var jsonName = JsonName(p.GetAttributes()) ?? (property is null ? null : JsonName(property.GetAttributes()));
+                // step FI-B: a file is a direct [File] FileRef member, read from its multipart part; a FileRef never comes from the JSON
+                var fileAttribute = p.GetAttributes().Concat(property?.GetAttributes() ?? ImmutableArray<AttributeData>.Empty)
+                    .FirstOrDefault(static a => a.AttributeClass?.ToDisplayString() == FileAttribute);
+                FileModel? file = null;
+                if (IsFileRef(p.Type))
+                {
+                    var problem = placeholder is not null ? "a file is not a route value"
+                        : capability ? "a capability link takes no file"
+                        : fileAttribute is null ? "a file member needs [File(Types = [...])]: the accepted types and, optionally, MaxBytes"
+                        : null;
+                    var types = fileAttribute?.NamedArguments.FirstOrDefault(static n => n.Key == "Types").Value is { Kind: TypedConstantKind.Array } t
+                        ? t.Values.Select(static v => v.Value as string).Where(static v => v is not null).Select(static v => v!).ToImmutableArray()
+                        : ImmutableArray<string>.Empty;
+                    var maxBytes = fileAttribute?.NamedArguments.FirstOrDefault(static n => n.Key == "MaxBytes").Value.Value is long max ? max : DefaultMaxBytes;
+                    problem ??= types.IsEmpty ? "[File] names the accepted types: Types = [FileTypes.Jpeg, …]"
+                        : maxBytes < 1 ? "[File] MaxBytes is at least 1"
+                        : null;
+                    if (problem is not null)
+                    {
+                        diagnostics.Add(DiagnosticInfo.Create(Diagnostics.FileMember, location, type.Name, name, problem));
+                        continue;
+                    }
+                    file = new FileModel(new EquatableArray<string>(types), maxBytes);
+                }
+                else if (fileAttribute is not null)
+                {
+                    diagnostics.Add(DiagnosticInfo.Create(Diagnostics.FileMember, location, type.Name, name, "[File] goes on a FileRef or FileRef? member"));
+                    continue;
+                }
+                else if (HoldsFileRef(p.Type, 0))
+                {
+                    diagnostics.Add(DiagnosticInfo.Create(Diagnostics.FileMember, location, type.Name, name,
+                        "a FileRef is a direct [File] member of the input; in a list, an Option<T> or a nested record it would be read from the request's JSON"));
+                    continue;
+                }
                 var optional = p.HasExplicitDefaultValue || p.NullableAnnotation == NullableAnnotation.Annotated
                                || p.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
                 members.Add(new Member(name, memberType, jsonName, placeholder, routeKind, optional, Default(p))
                 {
-                    Nested = placeholder is null ? NestedOf(p.Type, 0) : default,
-                    NestedList = IsList(p.Type),
+                    Nested = placeholder is null && file is null ? NestedOf(p.Type, 0) : default,
+                    NestedList = file is null && IsList(p.Type),
+                    File = file,
                 });
-                if (placeholder is null)
+                if (placeholder is null && file is null)
                     Reach(type, p, name, jsonName, valueObjects, memberRules, reached, 0);
                 if (IsOptionWithDefault(p))
                     warnings.Add(DiagnosticInfo.Create(Diagnostics.OptionDefault, location, type.Name, name));
@@ -158,14 +200,14 @@ internal static class Discovery
         var model = new EntryModel(type.Name, type.ToDisplayString(Fq), kind, aggregate, verb, pattern, policy, anonymous,
             new EquatableArray<Member>(members.ToImmutableArray()), location)
         {
-            Errors = Codes(kind, aggregate, placeholders.Contains("tenant"), type, context.SemanticModel.Compilation, ct, perTenant,
-                tenantRequired: perTenant && (kind != EntryKind.View || placeholders.Count == 0), aggregateSymbol: aggregateSymbol),
+            Errors = WithFileCodes(Codes(kind, aggregate, placeholders.Contains("tenant"), type, context.SemanticModel.Compilation, ct, perTenant,
+                tenantRequired: perTenant && (!read || placeholders.Count == 0), aggregateSymbol: aggregateSymbol), members),
             Restricted = attribute.NamedArguments.Any(static n => n.Key == "Restricted" && n.Value.Value is true),
             Sensitive = attribute.NamedArguments.Any(static n => n.Key == "Sensitive" && n.Value.Value is true),
             Capability = capability,
             // TN-42: a load-or-create (ILoads<T>) or IOrStart<T> change may start its stream: 201 as well as 204
             MayCreate = kind == EntryKind.Change && type.AllInterfaces.Any(static i => i.OriginalDefinition.ToDisplayString() is "Tarol.Changes.ILoads<T>" or "Tarol.Changes.IOrStart<T>"),
-            Contextual = kind == EntryKind.View && (ViewFroms(type) is var f && (f.Contextual || f.Asking)),
+            Contextual = kind == EntryKind.File || (kind == EntryKind.View && (ViewFroms(type) is var f && (f.Contextual || f.Asking))),
             Asking = kind == EntryKind.View && ViewFroms(type).Asking,
             Startable = kind == EntryKind.View && aggregateSymbol is not null
                         && aggregateSymbol.AllInterfaces.Any(static i => i.OriginalDefinition.ToDisplayString() == "Tarol.Changes.IStartable<T>"),
@@ -673,6 +715,36 @@ internal static class Discovery
 
     /// <summary>Which factories a view declares (also explicit implementations of IView's From, TN-77): (aggregate),
     /// (aggregate, ViewContext) and (aggregate, ViewContext, CancellationToken), the one that asks (N-32).</summary>
+    /// <summary>FI-B: a change with files can answer the file refusals (Tarol.Files.FileErrors), each a code a client shows.</summary>
+    private static EquatableArray<string> WithFileCodes(EquatableArray<string> codes, List<Member> members)
+        => members.Any(static m => m.File is not null)
+            ? new EquatableArray<string>(codes.Concat(["File.Empty", "File.TenantErased", "File.TooLarge", "File.TypeMismatch", "File.TypeNotAllowed"])
+                .Distinct().OrderBy(static c => c, StringComparer.Ordinal).ToImmutableArray())
+            : codes;
+
+    private const string FileAttribute = "Tarol.Files.FileAttribute";
+    private const string FileRef = "Tarol.Files.FileRef";
+    private const long DefaultMaxBytes = 10 * 1024 * 1024;                     // Tarol.Files.FileRules.DefaultMaxBytes
+
+    /// <summary>A member a file binds to: <c>FileRef</c> or <c>FileRef?</c> (step FI-B).</summary>
+    private static bool IsFileRef(ITypeSymbol type) => type.OriginalDefinition.ToDisplayString().TrimEnd('?') == FileRef;
+
+    /// <summary>Whether a <c>FileRef</c> sits inside the member's type (a list, an <c>Option&lt;T&gt;</c>, a record), to a depth of four.</summary>
+    private static bool HoldsFileRef(ITypeSymbol type, int depth)
+    {
+        if (depth > 4)
+            return false;
+        var inner = Unwrap(type);
+        if (IsFileRef(inner))
+            return true;
+        if (inner is not INamedTypeSymbol { IsRecord: true } record || record.ContainingNamespace?.ToDisplayString().StartsWith("System", StringComparison.Ordinal) == true)
+            return false;
+        var ctor = record.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public
+                && !(c.Parameters.Length == 1 && SymbolEqualityComparer.Default.Equals(c.Parameters[0].Type, record)))
+            .OrderByDescending(c => c.Parameters.Length).FirstOrDefault();
+        return ctor is not null && ctor.Parameters.Any(p => HoldsFileRef(p.Type, depth + 1));
+    }
+
     private static (bool Plain, bool Contextual, bool Asking) ViewFroms(INamedTypeSymbol view)
     {
         bool plain = false, contextual = false, asking = false;
@@ -877,6 +949,10 @@ internal static class Discovery
             case EntryKind.View:
                 codes.Add(name + ".NotFound");
                 break;
+            case EntryKind.File:
+                codes.Add(name + ".NotFound");
+                codes.Add("File.NotFound");
+                break;
             case EntryKind.List:
                 codes.Add("Projection.Building");
                 break;
@@ -1022,7 +1098,7 @@ internal static class Discovery
             return entries;
         return entries.Select(e =>
         {
-            var extra = denies.Where(d => d.Target == e.FullName || (d.Aggregate is not null && e.Kind == EntryKind.View && d.Aggregate == e.Aggregate))
+            var extra = denies.Where(d => d.Target == e.FullName || (d.Aggregate is not null && e.Kind is EntryKind.View or EntryKind.File && d.Aggregate == e.Aggregate))
                 .SelectMany(static d => d.Codes).ToArray();
             if (extra.Length == 0)
                 return e;

@@ -114,6 +114,8 @@
     <Project Path="tests/Changes/Tarol.Changes.AspNetCore.AotSmoke/Tarol.Changes.AspNetCore.AotSmoke.csproj" />
     <Project Path="tests/Changes/Tarol.Changes.AspNetCore.Generators.Tests/Tarol.Changes.AspNetCore.Generators.Tests.csproj" />
     <Project Path="tests/Changes/Tarol.Changes.AspNetCore.IntegrationTests/Tarol.Changes.AspNetCore.IntegrationTests.csproj" />
+    <Project Path="tests/Changes/Tarol.Changes.AspNetCore.Files.AotSmoke/Tarol.Changes.AspNetCore.Files.AotSmoke.csproj" />
+    <Project Path="tests/Changes/Tarol.Changes.AspNetCore.Files.Tests/Tarol.Changes.AspNetCore.Files.Tests.csproj" />
     <Project Path="tests/Changes/Tarol.Changes.AspNetCore.Tests/Tarol.Changes.AspNetCore.Tests.csproj" />
     <Project Path="tests/Changes/Tarol.Changes.AspNetCore.Tests.Garden/Tarol.Changes.AspNetCore.Tests.Garden.csproj" />
     <Project Path="tests/Changes/Tarol.Changes.AspNetCore.Tests.Kitchen/Tarol.Changes.AspNetCore.Tests.Kitchen.csproj" />

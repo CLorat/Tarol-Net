@@ -18,6 +18,12 @@ Tarol.Files.BlobInfo.Sha256.get -> string!
 Tarol.Files.BlobInfo.Sha256.init -> void
 Tarol.Files.BlobInfo.Tenant.get -> System.Guid
 Tarol.Files.BlobInfo.Tenant.init -> void
+Tarol.Files.FileAttribute
+Tarol.Files.FileAttribute.FileAttribute() -> void
+Tarol.Files.FileAttribute.MaxBytes.get -> long
+Tarol.Files.FileAttribute.MaxBytes.init -> void
+Tarol.Files.FileAttribute.Types.get -> string![]!
+Tarol.Files.FileAttribute.Types.init -> void
 Tarol.Files.FileErrors
 Tarol.Files.FileRef
 Tarol.Files.FileRef.<Clone>$() -> Tarol.Files.FileRef!
@@ -72,6 +78,7 @@ Tarol.Files.StoredBlob.Info.get -> Tarol.Files.BlobInfo!
 Tarol.Files.StoredBlob.Info.init -> void
 Tarol.Files.StoredBlob.StoredBlob(Tarol.Files.BlobInfo! Info, System.IO.Stream! Ciphertext) -> void
 const Tarol.Files.FileErrors.EmptyCode = "File.Empty" -> string!
+const Tarol.Files.FileErrors.NotFoundCode = "File.NotFound" -> string!
 const Tarol.Files.FileErrors.TenantErasedCode = "File.TenantErased" -> string!
 const Tarol.Files.FileErrors.TooLargeCode = "File.TooLarge" -> string!
 const Tarol.Files.FileErrors.TypeMismatchCode = "File.TypeMismatch" -> string!
@@ -98,6 +105,7 @@ override Tarol.Files.StoredBlob.ToString() -> string!
 static Tarol.Files.BlobInfo.operator !=(Tarol.Files.BlobInfo? left, Tarol.Files.BlobInfo? right) -> bool
 static Tarol.Files.BlobInfo.operator ==(Tarol.Files.BlobInfo? left, Tarol.Files.BlobInfo? right) -> bool
 static Tarol.Files.FileErrors.Empty() -> Tarol.Results.Invalid!
+static Tarol.Files.FileErrors.NotFound(string? detail = null) -> Tarol.Results.Error!
 static Tarol.Files.FileErrors.TenantErased() -> Tarol.Results.Error!
 static Tarol.Files.FileErrors.TooLarge(long maxBytes) -> Tarol.Results.Invalid!
 static Tarol.Files.FileErrors.TypeMismatch(string! declared, string! sniffed) -> Tarol.Results.Invalid!

@@ -12,6 +12,18 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   of the operation's tenant; `FileRef` for events; `FileRules` (`Photos`) and `FileTypes` (JPEG, PNG, WebP, GIF, PDF sniffed by
   their signatures); `FileErrors`; every file encrypted with its own AES-256-GCM key sealed under the tenant's files key (a key
   store is required); the provider port `IBlobStore` with `InMemoryBlobStore`; `AddFiles()` and `UseInMemoryBlobStore()`.
+- Files over HTTP (step FI-B, [docs/migration/files.md](docs/migration/files.md#files-step-fi-b-endpoints)): a change member
+  `[File(Types = […], MaxBytes = …)] FileRef` (or `FileRef?`) makes the generated endpoint read `multipart/form-data` (an
+  `input` JSON part and one part per file), store each file before the change runs and delete it again when the change doesn't
+  commit it; a refused file is 400 at its member (the owner, 2026-12-19). `IFileView<TAggregate, TSelf>` serves a file with
+  `ETag` = its SHA-256, `nosniff` and `Content-Security-Policy: sandbox`. `FileErrors.NotFound` (`File.NotFound`),
+  `TarolEndpointMetadata.Files`, `x-tarol-kind: file` and `x-tarol-files` in the OpenAPI document, the skill
+  `tarol-file-endpoints`, diagnostic **TWEB008** (a file member that cannot be bound, e.g. a `FileRef` that would come from JSON).
+
+### Changed
+
+- `Tarol.Changes.AspNetCore` references `Tarol.Files` (FI-B).
+- The validation generator no longer warns TVAL008 on a `FileRef` member of an `IValidatable` input (FI-B).
 
 ## [0.1.0]
 

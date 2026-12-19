@@ -361,6 +361,13 @@ internal sealed class Emitter
             return;
         }
 
+        if (type.ToDisplayString().TrimEnd('?') == "Tarol.Files.FileRef")
+        {
+            // Tarol.Files (step FI-B): a [File] member is checked where it enters (size, type sniffed from the content); null is checked above
+            RejectRules(rules, member, typeText, "a file's rules are its [File] attribute (Types, MaxBytes)");
+            return;
+        }
+
         if (!IsKnownLeaf(type))
         {
             RejectRules(rules, member, typeText, "rules apply to numbers, strings, Guid, ids and collections");

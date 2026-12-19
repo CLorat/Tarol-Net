@@ -60,7 +60,8 @@ In an application use `AddFiles()` and take `IFileStore` from the container.
 | a put after `IKeyStore.EraseTenant` | `Error` 409 `File.TenantErased` |
 | switching provider and expecting old files | old files open as `None`; nothing is copied |
 
-The refusals carry an empty field path; the endpoint that receives the file sets the member's path.
+The refusals carry an empty field path; the endpoint that receives the file sets the member's path. For HTTP, don't call
+`Put` yourself: a `[File] FileRef` member of an `[Endpoint]` change does it (skill `tarol-file-endpoints`).
 
 ## AOT
 

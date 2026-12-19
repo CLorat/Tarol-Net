@@ -49,5 +49,6 @@ provider does not hold opens as `None`.
 ## Links
 
 * Skill: `skills/tarol-files/SKILL.md` (shipped in the package)
+* Over HTTP: `[File]` members and `IFileView` in `Tarol.Changes.AspNetCore` (its skill `tarol-file-endpoints`)
 * Design: [docs/architecture/files.md](https://github.com/CLorat/Tarol-Net/blob/main/docs/architecture/files.md)
 * Step note: [docs/migration/files.md](https://github.com/CLorat/Tarol-Net/blob/main/docs/migration/files.md)

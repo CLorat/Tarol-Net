@@ -23,6 +23,9 @@ public static class FileErrors
     /// <summary>The code of <see cref="TenantErased"/>.</summary>
     public const string TenantErasedCode = "File.TenantErased";
 
+    /// <summary>The code of a file that is not there: a view whose aggregate refers to none, or whose content is gone (404).</summary>
+    public const string NotFoundCode = "File.NotFound";
+
     /// <summary>The content is empty.</summary>
     /// <returns>The violation.</returns>
     public static Invalid Empty() => One(EmptyCode, "the file is empty");
@@ -48,6 +51,11 @@ public static class FileErrors
     /// <summary>The tenant's keys are erased: no new file is stored for it (409).</summary>
     /// <returns>The error.</returns>
     public static Error TenantErased() => Error.Conflict(TenantErasedCode, "the tenant's keys are erased");
+
+    /// <summary>No file: the aggregate refers to none, or its content is gone or unreadable (404).</summary>
+    /// <param name="detail">What was asked for.</param>
+    /// <returns>The error.</returns>
+    public static Error NotFound(string? detail = null) => Error.NotFound(NotFoundCode, detail);
 
     private static Invalid One(string code, string detail) => new([new FieldError("", code, detail)]);
 }
