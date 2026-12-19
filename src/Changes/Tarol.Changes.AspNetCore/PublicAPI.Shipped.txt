@@ -64,11 +64,13 @@ Tarol.Changes.AspNetCore.ChangeEndpoints.Problem(Microsoft.AspNetCore.Http.HttpC
 Tarol.Changes.AspNetCore.ChangeEndpoints.ReadBytes(Microsoft.AspNetCore.Http.HttpContext! http) -> System.Threading.Tasks.ValueTask<(byte[]? Bytes, int Status)>
 Tarol.Changes.AspNetCore.ChangeEndpoints.ReadJson(Microsoft.AspNetCore.Http.HttpContext! http) -> System.Threading.Tasks.ValueTask<(byte[]? Bytes, int Status)>
 Tarol.Changes.AspNetCore.ChangeEndpoints.Reader.get -> Tarol.Persistence.IAggregateReader!
+Tarol.Changes.AspNetCore.ChangeEndpoints.Receive(Microsoft.AspNetCore.Http.HttpContext! http, System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.FileField!>! fields) -> System.Threading.Tasks.Task<Tarol.Changes.AspNetCore.FileUpload?>!
 Tarol.Changes.AspNetCore.ChangeEndpoints.Row<TRow>(Microsoft.AspNetCore.Http.HttpContext! http, System.Guid tenant, System.Guid id, string! notFound) -> System.Threading.Tasks.Task!
 Tarol.Changes.AspNetCore.ChangeEndpoints.Scope<TQuery>(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Queries.ListQuery! query, bool required = false) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ListQuery!>
 Tarol.Changes.AspNetCore.ChangeEndpoints.TryValue<TMember>(ref System.Text.Json.Utf8JsonReader reader, out TMember? value) -> bool
 Tarol.Changes.AspNetCore.ChangeEndpoints.Write(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Results.Result<Tarol.Changes.ChangeOutcome> result, bool created = false) -> System.Threading.Tasks.Task!
 Tarol.Changes.AspNetCore.ChangeEndpoints.WriteContextView<TView>(Microsoft.AspNetCore.Http.HttpContext! http, TView view) -> System.Threading.Tasks.Task!
+Tarol.Changes.AspNetCore.ChangeEndpoints.WriteFile(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Options.Option<Tarol.Files.FileRef!> file) -> System.Threading.Tasks.Task!
 Tarol.Changes.AspNetCore.ChangeEndpoints.WriteView<TView>(Microsoft.AspNetCore.Http.HttpContext! http, TView view) -> System.Threading.Tasks.Task!
 Tarol.Changes.AspNetCore.DeviceGateExtensions
 Tarol.Changes.AspNetCore.DeviceGateOptions
@@ -100,6 +102,40 @@ Tarol.Changes.AspNetCore.EndpointModule.Equals(Tarol.Changes.AspNetCore.Endpoint
 Tarol.Changes.AspNetCore.EndpointModule.Map.get -> System.Func<Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!, string?, Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!>!
 Tarol.Changes.AspNetCore.EndpointModule.Map.init -> void
 Tarol.Changes.AspNetCore.EndpointsTarolBuilderExtensions
+Tarol.Changes.AspNetCore.FileField
+Tarol.Changes.AspNetCore.FileField.<Clone>$() -> Tarol.Changes.AspNetCore.FileField!
+Tarol.Changes.AspNetCore.FileField.Deconstruct(out string! Part, out string! Field, out Tarol.Files.FileRules! Rules, out bool Optional) -> void
+Tarol.Changes.AspNetCore.FileField.Equals(Tarol.Changes.AspNetCore.FileField? other) -> bool
+Tarol.Changes.AspNetCore.FileField.Field.get -> string!
+Tarol.Changes.AspNetCore.FileField.Field.init -> void
+Tarol.Changes.AspNetCore.FileField.FileField(string! Part, string! Field, Tarol.Files.FileRules! Rules, bool Optional) -> void
+Tarol.Changes.AspNetCore.FileField.Optional.get -> bool
+Tarol.Changes.AspNetCore.FileField.Optional.init -> void
+Tarol.Changes.AspNetCore.FileField.Part.get -> string!
+Tarol.Changes.AspNetCore.FileField.Part.init -> void
+Tarol.Changes.AspNetCore.FileField.Rules.get -> Tarol.Files.FileRules!
+Tarol.Changes.AspNetCore.FileField.Rules.init -> void
+Tarol.Changes.AspNetCore.FileLink
+Tarol.Changes.AspNetCore.FileLink.<Clone>$() -> Tarol.Changes.AspNetCore.FileLink!
+Tarol.Changes.AspNetCore.FileLink.Deconstruct(out string! Url, out System.DateTimeOffset ExpiresAt) -> void
+Tarol.Changes.AspNetCore.FileLink.Equals(Tarol.Changes.AspNetCore.FileLink? other) -> bool
+Tarol.Changes.AspNetCore.FileLink.ExpiresAt.get -> System.DateTimeOffset
+Tarol.Changes.AspNetCore.FileLink.ExpiresAt.init -> void
+Tarol.Changes.AspNetCore.FileLink.FileLink(string! Url, System.DateTimeOffset ExpiresAt) -> void
+Tarol.Changes.AspNetCore.FileLink.Url.get -> string!
+Tarol.Changes.AspNetCore.FileLink.Url.init -> void
+Tarol.Changes.AspNetCore.FileLinkOptions
+Tarol.Changes.AspNetCore.FileLinkOptions.FileLinkOptions() -> void
+Tarol.Changes.AspNetCore.FileLinkOptions.Keys.get -> System.Collections.Generic.IList<string!>!
+Tarol.Changes.AspNetCore.FileLinkOptions.Lifetime.get -> System.TimeSpan
+Tarol.Changes.AspNetCore.FileLinkOptions.Lifetime.set -> void
+Tarol.Changes.AspNetCore.FileUpload
+Tarol.Changes.AspNetCore.FileUpload.Context.get -> Tarol.Kernel.OperationContext!
+Tarol.Changes.AspNetCore.FileUpload.Discard() -> System.Threading.Tasks.ValueTask
+Tarol.Changes.AspNetCore.FileUpload.Files.get -> System.Collections.Generic.IReadOnlyList<Tarol.Files.FileRef?>!
+Tarol.Changes.AspNetCore.FileUpload.Json.get -> byte[]!
+Tarol.Changes.AspNetCore.FileUpload.Options.get -> Tarol.Changes.ChangeOptions
+Tarol.Changes.AspNetCore.FileUpload.Settle(Tarol.Results.Result<Tarol.Changes.ChangeOutcome> result) -> System.Threading.Tasks.ValueTask
 Tarol.Changes.AspNetCore.FindingsEndpoints
 Tarol.Changes.AspNetCore.FromClaimAttribute
 Tarol.Changes.AspNetCore.FromClaimAttribute.FromClaimAttribute(string! type) -> void
@@ -108,6 +144,9 @@ Tarol.Changes.AspNetCore.ICapabilityCheck
 Tarol.Changes.AspNetCore.ICapabilityCheck.Check(Tarol.Changes.AspNetCore.CapabilityRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Kernel.Actor!>>
 Tarol.Changes.AspNetCore.IDeviceGate
 Tarol.Changes.AspNetCore.IDeviceGate.IsActive(string! device, System.Security.Claims.ClaimsPrincipal! user, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Changes.AspNetCore.IFileView<TAggregate, TSelf>
+Tarol.Changes.AspNetCore.IFileView<TAggregate, TSelf>.From(TAggregate! aggregate) -> Tarol.Options.Option<Tarol.Files.FileRef!>
+Tarol.Changes.AspNetCore.IFileView<TAggregate, TSelf>.From(TAggregate! aggregate, Tarol.Changes.AspNetCore.ViewContext context) -> Tarol.Options.Option<Tarol.Files.FileRef!>
 Tarol.Changes.AspNetCore.IFindingScope<TAggregate>
 Tarol.Changes.AspNetCore.IFindingScope<TAggregate>.Scope(Tarol.Changes.ChangeContext context, System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ListScope!>
 Tarol.Changes.AspNetCore.IListScope<TQuery>
@@ -210,6 +249,10 @@ Tarol.Changes.AspNetCore.TarolEndpointMetadata.Deconstruct(out string! Kind, out
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Equals(Tarol.Changes.AspNetCore.TarolEndpointMetadata? other) -> bool
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Errors.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Errors.init -> void
+Tarol.Changes.AspNetCore.TarolEndpointMetadata.FileLink.get -> string?
+Tarol.Changes.AspNetCore.TarolEndpointMetadata.FileLink.init -> void
+Tarol.Changes.AspNetCore.TarolEndpointMetadata.Files.get -> System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.FileField!>!
+Tarol.Changes.AspNetCore.TarolEndpointMetadata.Files.init -> void
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Input.get -> System.Type!
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Input.init -> void
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Kind.get -> string!
@@ -292,10 +335,14 @@ const Tarol.Changes.AspNetCore.CacheHeaders.Vary = "Authorization" -> string!
 const Tarol.Changes.AspNetCore.ChangeEndpoints.BuildingCode = "Projection.Building" -> string!
 const Tarol.Changes.AspNetCore.ChangeEndpoints.CapabilityInvalidCode = "Capability.Invalid" -> string!
 const Tarol.Changes.AspNetCore.ChangeEndpoints.FacetsKey = "facets" -> string!
+const Tarol.Changes.AspNetCore.ChangeEndpoints.FileLinkExpiredCode = "File.LinkExpired" -> string!
+const Tarol.Changes.AspNetCore.ChangeEndpoints.FileLinkInvalidCode = "File.LinkInvalid" -> string!
+const Tarol.Changes.AspNetCore.ChangeEndpoints.FileLinkPattern = "/tarol/files/{tenant:guid}/{id:guid}" -> string!
 const Tarol.Changes.AspNetCore.ChangeEndpoints.UnknownKeyCode = "Unknown" -> string!
 const Tarol.Changes.AspNetCore.DeviceGateExtensions.EndedCode = "Device.Ended" -> string!
 const Tarol.Changes.AspNetCore.DeviceGateExtensions.MismatchCode = "Device.Mismatch" -> string!
 const Tarol.Changes.AspNetCore.DeviceGateExtensions.RequiredCode = "Device.Required" -> string!
+const Tarol.Changes.AspNetCore.FileLinkOptions.MinKeyLength = 32 -> int
 const Tarol.Changes.AspNetCore.Positions.PositionHeader = "Tarol-Position" -> string!
 const Tarol.Changes.AspNetCore.Positions.ReadAfterHeader = "Tarol-Read-After" -> string!
 const Tarol.Changes.AspNetCore.Positions.StaleHeader = "Tarol-Stale" -> string!
@@ -313,6 +360,12 @@ override Tarol.Changes.AspNetCore.CapabilityRequest.ToString() -> string!
 override Tarol.Changes.AspNetCore.EndpointModule.Equals(object? obj) -> bool
 override Tarol.Changes.AspNetCore.EndpointModule.GetHashCode() -> int
 override Tarol.Changes.AspNetCore.EndpointModule.ToString() -> string!
+override Tarol.Changes.AspNetCore.FileField.Equals(object? obj) -> bool
+override Tarol.Changes.AspNetCore.FileField.GetHashCode() -> int
+override Tarol.Changes.AspNetCore.FileField.ToString() -> string!
+override Tarol.Changes.AspNetCore.FileLink.Equals(object? obj) -> bool
+override Tarol.Changes.AspNetCore.FileLink.GetHashCode() -> int
+override Tarol.Changes.AspNetCore.FileLink.ToString() -> string!
 override Tarol.Changes.AspNetCore.OpenApiModule.Equals(object? obj) -> bool
 override Tarol.Changes.AspNetCore.OpenApiModule.GetHashCode() -> int
 override Tarol.Changes.AspNetCore.OpenApiModule.ToString() -> string!
@@ -343,10 +396,12 @@ static Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(System.IServiceProvider!
 static Tarol.Changes.AspNetCore.ChangeEndpoints.HasScope<TQuery>(System.IServiceProvider! services, bool required) -> bool
 static Tarol.Changes.AspNetCore.ChangeEndpoints.IsJson(string? contentType) -> bool
 static Tarol.Changes.AspNetCore.ChangeEndpoints.JsonPath(string! path, System.Text.Json.JsonNamingPolicy! naming) -> string!
+static Tarol.Changes.AspNetCore.ChangeEndpoints.MapFileLinks(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! app, string! name) -> void
 static Tarol.Changes.AspNetCore.ChangeEndpoints.Of(Microsoft.AspNetCore.Http.HttpContext! http) -> Tarol.Changes.AspNetCore.ChangeEndpoints!
 static Tarol.Changes.AspNetCore.ChangeEndpoints.One(Microsoft.AspNetCore.Http.HttpContext! http, string! key, out string? value) -> bool
 static Tarol.Changes.AspNetCore.ChangeEndpoints.RequestId(Microsoft.AspNetCore.Http.HttpContext! http) -> string!
 static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireCapabilityCheck(System.IServiceProvider! services, string! entry) -> void
+static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireFiles(System.IServiceProvider! services, string! entry) -> void
 static Tarol.Changes.AspNetCore.ChangeEndpoints.StampRequestId(Microsoft.AspNetCore.Http.HttpContext! http) -> string!
 static Tarol.Changes.AspNetCore.ChangeEndpoints.TryDate(string! text, out System.DateOnly value) -> bool
 static Tarol.Changes.AspNetCore.ChangeEndpoints.TryEnum<TEnum>(string! text, out TEnum value) -> bool
@@ -358,6 +413,10 @@ static Tarol.Changes.AspNetCore.DeviceGateExtensions.UseDeviceGate(this Microsof
 static Tarol.Changes.AspNetCore.EndpointModule.operator !=(Tarol.Changes.AspNetCore.EndpointModule? left, Tarol.Changes.AspNetCore.EndpointModule? right) -> bool
 static Tarol.Changes.AspNetCore.EndpointModule.operator ==(Tarol.Changes.AspNetCore.EndpointModule? left, Tarol.Changes.AspNetCore.EndpointModule? right) -> bool
 static Tarol.Changes.AspNetCore.EndpointsTarolBuilderExtensions.AddEndpoints(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Changes.AspNetCore.ChangeEndpointOptions!>? configure = null) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Changes.AspNetCore.FileField.operator !=(Tarol.Changes.AspNetCore.FileField? left, Tarol.Changes.AspNetCore.FileField? right) -> bool
+static Tarol.Changes.AspNetCore.FileField.operator ==(Tarol.Changes.AspNetCore.FileField? left, Tarol.Changes.AspNetCore.FileField? right) -> bool
+static Tarol.Changes.AspNetCore.FileLink.operator !=(Tarol.Changes.AspNetCore.FileLink? left, Tarol.Changes.AspNetCore.FileLink? right) -> bool
+static Tarol.Changes.AspNetCore.FileLink.operator ==(Tarol.Changes.AspNetCore.FileLink? left, Tarol.Changes.AspNetCore.FileLink? right) -> bool
 static Tarol.Changes.AspNetCore.FindingsEndpoints.MapTarolFindings(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern = "/findings", string? policy = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
 static Tarol.Changes.AspNetCore.ListFacet.Boolean(string! name, string! column) -> Tarol.Changes.AspNetCore.ListFacet!
 static Tarol.Changes.AspNetCore.ListFacet.Enum<TEnum>(string! name, string! column) -> Tarol.Changes.AspNetCore.ListFacet!
