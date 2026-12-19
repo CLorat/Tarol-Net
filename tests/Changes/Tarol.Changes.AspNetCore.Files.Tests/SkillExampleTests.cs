@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,13 +10,14 @@ namespace Tarol.Changes.AspNetCore.Files.Tests;
 /// <summary>The example of skills/tarol-file-endpoints/SKILL.md: its records are this project's Domain.cs, its registration compiles here.</summary>
 public sealed class SkillExampleTests
 {
-    private static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
+    // artifacts/bin/<project>/<configuration>/: CI maps source paths to /_/ (deterministic builds), so not [CallerFilePath]
+    private static readonly string Root = Path.Combine(AppContext.BaseDirectory, "../../../..");
 
     [Fact]
     public void The_skill_records_Should_be_the_tested_ones_verbatim()
     {
-        var skill = File.ReadAllText(Path.Combine(Here(), "../../../src/Changes/Tarol.Changes.AspNetCore/skills/tarol-file-endpoints/SKILL.md"));
-        var domain = File.ReadAllText(Path.Combine(Here(), "Domain.cs"));
+        var skill = File.ReadAllText(Path.Combine(Root, "src/Changes/Tarol.Changes.AspNetCore/skills/tarol-file-endpoints/SKILL.md"));
+        var domain = File.ReadAllText(Path.Combine(Root, "tests/Changes/Tarol.Changes.AspNetCore.Files.Tests/Domain.cs"));
         var code = skill[(skill.IndexOf("```csharp", StringComparison.Ordinal) + 9)..skill.IndexOf("// registration", StringComparison.Ordinal)].Trim();
 
         foreach (var block in code.Split("\n\n"))
