@@ -6,6 +6,15 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `Tarol.Kernel.WorkingCalendar`: due times in working days (working days of the week, holidays, a zone), pure and
+  AOT-safe; `AddWorkingDays(now, 3)` keeps the local time of day. For Tarol-Language's tasks (N-45). See
+  [docs/migration/kernel.md](docs/migration/kernel.md#14-working-days-workingcalendar-2026-12-19).
+* `Tarol.Kernel.IHolidayProvider` and `Holiday`: public holidays by region (ISO 3166, `"DE-BY"`), registered by the host;
+  `HolidayRules` provides them from the host's rules (fixed days, days from Easter, a subdivision keeps its country's).
+  See [docs/migration/kernel.md](docs/migration/kernel.md#15-public-holidays-iholidayprovider-and-holidayrules-2026-12-19).
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline
