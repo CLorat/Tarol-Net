@@ -103,6 +103,16 @@ public interface IFileStore                               // the port
 4. Strip EXIF/metadata of images on upload (privacy: GPS in photos), or leave it to the client?
 5. FI-4: default lifetime of signed links, and are they allowed for `Sensitive` views (an access log entry per link creation or per fetch)?
 
+### The owner's answers (2026-12-19)
+
+Asked for photos in Tarol-Language models (a dedicated `Photo` type, Tarol-Language D-65's sibling), taken or chosen in a PWA:
+
+* **Storage: PostgreSQL only.** `Tarol.Files.Npgsql`; question 2 is answered: no `Tarol.Files.S3` now (FI-E stays open).
+* **Personal data: not in scope** for the first version. A `FileRef` member without `[PersonalData]` is stored under the tenant's
+  key (FI-3's second case); a subject, erasure and the Art. 15 export of files (FI-3's first case, FI-5's export) come later.
+* **Online only.** No offline queue for files (Tarol-Svelte's outbox proposal TS-26 stays separate).
+* Still open: question 1 (entry through the change only), 3 (encrypt every file), 4 (EXIF) and 5 (signed links).
+
 ## 7. Steps (one PR each)
 
 1. **FI-A** `Tarol.Files`: `FileRef`, `IFileStore`, in-memory store, encryption and sniffing, unit tests (limits, wrong type, erased key).
