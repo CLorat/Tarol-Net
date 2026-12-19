@@ -1,4 +1,27 @@
 #nullable enable
+Tarol.Kernel.Holiday
+Tarol.Kernel.Holiday.<Clone>$() -> Tarol.Kernel.Holiday!
+Tarol.Kernel.Holiday.Date.get -> System.DateOnly
+Tarol.Kernel.Holiday.Date.init -> void
+Tarol.Kernel.Holiday.Deconstruct(out System.DateOnly Date, out string! Name) -> void
+Tarol.Kernel.Holiday.Equals(Tarol.Kernel.Holiday? other) -> bool
+Tarol.Kernel.Holiday.Holiday(System.DateOnly Date, string! Name) -> void
+Tarol.Kernel.Holiday.Name.get -> string!
+Tarol.Kernel.Holiday.Name.init -> void
+Tarol.Kernel.HolidayRule
+Tarol.Kernel.HolidayRule.From(int year) -> Tarol.Kernel.HolidayRule!
+Tarol.Kernel.HolidayRule.FromYear.get -> int?
+Tarol.Kernel.HolidayRule.In(int year) -> System.DateOnly?
+Tarol.Kernel.HolidayRule.Name.get -> string!
+Tarol.Kernel.HolidayRule.ToYear.get -> int?
+Tarol.Kernel.HolidayRule.Until(int year) -> Tarol.Kernel.HolidayRule!
+Tarol.Kernel.HolidayRules
+Tarol.Kernel.HolidayRules.For(string! region, int year) -> System.Collections.Generic.IReadOnlyList<Tarol.Kernel.Holiday!>!
+Tarol.Kernel.HolidayRules.HolidayRules(System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<Tarol.Kernel.HolidayRule!>!>! regions) -> void
+Tarol.Kernel.HolidayRules.Holidays(string! region, int year, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Kernel.Holiday!>!>
+Tarol.Kernel.HolidayRules.Regions.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Tarol.Kernel.IHolidayProvider
+Tarol.Kernel.IHolidayProvider.Holidays(string! region, int year, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Kernel.Holiday!>!>
 Tarol.Kernel.WorkingCalendar
 Tarol.Kernel.WorkingCalendar.AddWorkingDays(System.DateTimeOffset from, int days) -> System.DateTimeOffset
 Tarol.Kernel.WorkingCalendar.Holidays.get -> System.Collections.Generic.IReadOnlySet<System.DateOnly>!
@@ -7,4 +30,12 @@ Tarol.Kernel.WorkingCalendar.IsWorkingDay(System.DateOnly day) -> bool
 Tarol.Kernel.WorkingCalendar.WithHolidays(System.Collections.Generic.IEnumerable<System.DateOnly>! holidays) -> Tarol.Kernel.WorkingCalendar!
 Tarol.Kernel.WorkingCalendar.WorkingCalendar(System.Collections.Generic.IEnumerable<System.DayOfWeek>! workingDays, System.Collections.Generic.IEnumerable<System.DateOnly>? holidays = null, System.TimeZoneInfo? zone = null) -> void
 Tarol.Kernel.WorkingCalendar.Zone.get -> System.TimeZoneInfo!
+override Tarol.Kernel.Holiday.Equals(object? obj) -> bool
+override Tarol.Kernel.Holiday.GetHashCode() -> int
+override Tarol.Kernel.Holiday.ToString() -> string!
+static Tarol.Kernel.Holiday.operator !=(Tarol.Kernel.Holiday? left, Tarol.Kernel.Holiday? right) -> bool
+static Tarol.Kernel.Holiday.operator ==(Tarol.Kernel.Holiday? left, Tarol.Kernel.Holiday? right) -> bool
+static Tarol.Kernel.HolidayRule.Easter(int days, string! name) -> Tarol.Kernel.HolidayRule!
+static Tarol.Kernel.HolidayRule.Fixed(int month, int day, string! name) -> Tarol.Kernel.HolidayRule!
+static Tarol.Kernel.HolidayRules.EasterSunday(int year) -> System.DateOnly
 static Tarol.Kernel.WorkingCalendar.MondayToFriday.get -> Tarol.Kernel.WorkingCalendar!

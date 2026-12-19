@@ -485,6 +485,26 @@ Skill checklist addition (`tarol-kernel`): "The deputy takes over after 3 workin
 `WorkingCalendar.MondayToFriday.WithHolidays(…).InZone(…).AddWorkingDays(now, 3)` with `now` from `TimeProvider`; must not loop
 over `DayOfWeek` by hand or read `DateTime.Now`.
 
+## 15. Public holidays: `IHolidayProvider` and `HolidayRules` (2026-12-19)
+
+**New public API**, no behaviour change. Tarol-Language's working calendars (N-45) import a region's public holidays each
+night; which holidays a region keeps is the host's to say (a library, a service, or its own rules).
+
+* `Holiday(DateOnly Date, string Name)`; `IHolidayProvider.Holidays(string region, int year, CancellationToken)`: in date
+  order, empty for an unknown region. Region: ISO 3166 (`"AT"`, `"DE-BY"`).
+* `HolidayRules : IHolidayProvider` from rules per region: `HolidayRule.Fixed(month, day, name)` (29 February only in leap
+  years), `HolidayRule.Easter(days, name)`, each with `.From(year)` / `.Until(year)`. A subdivision keeps its country's rules
+  and adds its own; two rules on one day give one holiday, named by the first. `For(region, year)` is the synchronous form,
+  `Regions` the codes, `HolidayRules.EasterSunday(year)` the Gregorian Easter (1583–9999).
+* Tarol ships no country's holidays: the rules are the host's configuration.
+* Design rule (README, skill): ask the provider in a job and record the answer as events; a change never calls it, so a due
+  time stays reproducible, auditable and testable without the provider.
+
+Tests: `HolidayRulesTests` (14; the subdivision tests fail without the country fallback or when a later rule wins a day).
+
+Skill checklist addition (`tarol-kernel`): "Holidays differ between Bavaria and Berlin" → `HolidayRules` with `"DE"` and
+`"DE-BY"`, registered as `IHolidayProvider`; must not hard-code dates in a change or call the provider from `Execute`.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

@@ -57,6 +57,17 @@ var calendar = WorkingCalendar.MondayToFriday.WithHolidays(holidays).InZone(Time
 var due = calendar.AddWorkingDays(timeProvider.GetUtcNow(), 3);   // Friday 10:00 -> Wednesday 10:00
 ```
 
+Public holidays depend on the region. The host registers an `IHolidayProvider`: `HolidayRules` from its own rules, a
+library or a service. Ask it in a job and record the answer as events; a change never calls it.
+
+```csharp
+services.AddSingleton<IHolidayProvider>(new HolidayRules(new Dictionary<string, IReadOnlyList<HolidayRule>>
+{
+    ["DE"] = [HolidayRule.Fixed(1, 1, "Neujahr"), HolidayRule.Easter(-2, "Karfreitag")],
+    ["DE-BY"] = [HolidayRule.Fixed(1, 6, "Heilige Drei Könige"), HolidayRule.Easter(60, "Fronleichnam")],   // and DE's
+}));
+```
+
 ## JSON
 
 A fixed contract (independent of your naming policy, because it is stored), applied by converters on the types: you

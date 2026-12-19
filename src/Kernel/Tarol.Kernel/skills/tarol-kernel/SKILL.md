@@ -26,7 +26,9 @@ description: >-
    `FakeTimeProvider`. `DateTime.Now/UtcNow/Today` and `DateTimeOffset.Now/UtcNow` are TKRN001. A zone by id:
    `TimeZones.Find("Europe/Berlin")` (IANA or Windows id, also with `InvariantGlobalization` on Windows).
    Working days: `WorkingCalendar.MondayToFriday.WithHolidays(days).InZone(zone).AddWorkingDays(now, 3)` (pure, no clock;
-   keeps the local time of day; Friday + 1 is Monday).
+   keeps the local time of day; Friday + 1 is Monday). Public holidays by region: `IHolidayProvider` (host-registered;
+   `HolidayRules` from `HolidayRule.Fixed(12, 25, …)` / `HolidayRule.Easter(1, …)`, `"DE-BY"` keeps `"DE"`'s); call it in a job
+   and record the answer as events, never inside a change.
 6. JSON needs nothing: `Actor` and `OperationContext` carry converters with a fixed camelCase contract. Use
    `KernelJsonContext.Default.OperationContext` to serialize a context on its own.
 
