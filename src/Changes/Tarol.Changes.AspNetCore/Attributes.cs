@@ -131,7 +131,7 @@ public readonly record struct ViewContext(Tarol.Kernel.OperationContext Operatio
 }
 
 /// <summary>What the generator knows about an entry, as endpoint metadata (read by the generated OpenAPI transformers).</summary>
-/// <param name="Kind">"change", "creation", "view", "list", "search" or "webhook" (the OpenAPI document's <c>x-tarol-kind</c>).</param>
+/// <param name="Kind">"change", "creation", "view", "file" (a file view), "list", "search" or "webhook" (the OpenAPI document's <c>x-tarol-kind</c>).</param>
 /// <param name="Input">The input (change or view) type.</param>
 /// <param name="RouteValues">The route values the input binds.</param>
 /// <param name="BodyMembers">The JSON names of the members read from the body (empty: no body).</param>
@@ -157,6 +157,12 @@ public sealed record TarolEndpointMetadata(string Kind, Type Input, IReadOnlyLis
     /// (TN-9). <see langword="null"/> for Tarol's own entries (<c>GET /me</c>, search): the first transformer completes them.
     /// </summary>
     public System.Reflection.Assembly? Owner { get; init; }
+
+    /// <summary>The file members of a change that takes files (step FI-B; its body is <c>multipart/form-data</c>), else empty.</summary>
+    public IReadOnlyList<FileField> Files { get; init; } = [];
+
+    /// <summary>The endpoint name of the signed-link route a file view links to (step FI-D; <c>?link</c>), else <see langword="null"/>.</summary>
+    public string? FileLink { get; init; }
 
     /// <summary>A list whose rows an <see cref="IListScope{TQuery}"/> restricts to the caller's (the OpenAPI document's <c>x-tarol-scoped</c>).</summary>
     public bool Scoped { get; init; }

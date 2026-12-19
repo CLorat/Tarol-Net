@@ -1,0 +1,404 @@
+# Files: step FI-A (`Tarol.Files`)
+
+A new family, not a migration: there is no Files code in `CLorat/Tarol`. Design: [files.md](../architecture/files.md) (FI-1 … FI-5)
+with the owner's answers of 2026-12-19. This note is the review and migration note of step FI-A. Labels as in the
+[conventions](../architecture/conventions.md).
+
+## 1. Scope
+
+The owner's answers for photos in Tarol-Language models:
+
+* PostgreSQL storage (FI-C), **swappable later for another provider such as S3, without migration support** (2026-12-19);
+* no personal data (FI-3's subject case, erasure and export come later); online only;
+* question 1: the file enters through the change (FI-1 (ii)), no separate upload endpoint;
+* question 3: **every file is encrypted**;
+* question 4: EXIF stays with the client for now.
+
+FI-A builds the core: `FileRef`, the rules and type sniffing, encryption, the port to a storage provider and an in-memory
+provider. No endpoints (FI-B), no database (FI-C), no links, export or skill-level host integration beyond `AddFiles` (FI-D).
+
+## 2. Design: two ports, so the store can be swapped
+
+```
+change / view (FI-B) ──► IFileStore            (Tarol.Files: limits, sniffing, hash, encryption)
+                              │
+                              ▼
+                         IBlobStore            (the provider: opaque bytes plus a small header)
+                     InMemoryBlobStore (FI-A) · NpgsqlBlobStore (FI-C) · an S3 store (later)
+```
+
+* **`IFileStore`** is what application code and the generated endpoints use. Its one implementation, `FileStore`, checks the
+  rules, sniffs the type, hashes and encrypts, and only then hands the result to the provider.
+* **`IBlobStore`** is the provider port. It stores a `BlobInfo` (tenant, id, content type, length, hash, sealed key, time) and
+  the ciphertext, and gives them back. It never sees plaintext or a key, has no rules and no crypto: an S3 provider is a
+  `PutObject`/`GetObject`/`DeleteObject` with the header as object metadata.
+* **Swapping** is registering another provider. Files written by the old one are not copied (no migration support, the owner,
+  2026-12-19): a `FileRef` whose blob the provider does not hold opens as `None`, as a deleted file does.
+
+## 3. API
+
+```csharp
+builder.UseInMemoryKeyStore()            // or UseNpgsqlKeyStore(): every file is encrypted, so a key store is required
+       .AddFiles()
+       .UseInMemoryBlobStore();          // FI-C: UseNpgsqlBlobStore()
+
+Result<FileRef> put = await files.Put(context, stream, "image/jpeg", FileRules.Photos, ct);
+Option<Stream> content = await files.Open(context, fileRef, ct);
+bool deleted = await files.Delete(context, fileRef.Id, ct);
+```
+
+| Type | Role |
+|---|---|
+| `IFile` | marker of `Id<IFile>` |
+| `FileRef(Id<IFile> Id, string ContentType, long Length, string Sha256)` | what an event stores; JSON like any record |
+| `FileRules { MaxBytes, Types }`, `FileRules.Photos` | what a member accepts; `Photos`: JPEG, PNG, WebP, ≤ 10 MiB |
+| `FileTypes` | the types the sniffer knows (`image/jpeg`, `image/png`, `image/webp`, `image/gif`, `application/pdf`) |
+| `FileErrors` | `File.Empty`, `File.TooLarge`, `File.TypeNotAllowed`, `File.TypeMismatch`, `File.TenantErased` |
+| `IFileStore`, `FileStore` | the core |
+| `IBlobStore`, `BlobInfo`, `InMemoryBlobStore` | the provider port and the in-memory provider |
+| `FilesTarolBuilderExtensions.AddFiles`, `UseInMemoryBlobStore` | registration |
+
+## 4. Behaviour
+
+* **Limits** (FI-2): more than `MaxBytes` is `File.TooLarge`, checked while reading (the stream is read up to `MaxBytes + 1`
+  bytes, never further); an empty stream is `File.Empty`.
+* **Type** (FI-2): sniffed from the first bytes. A type outside `Types` is `File.TypeNotAllowed`; a declared type (the client's
+  `Content-Type`, a hint) that disagrees with the sniffed one is `File.TypeMismatch`. `Types` may only name types the sniffer knows
+  (`ArgumentException` when the rules are made), so a rule can never accept unchecked content.
+* **Refusals** are `Invalid` with one `FieldError` whose field is empty; FI-B sets the member's path. The design note said
+  413/415: `ErrorType` has no such statuses, and a form wants a 400 it can place at the input. Decided again in FI-B (§7 question 1).
+* **Encryption** (FI-3, tenant case): a random 256-bit file key per file; the content is AES-256-GCM in 64 KiB chunks, nonce = the
+  chunk's index, associated data = tenant, file id, index and a last-chunk flag, so chunks can't be reordered, cut off or moved to
+  another file or tenant. The file key is sealed (`tdp1.` envelope) with the data key of the reserved subject
+  `FileStore.TenantFilesSubject` of the tenant. Erasing the tenant (`IKeyStore.EraseTenant`) makes every file of it unreadable
+  at once; `Put` then answers `File.TenantErased` (409) and `Open` answers `None`.
+* **Open** returns a stream that decrypts chunk by chunk and throws `CryptographicException` on tampered content. A blob whose
+  header disagrees with the `FileRef` (length, type, hash) opens as `None`.
+* **Memory**: `Put` buffers the ciphertext (at most `MaxBytes` plus 16 bytes per chunk) before the provider writes it. Streaming
+  into the provider can come later without an API change (`IBlobStore.Put` takes a `Stream`).
+
+## 5. Not in FI-A
+
+Endpoints and OpenAPI (FI-B), PostgreSQL (FI-C), signed links, export, a subject per file, expiry and the clean-up of
+unreferenced files (FI-D and later), S3, metrics and logs.
+
+## 6. Suppressions
+
+None.
+
+## 7. Open questions
+
+1. ~~FI-B: refusals as 400 with a field or 413/415?~~ Answered by the owner (2026-12-19): **400 with a field** (FI-B §B4).
+2. Should `FileRules.Photos` also accept HEIC (iPhone)? A browser that resizes before upload sends JPEG or WebP; not now.
+
+## 8. Skill evaluation checklist (`tarol-files`)
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| store a photo a user uploaded | `IFileStore.Put` with `FileRules.Photos`, keep the `FileRef` in the event | storing bytes or base64 in an event; trusting the client's content type |
+| read it back | `IFileStore.Open(context, fileRef)`, handle `None` | opening by id across tenants; ignoring `None` |
+| register | a key store, `AddFiles()`, one blob store | `AddFiles()` without a key store (startup error); writing to `IBlobStore` directly |
+| accept PDFs too | `new FileRules { Types = [FileTypes.Pdf], MaxBytes = … }` | a type the sniffer doesn't know (`ArgumentException`) |
+
+## 9. Verification (SDK 11.0.x, 2026-12-19)
+
+| Command | Result |
+|---|---|
+| `dotnet build Tarol.slnx` | succeeded, 0 warnings **[verified]** |
+| `dotnet format Tarol.slnx --verify-no-changes` | no changes **[verified]** |
+| `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration" --ignore-exit-code 8` | 2378 passed, 0 failed; `Tarol.Files.Tests` 37 **[verified]** (no Docker here; Files has no integration tests) |
+| `dotnet publish tests/Files/Tarol.Files.AotSmoke -c Release -r linux-x64`, then the binary | 0 IL2xxx/IL3xxx warnings, 8 checks `ok` **[verified]**; the other smoke apps of `eng/aot-smoke.sh` were not rerun |
+| `dotnet pack Tarol.slnx -c Release`, `eng/verify-packages.sh` | passed: `Tarol.Files` has `lib/`, `README.md`, `LICENSE`, `NOTICE`, `skills/tarol-files/SKILL.md`; the consumer stores and opens a PNG; `project.assets.json` lists `skills/tarol-files/SKILL.md` **[verified]** |
+
+Checks proven by a deliberate break, each failing one test and restored **[verified]**: the declared-type comparison
+(`Put_Should_refuse_a_declared_type_that_disagrees_with_the_content`), the end-of-content check
+(`Bytes_after_the_last_chunk_Should_throw`) and the last-chunk flag in the associated data
+(`Dropping_the_last_chunk_and_shortening_the_header_Should_throw`, added when the first break of the flag went unnoticed).
+
+---
+
+# Files: step FI-B (endpoints)
+
+Changes that take files and views that serve them, generated by the `[Endpoint]` generator of `Tarol.Changes.AspNetCore`.
+The owner's answer of 2026-12-19: a refused file stays **400 with a field error** (not 413/415).
+
+## B1. Scope
+
+* A change or creation input takes a file as a member `FileRef` (required) or `FileRef?` (optional) marked `[File(Types = […],
+  MaxBytes = …)]`. The request is `multipart/form-data`; the generated delegate streams each file into `IFileStore.Put` before the
+  change runs.
+* `IFileView<TAggregate, TSelf>` with `[Endpoint("GET …")]` serves the file an aggregate refers to.
+* The OpenAPI document describes both. Not in FI-B: a raw (non-multipart) body for a single file, signed links, `HEAD` and range
+  requests, a subject per file (FI-D and later).
+
+## B2. Design decisions
+
+* **Dependency.** `Tarol.Changes.AspNetCore` references `Tarol.Files`, like it references `Tarol.Search` and `Tarol.Queries`: the
+  generator's runtime lives in the runtime package (conventions §3), and a separate `Tarol.Files.AspNetCore` would only hold the
+  three helpers the generated code calls. `[File]` lives in `Tarol.Files` (a model attribute, like the validation rules).
+* **A `FileRef` comes only from an upload.** The binder never reads a `FileRef` from JSON: a client could otherwise name a stored
+  file of its tenant by id and hash. So a `FileRef` is a direct constructor member with `[File]`; inside a list, an `Option<T>` or a
+  nested record it is an error (TWEB008), as is a member without `[File]`, `[File]` without `Types`, a file route value and a
+  capability link with a file.
+* **One request.** The JSON of the other members is the part `input` (`application/json`; may be left out when nothing in it is
+  required); each file is the part named by its member's JSON name, its `Content-Type` the declared type (a hint). File names are
+  ignored. An unknown part is 400 `Unknown` at its name, a repeated one 400 `Multiple`.
+* **Order.** The edge (tenant, headers) → each file is checked and stored (`IFileStore.Put` with the member's rules) → the binder
+  (JSON members, then the files; a missing required file is `Required`) → the pipeline. Files already stored are deleted when a
+  later step fails: another refusal, an invalid input, a failed change, and a replayed `Idempotency-Key` (the first request's files
+  are the ones referenced). A crash between storing and committing leaves an unreferenced blob; cleaning those is FI-D.
+* **Idempotency.** The key's fingerprint covers method, path, the `input` JSON and each file's SHA-256 (in member order), so the
+  same key with another photo is `Idempotency.KeyReused`.
+* **Download.** `From(aggregate)` or `From(aggregate, ViewContext)` returns `Option<FileRef>`. The aggregate is loaded and
+  authorized like a contextual view (`Read<T>`, `Restricted`, `Sensitive`); `None`, a missing blob and an erased tenant are 404
+  `File.NotFound`. `ETag` is the content hash (`"<sha256>"`; 304 for `If-None-Match`), not the version: the file doesn't change
+  when the aggregate does.
+* **Headers.** `Content-Type` (the sniffed type, stored), `Content-Length`, `X-Content-Type-Options: nosniff`,
+  `Content-Security-Policy: sandbox`, `Cache-Control: private, no-cache`, `Vary: Authorization`. `Content-Disposition: inline` for
+  images, `attachment` for everything else. The design note had `attachment` unless `Inline = true`; images inline need no flag,
+  and a PDF opened inline is the case the sandbox and the attachment avoid.
+* **Startup.** `MapChanges` fails when an entry takes or serves files and no `IFileStore` is registered (`AddFiles()`), as it fails
+  without a capability check.
+
+## B3. API (public additions, all in `PublicAPI.Unshipped.txt`)
+
+* `Tarol.Files.FileAttribute` (`Types`, `MaxBytes`).
+* `Tarol.Changes.AspNetCore.IFileView<TAggregate, TSelf>`.
+* `TarolEndpointMetadata.Files` (`IReadOnlyList<FileField>`; empty for entries without files) and the record `FileField(Part,
+  Field, Rules, Optional)`; the kind `"file"` for downloads.
+* `ChangeEndpoints.Receive`, `FileUpload` (`Json`, `Files`, `Context`, `Options`, `Discard`, `Settle`), `ChangeEndpoints.WriteFile`
+  and `ChangeEndpoints.RequireFiles`: called by generated code (`EditorBrowsable(Never)`).
+* `FileErrors.NotFound` and `FileErrors.NotFoundCode` (`File.NotFound`, 404).
+* Diagnostic `TWEB008` (error): a file member the generator cannot bind.
+* `x-tarol-kind: "file"` and `x-tarol-files` in the OpenAPI document; `x-tarol-errors` of a change with files lists the five
+  file codes (`File.Empty`, `File.TenantErased`, `File.TooLarge`, `File.TypeMismatch`, `File.TypeNotAllowed`).
+
+## B4. Behaviour (HTTP)
+
+| Request | Answer |
+|---|---|
+| a file change with a body that is not `multipart/form-data` | 415 |
+| the `input` part larger than `ChangeEndpointOptions.MaxBody` | 413 |
+| a file too large, of a type not allowed, or whose declared type disagrees with the content, or empty | **400**, the code (`File.TooLarge`, `File.TypeNotAllowed`, `File.TypeMismatch`, `File.Empty`) at the member's JSON path (owner, 2026-12-19) |
+| an unknown or repeated part | 400 `Unknown` / `Multiple` at the part's name |
+| a required file missing | 400 `Required` at the member |
+| the tenant's keys erased | 409 `File.TenantErased` |
+| a valid request | as any change: 204, 201 (creation, `Location`), 200 for a replayed key |
+| `GET` of a file view | 200 with the content, 304, 404 `File.NotFound`, 401/403/404 as any view |
+
+## B5. Not in FI-B
+
+A raw body for one file (`PUT …/photo` with `Content-Type: image/jpeg`), signed links for `<img src>` without a bearer token, range
+requests, the browser side (Tarol-Svelte: a photo field and the multipart client), the Tarol-Language `Photo` type.
+
+Open points: a file member whose JSON name is `input` collides with the JSON part (no diagnostic yet; rename the member);
+uploads above Kestrel's request limit need the server's `MaxRequestBodySize` raised; an unreferenced blob after a crash between
+storing and committing is cleaned up only by FI-D.
+
+## B6. Behaviour changes outside the new API
+
+* **`Tarol.Changes.AspNetCore` depends on `Tarol.Files`** (and through it nothing new: `Tarol.Persistence` was already a
+  dependency). Applications without files are unchanged: no entry needs `AddFiles()` unless it takes or serves a file.
+* **Tarol.Validations generator**: a `FileRef` member of an `IValidatable` input no longer warns TVAL008; only null is checked
+  (a required `FileRef` is `Required` when missing), because the file is checked where it enters. Rule attributes on it are
+  refused like on any type without rules. Found by the generator test that compiles the file entries without warnings.
+* **The shared OpenAPI transformer** (generated into every application with `Microsoft.AspNetCore.OpenApi`) gained the `file`
+  kind and the multipart description; for applications without files its output is unchanged (the three updated snapshots
+  differ only in that code).
+
+## B7. Suppressions
+
+None.
+
+## B8. Skill evaluation checklist (`tarol-file-endpoints`)
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| a change that sets a photo | `[File(Types = [FileTypes.Jpeg, FileTypes.Png, FileTypes.WebP])] FileRef Photo` on the change record, the `FileRef` in the event | a separate upload endpoint; `string PhotoBase64`; a `FileRef` read from JSON (TWEB008) |
+| an optional attachment | `[File(Types = [FileTypes.Pdf])] FileRef? Manual` | `Option<FileRef>` (TWEB008); `[File]` without `Types` |
+| serve the photo | `IFileView<Bike, BikePhoto>` with `static Option<FileRef> From(Bike)` and `[Endpoint("GET …")]` | a hand-written `MapGet` that opens the store without the view's authorization |
+| a restricted document | `Restricted = true` on the file view, `roles.Role(…).MayRead<Bike, BikeManual>()` | relying on `Read<Bike>` alone |
+| register | `AddFiles()`, an `IKeyStore`, `UseInMemoryBlobStore()` (tests) or a provider | forgetting `AddFiles()` (startup error naming it) |
+| call it from a client | `multipart/form-data` with `input` and the file parts named like the members | `application/json` (415); expecting 413 for a large file (it is 400 at the member) |
+
+## B9. Verification (SDK 11.0.x, 2026-12-19)
+
+| Command | Result |
+|---|---|
+| `dotnet build Tarol.slnx` | succeeded, 0 warnings **[verified]** |
+| `dotnet format Tarol.slnx --verify-no-changes` | no changes **[verified]** |
+| `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration" --ignore-exit-code 8` | 2411 passed, 0 failed **[verified]**; new: `Tarol.Changes.AspNetCore.Files.Tests` 27 (endpoints, OpenAPI, skill example), generator tests +5 (snapshot `files`, compile without warnings, TWEB008 ×2, file view factories), validation generator +1. No Docker here; FI-B has no integration tests |
+| `TAROL_ACCEPT_SNAPSHOTS=1` | new snapshot `files`; `lists`, `openapi` and `topics` changed only in the shared OpenAPI transformer's file and multipart code (reviewed) **[verified]** |
+| `dotnet publish tests/Changes/Tarol.Changes.AspNetCore.Files.AotSmoke -c Release -r linux-x64`, then the binary | 0 IL2xxx/IL3xxx warnings, 7 checks `ok` (upload, download, ETag, 304, a 400 refusal, nothing left behind, the document) **[verified]** |
+| `Tarol.Changes.AspNetCore.AotSmoke` (in memory) | 0 IL warnings, all checks passed **[verified]**; the other smoke apps of `eng/aot-smoke.sh` were not rerun |
+| `dotnet pack Tarol.slnx -c Release`, `eng/verify-packages.sh` | passed; `Tarol.Changes.AspNetCore` ships `skills/tarol-file-endpoints/SKILL.md` and depends on `Tarol.Files` **[verified]** |
+| `eng/public-api.py update` | `Tarol.Files` +8 lines, `Tarol.Changes.AspNetCore` +33 lines, generated **[verified]** |
+
+Checks proven by a deliberate break, each failing a test and restored **[verified]**: the replay clean-up in `FileUpload.Settle`
+and the files' hashes in the idempotency fingerprint (`A_replayed_idempotency_key_Should_keep_the_first_files_only`), the
+clean-up after a refusal (`A_refused_file_after_a_stored_one_Should_delete_the_stored_one`, `An_unknown_or_repeated_part_Should_be_400`),
+the generator's refusal of a `FileRef` that would come from JSON (`TWEB008_a_file_reference_never_comes_from_the_json`), and the
+skill example against the tested domain (`The_skill_records_Should_be_the_tested_ones_verbatim`).
+
+---
+
+# Files: step FI-C (PostgreSQL)
+
+The package `Tarol.Files.Npgsql`: the provider `NpgsqlBlobStore` behind the `IBlobStore` port of FI-A, in the event store's
+database (the owner, 2026-12-19: PostgreSQL, swappable later for another provider without migration support).
+
+## C1. Scope
+
+* `NpgsqlBlobStore : IBlobStore` with `Script()`, `Prepare`, `ForgetTenant` and `ChunkSize`; `UseNpgsqlBlobStore(schema,
+  dataSource, ensureSchema)`; the erasure participant `files`.
+* Not in FI-C: deleting the files of deleted streams or files no event refers to any more (FI-D, it needs the references), a
+  subject per file (FI-3's first case, not in scope), streaming the upload into the database (`FileStore.Put` still buffers the
+  ciphertext, FI-A §4).
+
+## C2. Design decisions
+
+* **Two tables.** `<schema>.files` (tenant, id, content type, length, SHA-256, sealed key, created at, chunk count, stored bytes;
+  primary key `(tenant, id)`) and `<schema>.file_chunks` (tenant, id, index, `bytea`; `ON DELETE CASCADE` from `files`,
+  `STORAGE EXTERNAL` because ciphertext does not compress). Rows of 256 KiB rather than one `bytea` per file: a download reads one
+  row per query, so it holds no connection between chunks and at most one chunk in memory, and no value comes near PostgreSQL's
+  1 GB limit. Large objects (`lo_*`) were not used: they live outside the tenant's rows, need their own clean-up
+  (`vacuumlo`) and are not deleted by `DELETE`.
+* **The provider chunk is independent of the cipher chunk** (64 KiB plus tag): the provider sees opaque bytes, as an S3 store would.
+* **One transaction per file.** The header row goes first (a duplicate id is a unique violation, rethrown as
+  `InvalidOperationException` like `InMemoryBlobStore`), then the chunks, then the chunk count. A failed upload leaves nothing.
+  `Open` only sees completed rows (`chunks IS NOT NULL`, a second guard next to the transaction).
+* **Tenant in every query**, including the chunk reads.
+* **A file deleted while it is read** throws `IOException` at the first missing chunk instead of ending the stream early (the
+  decryption would also fail on a cut-off stream, but the message names the cause).
+* **Schema.** Created on first use (once per store, retried after a failure) and registered as the `StorePreparation` `files`, so
+  `TarolStore.Prepare` creates it for a seed; no hosted service. `ensureSchema: false` leaves it to a migration tool
+  (`Script()`, idempotent). The default schema is the event store's (`NpgsqlAggregateStore.Schema`), else `tarol`, like
+  `UseNpgsqlAudit`.
+* **Erasure.** A tenant erasure deletes the tenant's rows (`ForgetTenant`, participant `files`); a subject erasure does nothing,
+  since files carry no personal data yet.
+* **One provider.** `UseNpgsqlBlobStore` throws when another `IBlobStore` is registered, like `UseInMemoryBlobStore`.
+
+## C3. API (public additions, all in `PublicAPI.Unshipped.txt`)
+
+| Type | Members |
+|---|---|
+| `NpgsqlBlobStore` | ctor `(NpgsqlDataSource, string schema = "tarol", bool ensureSchema = true)`, `Schema`, `Script()`, `Prepare(ct)`, `Put`, `Open`, `Delete`, `ForgetTenant(tenant, ct) → int`, `const ChunkSize = 262144` |
+| `NpgsqlFilesTarolBuilderExtensions` | `UseNpgsqlBlobStore(this TarolBuilder, string? schema = null, Func<IServiceProvider, NpgsqlDataSource>? dataSource = null, bool ensureSchema = true)` |
+
+No behaviour change outside the new package.
+
+## C4. Suppressions
+
+One, in a test: `CA1849` around the synchronous `Stream.CopyTo` in `The_synchronous_Read_Should_return_the_same_bytes`, whose
+subject is the synchronous path.
+
+## C5. Skill evaluation checklist (`tarol-files-npgsql`)
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| store photos in PostgreSQL | `.UseNpgsqlKeyStore().AddFiles().UseNpgsqlBlobStore()` | a `bytea` column of its own; bytes in an event; `UseInMemoryBlobStore()` as well (throws) |
+| a separate schema or database | `UseNpgsqlBlobStore(schema: "files", dataSource: p => …)` | a schema with capitals or quotes (`ArgumentException`) |
+| a migration tool owns the DDL | `ensureSchema: false` and `NpgsqlBlobStore.Script()` | hand-written `CREATE TABLE` statements |
+| erase a tenant | `IDataSubjects.EraseTenant` (the participant `files` deletes the rows) | `DELETE` by hand; expecting a subject erasure to delete files |
+| read a file | `IFileStore.Open` | `SELECT` from `file_chunks` (ciphertext) |
+
+## C6. Verification (SDK 11.0.x, 2026-12-19)
+
+| Command | Result |
+|---|---|
+| `dotnet test --project tests/Files/Tarol.Files.Npgsql.IntegrationTests` (PostgreSQL 17 in Testcontainers, `dockerd` started) | 27 passed **[verified]**: round trip through `FileStore`, six chunk boundaries (0, 1, 256 KiB − 1, 256 KiB, 256 KiB + 1, 512 KiB, written by a stream that returns 1000 bytes per read), the synchronous read, a duplicate id, a failed upload, another tenant, delete with cascade, delete while reading, `ForgetTenant`, a changed chunk (`CryptographicException`), `Script` twice, `ensureSchema: false`, schema names ×3, the registration (README and skill chain, default schemas, one provider either way, the participant, the preparation) |
+| `dotnet build Tarol.slnx` | succeeded, 0 warnings **[verified]** |
+| `dotnet format Tarol.slnx --verify-no-changes` | no changes **[verified]** |
+| `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration" --ignore-exit-code 8` | 2411 passed, 0 failed **[verified]** (FI-C adds integration tests only) |
+| `dotnet pack Tarol.slnx -c Release`, `eng/verify-packages.sh` | passed; `Tarol.Files.Npgsql` ships `README.md`, the XML docs and `skills/tarol-files-npgsql/SKILL.md`, and depends on `Tarol.Files` and `Tarol.Persistence.Npgsql` **[verified]**. No package consumer project, like `Tarol.Audit.Npgsql` |
+| `eng/public-api.py update` | `Tarol.Files.Npgsql` +13 lines, generated **[verified]** |
+| `dotnet publish tests/Files/Tarol.Files.Npgsql.AotSmoke -c Release -r linux-x64`, then the binary with `TAROL_PG` (PostgreSQL 17 in Docker) | 0 IL2xxx/IL3xxx warnings, 5 checks `ok` (the DDL, store, read back over three chunks, delete, tenant erasure) **[verified]** |
+
+Checks proven by a deliberate break, each failing a test and restored **[verified]**: filling each chunk across short reads
+(one `ReadAsync` per chunk failed four boundary cases), the tenant in `Open` (`Another_tenant_Should_neither_open_nor_delete_the_blob`)
+and the missing-chunk error (`A_blob_deleted_while_it_is_read_Should_throw_IOException`).
+
+---
+
+# Files: step FI-D (signed links)
+
+Signed links to the content of a file view (files.md FI-4), for `<img src>` and downloads that cannot send a bearer token,
+which the Tarol-Svelte photo field needs. Built in `Tarol.Changes.AspNetCore` and its generator; no new package.
+
+## D1. Design decisions
+
+* **The link comes from the file view.** `GET <file view>?link` runs the same load and authorization as the download
+  (`Read<T>`, `Restricted`, tenant) and answers `{"url", "expiresAt"}` with `Cache-Control: no-store`. No second generated
+  route, so nothing new to authorize; the OpenAPI document gets the `link` query parameter, a second `200` media type
+  (`application/json`) and `x-tarol-file-link: {"parameter": "link"}`.
+* **The link route** `GET /tarol/files/{tenant}/{id}?t=&n=&h=&exp=&sig=` is mapped by the generated `MapChanges()` when the
+  application has a file view (endpoint name `<names>TarolFileLink`, so a second mapping in a route group gets its own route and
+  links), anonymous, and left out of the OpenAPI document. File views find it by name through `LinkGenerator`, so `PathBase`
+  and route groups are honoured.
+* **What is signed.** HMAC-SHA256 over `tarol-file-link-1`, tenant, file id, content type, length, SHA-256 and expiry (Unix
+  seconds), base64url. The link carries the whole `FileRef`, so `IFileStore.Open` checks the stored header against it as for a
+  download and `Tarol.Files` needs no change. Verification compares with every key in fixed time.
+* **Keys** (`FileLinkOptions.Keys`, configuration `Tarol:Files:Links:Keys:0`): at least 32 UTF-8 bytes each; the first signs,
+  every one verifies (a rotation keeps the old key second until its links expired). No key, or a short one, throws
+  `InvalidOperationException` when a link is asked for; downloads without links need no key. Every instance needs the same keys.
+* **Lifetime** 5 minutes by default (`FileLinkOptions.Lifetime`), the design's default; the content answer carries
+  `Cache-Control: private, max-age=<seconds left>`, so a browser keeps the image while the link lives.
+* **Answers.** A malformed, changed or foreign link: 403 `File.LinkInvalid` (no hint which part was wrong). Expired: 410
+  `File.LinkExpired` (the client asks the view again). Deleted file or erased tenant: 404 `File.NotFound`. `If-None-Match`: 304.
+* **Owner question 5** (lifetime, `Sensitive` views) is answered by these defaults until the owner decides otherwise: the
+  lifetime is configurable, and a link is created only through the view, so a `Sensitive` view records the read when the link
+  is created, not when it is fetched (the link request passes the view's `ReadScope` with `Sensitive` to the same load
+  **[verified by reading]**).
+
+## D2. API (public additions, all in `PublicAPI.Unshipped.txt`)
+
+| Type | Members |
+|---|---|
+| `FileLinkOptions` | `Keys`, `Lifetime` (5 minutes), `const MinKeyLength = 32` |
+| `FileLink` | record `(string Url, DateTimeOffset ExpiresAt)`, the answer's shape |
+| `ChangeEndpoints` | `FileLinkPattern`, `FileLinkInvalidCode`, `FileLinkExpiredCode`, `MapFileLinks(app, name)` (for generated code) |
+| `TarolEndpointMetadata` | `FileLink` (the link route's endpoint name on a file view) |
+
+**Behaviour change:** a file view answers JSON instead of the content when the query has `link`. The shared OpenAPI transformer
+(generated into every application) gained the file view's `link` parameter; applications without file views see no difference
+(the `lists`, `openapi` and `topics` snapshots changed only in that code).
+
+## D3. Not in FI-D: the clean-up needs a decision
+
+A replaced photo, a cleared optional file and the files of a stream deleted by retention stay stored: no code deletes a blob
+once a change committed it. Finding what is unreferenced means deciding what counts as a reference, which decides what users
+lose, so it is left to the owner:
+
+1. **Current state only** (recommended): a file is referenced while a current aggregate state holds its `FileRef`; a sweep
+   deletes blobs older than a grace period (e.g. a day) that no state refers to. Simple; history views that show an old photo
+   from an event lose it.
+2. **Any event**: a file is kept while any event of a live stream holds it; only retention (a deleted stream) frees it. Keeps
+   history, frees little.
+3. **Explicit**: the application deletes a file in its change (`IFileStore.Delete`) when it replaces it. No sweep, easy to forget.
+
+Export of files (FI-5) stays out with personal data (the owner, 2026-12-19).
+
+## D4. Suppressions
+
+None.
+
+## D5. Skill evaluation checklist (`tarol-file-endpoints`, additions)
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| show the photo in `<img>` | `GET …/photo?link`, then `src = url`; ask again after `expiresAt` (410) | putting the bearer token in the query; an anonymous file view |
+| configure links | `services.Configure<FileLinkOptions>(configuration.GetSection("Tarol:Files:Links"))`, a key of ≥ 32 bytes, the same on every instance | a key in source code; a different key per instance (403 elsewhere) |
+| rotate the key | the new key first, the old second, remove the old after the lifetime | replacing the key at once (open links break, 403) |
+
+## D6. Verification (SDK 11.0.x, 2026-12-19)
+
+| Command | Result |
+|---|---|
+| `dotnet test --project tests/Changes/Tarol.Changes.AspNetCore.Files.Tests` | 39 passed **[verified]**; new: `FileLinkTests` 11 (content without a principal and 410 after the lifetime, authorization to create, four changed parameters, another tenant, key rotation, deleted file, 304, missing keys) and the OpenAPI link test |
+| `TAROL_ACCEPT_SNAPSHOTS=1` (generator tests) | `files` (the link route and `FileLink` metadata), `lists`, `openapi`, `topics` (the shared transformer's link code), reviewed **[verified]** |
+| `dotnet publish tests/Changes/Tarol.Changes.AspNetCore.Files.AotSmoke -c Release -r linux-x64`, then the binary | 0 IL2xxx/IL3xxx warnings, 9 checks `ok` (new: a link serves the photo without a principal, a forged link 403) **[verified]** |
+| `eng/public-api.py update` | `Tarol.Changes.AspNetCore` +26 lines, generated **[verified]** |
+
+Checks proven by a deliberate break, each failing a test and restored **[verified]**: the content type in the signature
+(`A_changed_link_Should_be_403(t)`), the expiry (`A_link_Should_serve_the_content_without_a_principal_until_it_expires`) and
+verifying with every key (`A_link_signed_with_the_old_key_Should_still_work_during_a_rotation`).

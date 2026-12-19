@@ -45,6 +45,7 @@ public static class EndpointsTarolBuilderExtensions
             services.AddSingleton<IAuthorizationMiddlewareResultHandler, RequestIdResultHandler>();
         }
         services.AddOptions<WebhookOptions>();
+        services.AddOptions<FileLinkOptions>();
         services.AddSingleton<Webhooks>();
         services.Configure<JsonOptions>(o =>
         {

@@ -27,6 +27,10 @@
     <Project Path="src/Changes/Tarol.Changes.AspNetCore/Tarol.Changes.AspNetCore.csproj" />
     <Project Path="src/Changes/Tarol.Changes.AspNetCore.Generators/Tarol.Changes.AspNetCore.Generators.csproj" />
   </Folder>
+  <Folder Name="/src/Files/">
+    <Project Path="src/Files/Tarol.Files/Tarol.Files.csproj" />
+    <Project Path="src/Files/Tarol.Files.Npgsql/Tarol.Files.Npgsql.csproj" />
+  </Folder>
   <Folder Name="/src/Jobs/">
     <Project Path="src/Jobs/Tarol.Jobs/Tarol.Jobs.csproj" />
   </Folder>
@@ -111,6 +115,8 @@
     <Project Path="tests/Changes/Tarol.Changes.AspNetCore.AotSmoke/Tarol.Changes.AspNetCore.AotSmoke.csproj" />
     <Project Path="tests/Changes/Tarol.Changes.AspNetCore.Generators.Tests/Tarol.Changes.AspNetCore.Generators.Tests.csproj" />
     <Project Path="tests/Changes/Tarol.Changes.AspNetCore.IntegrationTests/Tarol.Changes.AspNetCore.IntegrationTests.csproj" />
+    <Project Path="tests/Changes/Tarol.Changes.AspNetCore.Files.AotSmoke/Tarol.Changes.AspNetCore.Files.AotSmoke.csproj" />
+    <Project Path="tests/Changes/Tarol.Changes.AspNetCore.Files.Tests/Tarol.Changes.AspNetCore.Files.Tests.csproj" />
     <Project Path="tests/Changes/Tarol.Changes.AspNetCore.Tests/Tarol.Changes.AspNetCore.Tests.csproj" />
     <Project Path="tests/Changes/Tarol.Changes.AspNetCore.Tests.Garden/Tarol.Changes.AspNetCore.Tests.Garden.csproj" />
     <Project Path="tests/Changes/Tarol.Changes.AspNetCore.Tests.Kitchen/Tarol.Changes.AspNetCore.Tests.Kitchen.csproj" />
@@ -122,6 +128,12 @@
     <Project Path="tests/DataProtection/Tarol.DataProtection.AotSmoke/Tarol.DataProtection.AotSmoke.csproj" />
     <Project Path="tests/DataProtection/Tarol.DataProtection.IntegrationTests/Tarol.DataProtection.IntegrationTests.csproj" />
     <Project Path="tests/DataProtection/Tarol.DataProtection.Tests/Tarol.DataProtection.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Files/">
+    <Project Path="tests/Files/Tarol.Files.AotSmoke/Tarol.Files.AotSmoke.csproj" />
+    <Project Path="tests/Files/Tarol.Files.Npgsql.AotSmoke/Tarol.Files.Npgsql.AotSmoke.csproj" />
+    <Project Path="tests/Files/Tarol.Files.Npgsql.IntegrationTests/Tarol.Files.Npgsql.IntegrationTests.csproj" />
+    <Project Path="tests/Files/Tarol.Files.Tests/Tarol.Files.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Jobs/">
     <Project Path="tests/Jobs/Tarol.Jobs.AotSmoke/Tarol.Jobs.AotSmoke.csproj" />

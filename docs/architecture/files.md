@@ -59,6 +59,11 @@ public sealed record ChildPhoto : IFileView<Child, ChildPhoto>
 ```
 
 * `FileRef(Id<IFile> Id, string ContentType, long Length, string Sha256)`: a value object; stored in events like any other member.
+* **Two ports** (the owner, 2026-12-19: PostgreSQL now, swappable later for S3 or another provider, without migration support):
+  `IFileStore` (the core in `Tarol.Files`: rules, sniffing, hashing, encryption) writes through `IBlobStore`, the provider port,
+  which stores only ciphertext and a small header (`BlobInfo`). Providers: `InMemoryBlobStore` (FI-A), `NpgsqlBlobStore` (FI-C),
+  an S3 store later. Swapping registers another provider; files of the old one are not copied and open as `None`
+  ([migration note](../migration/files.md) §2).
 * **FI-2: rules at the edge.** `[File]` sets the maximum size (413 beyond it, checked while streaming) and the allowed types; the type is
   **sniffed** from the first bytes (JPEG, PNG, WebP, PDF signatures), the client's `Content-Type` is only a hint (415 when they disagree).
   The OpenAPI document describes `multipart/form-data` (JSON part + file part) and, for a single file member, the raw body.
@@ -103,11 +108,26 @@ public interface IFileStore                               // the port
 4. Strip EXIF/metadata of images on upload (privacy: GPS in photos), or leave it to the client?
 5. FI-4: default lifetime of signed links, and are they allowed for `Sensitive` views (an access log entry per link creation or per fetch)?
 
+### The owner's answers (2026-12-19)
+
+Asked for photos in Tarol-Language models (a dedicated `Photo` type, Tarol-Language D-65's sibling), taken or chosen in a PWA:
+
+* **Storage: PostgreSQL only.** `Tarol.Files.Npgsql`; question 2 is answered: no `Tarol.Files.S3` now (FI-E stays open).
+* **Personal data: not in scope** for the first version. A `FileRef` member without `[PersonalData]` is stored under the tenant's
+  key (FI-3's second case); a subject, erasure and the Art. 15 export of files (FI-3's first case, FI-5's export) come later.
+* **Online only.** No offline queue for files (Tarol-Svelte's outbox proposal TS-26 stays separate).
+* Still open: question 1 (entry through the change only), 3 (encrypt every file), 4 (EXIF) and 5 (signed links).
+
 ## 7. Steps (one PR each)
 
 1. **FI-A** `Tarol.Files`: `FileRef`, `IFileStore`, in-memory store, encryption and sniffing, unit tests (limits, wrong type, erased key).
 2. **FI-B** AspNetCore generator: `[File]` members (multipart and raw body), `IFileView`, OpenAPI; endpoint tests (413, 415, 201/204,
-   download headers, 304 by hash).
-3. **FI-C** `Tarol.Files.Npgsql` (table, chunks, participant, retention), integration tests.
-4. **FI-D** signed links, export of files, skill `tarol-files`, AOT smoke app.
+   download headers, 304 by hash). *Built 2026-12-19 without the raw body; refused files are 400 at the member, not 413/415
+   (the owner); see the [step note](../migration/files.md#files-step-fi-b-endpoints).*
+3. **FI-C** `Tarol.Files.Npgsql` (table, chunks, participant, retention), integration tests. *Built 2026-12-19: tables, chunks and
+   the tenant erasure participant; deleting the files of deleted streams moves to FI-D with the clean-up of unreferenced files
+   (see the [step note](../migration/files.md#files-step-fi-c-postgresql)).*
+4. **FI-D** signed links, export of files, skill `tarol-files`, AOT smoke app. *Built 2026-12-19: signed links (`?link` on a
+   file view); export waits for personal data, the clean-up of unreferenced files for the owner's choice
+   ([step note](../migration/files.md#files-step-fi-d-signed-links)).*
 5. **FI-E** (if decided) `Tarol.Files.S3`.

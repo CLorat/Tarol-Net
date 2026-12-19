@@ -1,0 +1,13 @@
+#nullable enable
+Tarol.Files.Npgsql.NpgsqlBlobStore
+Tarol.Files.Npgsql.NpgsqlBlobStore.Delete(System.Guid tenant, System.Guid id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Files.Npgsql.NpgsqlBlobStore.ForgetTenant(System.Guid tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
+Tarol.Files.Npgsql.NpgsqlBlobStore.NpgsqlBlobStore(Npgsql.NpgsqlDataSource! dataSource, string! schema = "tarol", bool ensureSchema = true) -> void
+Tarol.Files.Npgsql.NpgsqlBlobStore.Open(System.Guid tenant, System.Guid id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Files.StoredBlob?>
+Tarol.Files.Npgsql.NpgsqlBlobStore.Prepare(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Tarol.Files.Npgsql.NpgsqlBlobStore.Put(Tarol.Files.BlobInfo! info, System.IO.Stream! ciphertext, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Files.Npgsql.NpgsqlBlobStore.Schema.get -> string!
+Tarol.Files.Npgsql.NpgsqlBlobStore.Script() -> string!
+Tarol.Files.Npgsql.NpgsqlFilesTarolBuilderExtensions
+const Tarol.Files.Npgsql.NpgsqlBlobStore.ChunkSize = 262144 -> int
+static Tarol.Files.Npgsql.NpgsqlFilesTarolBuilderExtensions.UseNpgsqlBlobStore(this Tarol.Persistence.TarolBuilder! builder, string? schema = null, System.Func<System.IServiceProvider!, Npgsql.NpgsqlDataSource!>? dataSource = null, bool ensureSchema = true) -> Tarol.Persistence.TarolBuilder!

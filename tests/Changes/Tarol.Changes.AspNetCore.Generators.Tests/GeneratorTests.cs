@@ -340,6 +340,64 @@ public sealed class DiagnosticTests
     }
 
     [Fact]
+    public void Files_get_a_multipart_delegate_and_file_views()                          // step FI-B
+        => Snapshot.Match("files", GeneratorTestHost.Run(GeneratorTestHost.Compile(true, GeneratorTestHost.Domain, Sources.Files)));
+
+    [Fact]
+    public void The_generated_file_entries_compile_without_warnings_with_and_without_OpenApi()
+    {
+        string.Join("\n", GeneratorTestHost.Diagnose(false, Sources.Files).Select(d => d.ToString())).ShouldBeEmpty();
+        string.Join("\n", GeneratorTestHost.Diagnose(true, Sources.Files).Select(d => d.ToString())).ShouldBeEmpty();
+    }
+
+    private const string FileUsings = "using Tarol.Files;\nusing Tarol.Options;\n";
+
+    [Fact]
+    public void TWEB008_a_file_member_needs_File_with_types()
+    {
+        Message(FileUsings + """[Endpoint("POST /orders/{order}/r")] public sealed partial record C(Id<Order> Order, FileRef Receipt)""" + Close, "TWEB008")
+            .ShouldContain("needs [File(Types = [...])]");
+        Message(FileUsings + """[Endpoint("POST /orders/{order}/r")] public sealed partial record C(Id<Order> Order, [File] FileRef Receipt)""" + Close, "TWEB008")
+            .ShouldContain("names the accepted types");
+        Message(FileUsings + """[Endpoint("POST /orders/{order}/r")] public sealed partial record C(Id<Order> Order, [File(Types = [FileTypes.Pdf], MaxBytes = 0)] FileRef Receipt)""" + Close, "TWEB008")
+            .ShouldContain("MaxBytes is at least 1");
+        Message(FileUsings + """[Endpoint("POST /orders/{order}/r")] public sealed partial record C(Id<Order> Order, [File(Types = [FileTypes.Pdf])] string Receipt)""" + Close, "TWEB008")
+            .ShouldContain("goes on a FileRef");
+    }
+
+    [Fact]
+    public void TWEB008_a_file_reference_never_comes_from_the_json()
+    {
+        Message(FileUsings + """[Endpoint("POST /orders/{order}/r")] public sealed partial record C(Id<Order> Order, FileRef[] Receipts)""" + Close, "TWEB008")
+            .ShouldContain("direct [File] member");
+        Message(FileUsings + """[Endpoint("POST /orders/{order}/r")] public sealed partial record C(Id<Order> Order, Option<FileRef> Receipt)""" + Close, "TWEB008")
+            .ShouldContain("direct [File] member");
+        Message(FileUsings + """
+            public sealed record Proof(string Kind, FileRef File);
+            [Endpoint("POST /orders/{order}/r")] public sealed partial record C(Id<Order> Order, Proof Proof)
+            """ + Close, "TWEB008").ShouldContain("nested record");
+        Message(FileUsings + """[Endpoint("POST /links/{tenant}/{token}", Capability = true)] public sealed partial record C(Id<Order> Order, [File(Types = [FileTypes.Pdf])] FileRef Receipt)""" + Close, "TWEB008")
+            .ShouldContain("capability link takes no file");
+    }
+
+    [Fact]
+    public void A_file_view_declares_one_factory_and_is_read_with_GET()
+    {
+        Message(FileUsings + """
+            [Endpoint("GET /orders/{order}/photo")]
+            public sealed record P : IFileView<Order, P>
+            {
+                public static Option<FileRef> From(Order o) => Option.None;
+                public static Option<FileRef> From(Order o, ViewContext c) => Option.None;
+            }
+            """, "TWEB002").ShouldContain("a file view declares one factory");
+        Message(FileUsings + """
+            [Endpoint("POST /orders/{order}/photo")]
+            public sealed record P : IFileView<Order, P> { public static Option<FileRef> From(Order o) => Option.None; }
+            """, "TWEB002").ShouldContain("read with GET");
+    }
+
+    [Fact]
     public void TWEB006_an_input_needs_a_constructor_for_its_members()
         => Diagnose("""
             [Endpoint("POST /orders/{order}/note")]

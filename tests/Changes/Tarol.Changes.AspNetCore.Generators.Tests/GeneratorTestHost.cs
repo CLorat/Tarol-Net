@@ -28,7 +28,8 @@ internal static class GeneratorTestHost
                     typeof(Tarol.Results.Result).Assembly.Location,
                     typeof(Tarol.Options.None).Assembly.Location,
                     typeof(Tarol.Kernel.Actor).Assembly.Location,
-                    typeof(Tarol.StronglyTypedId.IStronglyTypedId).Assembly.Location])
+                    typeof(Tarol.StronglyTypedId.IStronglyTypedId).Assembly.Location,
+                    typeof(Tarol.Files.FileRef).Assembly.Location])
                 .Concat(openApi ? [typeof(Microsoft.AspNetCore.OpenApi.OpenApiOptions).Assembly.Location, typeof(Microsoft.OpenApi.OpenApiSchema).Assembly.Location] : [])
                 .Where(static path => !Path.GetFileName(path).StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal)
                                       && !Path.GetFileName(path).Contains(".Generators", StringComparison.Ordinal)
@@ -141,6 +142,40 @@ internal static class Sources
         [Endpoint("GET /orders/tagged")]
         public sealed record TaggedOrders(string[]? Tags, OrderState[]? State, System.Collections.Generic.IReadOnlyList<System.DateOnly>? Day) : IQuery<OrderRow>;
         """;
+    /// <summary>Step FI-B: a creation with a required and an optional file, a change with only a file, two file views.</summary>
+    public const string Files = GeneratorTestHost.Usings + """
+        using Tarol.Files;
+        using Tarol.Options;
+
+        namespace Shop;
+
+        [Endpoint("POST /orders/{order}/receipt")]
+        public sealed partial record AttachReceipt(Id<Order> Order, Note Note,
+            [File(Types = [FileTypes.Jpeg, FileTypes.Pdf], MaxBytes = 2048)] FileRef Receipt,
+            [property: JsonPropertyName("signature_image")] [File(Types = [FileTypes.Png])] FileRef? Signature) : IChange<Order>, IValidatable
+        {
+            public Result Execute(Order order, ChangeContext context) => order.Add(0);
+        }
+
+        [Endpoint("PUT /orders/{order}/photo")]
+        public sealed partial record SetOrderPhoto(Id<Order> Order, [File(Types = [FileTypes.WebP])] FileRef Photo) : IChange<Order>
+        {
+            public Result Execute(Order order, ChangeContext context) => order.Add(0);
+        }
+
+        [Endpoint("GET /orders/{order}/photo")]
+        public sealed record OrderPhoto : IFileView<Order, OrderPhoto>
+        {
+            public static Option<FileRef> From(Order order) => Option.None;
+        }
+
+        [Endpoint("GET /orders/{order}/receipt", Restricted = true)]
+        public sealed record OrderReceipt : IFileView<Order, OrderReceipt>
+        {
+            public static Option<FileRef> From(Order order, ViewContext context) => Option.None;
+        }
+        """;
+
     public const string Entries = GeneratorTestHost.Usings + """
         namespace Shop;
 

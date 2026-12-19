@@ -33,6 +33,8 @@ internal static class Emitter
         sb.Append("        var web = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<").Append(Web).Append(">(app.ServiceProvider);\n");
         foreach (var e in entries)
             MapEntry(sb, e);
+        if (entries.Any(static e => e.Kind == EntryKind.File))      // FI-D: the route the file views' signed links point to
+            sb.Append("        ").Append(Web).Append(".MapFileLinks(app, names + \"TarolFileLink\");\n");
         foreach (var sender in hooks.Select(h => h.Sender).Distinct().OrderBy(s => s, System.StringComparer.Ordinal))
         {
             foreach (var pattern in new[] { $"/webhooks/{sender}", $"/webhooks/{sender}/{{tenant}}" })
@@ -43,7 +45,7 @@ internal static class Emitter
 
         foreach (var e in entries)
         {
-            if (e.Kind == EntryKind.View)
+            if (e.Kind is EntryKind.View or EntryKind.File)
                 View(sb, e);
             else if (e.Kind == EntryKind.List)
                 List(sb, e);
@@ -66,6 +68,14 @@ internal static class Emitter
             sb.Append("        where TView : global::Tarol.Changes.AspNetCore.IView<TAggregate, TView>\n");
             sb.Append("        => TView.From(aggregate, context);\n");
         }
+        if (entries.Any(static e => e.Kind == EntryKind.File))
+        {
+            // step FI-B: the file of a file view, through the interface like ViewOf
+            sb.Append("\n    private static global::Tarol.Options.Option<global::Tarol.Files.FileRef> FileOf<TAggregate, TView>(TAggregate aggregate, global::Tarol.Changes.AspNetCore.ViewContext context)\n");
+            sb.Append("        where TAggregate : global::Tarol.Primitives.AggregateRoot<TAggregate>, global::Tarol.Primitives.IAggregateRoot<TAggregate>\n");
+            sb.Append("        where TView : global::Tarol.Changes.AspNetCore.IFileView<TAggregate, TView>\n");
+            sb.Append("        => TView.From(aggregate, context);\n");
+        }
         if (entries.Any(static e => e.Asking))
         {
             sb.Append("\n    private static global::System.Threading.Tasks.ValueTask<TView> ViewOf<TAggregate, TView>(TAggregate aggregate, global::Tarol.Changes.AspNetCore.ViewContext context, global::System.Threading.CancellationToken cancellationToken)\n");
@@ -80,21 +90,22 @@ internal static class Emitter
     private static void MapEntry(StringBuilder sb, EntryModel e)
     {
         var method = Method(e);
-        var kind = e.Kind switch { EntryKind.Creation => "creation", EntryKind.View => "view", EntryKind.List => "list", EntryKind.Row => "row", _ => "change" };
+        var kind = e.Kind switch { EntryKind.Creation => "creation", EntryKind.View => "view", EntryKind.File => "file", EntryKind.List => "list", EntryKind.Row => "row", _ => "change" };
         var route = e.Members.Where(m => m.RouteKind is not null).ToArray();
-        var body = e.Members.Where(m => m.RouteKind is null).ToArray();
+        var body = e.Members.Where(m => m.RouteKind is null && m.File is null).ToArray();
         sb.Append("        {\n");
         sb.Append("            var endpoint = ").Append(Builder).Append(".EndpointRouteBuilderExtensions.MapMethods(app, \"").Append(e.Pattern).Append("\", Verb")
           .Append(Pascal(e.Verb)).Append(", (").Append(Http).Append(".RequestDelegate)").Append(method).Append(");\n");
         sb.Append("            ").Append(Builder).Append(".RoutingEndpointConventionBuilderExtensions.WithName(endpoint, names + \"").Append(e.Name).Append("\");\n");
         sb.Append("            ").Append(Builder).Append(".RoutingEndpointConventionBuilderExtensions.WithMetadata(endpoint,\n");
-        if (e.Kind is not (EntryKind.View or EntryKind.List or EntryKind.Row))
-            sb.Append("                new ").Append(Http).Append(".Metadata.AcceptsMetadata(new[] { \"application/json\" }, typeof(").Append(e.FullName).Append("), isOptional: ")
-              .Append(e.HasBody ? "false" : "true").Append("),\n");
+        if (e.Kind is not (EntryKind.View or EntryKind.List or EntryKind.Row or EntryKind.File))
+            sb.Append("                new ").Append(Http).Append(".Metadata.AcceptsMetadata(new[] { \"").Append(e.HasFiles ? "multipart/form-data" : "application/json")
+              .Append("\" }, typeof(").Append(e.FullName).Append("), isOptional: ").Append(e.HasBody ? "false" : "true").Append("),\n");
         sb.Append("                new ").Append(Http).Append(".ProducesResponseTypeMetadata(").Append(e.Kind switch
         {
             EntryKind.Creation => "201",
             EntryKind.View => $"200, typeof({e.FullName}), new[] {{ \"application/json\" }}",
+            EntryKind.File => "200",                                  // the stored type, any: the OpenAPI transformer describes it
             EntryKind.List => $"200, typeof({e.Query!.Row}), new[] {{ \"application/json\" }}",     // the row; the OpenAPI transformer wraps it in the page
             EntryKind.Row => $"200, typeof({e.Query!.Row}), new[] {{ \"application/json\" }}",
             _ => "204",
@@ -135,18 +146,24 @@ internal static class Emitter
         sb.Append("                    Owner = typeof(GeneratedEndpoints).Assembly,\n");
         if (e.MayCreate)
             sb.Append("                    MayCreate = true,\n");
-        if (e.Kind is EntryKind.Creation or EntryKind.Change or EntryKind.View)
+        if (e.HasFiles)
+            sb.Append("                    Files = Files_").Append(Key(e)).Append("(web),\n");
+        if (e.Kind == EntryKind.File)
+            sb.Append("                    FileLink = names + \"TarolFileLink\",\n");
+        if (e.Kind is EntryKind.Creation or EntryKind.Change or EntryKind.View or EntryKind.File)
             sb.Append("                    Aggregate = ").Append(Literal(IdAggregate(e.Aggregate))).Append(",\n");
         if (e.Query is { } scoped && e.Kind == EntryKind.List)
             sb.Append("                    Scoped = ").Append(Web).Append(".HasScope<").Append(e.FullName).Append(">(app.ServiceProvider, ")
               .Append(scoped.RequiresScope ? "true" : "false").Append("),\n");
         sb.Append("                });\n");
+        if (e.HasFiles || e.Kind == EntryKind.File)
+            sb.Append("            ").Append(Web).Append(".RequireFiles(app.ServiceProvider, ").Append(Literal(e.Name)).Append(");   // FI-B: fail at startup without AddFiles\n");
         if (e.Capability)
             sb.Append("            ").Append(Web).Append(".RequireCapabilityCheck(app.ServiceProvider, ").Append(Literal(e.Name)).Append(");   // TN-50: fail at startup without one\n");
         else if (!e.Anonymous)
         {
-            var read = e.Kind is EntryKind.View or EntryKind.List or EntryKind.Row;
-            var what = e.Kind switch { EntryKind.View => "view", EntryKind.List => "list", EntryKind.Row => "row query", EntryKind.Creation => "creation", _ => "change" };
+            var read = e.Kind is EntryKind.View or EntryKind.List or EntryKind.Row or EntryKind.File;
+            var what = e.Kind switch { EntryKind.View => "view", EntryKind.File => "file view", EntryKind.List => "list", EntryKind.Row => "row query", EntryKind.Creation => "creation", _ => "change" };
             sb.Append("            ").Append(Web).Append(".Granted(app.ServiceProvider, typeof(")
               .Append(read ? "global::Tarol.Security.Read<" + e.Aggregate + ">" : e.FullName).Append("), ")
               .Append(read ? Scope(e) : "null").Append(", ").Append(Literal(what + " " + e.Name)).Append(");   // nobody granted: an error in Development (VA-3)\n");
@@ -208,8 +225,8 @@ internal static class Emitter
         var id = e.Members.FirstOrDefault();
         sb.Append("\n    private static async global::System.Threading.Tasks.Task ").Append(Method(e)).Append('(').Append(Http).Append(".HttpContext http)\n    {\n");
         sb.Append("        var web = ").Append(Web).Append(".Of(http);\n");
-        var start = e.Startable ? ", static (id, context) => " + e.Aggregate + ".Start(id, context)" : "";      // TN-42
-        var tail = (e.Startable ? "" : ", null") + (e.Contextual ? ", true" : ", false") + ", " + Scope(e);    // TN-43
+        var start = e.Startable && e.Kind == EntryKind.View ? ", static (id, context) => " + e.Aggregate + ".Start(id, context)" : "";      // TN-42
+        var tail = (start.Length > 0 ? "" : ", null") + (e.Contextual ? ", true" : ", false") + ", " + Scope(e);    // TN-43
         if (id is null)                                 // TN-2: a [PerTenant] aggregate, the caller's tenant's one
             sb.Append("        var aggregate = await web.LoadTenant<").Append(e.Aggregate).Append(">(http").Append(start).Append(tail).Append(");\n");
         else
@@ -218,7 +235,10 @@ internal static class Emitter
             sb.Append("        var aggregate = await web.Load<").Append(e.Aggregate).Append(">(http, route_").Append(id.Name).Append(start).Append(tail).Append(");\n");
         }
         sb.Append("        if (aggregate is null)\n            return;                                                     // 404, 403, 401 or 304 written\n");
-        if (e.Asking)                                   // N-32: it asks other bounded contexts
+        if (e.Kind == EntryKind.File)                   // FI-B: the content, ETag by its hash
+            sb.Append("        await web.WriteFile(http, FileOf<").Append(e.Aggregate).Append(", ").Append(e.FullName)
+              .Append(">(aggregate, ").Append(Web).Append(".ViewContextOf(http)));\n    }\n");
+        else if (e.Asking)                                   // N-32: it asks other bounded contexts
             sb.Append("        await web.WriteContextView(http, await ViewOf<").Append(e.Aggregate).Append(", ").Append(e.FullName)
               .Append(">(aggregate, ").Append(Web).Append(".ViewContextOf(http), http.RequestAborted));\n    }\n");
         else if (e.Contextual)
@@ -369,6 +389,24 @@ internal static class Emitter
         sb.Append("        var web = ").Append(Web).Append(".Of(http);\n");
         foreach (var m in route)
             Route(sb, m);
+        if (e.HasFiles)
+        {
+            // FI-B: the edge, then every part stored with its rules (refusals answered there), then the binder, the change, the clean-up
+            sb.Append("        var upload = await web.Receive(http, Files_").Append(Key(e)).Append("(web));\n");
+            sb.Append("        if (upload is null)\n            return;                                                     // 400, 401, 404, 409, 413 or 415 written\n");
+            sb.Append("        var invalid = Bind_").Append(Key(e)).Append("(web, upload.Json").Append(string.Concat(route.Select(m => ", route_" + m.Name)));
+            var index = 0;
+            foreach (var m in e.Members.Where(m => m.File is not null))
+                sb.Append(", upload.Files[").Append(index++).Append(']');
+            sb.Append(", out var input);\n");
+            sb.Append("        if (invalid is not null)\n        {\n            await upload.Discard();\n            await web.Problem(http, invalid);\n            return;\n        }\n");
+            sb.Append("        var result = await web.Pipeline.Run(input!, upload.Context, upload.Options, http.RequestAborted);\n");
+            sb.Append("        await upload.Settle(result);                                    // the files go again unless the change committed them\n");
+            sb.Append("        await web.Write(http, result, created: ").Append(e.Kind == EntryKind.Creation ? "true" : "false").Append(");\n    }\n");
+            Files(sb, e);
+            Binder(sb, e);
+            return;
+        }
         if (e.HasBody)
         {
             sb.Append("        var (bytes, status) = await web.ReadJson(http);\n");
@@ -396,17 +434,22 @@ internal static class Emitter
     // B2 (R-7): every body member read through the application's JSON context, every error collected, one constructor call
     private static void Binder(StringBuilder sb, EntryModel e)
     {
-        var body = e.Members.Where(m => m.RouteKind is null).ToArray();
-        sb.Append("\n    private static string[]? names_").Append(Key(e)).Append(";\n");
+        var body = e.Members.Where(m => m.RouteKind is null && m.File is null).ToArray();
+        var files = e.Members.Where(m => m.File is not null).ToArray();
+        if (body.Length > 0)
+            sb.Append("\n    private static string[]? names_").Append(Key(e)).Append(";\n");
         if (body.Any(m => m.Nested.Count > 0))
             sb.Append("\n    private static global::Tarol.Changes.AspNetCore.RequiredMember[]? nested_").Append(Key(e)).Append(";\n");
         sb.Append('\n');
         sb.Append("    private static global::Tarol.Results.Invalid? Bind_").Append(Key(e)).Append('(').Append(Web).Append(" web, byte[] bytes");
         foreach (var m in e.Members.Where(m => m.RouteKind is not null))
             sb.Append(", ").Append(m.RouteKind switch { "guid" => "global::System.Guid", "string" => "string", "int" => "int", "long" => "long", _ => m.Type }).Append(" route_").Append(m.Name);
+        foreach (var m in files)
+            sb.Append(", global::Tarol.Files.FileRef? file_").Append(m.Name);
         sb.Append(", out ").Append(e.FullName).Append("? input)\n    {\n");
-        sb.Append("        var names = names_").Append(Key(e)).Append(" ??= web.Names(")
-          .Append(string.Join(", ", body.Select(m => $"(\"{m.Name}\", {(m.JsonName is null ? "null" : Literal(m.JsonName))})"))).Append(");\n");
+        if (body.Length > 0)
+            sb.Append("        var names = names_").Append(Key(e)).Append(" ??= web.Names(")
+              .Append(string.Join(", ", body.Select(m => $"(\"{m.Name}\", {(m.JsonName is null ? "null" : Literal(m.JsonName))})"))).Append(");\n");
         sb.Append("        input = null;\n");
         sb.Append("        global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;\n");
         foreach (var m in body)
@@ -430,7 +473,7 @@ internal static class Emitter
             sb.Append("                        (errors ??= new()).Add(new(\"").Append(Field(m)).Append("\", \"Json\"));\n");
             sb.Append("                        reader.Skip();\n                    }\n                }\n");
         }
-        sb.Append("                else\n                {\n                    reader.Read();\n                    reader.Skip();                             // a member the input does not have (or a route member)\n                }\n");
+        sb.Append(body.Length > 0 ? "                else\n" : "").Append("                {\n                    reader.Read();\n                    reader.Skip();                             // a member the input does not have (or a route member)\n                }\n");
         sb.Append("            }\n        }\n");
         sb.Append("        catch (global::System.Text.Json.JsonException)\n        {\n            return global::Tarol.Results.Invalid.Field(\"\", \"Json\");\n        }\n");
         foreach (var m in body.Where(m => !m.Optional))
@@ -438,6 +481,8 @@ internal static class Emitter
             sb.Append("        if (!has_").Append(m.Name).Append(" && errors?.Exists(static f => f.Field == \"").Append(Field(m)).Append("\") != true)\n");
             sb.Append("            (errors ??= new()).Add(new(\"").Append(Field(m)).Append("\", \"Required\"));\n");
         }
+        foreach (var m in files.Where(m => !m.Optional))                         // FI-B: a file part not sent
+            sb.Append("        if (file_").Append(m.Name).Append(" is null)\n            (errors ??= new()).Add(new(\"").Append(Field(m)).Append("\", \"Required\"));\n");
         var nested = body.Where(m => m.Nested.Count > 0).ToArray();
         if (nested.Length > 0)
         {
@@ -448,8 +493,22 @@ internal static class Emitter
             sb.Append("        }, ref errors);\n");
         }
         sb.Append("        if (errors is not null)\n            return new global::Tarol.Results.Invalid(errors);\n");
-        sb.Append("        input = new ").Append(e.FullName).Append('(').Append(string.Join(", ", e.Members.Select(m => (m.RouteKind is not null ? "route_" : "v_") + m.Name))).Append(");\n");
+        sb.Append("        input = new ").Append(e.FullName).Append('(').Append(string.Join(", ", e.Members.Select(m =>
+            m.File is not null ? "file_" + m.Name + (m.Optional ? "" : "!") : (m.RouteKind is not null ? "route_" : "v_") + m.Name))).Append(");\n");
         sb.Append("        return null;\n    }\n");
+    }
+
+    // FI-B: the file members of a change, made once per application (the names follow its JSON naming policy)
+    private static void Files(StringBuilder sb, EntryModel e)
+    {
+        sb.Append("\n    private static global::Tarol.Changes.AspNetCore.FileField[]? files_").Append(Key(e)).Append(";\n\n");
+        sb.Append("    private static global::Tarol.Changes.AspNetCore.FileField[] Files_").Append(Key(e)).Append('(').Append(Web).Append(" web) => files_").Append(Key(e))
+          .Append(" ??= new global::Tarol.Changes.AspNetCore.FileField[]\n    {\n");
+        foreach (var m in e.Members.Where(m => m.File is not null))
+            sb.Append("        new(").Append(NameOf(m)).Append(", ").Append(Literal(Field(m))).Append(", new global::Tarol.Files.FileRules { Types = new string[] { ")
+              .Append(string.Join(", ", m.File!.Types.Select(Literal))).Append(" }, MaxBytes = ").Append(m.File.MaxBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))
+              .Append("L }, ").Append(m.Optional ? "true" : "false").Append("),\n");
+        sb.Append("    };\n");
     }
 
     private static void Webhook(StringBuilder sb, string sender, HookModel[] hooks)
@@ -490,7 +549,7 @@ internal static class Emitter
     private static string Scope(EntryModel e)
         => "new global::Tarol.Changes.ReadScope(typeof(" + e.FullName + "), " + (e.Restricted ? "true" : "false") + ")" + (e.Sensitive ? " { Sensitive = true }" : "");
 
-    private static string Method(EntryModel e) => (e.Kind switch { EntryKind.View => "View_", EntryKind.List => "List_", EntryKind.Row => "Row_", _ => "Run_" }) + Key(e);
+    private static string Method(EntryModel e) => (e.Kind switch { EntryKind.View or EntryKind.File => "View_", EntryKind.List => "List_", EntryKind.Row => "Row_", _ => "Run_" }) + Key(e);
 
     /// <summary>Unique per input (two inputs may share a name in different namespaces), deterministic.</summary>
     private static string Key(EntryModel e) => Ident(e.FullName.StartsWith("global::", System.StringComparison.Ordinal) ? e.FullName.Substring(8) : e.FullName);

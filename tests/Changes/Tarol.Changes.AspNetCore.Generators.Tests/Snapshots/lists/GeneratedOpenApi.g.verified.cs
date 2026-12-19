@@ -617,15 +617,60 @@ public static class GeneratedOpenApi
                 },
             };
         }
+        else if (metadata.Kind == "file")
+        {
+            // FI-B: the file's content in its stored type; ETag is the content's hash
+            operation.Responses["200"] = new global::Microsoft.OpenApi.OpenApiResponse
+            {
+                Description = "The file, in the type it was stored with (inline for images, else an attachment)",
+                Headers = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiHeader>
+                {
+                    ["ETag"] = Header("The content's SHA-256, for If-None-Match"),
+                    ["Content-Disposition"] = Header("inline for images, attachment otherwise"),
+                },
+                Content = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiMediaType>
+                {
+                    ["*/*"] = new global::Microsoft.OpenApi.OpenApiMediaType { Schema = Text(format: "binary") },
+                    // FI-D: with ?link, a signed link to the content instead (for <img src> and downloads without a token)
+                    ["application/json"] = new global::Microsoft.OpenApi.OpenApiMediaType
+                    {
+                        Schema = new global::Microsoft.OpenApi.OpenApiSchema
+                        {
+                            Type = global::Microsoft.OpenApi.JsonSchemaType.Object,
+                            Description = "With ?link: a signed link to the content, valid without a token until expiresAt",
+                            Required = new global::System.Collections.Generic.HashSet<string> { "url", "expiresAt" },
+                            Properties = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiSchema>
+                            {
+                                ["url"] = Text(),
+                                ["expiresAt"] = Text(format: "date-time"),
+                            },
+                        },
+                    },
+                },
+            };
+            operation.Parameters ??= new global::System.Collections.Generic.List<global::Microsoft.OpenApi.IOpenApiParameter>();
+            operation.Parameters.Add(new global::Microsoft.OpenApi.OpenApiParameter
+            {
+                Name = "link",
+                In = global::Microsoft.OpenApi.ParameterLocation.Query,
+                Description = "Present: answer a signed link to the content (application/json) instead of the content",
+                Schema = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Boolean },
+            });
+            Extension(extensions, "x-tarol-file-link", new global::System.Text.Json.Nodes.JsonObject { ["parameter"] = "link" });
+            operation.Responses["304"] = new global::Microsoft.OpenApi.OpenApiResponse { Description = "Not modified (If-None-Match)" };
+        }
         else if (operation.Responses.TryGetValue("200", out var ok) && ok is global::Microsoft.OpenApi.OpenApiResponse view)
         {
             view.Headers = etag;
             operation.Responses["304"] = new global::Microsoft.OpenApi.OpenApiResponse { Description = "Not modified (If-None-Match)" };
         }
-        foreach (var (status, description) in Problems)
+        if (metadata.Files.Count > 0)
+            Multipart(operation, metadata, extensions);
+        foreach (var (status, given) in Problems)
         {
-            if (metadata.Kind is "view" or "list" or "search" or "row" && status is "409" or "415" or "422")
+            if (metadata.Kind is "view" or "file" or "list" or "search" or "row" && status is "409" or "415" or "422")
                 continue;
+            var description = metadata.Files.Count > 0 && status == "415" ? "The body is not multipart/form-data, or its input part is not application/json" : given;
             if (metadata.Kind == "me" && status != "401" && !(status == "400" && metadata.Query is { Count: > 0 }))
                 continue;
             operation.Responses[status] = new global::Microsoft.OpenApi.OpenApiResponse
@@ -635,6 +680,8 @@ public static class GeneratedOpenApi
                 Content = status == "401" ? null : ProblemContent(),
             };
         }
+        if (metadata.Files.Count > 0)
+            operation.Responses["413"] = new global::Microsoft.OpenApi.OpenApiResponse { Description = "The input part is larger than the endpoint options allow" };
         if (metadata.Policy is not null)
             operation.Description = (operation.Description is { Length: > 0 } d ? d + "\n\n" : "") + "Policy: " + metadata.Policy;
         if (metadata.Scoped)
@@ -644,6 +691,71 @@ public static class GeneratedOpenApi
                 + "Scope: the server lists only the rows the caller may see; a caller who may see none gets an empty page.";
         }
         RequestIds(operation);
+    }
+
+    /// <summary>
+    /// FI-B: a change with files takes multipart/form-data: the part <c>input</c> (the JSON of the other members, the input's
+    /// schema) and one binary part per file member, its types as the part's encoding; <c>x-tarol-files</c> lists the members
+    /// with their types, largest size and whether they may be left out.
+    /// </summary>
+    private static void Multipart(global::Microsoft.OpenApi.OpenApiOperation operation, global::Tarol.Changes.AspNetCore.TarolEndpointMetadata metadata,
+        global::System.Collections.Generic.IDictionary<string, global::Microsoft.OpenApi.IOpenApiExtension> extensions)
+    {
+        global::Microsoft.OpenApi.IOpenApiSchema? input = null;
+        if (operation.RequestBody?.Content is { } content)
+            foreach (var (_, media) in content)
+                input ??= media.Schema;
+        var properties = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiSchema>();
+        var required = new global::System.Collections.Generic.HashSet<string>();
+        var encoding = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.OpenApiEncoding>();
+        if (metadata.BodyMembers.Count > 0 && input is not null)
+        {
+            properties["input"] = input;
+            encoding["input"] = new global::Microsoft.OpenApi.OpenApiEncoding { ContentType = "application/json" };
+        }
+        var files = new global::System.Text.Json.Nodes.JsonArray();
+        foreach (var file in metadata.Files)
+        {
+            var types = string.Join(", ", file.Rules.Types);
+            properties[file.Part] = new global::Microsoft.OpenApi.OpenApiSchema
+            {
+                Type = global::Microsoft.OpenApi.JsonSchemaType.String,
+                Format = "binary",
+                Description = types + "; at most " + file.Rules.MaxBytes.ToString(global::System.Globalization.CultureInfo.InvariantCulture)
+                    + " bytes; the type is checked against the content",
+            };
+            encoding[file.Part] = new global::Microsoft.OpenApi.OpenApiEncoding { ContentType = types };
+            if (!file.Optional)
+                required.Add(file.Part);
+            var accepted = new global::System.Text.Json.Nodes.JsonArray();
+            foreach (var type in file.Rules.Types)
+                accepted.Add((global::System.Text.Json.Nodes.JsonNode)global::System.Text.Json.Nodes.JsonValue.Create(type));
+            files.Add((global::System.Text.Json.Nodes.JsonNode)new global::System.Text.Json.Nodes.JsonObject
+            {
+                ["name"] = file.Part,
+                ["types"] = accepted,
+                ["maxBytes"] = file.Rules.MaxBytes,
+                ["optional"] = file.Optional,
+            });
+        }
+        operation.RequestBody = new global::Microsoft.OpenApi.OpenApiRequestBody
+        {
+            Required = true,
+            Content = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiMediaType>
+            {
+                ["multipart/form-data"] = new global::Microsoft.OpenApi.OpenApiMediaType
+                {
+                    Schema = new global::Microsoft.OpenApi.OpenApiSchema
+                    {
+                        Type = global::Microsoft.OpenApi.JsonSchemaType.Object,
+                        Properties = properties,
+                        Required = required,
+                    },
+                    Encoding = encoding,
+                },
+            },
+        };
+        Extension(extensions, "x-tarol-files", files);
     }
 
     /// <summary>Every answer carries Tarol-Request-Id (BC-11).</summary>
@@ -934,7 +1046,7 @@ public static class GeneratedOpenApi
             return;
         }
         var web = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Tarol.Changes.AspNetCore.ChangeEndpoints>(services);
-        if (type == typeof(global::Shop.CustomerOrders))                     // route members are not read from the body
+        if (type == typeof(global::Shop.CustomerOrders))                     // route and file members are not read from the JSON
             foreach (var name in web.Names(("Customer", null)))
             {
                 schema.Properties?.Remove(name);

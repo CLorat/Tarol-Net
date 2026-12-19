@@ -39,6 +39,14 @@ app.MapChanges();
 * **Views**: `[Endpoint("GET /auctions/{auction}")]` on a record implementing `IView<Auction, TSelf>` (`static TSelf
   From(Auction)`): load, `Read<Auction>` authorization, `ETag`, 304 on `If-None-Match`
   (RFC 9110 weak comparison, a list of tags or `*`: the same matcher for views, lists and search).
+* **Files** (step FI-B, with `Tarol.Files`): a change member `[File(Types = [FileTypes.Jpeg], MaxBytes = …)] FileRef Photo`
+  (or `FileRef?`) makes the body `multipart/form-data`: the part `input` (the other members' JSON) and one part per file. Each
+  file is checked (size, type sniffed from the content), encrypted and stored before the change runs, and deleted again when
+  the request fails or replays a key; a refused file is 400 at its member (`File.TooLarge`, `File.TypeNotAllowed`, …).
+  `IFileView<TAggregate, TSelf>` (`static Option<FileRef> From(TAggregate)`) on a GET serves it with its type, `ETag` = its
+  SHA-256, `nosniff` and `Content-Security-Policy: sandbox`. Needs `AddFiles()` (startup fails without it); TWEB008 for a
+  file member it cannot bind. `?link` on a file view answers a signed link (`FileLinkOptions`: keys, 5-minute lifetime) that
+  serves the content without a token, for `<img src>` (step FI-D). Skill: `skills/tarol-file-endpoints/SKILL.md`.
 * **Lists** (step 12): `[Endpoint("GET /auctions", Policy = "auctions:read")]` on a record implementing `IQuery<TRow>`
   over a `[Projection]` row (`Tarol.Queries`): nullable members named like a row column are equality filters from the query
   string (`?status=Open`), nullable array members are set filters from the repeated key (`string[]? Tags`, `?tags=a&tags=b`:
@@ -62,7 +70,8 @@ app.MapChanges();
 * **OpenAPI**: with `Microsoft.AspNetCore.OpenApi`, `AddOpenApi(o => o.AddTarolEndpoints())` describes every entry
   (path and header parameters, 2xx with `ETag`, problem responses, value-object rules), complete enough for a typed client:
   every problem response is the `TarolProblem` component (`type`, `status`, `title`, `code`, `detail`, `errors`);
-  `x-tarol-kind` (`creation`, `change`, `view`, `list`, `search`, `admin`) on every operation; `x-tarol-errors`, the codes
+  `x-tarol-kind` (`creation`, `change`, `view`, `file`, `list`, `search`, `admin`) on every operation; `x-tarol-files` on a
+  change with files; `x-tarol-errors`, the codes
   known at compile time (Tarol's own and the literal `Error.*("…")` codes of the change and the aggregate methods it calls);
   `x-tarol-id: "<Aggregate>"` on `Id<T>` schemas and path parameters; `Tarol-Position` and `Idempotent-Replayed` on writes,
   `Tarol-Stale` on reads; numbers typed `number`/`integer` (not the web defaults' `["number","string"]` with a pattern);
@@ -101,6 +110,6 @@ app.MapChanges();
   app.UseAuthorization();
   ```
 * Fails closed: an entry without `Policy` needs an authenticated caller, the change is always authorized, `MapChanges`
-  refuses to start without `AddSecurity`. Diagnostics TWEB001–TWEB007.
+  refuses to start without `AddSecurity`. Diagnostics TWEB001–TWEB008.
 
 Guide: [docs/changes/README.md](../../../docs/changes/README.md) (HTTP entries). Design: `docs/architecture/rest.md`.

@@ -8,12 +8,37 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ### Added
 
-* `Tarol.Kernel.WorkingCalendar`: due times in working days (working days of the week, holidays, a zone), pure and
+- `Tarol.Kernel.WorkingCalendar`: due times in working days (working days of the week, holidays, a zone), pure and
   AOT-safe; `AddWorkingDays(now, 3)` keeps the local time of day. For Tarol-Language's tasks (N-45). See
   [docs/migration/kernel.md](docs/migration/kernel.md#14-working-days-workingcalendar-2026-12-19).
-* `Tarol.Kernel.IHolidayProvider` and `Holiday`: public holidays by region (ISO 3166, `"DE-BY"`), registered by the host;
+- `Tarol.Kernel.IHolidayProvider` and `Holiday`: public holidays by region (ISO 3166, `"DE-BY"`), registered by the host;
   `HolidayRules` provides them from the host's rules (fixed days, days from Easter, a subdivision keeps its country's).
   See [docs/migration/kernel.md](docs/migration/kernel.md#15-public-holidays-iholidayprovider-and-holidayrules-2026-12-19).
+- `Tarol.Files` (step FI-A, [docs/migration/files.md](docs/migration/files.md)): `IFileStore`/`FileStore` store, open and delete files
+  of the operation's tenant; `FileRef` for events; `FileRules` (`Photos`) and `FileTypes` (JPEG, PNG, WebP, GIF, PDF sniffed by
+  their signatures); `FileErrors`; every file encrypted with its own AES-256-GCM key sealed under the tenant's files key (a key
+  store is required); the provider port `IBlobStore` with `InMemoryBlobStore`; `AddFiles()` and `UseInMemoryBlobStore()`.
+- Files over HTTP (step FI-B, [docs/migration/files.md](docs/migration/files.md#files-step-fi-b-endpoints)): a change member
+  `[File(Types = […], MaxBytes = …)] FileRef` (or `FileRef?`) makes the generated endpoint read `multipart/form-data` (an
+  `input` JSON part and one part per file), store each file before the change runs and delete it again when the change doesn't
+  commit it; a refused file is 400 at its member (the owner, 2026-12-19). `IFileView<TAggregate, TSelf>` serves a file with
+  `ETag` = its SHA-256, `nosniff` and `Content-Security-Policy: sandbox`. `FileErrors.NotFound` (`File.NotFound`),
+  `TarolEndpointMetadata.Files`, `x-tarol-kind: file` and `x-tarol-files` in the OpenAPI document, the skill
+  `tarol-file-endpoints`, diagnostic **TWEB008** (a file member that cannot be bound, e.g. a `FileRef` that would come from JSON).
+- `Tarol.Files.Npgsql` (step FI-C, [docs/migration/files.md](docs/migration/files.md#files-step-fi-c-postgresql)): the
+  PostgreSQL blob store `NpgsqlBlobStore` and `UseNpgsqlBlobStore()`; tables `files` and `file_chunks` (256 KiB `bytea` rows)
+  in the event store's schema, created on first use or by `Script()`; one transaction per file; a tenant erasure deletes the
+  tenant's files (erasure participant `files`); the skill `tarol-files-npgsql`.
+- Signed file links (step FI-D, [docs/migration/files.md](docs/migration/files.md#files-step-fi-d-signed-links)): `GET <file
+  view>?link` answers `{url, expiresAt}`; the URL serves the content without a principal until it expires (HMAC-SHA256 over
+  tenant, file and expiry, `FileLinkOptions` with rotating keys and a 5-minute lifetime; 403 `File.LinkInvalid`, 410
+  `File.LinkExpired`); `x-tarol-file-link` in the OpenAPI document.
+
+### Changed
+
+- `Tarol.Changes.AspNetCore` references `Tarol.Files` (FI-B).
+- A file view answers a signed link (JSON) instead of the content when the query has `link` (FI-D).
+- The validation generator no longer warns TVAL008 on a `FileRef` member of an `IValidatable` input (FI-B).
 
 ## [0.1.0]
 

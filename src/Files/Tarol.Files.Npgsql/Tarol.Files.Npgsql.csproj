@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>PostgreSQL blob store of Tarol.Files, in the event store's database: a files table with the header (type, length, hash, sealed key) and the encrypted content in bytea chunks, written in one transaction and read chunk by chunk; the tenant's files are deleted on a tenant erasure. Native-AOT ready.</Description>
+    <PackageTags>tarol;ddd;event-sourcing;files;blob;photo;postgresql;npgsql;aot</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Tarol.Files/Tarol.Files.csproj" />
+    <!-- NpgsqlDataSource, the event store's schema (the default) and NpgsqlSchema.DefaultSchema. -->
+    <ProjectReference Include="../../Persistence/Tarol.Persistence.Npgsql/Tarol.Persistence.Npgsql.csproj" />
+    <!-- The Options, Results and Kernel analyzers on this package's own code (analyzer references do not flow; kernel.md §8). -->
+    <ProjectReference Include="../../Options/Tarol.Options.Generators/Tarol.Options.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="../../Results/Tarol.Results.Generators/Tarol.Results.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="../../Kernel/Tarol.Kernel.Generators/Tarol.Kernel.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <InternalsVisibleTo Include="$(AssemblyName).IntegrationTests" />
+  </ItemGroup>
+</Project>
