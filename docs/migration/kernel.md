@@ -465,6 +465,26 @@ Status: checklist written; **not yet run** (needs a model-evaluation harness out
 Tests: `KernelJsonTests.Invalid_Actor_Should_BeAJsonException` (4 new cases, 3 of them accepted before) and
 `OperationContextTests.NullArguments_Should_Throw` (the `with` case; fails without the fix).
 
+## 14. Working days: `WorkingCalendar` (2026-12-19)
+
+**New public API**, no behaviour change. Tarol-Language's tasks want "the deputy takes over after 3 working days"
+(Tarol-Language `docs/framework-changes.md` N-45); generated code must not count weekdays itself.
+
+* `WorkingCalendar(IEnumerable<DayOfWeek> workingDays, IEnumerable<DateOnly>? holidays = null, TimeZoneInfo? zone = null)`:
+  immutable data, at least one working day of the week (else `ArgumentException`); the zone defaults to UTC.
+* `WorkingCalendar.MondayToFriday` (UTC, no holidays), `WithHolidays(…)`, `InZone(zone)`, `Zone`, `Holidays`,
+  `IsWorkingDay(DateOnly)`.
+* `AddWorkingDays(DateTimeOffset from, int days)`: counts the following working days in the zone's calendar and keeps the local
+  time of day (Friday 10:00 + 1 = Monday 10:00; Saturday + 1 = Monday); 0 days returns `from`; negative days throw. A local
+  time skipped by a summer-time change lands just after the gap; the result carries the zone's offset.
+* Pure like `TimeZones`: no clock, no reflection, AOT-safe. Where the holidays come from (a tenant setting) is the caller's.
+
+Tests: `WorkingCalendarTests` (7 tests; the holiday tests fail when `IsWorkingDay` ignores holidays). Skill and README mention it.
+
+Skill checklist addition (`tarol-kernel`): "The deputy takes over after 3 working days, without the Christmas holidays" →
+`WorkingCalendar.MondayToFriday.WithHolidays(…).InZone(…).AddWorkingDays(now, 3)` with `now` from `TimeProvider`; must not loop
+over `DayOfWeek` by hand or read `DateTime.Now`.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

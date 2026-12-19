@@ -1,1 +1,10 @@
 #nullable enable
+Tarol.Kernel.WorkingCalendar
+Tarol.Kernel.WorkingCalendar.AddWorkingDays(System.DateTimeOffset from, int days) -> System.DateTimeOffset
+Tarol.Kernel.WorkingCalendar.Holidays.get -> System.Collections.Generic.IReadOnlySet<System.DateOnly>!
+Tarol.Kernel.WorkingCalendar.InZone(System.TimeZoneInfo! zone) -> Tarol.Kernel.WorkingCalendar!
+Tarol.Kernel.WorkingCalendar.IsWorkingDay(System.DateOnly day) -> bool
+Tarol.Kernel.WorkingCalendar.WithHolidays(System.Collections.Generic.IEnumerable<System.DateOnly>! holidays) -> Tarol.Kernel.WorkingCalendar!
+Tarol.Kernel.WorkingCalendar.WorkingCalendar(System.Collections.Generic.IEnumerable<System.DayOfWeek>! workingDays, System.Collections.Generic.IEnumerable<System.DateOnly>? holidays = null, System.TimeZoneInfo? zone = null) -> void
+Tarol.Kernel.WorkingCalendar.Zone.get -> System.TimeZoneInfo!
+static Tarol.Kernel.WorkingCalendar.MondayToFriday.get -> Tarol.Kernel.WorkingCalendar!
