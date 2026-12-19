@@ -33,6 +33,10 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   view>?link` answers `{url, expiresAt}`; the URL serves the content without a principal until it expires (HMAC-SHA256 over
   tenant, file and expiry, `FileLinkOptions` with rotating keys and a 5-minute lifetime; 403 `File.LinkInvalid`, 410
   `File.LinkExpired`); `x-tarol-file-link` in the OpenAPI document.
+- The sweep of unreferenced files (step FI-F, [docs/migration/files.md](docs/migration/files.md#files-step-fi-f-sweep)):
+  `SweepNpgsqlFiles()` deletes, every hour, files older than a day that no aggregate's stored state refers to (a replaced or
+  cleared photo, the files of a deleted stream); a tenant with a stream it cannot read keeps its files;
+  `NpgsqlBlobStore.Sweep` and `SweepBlockers`.
 
 ### Changed
 
