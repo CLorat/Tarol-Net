@@ -32,6 +32,7 @@ builder.Services.AddTarol(BikeJson.Default, codec => codec.Add<Bike>())
     .AddEndpoints()
     .AddFiles()
     .UseInMemoryBlobStore();
+builder.Services.Configure<FileLinkOptions>(o => o.Keys.Add("an-aot-smoke-key-of-at-least-32-bytes"));
 builder.Services.AddProblemDetails();
 builder.Services.AddAuthentication("smoke").AddScheme<AuthenticationSchemeOptions, SmokeScheme>("smoke", null);
 builder.Services.AddAuthorization();
@@ -76,6 +77,16 @@ using (var again = new HttpRequestMessage(HttpMethod.Get, $"/bikes/{id}/photo"))
 {
     again.Headers.IfNoneMatch.Add(got.Headers.ETag!);
     Check("If-None-Match: 304", (await http.SendAsync(again)).StatusCode == HttpStatusCode.NotModified);
+}
+
+var link = JsonElement.Parse(await http.GetStringAsync($"/bikes/{id}/photo?link")).GetProperty("url").GetString()!;
+using (var anonymous = new HttpClient { BaseAddress = http.BaseAddress })
+{
+    var linked = await anonymous.GetAsync(link);
+    Check("a signed link serves the photo without a principal", linked.StatusCode == HttpStatusCode.OK
+        && (await linked.Content.ReadAsByteArrayAsync()).AsSpan().SequenceEqual(photo), linked.StatusCode);
+    var forged = await anonymous.GetAsync(link[..^4] + "AAAA");
+    Check("a forged link: 403", forged.StatusCode == HttpStatusCode.Forbidden, forged.StatusCode);
 }
 
 var large = new byte[5000];

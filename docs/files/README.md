@@ -74,10 +74,16 @@ public sealed record BikePhoto : IFileView<Bike, BikePhoto>
   a replayed `Idempotency-Key`). The key's fingerprint covers the files' hashes: the same key with another photo is 422.
 * The download is authorized like a view, answers the stored type with `ETag` = the SHA-256 (304), `nosniff`,
   `Content-Security-Policy: sandbox`, `inline` for images and `attachment` otherwise; no file is 404 `File.NotFound`.
+* **Signed links** (step FI-D): `GET /bikes/{id}/photo?link` answers `{"url", "expiresAt"}` after the view's authorization.
+  The URL (`/tarol/files/{tenant}/{id}?t=…&n=…&h=…&exp=…&sig=…`) serves the content without a principal until it expires,
+  for `<img src>` and downloads that cannot send a bearer token. HMAC-SHA256 over tenant, file id, type, length, hash and
+  expiry; keys in `FileLinkOptions.Keys` (configuration `Tarol:Files:Links:Keys:0`, the first signs, all verify), lifetime
+  5 minutes by default. A changed link is 403 `File.LinkInvalid`, an expired one 410 `File.LinkExpired`.
 * Kestrel limits a request to 30 MB by default (`KestrelServerLimits.MaxRequestBodySize`) **[unverified]**;
   raise it for larger `MaxBytes`.
 
 ## Limits
 
 * `Put` holds the content and its ciphertext in memory, up to `MaxBytes` (default 10 MiB) each.
-* No subject per file, no export, no expiry, no clean-up of files no event refers to yet (FI-D and later).
+* No subject per file, no export, no expiry, no clean-up of files no event refers to yet: replaced photos stay stored
+  (an open decision for the owner, [step note](../migration/files.md#d3-not-in-fi-d-the-clean-up-needs-a-decision)).

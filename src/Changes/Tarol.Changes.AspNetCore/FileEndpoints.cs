@@ -271,6 +271,11 @@ public sealed partial class ChangeEndpoints
             await Problem(http, FileErrors.NotFound()).ConfigureAwait(false);
             return;
         }
+        if (http.Request.Query.ContainsKey("link"))
+        {
+            await WriteFileLink(http, found).ConfigureAwait(false);
+            return;
+        }
         var etag = "\"" + found.Sha256 + "\"";
         if (EntityTags.Matches(http.Request.Headers.IfNoneMatch, etag))
         {
@@ -285,6 +290,11 @@ public sealed partial class ChangeEndpoints
             await Problem(http, FileErrors.NotFound(found.Id.ToString())).ConfigureAwait(false);
             return;
         }
+        await WriteContent(http, found, etag, content, cacheSeconds: null).ConfigureAwait(false);
+    }
+
+    internal static async Task WriteContent(HttpContext http, FileRef found, string etag, Stream content, long? cacheSeconds)
+    {
         await using (content.ConfigureAwait(false))
         {
             var headers = http.Response.Headers;
@@ -292,6 +302,8 @@ public sealed partial class ChangeEndpoints
             headers.XContentTypeOptions = "nosniff";
             headers.ContentSecurityPolicy = "sandbox";
             headers.ContentDisposition = found.ContentType.StartsWith("image/", StringComparison.Ordinal) ? "inline" : "attachment";
+            if (cacheSeconds is { } seconds)
+                headers.CacheControl = "private, max-age=" + seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
             http.Response.StatusCode = StatusCodes.Status200OK;
             http.Response.ContentType = found.ContentType;
             http.Response.ContentLength = found.Length;

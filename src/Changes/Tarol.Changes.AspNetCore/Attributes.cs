@@ -161,6 +161,9 @@ public sealed record TarolEndpointMetadata(string Kind, Type Input, IReadOnlyLis
     /// <summary>The file members of a change that takes files (step FI-B; its body is <c>multipart/form-data</c>), else empty.</summary>
     public IReadOnlyList<FileField> Files { get; init; } = [];
 
+    /// <summary>The endpoint name of the signed-link route a file view links to (step FI-D; <c>?link</c>), else <see langword="null"/>.</summary>
+    public string? FileLink { get; init; }
+
     /// <summary>A list whose rows an <see cref="IListScope{TQuery}"/> restricts to the caller's (the OpenAPI document's <c>x-tarol-scoped</c>).</summary>
     public bool Scoped { get; init; }
 }

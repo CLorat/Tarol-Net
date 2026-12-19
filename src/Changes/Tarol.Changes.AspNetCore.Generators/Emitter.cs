@@ -33,6 +33,8 @@ internal static class Emitter
         sb.Append("        var web = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<").Append(Web).Append(">(app.ServiceProvider);\n");
         foreach (var e in entries)
             MapEntry(sb, e);
+        if (entries.Any(static e => e.Kind == EntryKind.File))      // FI-D: the route the file views' signed links point to
+            sb.Append("        ").Append(Web).Append(".MapFileLinks(app, names + \"TarolFileLink\");\n");
         foreach (var sender in hooks.Select(h => h.Sender).Distinct().OrderBy(s => s, System.StringComparer.Ordinal))
         {
             foreach (var pattern in new[] { $"/webhooks/{sender}", $"/webhooks/{sender}/{{tenant}}" })
@@ -146,6 +148,8 @@ internal static class Emitter
             sb.Append("                    MayCreate = true,\n");
         if (e.HasFiles)
             sb.Append("                    Files = Files_").Append(Key(e)).Append("(web),\n");
+        if (e.Kind == EntryKind.File)
+            sb.Append("                    FileLink = names + \"TarolFileLink\",\n");
         if (e.Kind is EntryKind.Creation or EntryKind.Change or EntryKind.View or EntryKind.File)
             sb.Append("                    Aggregate = ").Append(Literal(IdAggregate(e.Aggregate))).Append(",\n");
         if (e.Query is { } scoped && e.Kind == EntryKind.List)

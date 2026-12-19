@@ -75,3 +75,22 @@ public sealed class OpenApiFileTests
         document.GetProperty("components").GetProperty("schemas").TryGetProperty("Stream", out _).ShouldBeFalse();
     }
 }
+
+/// <summary>Step FI-D: the signed link of a file view in the OpenAPI document.</summary>
+public sealed class OpenApiFileLinkTests
+{
+    [Fact]
+    public async Task A_file_view_Should_describe_the_link_parameter_and_answer_and_hide_the_link_route()
+    {
+        await using var app = await FileApp.Start();
+        var answer = await app.Send(HttpMethod.Get, "/openapi/v1.json", null, null, null);
+        var document = JsonElement.Parse(answer.Text);
+        var operation = document.GetProperty("paths").GetProperty("/bikes/{bike}/photo").GetProperty("get");
+
+        operation.GetProperty("parameters").EnumerateArray().ShouldContain(p => p.GetProperty("name").GetString() == "link" && p.GetProperty("in").GetString() == "query");
+        var link = operation.GetProperty("responses").GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema");
+        link.GetProperty("properties").GetProperty("expiresAt").GetProperty("format").GetString().ShouldBe("date-time");
+        operation.GetProperty("x-tarol-file-link").GetProperty("parameter").GetString().ShouldBe("link");
+        document.GetProperty("paths").EnumerateObject().ShouldNotContain(p => p.Name.StartsWith("/tarol/files", StringComparison.Ordinal));
+    }
+}

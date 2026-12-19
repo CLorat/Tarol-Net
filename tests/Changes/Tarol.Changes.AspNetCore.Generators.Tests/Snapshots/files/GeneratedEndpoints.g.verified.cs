@@ -34,6 +34,7 @@ public static class GeneratedEndpoints
                 {
                     Errors = new string[] { "Auth.Forbidden", "File.NotFound", "Order.NotFound" },
                     Owner = typeof(GeneratedEndpoints).Assembly,
+                    FileLink = names + "TarolFileLink",
                     Aggregate = "Order",
                 });
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireFiles(app.ServiceProvider, "OrderPhoto");   // FI-B: fail at startup without AddFiles
@@ -74,6 +75,7 @@ public static class GeneratedEndpoints
                 {
                     Errors = new string[] { "Auth.Forbidden", "File.NotFound", "Order.NotFound" },
                     Owner = typeof(GeneratedEndpoints).Assembly,
+                    FileLink = names + "TarolFileLink",
                     Aggregate = "Order",
                 });
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireFiles(app.ServiceProvider, "OrderReceipt");   // FI-B: fail at startup without AddFiles
@@ -101,6 +103,7 @@ public static class GeneratedEndpoints
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Shop.AttachReceipt), null, "change AttachReceipt");   // nobody granted: an error in Development (VA-3)
             global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint);                   // no Policy: the default policy (fail closed, C-11)
         }
+        global::Tarol.Changes.AspNetCore.ChangeEndpoints.MapFileLinks(app, names + "TarolFileLink");
         return app;
     }
 

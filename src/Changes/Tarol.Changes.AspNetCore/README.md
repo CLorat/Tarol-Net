@@ -45,7 +45,8 @@ app.MapChanges();
   the request fails or replays a key; a refused file is 400 at its member (`File.TooLarge`, `File.TypeNotAllowed`, …).
   `IFileView<TAggregate, TSelf>` (`static Option<FileRef> From(TAggregate)`) on a GET serves it with its type, `ETag` = its
   SHA-256, `nosniff` and `Content-Security-Policy: sandbox`. Needs `AddFiles()` (startup fails without it); TWEB008 for a
-  file member it cannot bind. Skill: `skills/tarol-file-endpoints/SKILL.md`.
+  file member it cannot bind. `?link` on a file view answers a signed link (`FileLinkOptions`: keys, 5-minute lifetime) that
+  serves the content without a token, for `<img src>` (step FI-D). Skill: `skills/tarol-file-endpoints/SKILL.md`.
 * **Lists** (step 12): `[Endpoint("GET /auctions", Policy = "auctions:read")]` on a record implementing `IQuery<TRow>`
   over a `[Projection]` row (`Tarol.Queries`): nullable members named like a row column are equality filters from the query
   string (`?status=Open`), nullable array members are set filters from the repeated key (`string[]? Tags`, `?tags=a&tags=b`:

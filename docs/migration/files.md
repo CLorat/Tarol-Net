@@ -317,3 +317,88 @@ subject is the synchronous path.
 Checks proven by a deliberate break, each failing a test and restored **[verified]**: filling each chunk across short reads
 (one `ReadAsync` per chunk failed four boundary cases), the tenant in `Open` (`Another_tenant_Should_neither_open_nor_delete_the_blob`)
 and the missing-chunk error (`A_blob_deleted_while_it_is_read_Should_throw_IOException`).
+
+---
+
+# Files: step FI-D (signed links)
+
+Signed links to the content of a file view (files.md FI-4), for `<img src>` and downloads that cannot send a bearer token,
+which the Tarol-Svelte photo field needs. Built in `Tarol.Changes.AspNetCore` and its generator; no new package.
+
+## D1. Design decisions
+
+* **The link comes from the file view.** `GET <file view>?link` runs the same load and authorization as the download
+  (`Read<T>`, `Restricted`, tenant) and answers `{"url", "expiresAt"}` with `Cache-Control: no-store`. No second generated
+  route, so nothing new to authorize; the OpenAPI document gets the `link` query parameter, a second `200` media type
+  (`application/json`) and `x-tarol-file-link: {"parameter": "link"}`.
+* **The link route** `GET /tarol/files/{tenant}/{id}?t=&n=&h=&exp=&sig=` is mapped by the generated `MapChanges()` when the
+  application has a file view (endpoint name `<names>TarolFileLink`, so a second mapping in a route group gets its own route and
+  links), anonymous, and left out of the OpenAPI document. File views find it by name through `LinkGenerator`, so `PathBase`
+  and route groups are honoured.
+* **What is signed.** HMAC-SHA256 over `tarol-file-link-1`, tenant, file id, content type, length, SHA-256 and expiry (Unix
+  seconds), base64url. The link carries the whole `FileRef`, so `IFileStore.Open` checks the stored header against it as for a
+  download and `Tarol.Files` needs no change. Verification compares with every key in fixed time.
+* **Keys** (`FileLinkOptions.Keys`, configuration `Tarol:Files:Links:Keys:0`): at least 32 UTF-8 bytes each; the first signs,
+  every one verifies (a rotation keeps the old key second until its links expired). No key, or a short one, throws
+  `InvalidOperationException` when a link is asked for; downloads without links need no key. Every instance needs the same keys.
+* **Lifetime** 5 minutes by default (`FileLinkOptions.Lifetime`), the design's default; the content answer carries
+  `Cache-Control: private, max-age=<seconds left>`, so a browser keeps the image while the link lives.
+* **Answers.** A malformed, changed or foreign link: 403 `File.LinkInvalid` (no hint which part was wrong). Expired: 410
+  `File.LinkExpired` (the client asks the view again). Deleted file or erased tenant: 404 `File.NotFound`. `If-None-Match`: 304.
+* **Owner question 5** (lifetime, `Sensitive` views) is answered by these defaults until the owner decides otherwise: the
+  lifetime is configurable, and a link is created only through the view, so a `Sensitive` view records the read when the link
+  is created, not when it is fetched (the link request passes the view's `ReadScope` with `Sensitive` to the same load
+  **[verified by reading]**).
+
+## D2. API (public additions, all in `PublicAPI.Unshipped.txt`)
+
+| Type | Members |
+|---|---|
+| `FileLinkOptions` | `Keys`, `Lifetime` (5 minutes), `const MinKeyLength = 32` |
+| `FileLink` | record `(string Url, DateTimeOffset ExpiresAt)`, the answer's shape |
+| `ChangeEndpoints` | `FileLinkPattern`, `FileLinkInvalidCode`, `FileLinkExpiredCode`, `MapFileLinks(app, name)` (for generated code) |
+| `TarolEndpointMetadata` | `FileLink` (the link route's endpoint name on a file view) |
+
+**Behaviour change:** a file view answers JSON instead of the content when the query has `link`. The shared OpenAPI transformer
+(generated into every application) gained the file view's `link` parameter; applications without file views see no difference
+(the `lists`, `openapi` and `topics` snapshots changed only in that code).
+
+## D3. Not in FI-D: the clean-up needs a decision
+
+A replaced photo, a cleared optional file and the files of a stream deleted by retention stay stored: no code deletes a blob
+once a change committed it. Finding what is unreferenced means deciding what counts as a reference, which decides what users
+lose, so it is left to the owner:
+
+1. **Current state only** (recommended): a file is referenced while a current aggregate state holds its `FileRef`; a sweep
+   deletes blobs older than a grace period (e.g. a day) that no state refers to. Simple; history views that show an old photo
+   from an event lose it.
+2. **Any event**: a file is kept while any event of a live stream holds it; only retention (a deleted stream) frees it. Keeps
+   history, frees little.
+3. **Explicit**: the application deletes a file in its change (`IFileStore.Delete`) when it replaces it. No sweep, easy to forget.
+
+Export of files (FI-5) stays out with personal data (the owner, 2026-12-19).
+
+## D4. Suppressions
+
+None.
+
+## D5. Skill evaluation checklist (`tarol-file-endpoints`, additions)
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| show the photo in `<img>` | `GET …/photo?link`, then `src = url`; ask again after `expiresAt` (410) | putting the bearer token in the query; an anonymous file view |
+| configure links | `services.Configure<FileLinkOptions>(configuration.GetSection("Tarol:Files:Links"))`, a key of ≥ 32 bytes, the same on every instance | a key in source code; a different key per instance (403 elsewhere) |
+| rotate the key | the new key first, the old second, remove the old after the lifetime | replacing the key at once (open links break, 403) |
+
+## D6. Verification (SDK 11.0.x, 2026-12-19)
+
+| Command | Result |
+|---|---|
+| `dotnet test --project tests/Changes/Tarol.Changes.AspNetCore.Files.Tests` | 39 passed **[verified]**; new: `FileLinkTests` 11 (content without a principal and 410 after the lifetime, authorization to create, four changed parameters, another tenant, key rotation, deleted file, 304, missing keys) and the OpenAPI link test |
+| `TAROL_ACCEPT_SNAPSHOTS=1` (generator tests) | `files` (the link route and `FileLink` metadata), `lists`, `openapi`, `topics` (the shared transformer's link code), reviewed **[verified]** |
+| `dotnet publish tests/Changes/Tarol.Changes.AspNetCore.Files.AotSmoke -c Release -r linux-x64`, then the binary | 0 IL2xxx/IL3xxx warnings, 9 checks `ok` (new: a link serves the photo without a principal, a forged link 403) **[verified]** |
+| `eng/public-api.py update` | `Tarol.Changes.AspNetCore` +26 lines, generated **[verified]** |
+
+Checks proven by a deliberate break, each failing a test and restored **[verified]**: the content type in the signature
+(`A_changed_link_Should_be_403(t)`), the expiry (`A_link_Should_serve_the_content_without_a_principal_until_it_expires`) and
+verifying with every key (`A_link_signed_with_the_old_key_Should_still_work_during_a_rotation`).

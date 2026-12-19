@@ -127,5 +127,7 @@ Asked for photos in Tarol-Language models (a dedicated `Photo` type, Tarol-Langu
 3. **FI-C** `Tarol.Files.Npgsql` (table, chunks, participant, retention), integration tests. *Built 2026-12-19: tables, chunks and
    the tenant erasure participant; deleting the files of deleted streams moves to FI-D with the clean-up of unreferenced files
    (see the [step note](../migration/files.md#files-step-fi-c-postgresql)).*
-4. **FI-D** signed links, export of files, skill `tarol-files`, AOT smoke app.
+4. **FI-D** signed links, export of files, skill `tarol-files`, AOT smoke app. *Built 2026-12-19: signed links (`?link` on a
+   file view); export waits for personal data, the clean-up of unreferenced files for the owner's choice
+   ([step note](../migration/files.md#files-step-fi-d-signed-links)).*
 5. **FI-E** (if decided) `Tarol.Files.S3`.

@@ -805,8 +805,32 @@ internal static class OpenApiEmitter
                         Content = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiMediaType>
                         {
                             ["*/*"] = new global::Microsoft.OpenApi.OpenApiMediaType { Schema = Text(format: "binary") },
+                            // FI-D: with ?link, a signed link to the content instead (for <img src> and downloads without a token)
+                            ["application/json"] = new global::Microsoft.OpenApi.OpenApiMediaType
+                            {
+                                Schema = new global::Microsoft.OpenApi.OpenApiSchema
+                                {
+                                    Type = global::Microsoft.OpenApi.JsonSchemaType.Object,
+                                    Description = "With ?link: a signed link to the content, valid without a token until expiresAt",
+                                    Required = new global::System.Collections.Generic.HashSet<string> { "url", "expiresAt" },
+                                    Properties = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiSchema>
+                                    {
+                                        ["url"] = Text(),
+                                        ["expiresAt"] = Text(format: "date-time"),
+                                    },
+                                },
+                            },
                         },
                     };
+                    operation.Parameters ??= new global::System.Collections.Generic.List<global::Microsoft.OpenApi.IOpenApiParameter>();
+                    operation.Parameters.Add(new global::Microsoft.OpenApi.OpenApiParameter
+                    {
+                        Name = "link",
+                        In = global::Microsoft.OpenApi.ParameterLocation.Query,
+                        Description = "Present: answer a signed link to the content (application/json) instead of the content",
+                        Schema = new global::Microsoft.OpenApi.OpenApiSchema { Type = global::Microsoft.OpenApi.JsonSchemaType.Boolean },
+                    });
+                    Extension(extensions, "x-tarol-file-link", new global::System.Text.Json.Nodes.JsonObject { ["parameter"] = "link" });
                     operation.Responses["304"] = new global::Microsoft.OpenApi.OpenApiResponse { Description = "Not modified (If-None-Match)" };
                 }
                 else if (operation.Responses.TryGetValue("200", out var ok) && ok is global::Microsoft.OpenApi.OpenApiResponse view)

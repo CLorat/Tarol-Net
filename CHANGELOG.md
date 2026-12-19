@@ -23,10 +23,15 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   PostgreSQL blob store `NpgsqlBlobStore` and `UseNpgsqlBlobStore()`; tables `files` and `file_chunks` (256 KiB `bytea` rows)
   in the event store's schema, created on first use or by `Script()`; one transaction per file; a tenant erasure deletes the
   tenant's files (erasure participant `files`); the skill `tarol-files-npgsql`.
+- Signed file links (step FI-D, [docs/migration/files.md](docs/migration/files.md#files-step-fi-d-signed-links)): `GET <file
+  view>?link` answers `{url, expiresAt}`; the URL serves the content without a principal until it expires (HMAC-SHA256 over
+  tenant, file and expiry, `FileLinkOptions` with rotating keys and a 5-minute lifetime; 403 `File.LinkInvalid`, 410
+  `File.LinkExpired`); `x-tarol-file-link` in the OpenAPI document.
 
 ### Changed
 
 - `Tarol.Changes.AspNetCore` references `Tarol.Files` (FI-B).
+- A file view answers a signed link (JSON) instead of the content when the query has `link` (FI-D).
 - The validation generator no longer warns TVAL008 on a `FileRef` member of an `IValidatable` input (FI-B).
 
 ## [0.1.0]

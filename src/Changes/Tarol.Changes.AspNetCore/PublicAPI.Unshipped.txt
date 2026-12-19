@@ -14,6 +14,20 @@ Tarol.Changes.AspNetCore.FileField.Part.get -> string!
 Tarol.Changes.AspNetCore.FileField.Part.init -> void
 Tarol.Changes.AspNetCore.FileField.Rules.get -> Tarol.Files.FileRules!
 Tarol.Changes.AspNetCore.FileField.Rules.init -> void
+Tarol.Changes.AspNetCore.FileLink
+Tarol.Changes.AspNetCore.FileLink.<Clone>$() -> Tarol.Changes.AspNetCore.FileLink!
+Tarol.Changes.AspNetCore.FileLink.Deconstruct(out string! Url, out System.DateTimeOffset ExpiresAt) -> void
+Tarol.Changes.AspNetCore.FileLink.Equals(Tarol.Changes.AspNetCore.FileLink? other) -> bool
+Tarol.Changes.AspNetCore.FileLink.ExpiresAt.get -> System.DateTimeOffset
+Tarol.Changes.AspNetCore.FileLink.ExpiresAt.init -> void
+Tarol.Changes.AspNetCore.FileLink.FileLink(string! Url, System.DateTimeOffset ExpiresAt) -> void
+Tarol.Changes.AspNetCore.FileLink.Url.get -> string!
+Tarol.Changes.AspNetCore.FileLink.Url.init -> void
+Tarol.Changes.AspNetCore.FileLinkOptions
+Tarol.Changes.AspNetCore.FileLinkOptions.FileLinkOptions() -> void
+Tarol.Changes.AspNetCore.FileLinkOptions.Keys.get -> System.Collections.Generic.IList<string!>!
+Tarol.Changes.AspNetCore.FileLinkOptions.Lifetime.get -> System.TimeSpan
+Tarol.Changes.AspNetCore.FileLinkOptions.Lifetime.set -> void
 Tarol.Changes.AspNetCore.FileUpload
 Tarol.Changes.AspNetCore.FileUpload.Context.get -> Tarol.Kernel.OperationContext!
 Tarol.Changes.AspNetCore.FileUpload.Discard() -> System.Threading.Tasks.ValueTask
@@ -24,11 +38,23 @@ Tarol.Changes.AspNetCore.FileUpload.Settle(Tarol.Results.Result<Tarol.Changes.Ch
 Tarol.Changes.AspNetCore.IFileView<TAggregate, TSelf>
 Tarol.Changes.AspNetCore.IFileView<TAggregate, TSelf>.From(TAggregate! aggregate) -> Tarol.Options.Option<Tarol.Files.FileRef!>
 Tarol.Changes.AspNetCore.IFileView<TAggregate, TSelf>.From(TAggregate! aggregate, Tarol.Changes.AspNetCore.ViewContext context) -> Tarol.Options.Option<Tarol.Files.FileRef!>
+Tarol.Changes.AspNetCore.TarolEndpointMetadata.FileLink.get -> string?
+Tarol.Changes.AspNetCore.TarolEndpointMetadata.FileLink.init -> void
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Files.get -> System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.FileField!>!
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Files.init -> void
+const Tarol.Changes.AspNetCore.ChangeEndpoints.FileLinkExpiredCode = "File.LinkExpired" -> string!
+const Tarol.Changes.AspNetCore.ChangeEndpoints.FileLinkInvalidCode = "File.LinkInvalid" -> string!
+const Tarol.Changes.AspNetCore.ChangeEndpoints.FileLinkPattern = "/tarol/files/{tenant:guid}/{id:guid}" -> string!
+const Tarol.Changes.AspNetCore.FileLinkOptions.MinKeyLength = 32 -> int
 override Tarol.Changes.AspNetCore.FileField.Equals(object? obj) -> bool
 override Tarol.Changes.AspNetCore.FileField.GetHashCode() -> int
 override Tarol.Changes.AspNetCore.FileField.ToString() -> string!
+override Tarol.Changes.AspNetCore.FileLink.Equals(object? obj) -> bool
+override Tarol.Changes.AspNetCore.FileLink.GetHashCode() -> int
+override Tarol.Changes.AspNetCore.FileLink.ToString() -> string!
+static Tarol.Changes.AspNetCore.ChangeEndpoints.MapFileLinks(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! app, string! name) -> void
 static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireFiles(System.IServiceProvider! services, string! entry) -> void
 static Tarol.Changes.AspNetCore.FileField.operator !=(Tarol.Changes.AspNetCore.FileField? left, Tarol.Changes.AspNetCore.FileField? right) -> bool
 static Tarol.Changes.AspNetCore.FileField.operator ==(Tarol.Changes.AspNetCore.FileField? left, Tarol.Changes.AspNetCore.FileField? right) -> bool
+static Tarol.Changes.AspNetCore.FileLink.operator !=(Tarol.Changes.AspNetCore.FileLink? left, Tarol.Changes.AspNetCore.FileLink? right) -> bool
+static Tarol.Changes.AspNetCore.FileLink.operator ==(Tarol.Changes.AspNetCore.FileLink? left, Tarol.Changes.AspNetCore.FileLink? right) -> bool

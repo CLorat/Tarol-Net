@@ -35,12 +35,21 @@ internal sealed class FileApp : IAsyncDisposable
     public InMemoryBlobStore Blobs => App.Services.GetRequiredService<InMemoryBlobStore>();
     public IKeyStore Keys => App.Services.GetRequiredService<IKeyStore>();
 
-    public static async Task<FileApp> Start(bool files = true)
+    public const string LinkKey = "a-test-key-of-at-least-thirty-two-bytes";
+
+    public static async Task<FileApp> Start(bool files = true, TimeProvider? time = null, params string[] linkKeys)
     {
         var master = new ConfiguredKeyEncryptionKey("k1", RandomNumberGenerator.GetBytes(32));
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
+        if (time is not null)
+            builder.Services.AddSingleton(time);
+        builder.Services.Configure<FileLinkOptions>(o =>
+        {
+            foreach (var key in linkKeys.Length == 0 ? [LinkKey] : linkKeys)
+                o.Keys.Add(key);
+        });
         var tarol = builder.Services.AddTarol(BikeJson.Default, codec => codec.Add<Bike>())
             .UseInMemoryStore()
             .AddSecurity(roles =>
@@ -109,7 +118,7 @@ internal sealed class FileApp : IAsyncDisposable
 
     public Task<Answer> Put(string path, Caller caller, params Part[] parts) => Multipart(HttpMethod.Put, path, caller, null, parts);
 
-    public Task<Answer> Get(string path, Caller caller, Action<HttpRequestHeaders>? headers = null) => Send(HttpMethod.Get, path, caller, headers, null);
+    public Task<Answer> Get(string path, Caller? caller, Action<HttpRequestHeaders>? headers = null) => Send(HttpMethod.Get, path, caller, headers, null);
 
     public async Task<Answer> Send(HttpMethod method, string path, Caller? caller, Action<HttpRequestHeaders>? headers, HttpContent? content)
     {
