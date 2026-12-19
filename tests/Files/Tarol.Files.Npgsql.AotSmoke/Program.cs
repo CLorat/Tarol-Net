@@ -53,6 +53,11 @@ else
     var tenant = context.Tenant.GetValueOrThrow().Value;
     Check("a tenant erasure deletes the tenant's files", await blobs.ForgetTenant(tenant, CancellationToken.None) == 1
         && await blobs.Open(tenant, again.Id.Value, CancellationToken.None) is null);
+    await using (var streams = db.CreateCommand(Tarol.Persistence.Npgsql.NpgsqlSchema.Script(schema)))
+        await streams.ExecuteNonQueryAsync();
+    var orphan = (await files.Put(context, new MemoryStream(photo), null, new FileRules { Types = [FileTypes.Jpeg] }, CancellationToken.None)).GetValueOrThrow();
+    Check("the sweep deletes a file no state refers to", await blobs.Sweep(schema, TimeProvider.System.GetUtcNow().AddMinutes(1), 100, [], CancellationToken.None) == 1
+        && await blobs.Open(tenant, orphan.Id.Value, CancellationToken.None) is null);
     await using var drop = db.CreateCommand($"DROP SCHEMA {schema} CASCADE");
     await drop.ExecuteNonQueryAsync();
 }

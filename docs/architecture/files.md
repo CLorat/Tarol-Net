@@ -118,6 +118,10 @@ Asked for photos in Tarol-Language models (a dedicated `Photo` type, Tarol-Langu
 * **Online only.** No offline queue for files (Tarol-Svelte's outbox proposal TS-26 stays separate).
 * Still open: question 1 (entry through the change only), 3 (encrypt every file), 4 (EXIF) and 5 (signed links).
 
+Later the same day the owner accepted the recommendations: **question 5**: links live 5 minutes (configurable), are allowed
+for `Sensitive` views, and the read is recorded when the link is created; **clean-up**: a file lives while a current
+aggregate state refers to it, swept after a grace period (step FI-F, [migration note](../migration/files.md#files-step-fi-f-sweep)).
+
 ## 7. Steps (one PR each)
 
 1. **FI-A** `Tarol.Files`: `FileRef`, `IFileStore`, in-memory store, encryption and sniffing, unit tests (limits, wrong type, erased key).
@@ -131,3 +135,4 @@ Asked for photos in Tarol-Language models (a dedicated `Photo` type, Tarol-Langu
    file view); export waits for personal data, the clean-up of unreferenced files for the owner's choice
    ([step note](../migration/files.md#files-step-fi-d-signed-links)).*
 5. **FI-E** (if decided) `Tarol.Files.S3`.
+6. **FI-F** the sweep of unreferenced files in `Tarol.Files.Npgsql` (`SweepNpgsqlFiles`). *Built 2026-12-19.*

@@ -35,7 +35,8 @@ whose blob the new provider does not hold opens as `None` (no migration support,
 `file_chunks` holds the ciphertext in 256 KiB `bytea` rows. A file is written in one transaction and read one chunk per query,
 so a download holds no connection between chunks. The tables are created on first use and by `TarolStore.Prepare`; with
 `ensureSchema: false` a migration tool runs `NpgsqlBlobStore.Script()`. A tenant erasure deletes the tenant's files. Files of
-deleted streams and files no event refers to any more are not deleted yet (FI-D).
+replaced or cleared files and the files of deleted streams are deleted by the opt-in `SweepNpgsqlFiles()`: every hour,
+files older than a day that no aggregate's stored state refers to (FI-F).
 
 ## Storing and reading
 
@@ -85,5 +86,5 @@ public sealed record BikePhoto : IFileView<Bike, BikePhoto>
 ## Limits
 
 * `Put` holds the content and its ciphertext in memory, up to `MaxBytes` (default 10 MiB) each.
-* No subject per file, no export, no expiry, no clean-up of files no event refers to yet: replaced photos stay stored
-  (an open decision for the owner, [step note](../migration/files.md#d3-not-in-fi-d-the-clean-up-needs-a-decision)).
+* No subject per file, no export, no expiry. Replaced photos stay stored unless the application turns on
+  `SweepNpgsqlFiles()` (current state only, the owner's choice of 2026-12-19; [step note](../migration/files.md#files-step-fi-f-sweep)).
