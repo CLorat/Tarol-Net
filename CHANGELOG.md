@@ -8,6 +8,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ### Added
 
+- `Tarol.Kernel.WorkingCalendar`: due times in working days (working days of the week, holidays, a zone), pure and
+  AOT-safe; `AddWorkingDays(now, 3)` keeps the local time of day. For Tarol-Language's tasks (N-45). See
+  [docs/migration/kernel.md](docs/migration/kernel.md#14-working-days-workingcalendar-2026-12-19).
+- `Tarol.Kernel.IHolidayProvider` and `Holiday`: public holidays by region (ISO 3166, `"DE-BY"`), registered by the host;
+  `HolidayRules` provides them from the host's rules (fixed days, days from Easter, a subdivision keeps its country's).
+  See [docs/migration/kernel.md](docs/migration/kernel.md#15-public-holidays-iholidayprovider-and-holidayrules-2026-12-19).
 - `Tarol.Files` (step FI-A, [docs/migration/files.md](docs/migration/files.md)): `IFileStore`/`FileStore` store, open and delete files
   of the operation's tenant; `FileRef` for events; `FileRules` (`Photos`) and `FileTypes` (JPEG, PNG, WebP, GIF, PDF sniffed by
   their signatures); `FileErrors`; every file encrypted with its own AES-256-GCM key sealed under the tenant's files key (a key
