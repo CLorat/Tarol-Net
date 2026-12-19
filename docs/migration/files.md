@@ -239,3 +239,81 @@ and the files' hashes in the idempotency fingerprint (`A_replayed_idempotency_ke
 clean-up after a refusal (`A_refused_file_after_a_stored_one_Should_delete_the_stored_one`, `An_unknown_or_repeated_part_Should_be_400`),
 the generator's refusal of a `FileRef` that would come from JSON (`TWEB008_a_file_reference_never_comes_from_the_json`), and the
 skill example against the tested domain (`The_skill_records_Should_be_the_tested_ones_verbatim`).
+
+---
+
+# Files: step FI-C (PostgreSQL)
+
+The package `Tarol.Files.Npgsql`: the provider `NpgsqlBlobStore` behind the `IBlobStore` port of FI-A, in the event store's
+database (the owner, 2026-12-19: PostgreSQL, swappable later for another provider without migration support).
+
+## C1. Scope
+
+* `NpgsqlBlobStore : IBlobStore` with `Script()`, `Prepare`, `ForgetTenant` and `ChunkSize`; `UseNpgsqlBlobStore(schema,
+  dataSource, ensureSchema)`; the erasure participant `files`.
+* Not in FI-C: deleting the files of deleted streams or files no event refers to any more (FI-D, it needs the references), a
+  subject per file (FI-3's first case, not in scope), streaming the upload into the database (`FileStore.Put` still buffers the
+  ciphertext, FI-A §4).
+
+## C2. Design decisions
+
+* **Two tables.** `<schema>.files` (tenant, id, content type, length, SHA-256, sealed key, created at, chunk count, stored bytes;
+  primary key `(tenant, id)`) and `<schema>.file_chunks` (tenant, id, index, `bytea`; `ON DELETE CASCADE` from `files`,
+  `STORAGE EXTERNAL` because ciphertext does not compress). Rows of 256 KiB rather than one `bytea` per file: a download reads one
+  row per query, so it holds no connection between chunks and at most one chunk in memory, and no value comes near PostgreSQL's
+  1 GB limit. Large objects (`lo_*`) were not used: they live outside the tenant's rows, need their own clean-up
+  (`vacuumlo`) and are not deleted by `DELETE`.
+* **The provider chunk is independent of the cipher chunk** (64 KiB plus tag): the provider sees opaque bytes, as an S3 store would.
+* **One transaction per file.** The header row goes first (a duplicate id is a unique violation, rethrown as
+  `InvalidOperationException` like `InMemoryBlobStore`), then the chunks, then the chunk count. A failed upload leaves nothing.
+  `Open` only sees completed rows (`chunks IS NOT NULL`, a second guard next to the transaction).
+* **Tenant in every query**, including the chunk reads.
+* **A file deleted while it is read** throws `IOException` at the first missing chunk instead of ending the stream early (the
+  decryption would also fail on a cut-off stream, but the message names the cause).
+* **Schema.** Created on first use (once per store, retried after a failure) and registered as the `StorePreparation` `files`, so
+  `TarolStore.Prepare` creates it for a seed; no hosted service. `ensureSchema: false` leaves it to a migration tool
+  (`Script()`, idempotent). The default schema is the event store's (`NpgsqlAggregateStore.Schema`), else `tarol`, like
+  `UseNpgsqlAudit`.
+* **Erasure.** A tenant erasure deletes the tenant's rows (`ForgetTenant`, participant `files`); a subject erasure does nothing,
+  since files carry no personal data yet.
+* **One provider.** `UseNpgsqlBlobStore` throws when another `IBlobStore` is registered, like `UseInMemoryBlobStore`.
+
+## C3. API (public additions, all in `PublicAPI.Unshipped.txt`)
+
+| Type | Members |
+|---|---|
+| `NpgsqlBlobStore` | ctor `(NpgsqlDataSource, string schema = "tarol", bool ensureSchema = true)`, `Schema`, `Script()`, `Prepare(ct)`, `Put`, `Open`, `Delete`, `ForgetTenant(tenant, ct) → int`, `const ChunkSize = 262144` |
+| `NpgsqlFilesTarolBuilderExtensions` | `UseNpgsqlBlobStore(this TarolBuilder, string? schema = null, Func<IServiceProvider, NpgsqlDataSource>? dataSource = null, bool ensureSchema = true)` |
+
+No behaviour change outside the new package.
+
+## C4. Suppressions
+
+One, in a test: `CA1849` around the synchronous `Stream.CopyTo` in `The_synchronous_Read_Should_return_the_same_bytes`, whose
+subject is the synchronous path.
+
+## C5. Skill evaluation checklist (`tarol-files-npgsql`)
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| store photos in PostgreSQL | `.UseNpgsqlKeyStore().AddFiles().UseNpgsqlBlobStore()` | a `bytea` column of its own; bytes in an event; `UseInMemoryBlobStore()` as well (throws) |
+| a separate schema or database | `UseNpgsqlBlobStore(schema: "files", dataSource: p => …)` | a schema with capitals or quotes (`ArgumentException`) |
+| a migration tool owns the DDL | `ensureSchema: false` and `NpgsqlBlobStore.Script()` | hand-written `CREATE TABLE` statements |
+| erase a tenant | `IDataSubjects.EraseTenant` (the participant `files` deletes the rows) | `DELETE` by hand; expecting a subject erasure to delete files |
+| read a file | `IFileStore.Open` | `SELECT` from `file_chunks` (ciphertext) |
+
+## C6. Verification (SDK 11.0.x, 2026-12-19)
+
+| Command | Result |
+|---|---|
+| `dotnet test --project tests/Files/Tarol.Files.Npgsql.IntegrationTests` (PostgreSQL 17 in Testcontainers, `dockerd` started) | 27 passed **[verified]**: round trip through `FileStore`, six chunk boundaries (0, 1, 256 KiB − 1, 256 KiB, 256 KiB + 1, 512 KiB, written by a stream that returns 1000 bytes per read), the synchronous read, a duplicate id, a failed upload, another tenant, delete with cascade, delete while reading, `ForgetTenant`, a changed chunk (`CryptographicException`), `Script` twice, `ensureSchema: false`, schema names ×3, the registration (README and skill chain, default schemas, one provider either way, the participant, the preparation) |
+| `dotnet build Tarol.slnx` | succeeded, 0 warnings **[verified]** |
+| `dotnet format Tarol.slnx --verify-no-changes` | no changes **[verified]** |
+| `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration" --ignore-exit-code 8` | 2411 passed, 0 failed **[verified]** (FI-C adds integration tests only) |
+| `dotnet pack Tarol.slnx -c Release`, `eng/verify-packages.sh` | passed; `Tarol.Files.Npgsql` ships `README.md`, the XML docs and `skills/tarol-files-npgsql/SKILL.md`, and depends on `Tarol.Files` and `Tarol.Persistence.Npgsql` **[verified]**. No package consumer project, like `Tarol.Audit.Npgsql` |
+| `eng/public-api.py update` | `Tarol.Files.Npgsql` +13 lines, generated **[verified]** |
+| `dotnet publish tests/Files/Tarol.Files.Npgsql.AotSmoke -c Release -r linux-x64`, then the binary with `TAROL_PG` (PostgreSQL 17 in Docker) | 0 IL2xxx/IL3xxx warnings, 5 checks `ok` (the DDL, store, read back over three chunks, delete, tenant erasure) **[verified]** |
+
+Checks proven by a deliberate break, each failing a test and restored **[verified]**: filling each chunk across short reads
+(one `ReadAsync` per chunk failed four boundary cases), the tenant in `Open` (`Another_tenant_Should_neither_open_nor_delete_the_blob`)
+and the missing-chunk error (`A_blob_deleted_while_it_is_read_Should_throw_IOException`).

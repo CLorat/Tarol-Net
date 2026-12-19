@@ -12,7 +12,8 @@ description: >-
 
 1. An event keeps a `FileRef(Id, ContentType, Length, Sha256)`, never the content. Store first (`IFileStore.Put`), then
    raise the event with the returned `FileRef`.
-2. Register a key store, `AddFiles()` and exactly one blob store: `.UseNpgsqlKeyStore().AddFiles().UseInMemoryBlobStore()`.
+2. Register a key store, `AddFiles()` and exactly one blob store: `.UseNpgsqlKeyStore().AddFiles().UseInMemoryBlobStore()`
+   (tests), or `.UseNpgsqlBlobStore()` of Tarol.Files.Npgsql (skill `tarol-files-npgsql`).
    Without a key store resolving `IFileStore` throws `InvalidOperationException` (every file is encrypted); a second blob
    store throws at registration.
 3. Use `IFileStore`, never `IBlobStore`: the blob store holds ciphertext only. `FileStore` checks, hashes and encrypts.

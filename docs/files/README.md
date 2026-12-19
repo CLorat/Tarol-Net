@@ -1,8 +1,8 @@
 # Files
 
 `Tarol.Files` keeps photos and documents next to the event store (design [files.md](../architecture/files.md), step note
-[migration/files.md](../migration/files.md)). This guide covers step FI-A; the endpoints that receive a file in a change and
-serve it from a view (FI-B) and PostgreSQL storage (FI-C) follow.
+[migration/files.md](../migration/files.md)). This guide covers the core (FI-A), the endpoints that receive a file in a change and
+serve it from a view (FI-B) and PostgreSQL storage (FI-C); signed links (FI-D) follow.
 
 ## Concepts
 
@@ -14,7 +14,7 @@ serve it from a view (FI-B) and PostgreSQL storage (FI-C) follow.
   tenant, file and position. The file key is sealed with the tenant's files key from the key store (`IKeyStore`), so a key
   store is required, and erasing the tenant makes all its files unreadable.
 * **Two ports.** `IFileStore` is what application code uses. It writes through `IBlobStore`, the storage provider, which holds
-  only ciphertext and a header. Providers: `InMemoryBlobStore` now, `NpgsqlBlobStore` in FI-C, an S3 store later.
+  only ciphertext and a header. Providers: `InMemoryBlobStore` (tests), `NpgsqlBlobStore` (`Tarol.Files.Npgsql`, PostgreSQL), an S3 store later.
 
 ## Registering
 
@@ -23,11 +23,19 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Bike>())
     .UseNpgsqlStore(connectionString)
     .UseNpgsqlKeyStore()
     .AddFiles()
-    .UseInMemoryBlobStore();
+    .UseNpgsqlBlobStore();         // Tarol.Files.Npgsql; UseInMemoryBlobStore() in tests
 ```
 
 One blob store per application. **Swapping** the provider means registering another one; nothing is copied, and a `FileRef`
 whose blob the new provider does not hold opens as `None` (no migration support, the owner, 2026-12-19).
+
+## In PostgreSQL (step FI-C)
+
+`UseNpgsqlBlobStore()` keeps files in the event store's database and schema: `files` holds one header row per file, and
+`file_chunks` holds the ciphertext in 256 KiB `bytea` rows. A file is written in one transaction and read one chunk per query,
+so a download holds no connection between chunks. The tables are created on first use and by `TarolStore.Prepare`; with
+`ensureSchema: false` a migration tool runs `NpgsqlBlobStore.Script()`. A tenant erasure deletes the tenant's files. Files of
+deleted streams and files no event refers to any more are not deleted yet (FI-D).
 
 ## Storing and reading
 

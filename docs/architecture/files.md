@@ -124,6 +124,8 @@ Asked for photos in Tarol-Language models (a dedicated `Photo` type, Tarol-Langu
 2. **FI-B** AspNetCore generator: `[File]` members (multipart and raw body), `IFileView`, OpenAPI; endpoint tests (413, 415, 201/204,
    download headers, 304 by hash). *Built 2026-12-19 without the raw body; refused files are 400 at the member, not 413/415
    (the owner); see the [step note](../migration/files.md#files-step-fi-b-endpoints).*
-3. **FI-C** `Tarol.Files.Npgsql` (table, chunks, participant, retention), integration tests.
+3. **FI-C** `Tarol.Files.Npgsql` (table, chunks, participant, retention), integration tests. *Built 2026-12-19: tables, chunks and
+   the tenant erasure participant; deleting the files of deleted streams moves to FI-D with the clean-up of unreferenced files
+   (see the [step note](../migration/files.md#files-step-fi-c-postgresql)).*
 4. **FI-D** signed links, export of files, skill `tarol-files`, AOT smoke app.
 5. **FI-E** (if decided) `Tarol.Files.S3`.

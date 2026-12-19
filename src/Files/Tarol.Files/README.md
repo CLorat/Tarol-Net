@@ -5,8 +5,8 @@ Files for [Tarol](https://github.com/CLorat/Tarol-Net): photos and documents nex
 written through a swappable storage provider. Native-AOT ready.
 
 This is step FI-A of [files.md](https://github.com/CLorat/Tarol-Net/blob/main/docs/architecture/files.md): the core and an
-in-memory provider. Endpoints that take a file in a change and serve it from a view (FI-B), PostgreSQL storage
-(`Tarol.Files.Npgsql`, FI-C) and signed links (FI-D) follow.
+in-memory provider. Endpoints that take a file in a change and serve it from a view are in `Tarol.Changes.AspNetCore` (FI-B),
+PostgreSQL storage in `Tarol.Files.Npgsql` (FI-C); signed links (FI-D) follow.
 
 ## Install
 

@@ -1,0 +1,45 @@
+---
+name: tarol-files-npgsql
+description: >-
+  Use when Tarol files (Tarol.Files) are stored in PostgreSQL. Covers UseNpgsqlBlobStore, NpgsqlBlobStore, its tables, Script
+  for migration tools, ForgetTenant and the erasure participant. Do not create the file tables by hand, read them with SQL or
+  put file bytes into events or your own bytea columns.
+---
+# Tarol files in PostgreSQL
+
+## Rules
+* Register after a key store and `AddFiles()`, and register exactly one blob store:
+  `builder.UseNpgsqlStore(connectionString).UseNpgsqlKeyStore().AddFiles().UseNpgsqlBlobStore();`
+* The schema defaults to the event store's (`tarol` without one); the data source to the registered `NpgsqlDataSource`.
+  Both can be passed: `UseNpgsqlBlobStore(schema: "files", dataSource: p => …)`.
+* Tables: `<schema>.files` (one row per file: tenant, id, type, length, SHA-256, sealed key, chunk count) and
+  `<schema>.file_chunks` (the ciphertext in 256 KiB `bytea` rows). They hold only ciphertext: read files through `IFileStore`.
+* The tables are created on first use and by `TarolStore.Prepare`. With `ensureSchema: false` a migration tool runs
+  `new NpgsqlBlobStore(dataSource, schema, ensureSchema: false).Script()` (idempotent).
+* A tenant erasure (`IDataSubjects.EraseTenant`) runs the participant `files`, which deletes the tenant's rows
+  (`NpgsqlBlobStore.ForgetTenant`). Files of a deleted stream are not deleted yet (FI-D).
+* Swapping providers copies nothing: a `FileRef` whose blob the new provider lacks opens as `None`.
+
+## Example
+```csharp
+builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Bike>())
+    .UseNpgsqlStore(connectionString)
+    .UseNpgsqlKeyStore()
+    .AddFiles()
+    .UseNpgsqlBlobStore();
+
+// application code is the same for every provider
+Result<FileRef> put = await files.Put(context, upload, "image/jpeg", FileRules.Photos, ct);
+```
+
+## Common mistakes
+| Mistake | What happens |
+|---|---|
+| `UseInMemoryBlobStore()` and `UseNpgsqlBlobStore()` together | `InvalidOperationException`: register one provider |
+| no key store | resolving `IFileStore` throws, naming `UseNpgsqlKeyStore()` |
+| a schema with capitals or quotes | `ArgumentException`: a lowercase identifier |
+| `ensureSchema: false` without running `Script()` | `PostgresException` 42P01 (relation does not exist) on the first file |
+| deleting rows of `file_chunks` by hand | the download throws (`IOException` for a missing chunk, `CryptographicException` for a changed one) |
+
+## AOT
+No reflection; parameters are typed (`NpgsqlParameter<T>`), so a slim data source (`NpgsqlSlimDataSourceBuilder`) is enough.

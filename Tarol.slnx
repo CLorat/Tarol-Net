@@ -29,6 +29,7 @@
   </Folder>
   <Folder Name="/src/Files/">
     <Project Path="src/Files/Tarol.Files/Tarol.Files.csproj" />
+    <Project Path="src/Files/Tarol.Files.Npgsql/Tarol.Files.Npgsql.csproj" />
   </Folder>
   <Folder Name="/src/Jobs/">
     <Project Path="src/Jobs/Tarol.Jobs/Tarol.Jobs.csproj" />
@@ -130,6 +131,8 @@
   </Folder>
   <Folder Name="/tests/Files/">
     <Project Path="tests/Files/Tarol.Files.AotSmoke/Tarol.Files.AotSmoke.csproj" />
+    <Project Path="tests/Files/Tarol.Files.Npgsql.AotSmoke/Tarol.Files.Npgsql.AotSmoke.csproj" />
+    <Project Path="tests/Files/Tarol.Files.Npgsql.IntegrationTests/Tarol.Files.Npgsql.IntegrationTests.csproj" />
     <Project Path="tests/Files/Tarol.Files.Tests/Tarol.Files.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Jobs/">

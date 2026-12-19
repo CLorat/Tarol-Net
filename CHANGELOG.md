@@ -19,6 +19,10 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   `ETag` = its SHA-256, `nosniff` and `Content-Security-Policy: sandbox`. `FileErrors.NotFound` (`File.NotFound`),
   `TarolEndpointMetadata.Files`, `x-tarol-kind: file` and `x-tarol-files` in the OpenAPI document, the skill
   `tarol-file-endpoints`, diagnostic **TWEB008** (a file member that cannot be bound, e.g. a `FileRef` that would come from JSON).
+- `Tarol.Files.Npgsql` (step FI-C, [docs/migration/files.md](docs/migration/files.md#files-step-fi-c-postgresql)): the
+  PostgreSQL blob store `NpgsqlBlobStore` and `UseNpgsqlBlobStore()`; tables `files` and `file_chunks` (256 KiB `bytea` rows)
+  in the event store's schema, created on first use or by `Script()`; one transaction per file; a tenant erasure deletes the
+  tenant's files (erasure participant `files`); the skill `tarol-files-npgsql`.
 
 ### Changed
 
