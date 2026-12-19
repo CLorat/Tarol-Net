@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Tarol.Persistence;
 using Tarol.Persistence.Npgsql;
@@ -33,6 +35,32 @@ public static class NpgsqlFilesTarolBuilderExtensions
         if (ensureSchema)
             builder.Services.AddSingleton(new StorePreparation("files", static (provider, cancellationToken)
                 => provider.GetRequiredService<NpgsqlBlobStore>().Prepare(cancellationToken)));
+        return builder;
+    }
+
+    /// <summary>
+    /// Deletes files no current state refers to any more (files.md D3, option 1): a replaced photo, a cleared file, the files of
+    /// a stream retention deleted. Every <see cref="NpgsqlFileSweepOptions.Interval"/> a hosted service deletes the files older
+    /// than <see cref="NpgsqlFileSweepOptions.Grace"/> that no row of the event store's <c>streams</c> holds in its stored state.
+    /// A file only an event refers to (a history view) is deleted too. Needs <c>UseNpgsqlStore</c> in the same database and
+    /// <see cref="UseNpgsqlBlobStore"/>.
+    /// </summary>
+    /// <example><code>builder.UseNpgsqlStore(…).UseNpgsqlKeyStore().AddFiles().UseNpgsqlBlobStore().SweepNpgsqlFiles();</code></example>
+    /// <param name="builder">The builder.</param>
+    /// <param name="configure">Grace, interval, batch, stream types without files.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="InvalidOperationException">The options are out of range; or, when the host starts, no <see cref="NpgsqlBlobStore"/> or no event store is registered.</exception>
+    public static TarolBuilder SweepNpgsqlFiles(this TarolBuilder builder, Action<NpgsqlFileSweepOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var options = new NpgsqlFileSweepOptions();
+        configure?.Invoke(options);
+        if (options.Grace < TimeSpan.Zero || options.Interval <= TimeSpan.Zero || options.Batch < 1)
+            throw new InvalidOperationException("NpgsqlFileSweepOptions: Grace must not be negative, Interval must be positive and Batch at least 1.");
+        builder.Services.AddSingleton<IHostedService>(provider => new NpgsqlFileSweeper(
+            provider.GetService<NpgsqlBlobStore>() ?? throw new InvalidOperationException("SweepNpgsqlFiles needs UseNpgsqlBlobStore()."),
+            provider.GetService<NpgsqlAggregateStore>()?.Schema ?? throw new InvalidOperationException("SweepNpgsqlFiles needs the event store in the same database: UseNpgsqlStore(…)."),
+            options, provider.GetRequiredService<TimeProvider>(), provider.GetService<ILogger<NpgsqlFileSweeper>>()));
         return builder;
     }
 

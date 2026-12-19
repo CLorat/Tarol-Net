@@ -345,7 +345,7 @@ which the Tarol-Svelte photo field needs. Built in `Tarol.Changes.AspNetCore` an
   `Cache-Control: private, max-age=<seconds left>`, so a browser keeps the image while the link lives.
 * **Answers.** A malformed, changed or foreign link: 403 `File.LinkInvalid` (no hint which part was wrong). Expired: 410
   `File.LinkExpired` (the client asks the view again). Deleted file or erased tenant: 404 `File.NotFound`. `If-None-Match`: 304.
-* **Owner question 5** (lifetime, `Sensitive` views) is answered by these defaults until the owner decides otherwise: the
+* **Owner question 5** (lifetime, `Sensitive` views) is answered by these defaults, which the owner accepted on 2026-12-19: the
   lifetime is configurable, and a link is created only through the view, so a `Sensitive` view records the read when the link
   is created, not when it is fetched (the link request passes the view's `ReadScope` with `Sensitive` to the same load
   **[verified by reading]**).
@@ -363,7 +363,7 @@ which the Tarol-Svelte photo field needs. Built in `Tarol.Changes.AspNetCore` an
 (generated into every application) gained the file view's `link` parameter; applications without file views see no difference
 (the `lists`, `openapi` and `topics` snapshots changed only in that code).
 
-## D3. Not in FI-D: the clean-up needs a decision
+## D3. Not in FI-D: the clean-up needs a decision (decided: option 1, see FI-F)
 
 A replaced photo, a cleared optional file and the files of a stream deleted by retention stay stored: no code deletes a blob
 once a change committed it. Finding what is unreferenced means deciding what counts as a reference, which decides what users
@@ -402,3 +402,69 @@ None.
 Checks proven by a deliberate break, each failing a test and restored **[verified]**: the content type in the signature
 (`A_changed_link_Should_be_403(t)`), the expiry (`A_link_Should_serve_the_content_without_a_principal_until_it_expires`) and
 verifying with every key (`A_link_signed_with_the_old_key_Should_still_work_during_a_rotation`).
+
+---
+
+# Files: step FI-F (sweep)
+
+The owner's choice of 2026-12-19 for D3: **option 1, current state only**. A file lives while a current aggregate state
+refers to it; a sweep deletes the others after a grace period. Built in `Tarol.Files.Npgsql`, opt-in.
+
+## F1. Design decisions
+
+* **Opt-in**: `.SweepNpgsqlFiles(o => …)` registers a hosted service. Without it nothing is deleted. It deletes data, and an
+  application that keeps a `FileRef` only in events or a projection (a history view) would lose those files.
+* **References** are read from the event store's `streams.state` in the same database, in one statement: every JSON object with
+  an `id` and a `sha256` member (any letter case of these names: PascalCase, camelCase or snake_case options), at any depth
+  (`jsonb_path_query` with `$.**`), so a `FileRef` in a list or a nested record counts. A stream deleted by retention has no
+  row, so its files become unreferenced.
+* **When the sweep can't see a tenant's references, it deletes none of that tenant's files.** Two cases block a tenant:
+  * a stream without a stored state (`[LoadByReplay]`) whose type is not listed in `StreamTypesWithoutFiles`;
+  * a state that is not a JSON object.
+
+  `SweepBlockers` lists them, and the service logs each pair once per process, at warning level.
+* **Grace** 1 day by default. It covers uploads whose change hasn't committed yet and links to a photo that was just replaced.
+* **Interval and batch:** every hour by default; the first run is one interval after the start. Up to 1000 files per statement,
+  repeated until fewer are deleted. A failed run is logged, and the next interval tries again.
+* **Instances:** several instances may sweep at the same time, because the `DELETE` is idempotent.
+* **Not seen:** a `FileRef` member marked `[PersonalData]` is sealed in the state, so the sweep cannot see it. Personal data in
+  files is out of scope (the owner); this is listed as a limit.
+* **In-memory provider:** no sweep. It is for tests.
+* **Cost:** each run reads every stored state once. That is fine for an hourly job on moderate stores; a reference table
+  written with the commit would be the next step if it is not.
+
+## F2. API (public additions, all in `PublicAPI.Unshipped.txt`)
+
+| Type | Members |
+|---|---|
+| `NpgsqlFileSweepOptions` | `Grace` (1 day), `Interval` (1 hour), `Batch` (1000), `StreamTypesWithoutFiles` |
+| `NpgsqlBlobStore` | `Sweep(storeSchema, olderThan, batch, withoutFiles, ct) → int`, `SweepBlockers(storeSchema, withoutFiles, ct)` |
+| `NpgsqlFilesTarolBuilderExtensions` | `SweepNpgsqlFiles(this TarolBuilder, Action<NpgsqlFileSweepOptions>? configure = null)` |
+
+No behaviour change without `SweepNpgsqlFiles()`.
+
+## F3. Suppressions
+
+* `CA1031` around the sweep service's catch-all: a failed run must not stop the host.
+* `CA1822` on an empty `On` handler of a test aggregate.
+
+## F4. Skill evaluation checklist (`tarol-files-npgsql`, additions)
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| delete replaced photos | `.SweepNpgsqlFiles()` after `UseNpgsqlBlobStore()`, the `FileRef` kept in the aggregate's state | deleting rows by hand; a `FileRef` only in events (deleted after a day) |
+| a `[LoadByReplay]` ledger blocks the sweep (warning) | `o.StreamTypesWithoutFiles.Add("<stream type>")` when it never holds a file | lowering `Grace` to zero |
+
+## F5. Verification (SDK 11.0.x, 2026-12-19)
+
+| Command | Result |
+|---|---|
+| `dotnet test --project tests/Files/Tarol.Files.Npgsql.IntegrationTests` (PostgreSQL 17, Testcontainers) | 34 passed **[verified]**. The 7 new ones: replaced, cleared and never-committed files go only after the grace, while current, listed and nested ones stay; another tenant; a `[LoadByReplay]` stream blocks until declared; a non-object state blocks; the real state's JSON shape; batches repeat; registration |
+| `dotnet publish tests/Files/Tarol.Files.Npgsql.AotSmoke`, then the binary with `TAROL_PG` | 0 IL warnings, 6 checks `ok` (new: the sweep) **[verified]** |
+| `eng/public-api.py update` | `Tarol.Files.Npgsql` +12 lines, generated **[verified]** |
+
+Checks proven by a deliberate break, each failing a test and restored **[verified]**:
+* the blockers (two tests);
+* the grace (`The_sweep_Should_delete_replaced_cleared_and_never_committed_files_past_the_grace_only`);
+* the recursive path. With `$.*`, PostgreSQL's lax mode still unwrapped the top-level list, so the break went unnoticed until
+  a `FileRef` nested in a record was added to that test.

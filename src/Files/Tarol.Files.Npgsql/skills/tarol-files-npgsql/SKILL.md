@@ -2,7 +2,7 @@
 name: tarol-files-npgsql
 description: >-
   Use when Tarol files (Tarol.Files) are stored in PostgreSQL. Covers UseNpgsqlBlobStore, NpgsqlBlobStore, its tables, Script
-  for migration tools, ForgetTenant and the erasure participant. Do not create the file tables by hand, read them with SQL or
+  for migration tools, ForgetTenant, the erasure participant and SweepNpgsqlFiles (deleting unreferenced files). Do not create the file tables by hand, read them with SQL or
   put file bytes into events or your own bytea columns.
 ---
 # Tarol files in PostgreSQL
@@ -17,7 +17,11 @@ description: >-
 * The tables are created on first use and by `TarolStore.Prepare`. With `ensureSchema: false` a migration tool runs
   `new NpgsqlBlobStore(dataSource, schema, ensureSchema: false).Script()` (idempotent).
 * A tenant erasure (`IDataSubjects.EraseTenant`) runs the participant `files`, which deletes the tenant's rows
-  (`NpgsqlBlobStore.ForgetTenant`). Files of a deleted stream are not deleted yet (FI-D).
+  (`NpgsqlBlobStore.ForgetTenant`).
+* Replaced, cleared and deleted streams' files are removed only with `.SweepNpgsqlFiles()`: every hour it deletes files older
+  than a day (`Grace`) that no stored state (`streams.state`) refers to. A file only an event or a projection refers to is
+  deleted too, so keep the `FileRef` that a view serves in the aggregate's state. A tenant with a `[LoadByReplay]` stream keeps
+  all its files unless that stream type is listed in `StreamTypesWithoutFiles` (the sweep logs a warning naming it).
 * Swapping providers copies nothing: a `FileRef` whose blob the new provider lacks opens as `None`.
 
 ## Example
@@ -39,6 +43,8 @@ Result<FileRef> put = await files.Put(context, upload, "image/jpeg", FileRules.P
 | no key store | resolving `IFileStore` throws, naming `UseNpgsqlKeyStore()` |
 | a schema with capitals or quotes | `ArgumentException`: a lowercase identifier |
 | `ensureSchema: false` without running `Script()` | `PostgresException` 42P01 (relation does not exist) on the first file |
+| `SweepNpgsqlFiles()` while a `FileRef` lives only in events or a projection | the file is deleted after the grace; the view answers 404 |
+| `SweepNpgsqlFiles()` without `UseNpgsqlStore` | `InvalidOperationException` when the host starts |
 | deleting rows of `file_chunks` by hand | the download throws (`IOException` for a missing chunk, `CryptographicException` for a changed one) |
 
 ## AOT

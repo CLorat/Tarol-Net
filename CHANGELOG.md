@@ -72,8 +72,8 @@ Tarol-Svelte's Entra preset (upgrade: additive, a new package).
 check, Tarol-Language #47) ships in lockstep.
 `0.1.0-preview.33` is maintenance: `RabbitMQ.Client` 7.3.1, Roslyn held at the SDK's compiler, CodeQL off pull requests
 and on every release (upgrade: none; no public API, behaviour or schema change).
-`0.1.0-preview.34` adds files (`Tarol.Files`, `Tarol.Files.Npgsql`, file members of a change, file views and signed
-links; TWEB008) and working days and public holidays in `Tarol.Kernel` for Tarol-Language's tasks (upgrade: additive; two new
+`0.1.0-preview.34` adds files (`Tarol.Files`, `Tarol.Files.Npgsql`, file members of a change, file views, signed
+links and the sweep of unreferenced files; TWEB008) and working days and public holidays in `Tarol.Kernel` for Tarol-Language's tasks (upgrade: additive; two new
 packages, `Tarol.Changes.AspNetCore` now depends on `Tarol.Files`, a file view answers JSON when the query has `link`, and
 `Tarol.Files.Npgsql` creates its tables on first use).
 
@@ -106,6 +106,10 @@ packages, `Tarol.Changes.AspNetCore` now depends on `Tarol.Files`, a file view a
   view>?link` answers `{url, expiresAt}`; the URL serves the content without a principal until it expires (HMAC-SHA256 over
   tenant, file and expiry, `FileLinkOptions` with rotating keys and a 5-minute lifetime; 403 `File.LinkInvalid`, 410
   `File.LinkExpired`); `x-tarol-file-link` in the OpenAPI document.
+- The sweep of unreferenced files (step FI-F, [docs/migration/files.md](docs/migration/files.md#files-step-fi-f-sweep)):
+  `SweepNpgsqlFiles()` deletes, every hour, files older than a day that no aggregate's stored state refers to (a replaced or
+  cleared photo, the files of a deleted stream); a tenant with a stream it cannot read keeps its files;
+  `NpgsqlBlobStore.Sweep` and `SweepBlockers`.
 
 #### Changed
 
