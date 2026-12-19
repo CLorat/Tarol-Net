@@ -45,6 +45,22 @@ public abstract class SearchContract
 
     protected static async Task<SearchPage> Ok(SearchTest test, string text, Option<Id<ITenant>> tenant = default) => await Ok(test, new SearchQuery(text), tenant);
 
+    /// <summary>The single hit of a snippet search in tenant A, with a snippet. When it has none, the failure says what the index
+    /// answered and what the same search answers again at once: a hit without a snippet that has one on the second search points
+    /// at timing, one without both times at the engine's answer (Typesense: its typo fallback returns hits without snippets).</summary>
+    protected static async Task<SearchHit> SnippetHit(SearchTest test, SearchQuery query)
+    {
+        var first = await Ok(test, query, A);
+        if (first.Items.Count == 1 && first.Items[0].Snippet is not null)
+            return first.Items[0];
+        var again = await Ok(test, query, A);
+        throw new ShouldAssertException($"'{query.Text}' should find one hit with a snippet.\nfirst:  {Describe(first)}\nagain:  {Describe(again)}");
+    }
+
+    private static string Describe(SearchPage page)
+        => $"{page.Items.Count} hit(s), version {page.Version} at {page.Position}: " + string.Join("; ", page.Items.Select(static h =>
+            $"{h.Type} '{h.Title}' score {h.Score.ToString(System.Globalization.CultureInfo.InvariantCulture)}, snippet {(h.Snippet is null ? "null" : "'" + h.Snippet + "'")}, {h.Highlights.Count} highlight(s)"));
+
     [Fact]
     public async Task Tenant_first_a_tenant_never_sees_another_tenants_documents()
     {
@@ -166,7 +182,7 @@ public abstract class SearchContract
         test.Given(Artwork.Create("Mountain lake", "watercolour of a lake below glaciers"), A);
         await Index(test);
 
-        var hit = (await Ok(test, new SearchQuery("glaciers") { Snippets = true }, A)).Items.ShouldHaveSingleItem();
+        var hit = await SnippetHit(test, new SearchQuery("glaciers") { Snippets = true });
         hit.Snippet.ShouldNotBeNull();
         hit.Snippet!.ShouldContain("glacier", Case.Insensitive);
         hit.Highlights.ShouldNotBeEmpty();
@@ -180,7 +196,7 @@ public abstract class SearchContract
         test.Given(Artwork.Create("<script>alert(1)</script> Glacier", "a lake <b>below</b> <script>alert(2)</script> glaciers and <img src=x onerror=alert(3)>"), A);
         await Index(test);
 
-        var hit = (await Ok(test, new SearchQuery("glaciers") { Snippets = true }, A)).Items.ShouldHaveSingleItem();
+        var hit = await SnippetHit(test, new SearchQuery("glaciers") { Snippets = true });
         hit.Title.ShouldBe("<script>alert(1)</script> Glacier");
         var snippet = hit.Snippet.ShouldNotBeNull();
         snippet.ShouldNotContain(SearchSnippets.Open);
