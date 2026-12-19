@@ -6,6 +6,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+- `Tarol.Files` (step FI-A, [docs/migration/files.md](docs/migration/files.md)): `IFileStore`/`FileStore` store, open and delete files
+  of the operation's tenant; `FileRef` for events; `FileRules` (`Photos`) and `FileTypes` (JPEG, PNG, WebP, GIF, PDF sniffed by
+  their signatures); `FileErrors`; every file encrypted with its own AES-256-GCM key sealed under the tenant's files key (a key
+  store is required); the provider port `IBlobStore` with `InMemoryBlobStore`; `AddFiles()` and `UseInMemoryBlobStore()`.
+
 ## [0.1.0]
 
 The first release of Tarol-Net: 29 packages (28 and the meta-package `Tarol`), the public API baseline

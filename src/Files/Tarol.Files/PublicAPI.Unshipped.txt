@@ -1,0 +1,118 @@
+#nullable enable
+Tarol.Files.BlobInfo
+Tarol.Files.BlobInfo.<Clone>$() -> Tarol.Files.BlobInfo!
+Tarol.Files.BlobInfo.BlobInfo(System.Guid Tenant, System.Guid Id, string! ContentType, long Length, string! Sha256, string! SealedKey, System.DateTimeOffset CreatedAt) -> void
+Tarol.Files.BlobInfo.ContentType.get -> string!
+Tarol.Files.BlobInfo.ContentType.init -> void
+Tarol.Files.BlobInfo.CreatedAt.get -> System.DateTimeOffset
+Tarol.Files.BlobInfo.CreatedAt.init -> void
+Tarol.Files.BlobInfo.Deconstruct(out System.Guid Tenant, out System.Guid Id, out string! ContentType, out long Length, out string! Sha256, out string! SealedKey, out System.DateTimeOffset CreatedAt) -> void
+Tarol.Files.BlobInfo.Equals(Tarol.Files.BlobInfo? other) -> bool
+Tarol.Files.BlobInfo.Id.get -> System.Guid
+Tarol.Files.BlobInfo.Id.init -> void
+Tarol.Files.BlobInfo.Length.get -> long
+Tarol.Files.BlobInfo.Length.init -> void
+Tarol.Files.BlobInfo.SealedKey.get -> string!
+Tarol.Files.BlobInfo.SealedKey.init -> void
+Tarol.Files.BlobInfo.Sha256.get -> string!
+Tarol.Files.BlobInfo.Sha256.init -> void
+Tarol.Files.BlobInfo.Tenant.get -> System.Guid
+Tarol.Files.BlobInfo.Tenant.init -> void
+Tarol.Files.FileErrors
+Tarol.Files.FileRef
+Tarol.Files.FileRef.<Clone>$() -> Tarol.Files.FileRef!
+Tarol.Files.FileRef.ContentType.get -> string!
+Tarol.Files.FileRef.ContentType.init -> void
+Tarol.Files.FileRef.Deconstruct(out Tarol.StronglyTypedId.Id<Tarol.Files.IFile!> Id, out string! ContentType, out long Length, out string! Sha256) -> void
+Tarol.Files.FileRef.Equals(Tarol.Files.FileRef? other) -> bool
+Tarol.Files.FileRef.FileRef(Tarol.StronglyTypedId.Id<Tarol.Files.IFile!> Id, string! ContentType, long Length, string! Sha256) -> void
+Tarol.Files.FileRef.Id.get -> Tarol.StronglyTypedId.Id<Tarol.Files.IFile!>
+Tarol.Files.FileRef.Id.init -> void
+Tarol.Files.FileRef.Length.get -> long
+Tarol.Files.FileRef.Length.init -> void
+Tarol.Files.FileRef.Sha256.get -> string!
+Tarol.Files.FileRef.Sha256.init -> void
+Tarol.Files.FileRules
+Tarol.Files.FileRules.<Clone>$() -> Tarol.Files.FileRules!
+Tarol.Files.FileRules.Equals(Tarol.Files.FileRules? other) -> bool
+Tarol.Files.FileRules.FileRules() -> void
+Tarol.Files.FileRules.MaxBytes.get -> long
+Tarol.Files.FileRules.MaxBytes.init -> void
+Tarol.Files.FileRules.Types.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Tarol.Files.FileRules.Types.init -> void
+Tarol.Files.FileStore
+Tarol.Files.FileStore.Delete(Tarol.Kernel.OperationContext! context, Tarol.StronglyTypedId.Id<Tarol.Files.IFile!> id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Files.FileStore.FileStore(Tarol.Files.IBlobStore! blobs, Tarol.Persistence.IKeyStore! keys, System.TimeProvider! time) -> void
+Tarol.Files.FileStore.Open(Tarol.Kernel.OperationContext! context, Tarol.Files.FileRef! file, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<System.IO.Stream!>>
+Tarol.Files.FileStore.Put(Tarol.Kernel.OperationContext! context, System.IO.Stream! content, string? declaredType, Tarol.Files.FileRules! rules, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Files.FileRef!>>
+Tarol.Files.FileTypes
+Tarol.Files.FilesTarolBuilderExtensions
+Tarol.Files.IBlobStore
+Tarol.Files.IBlobStore.Delete(System.Guid tenant, System.Guid id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Files.IBlobStore.Open(System.Guid tenant, System.Guid id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Files.StoredBlob?>
+Tarol.Files.IBlobStore.Put(Tarol.Files.BlobInfo! info, System.IO.Stream! ciphertext, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Files.IFile
+Tarol.Files.IFileStore
+Tarol.Files.IFileStore.Delete(Tarol.Kernel.OperationContext! context, Tarol.StronglyTypedId.Id<Tarol.Files.IFile!> id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Files.IFileStore.Open(Tarol.Kernel.OperationContext! context, Tarol.Files.FileRef! file, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<System.IO.Stream!>>
+Tarol.Files.IFileStore.Put(Tarol.Kernel.OperationContext! context, System.IO.Stream! content, string? declaredType, Tarol.Files.FileRules! rules, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Files.FileRef!>>
+Tarol.Files.InMemoryBlobStore
+Tarol.Files.InMemoryBlobStore.Count.get -> int
+Tarol.Files.InMemoryBlobStore.Delete(System.Guid tenant, System.Guid id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Files.InMemoryBlobStore.InMemoryBlobStore() -> void
+Tarol.Files.InMemoryBlobStore.Open(System.Guid tenant, System.Guid id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Files.StoredBlob?>
+Tarol.Files.InMemoryBlobStore.Put(Tarol.Files.BlobInfo! info, System.IO.Stream! ciphertext, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Files.StoredBlob
+Tarol.Files.StoredBlob.<Clone>$() -> Tarol.Files.StoredBlob!
+Tarol.Files.StoredBlob.Ciphertext.get -> System.IO.Stream!
+Tarol.Files.StoredBlob.Ciphertext.init -> void
+Tarol.Files.StoredBlob.Deconstruct(out Tarol.Files.BlobInfo! Info, out System.IO.Stream! Ciphertext) -> void
+Tarol.Files.StoredBlob.Equals(Tarol.Files.StoredBlob? other) -> bool
+Tarol.Files.StoredBlob.Info.get -> Tarol.Files.BlobInfo!
+Tarol.Files.StoredBlob.Info.init -> void
+Tarol.Files.StoredBlob.StoredBlob(Tarol.Files.BlobInfo! Info, System.IO.Stream! Ciphertext) -> void
+const Tarol.Files.FileErrors.EmptyCode = "File.Empty" -> string!
+const Tarol.Files.FileErrors.TenantErasedCode = "File.TenantErased" -> string!
+const Tarol.Files.FileErrors.TooLargeCode = "File.TooLarge" -> string!
+const Tarol.Files.FileErrors.TypeMismatchCode = "File.TypeMismatch" -> string!
+const Tarol.Files.FileErrors.TypeNotAllowedCode = "File.TypeNotAllowed" -> string!
+const Tarol.Files.FileRules.DefaultMaxBytes = 10485760 -> long
+const Tarol.Files.FileTypes.Gif = "image/gif" -> string!
+const Tarol.Files.FileTypes.Jpeg = "image/jpeg" -> string!
+const Tarol.Files.FileTypes.Pdf = "application/pdf" -> string!
+const Tarol.Files.FileTypes.Png = "image/png" -> string!
+const Tarol.Files.FileTypes.SniffLength = 12 -> int
+const Tarol.Files.FileTypes.WebP = "image/webp" -> string!
+override Tarol.Files.BlobInfo.Equals(object? obj) -> bool
+override Tarol.Files.BlobInfo.GetHashCode() -> int
+override Tarol.Files.BlobInfo.ToString() -> string!
+override Tarol.Files.FileRef.Equals(object? obj) -> bool
+override Tarol.Files.FileRef.GetHashCode() -> int
+override Tarol.Files.FileRef.ToString() -> string!
+override Tarol.Files.FileRules.Equals(object? obj) -> bool
+override Tarol.Files.FileRules.GetHashCode() -> int
+override Tarol.Files.FileRules.ToString() -> string!
+override Tarol.Files.StoredBlob.Equals(object? obj) -> bool
+override Tarol.Files.StoredBlob.GetHashCode() -> int
+override Tarol.Files.StoredBlob.ToString() -> string!
+static Tarol.Files.BlobInfo.operator !=(Tarol.Files.BlobInfo? left, Tarol.Files.BlobInfo? right) -> bool
+static Tarol.Files.BlobInfo.operator ==(Tarol.Files.BlobInfo? left, Tarol.Files.BlobInfo? right) -> bool
+static Tarol.Files.FileErrors.Empty() -> Tarol.Results.Invalid!
+static Tarol.Files.FileErrors.TenantErased() -> Tarol.Results.Error!
+static Tarol.Files.FileErrors.TooLarge(long maxBytes) -> Tarol.Results.Invalid!
+static Tarol.Files.FileErrors.TypeMismatch(string! declared, string! sniffed) -> Tarol.Results.Invalid!
+static Tarol.Files.FileErrors.TypeNotAllowed(string? sniffed, System.Collections.Generic.IReadOnlyList<string!>! allowed) -> Tarol.Results.Invalid!
+static Tarol.Files.FileRef.operator !=(Tarol.Files.FileRef? left, Tarol.Files.FileRef? right) -> bool
+static Tarol.Files.FileRef.operator ==(Tarol.Files.FileRef? left, Tarol.Files.FileRef? right) -> bool
+static Tarol.Files.FileRules.Photos.get -> Tarol.Files.FileRules!
+static Tarol.Files.FileRules.operator !=(Tarol.Files.FileRules? left, Tarol.Files.FileRules? right) -> bool
+static Tarol.Files.FileRules.operator ==(Tarol.Files.FileRules? left, Tarol.Files.FileRules? right) -> bool
+static Tarol.Files.FileTypes.IsKnown(string? type) -> bool
+static Tarol.Files.FileTypes.Known.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Tarol.Files.FileTypes.Normalize(string! type) -> string!
+static Tarol.Files.FileTypes.Sniff(System.ReadOnlySpan<byte> head) -> string?
+static Tarol.Files.FilesTarolBuilderExtensions.AddFiles(this Tarol.Persistence.TarolBuilder! builder) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Files.FilesTarolBuilderExtensions.UseInMemoryBlobStore(this Tarol.Persistence.TarolBuilder! builder) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Files.StoredBlob.operator !=(Tarol.Files.StoredBlob? left, Tarol.Files.StoredBlob? right) -> bool
+static Tarol.Files.StoredBlob.operator ==(Tarol.Files.StoredBlob? left, Tarol.Files.StoredBlob? right) -> bool
+static readonly Tarol.Files.FileStore.TenantFilesSubject -> System.Guid

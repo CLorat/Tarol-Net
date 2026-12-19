@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Consumer of the PACKED Tarol.Files package (no ProjectReference). Proves that the package stores and opens a file over
+    the in-memory key store of its Tarol.Persistence dependency. Not part of Tarol.slnx: run by eng/verify-packages.sh, which
+    passes TarolPackageVersion and an isolated packages folder.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TarolPackageVersion Condition="'$(TarolPackageVersion)' == ''">0.0.0-local</TarolPackageVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Tarol.Files" VersionOverride="$(TarolPackageVersion)" />
+  </ItemGroup>
+</Project>

@@ -59,6 +59,11 @@ public sealed record ChildPhoto : IFileView<Child, ChildPhoto>
 ```
 
 * `FileRef(Id<IFile> Id, string ContentType, long Length, string Sha256)`: a value object; stored in events like any other member.
+* **Two ports** (the owner, 2026-12-19: PostgreSQL now, swappable later for S3 or another provider, without migration support):
+  `IFileStore` (the core in `Tarol.Files`: rules, sniffing, hashing, encryption) writes through `IBlobStore`, the provider port,
+  which stores only ciphertext and a small header (`BlobInfo`). Providers: `InMemoryBlobStore` (FI-A), `NpgsqlBlobStore` (FI-C),
+  an S3 store later. Swapping registers another provider; files of the old one are not copied and open as `None`
+  ([migration note](../migration/files.md) §2).
 * **FI-2: rules at the edge.** `[File]` sets the maximum size (413 beyond it, checked while streaming) and the allowed types; the type is
   **sniffed** from the first bytes (JPEG, PNG, WebP, PDF signatures), the client's `Content-Type` is only a hint (415 when they disagree).
   The OpenAPI document describes `multipart/form-data` (JSON part + file part) and, for a single file member, the raw body.
