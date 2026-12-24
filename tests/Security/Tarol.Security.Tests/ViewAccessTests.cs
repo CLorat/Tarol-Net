@@ -93,6 +93,32 @@ public sealed class GrantCoverageTests
         authorization.MayBeGranted(typeof(Read<Auction>), new ReadScope(typeof(AuctionCard), true)).ShouldBe(false);
     }
 
+    private sealed class EveryRead : ChangeHandler<Read<Auction>, Auction>
+    {
+        protected override Task Handle(AuthorizationHandlerContext context, ChangeRequirement requirement, Read<Auction> change, Auction aggregate) => Task.CompletedTask;
+    }
+
+    private sealed class Everything : ChangeHandler<object, Auction>
+    {
+        protected override Task Handle(AuthorizationHandlerContext context, ChangeRequirement requirement, object change, Auction aggregate) => Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task The_rules_of_a_read_are_those_of_every_read_or_those_of_one_view()
+    {
+        var services = new ServiceCollection();
+        services.AddTarol(ShopJson.Default, codec => codec.Add<Auction>()).UseInMemoryStore().AddSecurity(_ => { });
+        foreach (var rule in new IAuthorizationHandler[] { new CloseAuctionRule(), new AccountsOnWeekdays(), new EveryRead(), new Everything() })
+            services.AddSingleton(rule);
+        await using var provider = services.BuildServiceProvider();
+        var authorization = provider.GetRequiredService<IChangeAuthorization>();
+
+        authorization.ReadRules(typeof(Read<Auction>), null).ShouldBe([typeof(EveryRead), typeof(Everything)]);
+        authorization.ReadRules(typeof(Read<Auction>), typeof(AuctionAccounts)).ShouldBe([typeof(AccountsOnWeekdays)]);
+        authorization.ReadRules(typeof(Read<Auction>), typeof(AuctionCard)).ShouldBeEmpty();
+        authorization.ReadRules(typeof(Read<AuctionCard>), null).ShouldBeEmpty();                  // another aggregate's reads
+    }
+
     [Fact]
     public void An_authorization_without_the_role_map_cannot_tell()
         => new ChangeAuthorization(new ServiceCollection().AddAuthorizationCore().AddLogging().BuildServiceProvider().GetRequiredService<IAuthorizationService>())

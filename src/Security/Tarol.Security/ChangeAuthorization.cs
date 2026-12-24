@@ -92,8 +92,9 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
     /// <inheritdoc />
     /// <remarks>
     /// A role of the map, or a <see cref="ChangeHandler{TChange, TAggregate}"/> / <see cref="ViewHandler{TView, TAggregate}"/> for the
-    /// intent (a rule that only denies counts too: the check cannot see inside it). Lists are granted by the role map only (row
-    /// rules do not run on lists), so a rule does not cover a list. <see langword="null"/> when built without the role map.
+    /// intent (a rule that only denies counts too: the check cannot see inside it). Lists and row queries are granted by the role
+    /// map only; this cannot tell them from a view, so a <c>Read&lt;T&gt;</c> rule counts for them too. <see langword="null"/> when built
+    /// without the role map.
     /// </remarks>
     public bool? MayBeGranted(Type intent, ReadScope? scope)
     {
@@ -106,6 +107,15 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
             if (handler is IChangeRule rule && rule.Covers(intent, scope))
                 return true;
         return false;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>The <see cref="ChangeHandler{TChange, TAggregate}"/>s and <see cref="ViewHandler{TView, TAggregate}"/>s; a handler of the
+    /// application's own is not seen.</remarks>
+    public IReadOnlyList<Type> ReadRules(Type intent, Type? view)
+    {
+        ArgumentNullException.ThrowIfNull(intent);
+        return [.. _handlers.Where(handler => handler is IChangeRule rule && rule.JudgesRead(intent, view)).Select(static handler => handler.GetType())];
     }
 
     /// <inheritdoc />
