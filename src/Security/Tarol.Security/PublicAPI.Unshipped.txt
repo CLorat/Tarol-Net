@@ -1,2 +1,2 @@
 #nullable enable
-Tarol.Security.ChangeAuthorization.ReadRules(System.Type! intent, System.Type? view) -> System.Collections.Generic.IReadOnlyList<System.Type!>!
+Tarol.Security.ChangeAuthorization.ReadRules(System.Type? intent, System.Type? view) -> System.Collections.Generic.IReadOnlyList<System.Type!>!

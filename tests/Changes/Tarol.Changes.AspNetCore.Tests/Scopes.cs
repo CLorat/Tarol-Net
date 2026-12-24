@@ -59,7 +59,7 @@ public sealed class Assignments : Tarol.Security.IRelation
     }
 }
 
-/// <summary>One bid: a row per entity has no aggregate a row rule could judge, so the caller's scope decides.</summary>
+/// <summary>One bid: the caller's scope decides, then the row rules of its auction.</summary>
 [Endpoint("GET /bid-rows/{bid}", RequiresScope = true)]
 public sealed record BidRowById(Guid Bid) : IRowQuery<BidRow>;
 

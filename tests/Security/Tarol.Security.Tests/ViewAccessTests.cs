@@ -117,6 +117,8 @@ public sealed class GrantCoverageTests
         authorization.ReadRules(typeof(Read<Auction>), typeof(AuctionAccounts)).ShouldBe([typeof(AccountsOnWeekdays)]);
         authorization.ReadRules(typeof(Read<Auction>), typeof(AuctionCard)).ShouldBeEmpty();
         authorization.ReadRules(typeof(Read<AuctionCard>), null).ShouldBeEmpty();                  // another aggregate's reads
+        authorization.ReadRules(typeof(Read<AuctionCard>), typeof(AuctionAccounts)).ShouldBeEmpty();
+        authorization.ReadRules(null, typeof(AuctionAccounts)).ShouldBe([typeof(AccountsOnWeekdays)]);         // whatever the aggregate
     }
 
     [Fact]

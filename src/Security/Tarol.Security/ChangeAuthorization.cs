@@ -112,11 +112,8 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
     /// <inheritdoc />
     /// <remarks>The <see cref="ChangeHandler{TChange, TAggregate}"/>s and <see cref="ViewHandler{TView, TAggregate}"/>s; a handler of the
     /// application's own is not seen.</remarks>
-    public IReadOnlyList<Type> ReadRules(Type intent, Type? view)
-    {
-        ArgumentNullException.ThrowIfNull(intent);
-        return [.. _handlers.Where(handler => handler is IChangeRule rule && rule.JudgesRead(intent, view)).Select(static handler => handler.GetType())];
-    }
+    public IReadOnlyList<Type> ReadRules(Type? intent, Type? view)
+        => [.. _handlers.Where(handler => handler is IChangeRule rule && rule.JudgesRead(intent, view)).Select(static handler => handler.GetType())];
 
     /// <inheritdoc />
     /// <remarks>

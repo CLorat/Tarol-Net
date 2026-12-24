@@ -89,14 +89,14 @@ public interface IChangeAuthorization
     bool? MayBeGranted(Type intent, ReadScope? scope) => null;
 
     /// <summary>
-    /// The registered row rules that judge a read of <paramref name="intent"/>'s aggregate. A row rule needs the loaded aggregate, so
-    /// it never runs on a list or on a row without one; the generated <c>MapChanges</c> asks at startup and refuses such an entry
-    /// instead of leaving the rule silent. The default knows of none.
+    /// The registered row rules that judge a read of <paramref name="intent"/>'s aggregate. A row rule needs the loaded aggregate it
+    /// names, so it never runs on a list, on a row computed in SQL or on another aggregate's view; the generated <c>MapChanges</c>
+    /// asks at startup and refuses such an entry instead of leaving the rule silent. The default knows of none.
     /// </summary>
-    /// <param name="intent">The read intent, <c>Read&lt;T&gt;</c>.</param>
+    /// <param name="intent">The read intent, <c>Read&lt;T&gt;</c>; <see langword="null"/>: the rules of any aggregate.</param>
     /// <param name="view">The view or query record: the rules for it alone; <see langword="null"/>: the rules for every read of the aggregate.</param>
     /// <returns>The rules' types.</returns>
-    IReadOnlyList<Type> ReadRules(Type intent, Type? view) => [];
+    IReadOnlyList<Type> ReadRules(Type? intent, Type? view) => [];
 
     /// <summary>
     /// Whether anything could grant <paramref name="intent"/> to this caller, asked before the request's input is read (Workbook

@@ -172,9 +172,11 @@ internal static class Emitter
             sb.Append("                    Scoped = ").Append(Web).Append(".HasScope<").Append(e.FullName).Append(">(app.ServiceProvider, ")
               .Append(scoped.RequiresScope ? "true" : "false").Append("),\n");
         sb.Append("                });\n");
-        // a row rule that can never run (no aggregate is loaded) stops the start
+        // a row rule that can never run (no aggregate is loaded, or another one) stops the start
         if (e.Kind == EntryKind.List)
-            sb.Append("            ").Append(Web).Append(".RequireListRules(app.ServiceProvider, typeof(global::Tarol.Security.Read<").Append(e.Aggregate)
+            sb.Append("            ").Append(Web).Append(".RequireListRules(app.ServiceProvider, typeof(").Append(e.FullName).Append("));\n");
+        else if (e.Kind is EntryKind.View or EntryKind.File)
+            sb.Append("            ").Append(Web).Append(".RequireViewRules(app.ServiceProvider, typeof(global::Tarol.Security.Read<").Append(e.Aggregate)
               .Append(">), typeof(").Append(e.FullName).Append("));\n");
         else if (e.Kind == EntryKind.Row)
             sb.Append("            ").Append(Web).Append(".RequireRowRules<").Append(e.FullName).Append(", ").Append(e.Query!.Row)

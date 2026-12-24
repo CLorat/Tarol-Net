@@ -23,13 +23,24 @@ public sealed class NpgsqlRowRuleTests(Postgres postgres) : IAsyncLifetime
         }
     }
 
+    // a row per entity is judged by its stream's aggregate (the stream_id column)
+    private sealed class SecretBids : ViewHandler<Tests.BidRowById, Tests.Auction>
+    {
+        protected override Task HandleView(AuthorizationHandlerContext context, ChangeRequirement requirement, Tests.Auction aggregate)
+        {
+            if (aggregate.Title.StartsWith("Secret", StringComparison.Ordinal) && context.User.FindFirst("sub")?.Value == "ada")
+                Deny(context, "Auction.SecretBid");
+            return Task.CompletedTask;
+        }
+    }
+
     private Tests.TestApp _app = null!;
 
     public async ValueTask InitializeAsync()
         => _app = await Start(
             store: tarol => tarol.UseNpgsqlStore(postgres.ConnectionString, new NpgsqlStoreOptions { Schema = postgres.NewSchema() }).UseNpgsqlReadModels(),
             endpoints: static o => o.Queries.ReadAfterTimeout = TimeSpan.FromSeconds(20),
-            services: static s => s.AddSingleton<IAuthorizationHandler, SecretRows>());
+            services: static s => s.AddSingleton<IAuthorizationHandler, SecretRows>().AddSingleton<IAuthorizationHandler, SecretBids>());
 
     public ValueTask DisposeAsync() => _app.DisposeAsync();
 
@@ -61,5 +72,8 @@ public sealed class NpgsqlRowRuleTests(Postgres postgres) : IAsyncLifetime
         var bidId = JsonElement.Parse(counts.Body).GetProperty("items")[0].GetProperty("bidIds")[0].GetString();
         (await Row($"/bid-rows/{bidId}", Bob, position)).Status.ShouldBe(HttpStatusCode.OK);
         (await Row($"/bid-rows/{bidId}", Alice, position)).Status.ShouldBe(HttpStatusCode.NotFound);
+        var deniedBid = await Row($"/bid-rows/{bidId}", Ada, position);
+        deniedBid.Status.ShouldBe(HttpStatusCode.Forbidden, deniedBid.Body);
+        deniedBid.Body.ShouldContain("Auction.SecretBid");
     }
 }

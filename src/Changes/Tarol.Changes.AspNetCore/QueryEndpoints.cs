@@ -356,7 +356,7 @@ public sealed partial class ChangeEndpoints
     /// Answers a row request (TN-54): the role map's grant as for a list, <c>Tarol-Read-After</c>, 503 while the projection builds,
     /// then the row of the caller's tenant with its <c>ETag</c> (the row's version; 304 for a match) and <c>Tarol-Position</c>. The
     /// found row is judged before anything of it is answered, a 304 included: a row outside the caller's
-    /// <see cref="IListScope{TQuery}"/> is 404 like a missing one, and a row of an aggregate is refused (403) when the aggregate's
+    /// <see cref="IListScope{TQuery}"/> is 404 like a missing one, and a row not computed in SQL is refused (403) when its aggregate's
     /// <c>Read&lt;T&gt;</c> rules or a <c>ViewHandler</c> for <typeparamref name="TQuery"/> refuse it, as a view is.
     /// </summary>
     /// <typeparam name="TQuery">The row query record.</typeparam>
@@ -374,8 +374,8 @@ public sealed partial class ChangeEndpoints
         where TRow : class, IProjection<TRow>
     {
         ArgumentNullException.ThrowIfNull(http);
-        // a row of an aggregate is judged on the loaded aggregate below, which then reports a sensitive read with its id, once
-        var judged = IsAggregateRow<TRow>();
+        // a row of a stream is judged on the loaded aggregate below, which then reports a sensitive read with its id, once
+        var judged = !TRow.Sql;
         if (await ListAccess<TAggregate>(http, judged ? read with { Sensitive = false } : read).ConfigureAwait(false) is not { } tenant)
             return;
         var key = new RowKey(tenant, id ?? tenant);
@@ -405,8 +405,8 @@ public sealed partial class ChangeEndpoints
             await Problem(http, Error.NotFound(notFound)).ConfigureAwait(false);
             return;
         }
-        // after the row was read, so the rules see the aggregate at least as new as the row
-        if (judged && await RowRefused<TAggregate>(http, key.Id, read).ConfigureAwait(false) is { } refused)
+        // the rules judge the aggregate as it is now; the row may be older while the projection lags (rest.md §23)
+        if (judged && await RowRefused<TAggregate>(http, found.Stream, read).ConfigureAwait(false) is { } refused)
         {
             await Problem(http, refused).ConfigureAwait(false);
             return;

@@ -53,7 +53,7 @@ internal sealed record FilterModel(string Member, string Type, string Column, st
 internal sealed record SortModel(string EnumMember, string Column, bool Descending);
 
 /// <summary>What a list or row entry adds: the row, its filters and its sorts (with the default), whether a list scope is required (TN-6);
-/// for a row, whether it is an aggregate's (not <c>PerEntity</c>, not <c>Sql</c>), so the aggregate's row rules judge it.</summary>
+/// for a row, whether an aggregate backs it (not <c>Sql</c>), so the aggregate's row rules judge it.</summary>
 internal sealed record QueryModel(string Row, EquatableArray<FilterModel> Filters, string? SortMember, EquatableArray<SortModel> Sorts, string? DefaultSort,
     bool RequiresScope = false, bool AggregateRow = false);
 

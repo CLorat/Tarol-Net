@@ -60,7 +60,7 @@ tarol.WithOutboxRows(GeneratedPublications.Set)
 builder.Services.AddSingleton<IAuthorizationHandler, CloseAuctionRule>();
 builder.Services.AddSingleton<IAuthorizationHandler, ReadOwnAuction>();
 builder.Services.AddSingleton<IListScope<FamilyAuctions>, FamilyScope>();                 // TN-6: the list requires its scope
-builder.Services.AddSingleton<IListScope<BidRowById>, OwnBids>().AddSingleton<IListScope<SellerTotal>, EverySellerTotal>();   // rows without an aggregate
+builder.Services.AddSingleton<IListScope<BidRowById>, OwnBids>().AddSingleton<IListScope<SellerTotal>, EverySellerTotal>();   // rows with a scope
 builder.Services.AddSingleton<IAuthorizationHandler, NoRowsForSam>();
 builder.Services.AddSingleton<ICapabilityCheck, LinkCheck>();                              // TN-50: the capability link's check
 builder.Services.AddSingleton<Appraiser>();                                                // N-47: an operation's service

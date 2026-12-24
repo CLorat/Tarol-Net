@@ -9,7 +9,7 @@ using static Tarol.Changes.AspNetCore.Tests.TestApp;
 
 namespace Tarol.Changes.AspNetCore.Tests;
 
-/// <summary>A row by id is judged like a view: by the aggregate's row rules, or by a scope where there is no aggregate.</summary>
+/// <summary>A row by id is judged like a view: by the aggregate's row rules, or by a scope where there is none (SQL).</summary>
 public sealed class RowRuleEndpointTests
 {
     // a "Secret …" auction is for its seller only
@@ -32,6 +32,16 @@ public sealed class RowRuleEndpointTests
         {
             if (Hidden(context, aggregate))
                 Deny(context, "Auction.SecretRow");
+            return Task.CompletedTask;
+        }
+    }
+
+    // the wrong aggregate: TView reads an auction, so this would never run
+    private sealed class HouseRuleFor<TView> : ViewHandler<TView, House>
+    {
+        protected override Task HandleView(AuthorizationHandlerContext context, ChangeRequirement requirement, House aggregate)
+        {
+            Deny(context, "House.Closed");
             return Task.CompletedTask;
         }
     }
@@ -146,16 +156,39 @@ public sealed class RowRuleEndpointTests
         ]);
     }
 
+    private static async Task<(string Id, string Position)> Bid(TestApp app, string auction)
+    {
+        var placed = await app.Post($"/auctions/{auction}/bids", """{"amount":150}""", Bob);
+        placed.Status.ShouldBe(HttpStatusCode.NoContent, placed.Body);
+        var position = placed.Response.Headers.GetValues(Positions.PositionHeader).Single();
+        var list = await Row(app, "/auctions/bid-counts", Alice, position);
+        return (JsonElement.Parse(list.Body).GetProperty("items")[0].GetProperty("bidIds")[0].GetString()!, position);
+    }
+
+    [Fact]
+    public async Task The_row_of_an_entity_is_judged_by_the_rules_of_its_aggregate()
+    {
+        await using var read = await With<SecretAuctions>();
+        await using var row = await With<SecretFor<BidRowById>>();
+        foreach (var (app, code) in new[] { (read, "Auction.Secret"), (row, "Auction.SecretRow") })
+        {
+            var (id, _) = await Create(app, "Secret vase");
+            var (bid, position) = await Bid(app, id);
+
+            var denied = await Row(app, $"/bid-rows/{bid}", Bob, position);                   // in his scope, but not the seller
+            var cached = await Row(app, $"/bid-rows/{bid}", Bob, position, "\"1\"");
+
+            (denied.Status, Code(denied)).ShouldBe((HttpStatusCode.Forbidden, code));
+            (cached.Status, Code(cached)).ShouldBe((HttpStatusCode.Forbidden, code));
+        }
+    }
+
     [Fact]
     public async Task A_scope_hides_the_row_of_an_entity_and_its_304()
     {
         await using var app = await Start();
         var (id, _) = await Create(app, "Vase");
-        var placed = await app.Post($"/auctions/{id}/bids", """{"amount":150}""", Bob);
-        placed.Status.ShouldBe(HttpStatusCode.NoContent, placed.Body);
-        var position = placed.Response.Headers.GetValues(Positions.PositionHeader).Single();
-        var list = await Row(app, "/auctions/bid-counts", Alice, position);
-        var bid = JsonElement.Parse(list.Body).GetProperty("items")[0].GetProperty("bidIds")[0].GetString();
+        var (bid, position) = await Bid(app, id);
 
         var own = await Row(app, $"/bid-rows/{bid}", Bob, position);
         var other = await Row(app, $"/bid-rows/{bid}", Alice, position);
@@ -179,19 +212,38 @@ public sealed class RowRuleEndpointTests
     }
 
     [Fact]
-    public async Task A_view_rule_on_a_list_or_on_a_row_without_an_aggregate_stops_the_start()
+    public async Task A_view_rule_on_a_list_or_on_an_sql_row_stops_the_start()
     {
         var list = await Should.ThrowAsync<InvalidOperationException>(async () => await (await With<SecretFor<AuctionSearch>>()).DisposeAsync());
-        var entity = await Should.ThrowAsync<InvalidOperationException>(async () => await (await With<SecretFor<BidRowById>>()).DisposeAsync());
+        var sql = await Should.ThrowAsync<InvalidOperationException>(async () => await (await With<SecretFor<SellerTotal>>()).DisposeAsync());
 
         list.Message.ShouldContain("The list AuctionSearch");
         list.Message.ShouldContain("IListScope<AuctionSearch>");
-        entity.Message.ShouldContain("The row query BidRowById");
-        entity.Message.ShouldContain("IListScope<BidRowById>");
+        sql.Message.ShouldContain("The row query SellerTotal");
+        sql.Message.ShouldContain("IListScope<SellerTotal>");
     }
 
     [Fact]
-    public async Task A_read_rule_needs_a_scope_on_a_row_without_an_aggregate_or_the_start_stops()
+    public async Task A_view_rule_that_names_another_aggregate_stops_the_start()
+    {
+        await Stops<AuctionRowById>("The row query AuctionRowById reads Auction", "ViewHandler<AuctionRowById, Auction>");
+        await Stops<BidRowById>("The row query BidRowById reads Auction", "ViewHandler<BidRowById, Auction>");
+        await Stops<AuctionSummary>("The view AuctionSummary reads Auction", "ViewHandler<AuctionSummary, Auction>");
+        await Stops<AuctionSearch>("The list AuctionSearch", "IListScope<AuctionSearch>");
+        await Stops<SellerTotal>("The row query SellerTotal", "IListScope<SellerTotal>");
+
+        static async Task Stops<TView>(string entry, string fix)
+        {
+            var failed = await Should.ThrowAsync<InvalidOperationException>(async () => await (await With<HouseRuleFor<TView>>()).DisposeAsync(), typeof(TView).Name);
+            failed.Message.ShouldContain(entry);
+            failed.Message.ShouldContain("HouseRuleFor<" + typeof(TView).Name + ">");
+            failed.Message.ShouldContain("can never run");
+            failed.Message.ShouldContain(fix);
+        }
+    }
+
+    [Fact]
+    public async Task A_read_rule_needs_a_scope_on_an_sql_row_or_the_start_stops()
     {
         var failed = await Should.ThrowAsync<InvalidOperationException>(async ()
             => await (await Start(services: static s => s.RemoveAll<IListScope<SellerTotal>>())).DisposeAsync());
@@ -223,6 +275,7 @@ public sealed class RowRuleEndpointTests
         auction.TryGetProperty("x-tarol-scoped", out _).ShouldBeFalse();
         auction.GetProperty("x-tarol-errors").EnumerateArray().Select(e => e.GetString()).ShouldBe(
             ["Auction.NotFound", "Auction.Secret", "Auth.Forbidden", "Projection.Building"], ignoreOrder: true);
-        bid.GetProperty("x-tarol-errors").EnumerateArray().Select(e => e.GetString()).ShouldNotContain("Auction.Secret");
+        bid.GetProperty("x-tarol-errors").EnumerateArray().Select(e => e.GetString()).ShouldContain("Auction.Secret");
+        paths.GetProperty("/seller-totals/{id}").GetProperty("get").GetProperty("x-tarol-errors").EnumerateArray().Select(e => e.GetString()).ShouldNotContain("Auction.Secret");
     }
 }

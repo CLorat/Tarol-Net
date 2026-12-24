@@ -41,7 +41,7 @@ public static class GeneratedEndpoints
                     Owner = typeof(GeneratedEndpoints).Assembly,
                     Scoped = global::Tarol.Changes.AspNetCore.ChangeEndpoints.HasScope<global::Shop.CustomerOrders>(app.ServiceProvider, false),
                 });
-            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), typeof(global::Shop.CustomerOrders));
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(app.ServiceProvider, typeof(global::Shop.CustomerOrders));
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.CustomerOrders), false), "list CustomerOrders");   // nobody granted: an error in Development (VA-3)
             global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint);                   // no Policy: the default policy (fail closed, C-11)
         }
@@ -71,7 +71,7 @@ public static class GeneratedEndpoints
                     Owner = typeof(GeneratedEndpoints).Assembly,
                     Scoped = global::Tarol.Changes.AspNetCore.ChangeEndpoints.HasScope<global::Shop.MyOrders>(app.ServiceProvider, true),
                 });
-            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), typeof(global::Shop.MyOrders));
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(app.ServiceProvider, typeof(global::Shop.MyOrders));
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.MyOrders), false), "list MyOrders");   // nobody granted: an error in Development (VA-3)
             global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint);                   // no Policy: the default policy (fail closed, C-11)
         }
@@ -120,7 +120,7 @@ public static class GeneratedEndpoints
                     Owner = typeof(GeneratedEndpoints).Assembly,
                     Scoped = global::Tarol.Changes.AspNetCore.ChangeEndpoints.HasScope<global::Shop.OrderSearch>(app.ServiceProvider, false),
                 });
-            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), typeof(global::Shop.OrderSearch));
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(app.ServiceProvider, typeof(global::Shop.OrderSearch));
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.OrderSearch), false), "list OrderSearch");   // nobody granted: an error in Development (VA-3)
             global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint, "orders:read");
         }
@@ -150,7 +150,7 @@ public static class GeneratedEndpoints
                     Owner = typeof(GeneratedEndpoints).Assembly,
                     Scoped = global::Tarol.Changes.AspNetCore.ChangeEndpoints.HasScope<global::Shop.TaggedOrders>(app.ServiceProvider, false),
                 });
-            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), typeof(global::Shop.TaggedOrders));
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(app.ServiceProvider, typeof(global::Shop.TaggedOrders));
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.TaggedOrders), false), "list TaggedOrders");   // nobody granted: an error in Development (VA-3)
             global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint);                   // no Policy: the default policy (fail closed, C-11)
         }

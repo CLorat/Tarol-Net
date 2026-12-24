@@ -545,7 +545,7 @@ internal static class Discovery
             new EquatableArray<Member>(members.ToImmutableArray()), location,
             new QueryModel(row.ToDisplayString(Fq), new EquatableArray<FilterModel>(ImmutableArray<FilterModel>.Empty), null,
                 new EquatableArray<SortModel>(ImmutableArray<SortModel>.Empty), null,
-                attribute.NamedArguments.Any(static n => n.Key == "RequiresScope" && n.Value.Value is true), IsAggregateRow(row)))
+                attribute.NamedArguments.Any(static n => n.Key == "RequiresScope" && n.Value.Value is true), HasAggregate(row)))
         {
             Errors = Codes(EntryKind.Row, aggregate, placeholders.Contains("tenant"), type, null, ct),
             Restricted = attribute.NamedArguments.Any(static n => n.Key == "Restricted" && n.Value.Value is true),
@@ -921,10 +921,10 @@ internal static class Discovery
         return null;
     }
 
-    /// <summary>Whether a projection's row is one aggregate's: not a row per entity, not an SQL projection's (TN-54).</summary>
-    private static bool IsAggregateRow(INamedTypeSymbol row)
+    /// <summary>Whether an aggregate backs a projection's row (its own, or its entity's): not an SQL projection's (TN-54).</summary>
+    private static bool HasAggregate(INamedTypeSymbol row)
         => !row.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "Tarol.Queries.ProjectionAttribute"
-            && a.NamedArguments.Any(static n => n.Key is "PerEntity" or "Sql" && n.Value.Value is true));
+            && a.NamedArguments.Any(static n => n.Key == "Sql" && n.Value.Value is true));
 
     private static bool IsAggregateRoot(INamedTypeSymbol type)
     {
