@@ -66,7 +66,7 @@ builder.Services.AddTarol(BikeJson.Default, codec => codec.Add<Bike>())
 | Request | Answer |
 |---|---|
 | a file too large, of a type not allowed, empty, or declared as another type than its content | 400, `File.TooLarge` / `File.TypeNotAllowed` / `File.Empty` / `File.TypeMismatch` at the member's path (`errors.photo`) |
-| a required file missing, an unknown or repeated part | 400 `Required` / `Unknown` / `Multiple` |
+| a required file missing, an unknown or repeated part | 400 `Required` / `Unknown` / `Multiple` (no part is read after 100 errors) |
 | not `multipart/form-data`; the `input` part above `MaxBody` | 415; 413 |
 | the tenant's keys erased | 409 `File.TenantErased` on upload, 404 `File.NotFound` on download |
 | a signed link | 200 content until `expiresAt`; a changed or foreign link 403 `File.LinkInvalid`, an expired one 410 `File.LinkExpired`, a deleted file 404 |

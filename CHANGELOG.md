@@ -6,6 +6,16 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+#### Security
+
+- A small body with a list of empty records no longer keeps a core busy for most of a minute (Tarol.Changes.AspNetCore): the
+  search for missing nested members was quadratic in the number of errors, and the error list had no limit, so 64 KB also
+  answered megabytes. The binder and the multipart reader stop at 100 errors, and a problem lists at most 100
+  (`ChangeEndpoints.MaxErrors`). An entry with `Capability = true` checks its token before it binds the body, so a stranger gets
+  the check's refusal where a broken body was 400; an `ICapabilityCheck` that uses the token up in `Check` must leave that to the
+  change. Rebuild the application: part of the fix is in the generated code
+  ([docs/migration/rest.md](docs/migration/rest.md#23-a-limit-for-field-errors-and-the-token-before-the-body-2026-12-24)).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

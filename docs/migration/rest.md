@@ -425,6 +425,7 @@ review can go commit by commit.
 | GET by id | `IView<Auction, TSelf>` + `[Endpoint("GET …")]` | exposing the aggregate (stored state) |
 | a provider webhook | `[Webhook(sender, type, Version)]` on `From(Payload)`, secrets in configuration | throwing on a duplicate payment (503 forever) |
 | versioned API | `app.MapGroup("/v1").MapChanges(names: "V1")` | mapping twice without names |
+| accept an invitation by link, once | `Capability = true`; `ICapabilityCheck.Check` looks the token's hash up, the change marks it used | marking it used in `Check` (a broken body then loses the link) |
 
 ## 12. Verification of this PR (SDK 11.0.100, 2026-11-15) **[verified]**
 
@@ -885,3 +886,35 @@ never run the entry, and the body (up to `MaxBody`) was parsed for them.
 * **Skills**: `tarol-operation-endpoints` rule 3 and `tarol-security`'s mistakes table say that the 403 comes first.
   Evaluation, added to both checklists: task "a caller without the role sends a broken body"; expected: 403 `Auth.Forbidden`,
   nothing to write; mistake to avoid: a test that expects 400 or 404 for a caller without the grant.
+
+## 23. A limit for field errors, and the token before the body (2026-12-24)
+
+Security review findings http-02 and files-ops-01 (CWE-407). `ChangeEndpoints.Nested` searched all errors so far before it added
+one, and nothing limited their number: a body of N empty records with M required members cost O((N·M)²). Measured by the review
+(a debug build): 48 KB took 30 s of CPU and answered 5.4 MB, 65 KB took 53 s and answered 7.4 MB. `[Count]` on the list did not help
+(the rules run after the binder), and a capability link bound the body before it checked the token, so there the caller was
+anonymous.
+
+* **Public API**: `ChangeEndpoints.MaxErrors` = 100.
+* **Behaviour change, binding**: the search for missing nested members and the generated binder stop at 100 errors; the errors of
+  the members not reached are missing in the answer (the client sees them after it fixed the first hundred). `Nested` visits
+  every path once, so the search for an earlier error at the same path is gone, not replaced.
+* **Behaviour change, multipart** (`ChangeEndpoints.Receive`): no part is read after 100 errors. A later part that would have
+  been 413 or 415 is not reached: 400.
+* **Behaviour change, every problem**: `ChangeEndpoints.Problem` writes the first 100 field errors of an `Invalid`, also of one the
+  value rules or the domain made. The rules' work grows with the input, not with its square; only the answer was too large.
+* **Behaviour change, capability links**: body read → `CapabilityEdge` (the token, then the headers) → binding. What was 400 for a
+  broken body is the check's refusal (404, 410) when the token does not open, and a malformed `If-Match` or `Tarol-Confirm` is
+  reported before the body's errors. The body is still read first (at most `MaxBody`; 413 and 415 come before the check): it is
+  part of the `Idempotency-Key` fingerprint. `ICapabilityCheck.Check` now also runs for a request whose input is then refused, so a
+  check that used the token up itself would lose it to a broken body. Its contract was "find what the token opens"; its
+  documentation and the skill now say so.
+* **Rebuild needed**: the capability order and the limit for one mistyped member sent again and again are in the generated code. The
+  rest works for an application compiled against the old runtime.
+* **Suppressions**: none.
+* **Tests** **[verified]**: `ModuleTests` (3: a list of 1,000 empty records, the names converted while searching as a count of the
+  work, a repeated mistyped member), `EdgeTests.A_problem_lists_at_most_a_hundred_field_errors` (both writers),
+  `CapabilityTests.The_token_is_checked_before_the_body_is_bound`, `FileEndpointTests.Many_unknown_parts_…`. All fail on the code
+  before. The generator snapshots with a binder gain the limit's two lines.
+* **Skills**: `tarol-endpoints` rules 1 and 3, `tarol-file-endpoints`' table. Evaluation: one row
+  added to the checklist of §11.2.
