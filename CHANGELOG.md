@@ -15,6 +15,20 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   the check's refusal where a broken body was 400; an `ICapabilityCheck` that uses the token up in `Check` must leave that to the
   change. Rebuild the application: part of the fix is in the generated code
   ([docs/migration/rest.md](docs/migration/rest.md#23-a-limit-for-field-errors-and-the-token-before-the-body-2026-12-24)).
+- RabbitMQ (Tarol.Messaging.RabbitMq): a retry of another system's message is accepted by the broker. The copy kept the
+  publisher's `user_id`, which RabbitMQ refuses from the consumer's user, so with one broker user per system the message came
+  back at once, without a delay, without reaching `MaxAttempts` and in front of every other message of the queue. The copy
+  now carries the consumer's `user_id` and names the authenticated publisher in `x-tarol-publisher`, which counts only on the
+  application's own copies. **Upgrade: stop the old instances of a consuming application before the new ones start**; an old
+  instance buries a new retry copy as `Messaging.SourceMismatch`. **Rolling back** has the same problem: first keep the new
+  version running until the `.retry.*` queues are empty (a copy waits up to 1 h)
+  ([docs/migration/messaging.md](docs/migration/messaging.md#35-fix-a-retry-of-another-systems-message-is-accepted-by-rabbitmq-messaging-1-2026-12-24)).
+
+#### Changed
+
+- RabbitMQ: a retry copy the broker refuses is held for its backoff (1 s to 1 min) before it is requeued, each redelivery counts
+  as an attempt, and the refusal is logged as an error (event 11303). A retry copy no longer keeps a producer's `CC`/`BCC`
+  headers.
 
 ## [0.8.0]
 

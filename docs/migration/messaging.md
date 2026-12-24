@@ -1484,6 +1484,61 @@ None.
 `eng/aot-smoke.sh` (every smoke app, 0 IL warnings, all checks pass), `dotnet pack` and `eng/verify-packages.sh` (OK).
 The other Docker integration suites were not run for this step.
 
+## 35. Fix: a retry of another system's message is accepted by RabbitMQ (messaging-1, 2026-12-24)
+
+**Behaviour change, security fix.** A retry copy kept the publisher's `user_id`, but the consumer publishes it on its own
+connection, and RabbitMQ refuses a `user_id` that is not the connection's user (406, the channel closes). With the documented
+setup (one broker user per system, `StampUserId = true`) every transient failure of another system's message therefore ended in
+a nack with an immediate redelivery: about 700 runs a second, the attempt stuck at 2, never a dead letter, and with the default
+concurrency of 1 nothing else of the queue was handled. The tests did not see it: they published and consumed as one user.
+
+| What | Before | Now |
+|---|---|---|
+| `user_id` of a retry copy | the publisher's | the consumer's own (none with `StampUserId = false`, and none when the message had none) |
+| the publisher (`Incoming.AuthenticatedAs`) on a retry | `user_id` | the header `x-tarol-publisher`, written by the consumer from what it saw |
+| when the header counts | - | only on a delivery whose `user_id` is this application's own user, which the broker lets no other system set, whatever `StampUserId` says now, so changing the setting loses no copy. With `StampUserId = false` also on one without a `user_id`: such a message skips the source check anyway, so there the header can only bring the check back |
+| a message without `user_id` | not authenticated (`null`) | the same, on every attempt: a retry does not turn it into the consumer's own |
+| a producer's `CC` and `BCC` headers | copied, so the copy was routed to them too | removed from the copy, which now carries the consumer's `user_id` and must not reach a queue the producer names |
+| a refused copy | nacked at once | logged as an error (11303), held for its backoff (at least 1 s, at most 1 min), then nacked. It holds its prefetch slot meanwhile, so with a concurrency of 1 the queue waits; a refusal concerns the whole subscription (permissions, a deleted retry queue). A retry answered after the consumer stopped or lost its connection is not a refusal: nothing is logged or held, and the broker delivers the message again |
+| the attempt of a redelivery | + 1, however often | + the number of earlier deliveries (the larger of `x-acquired-count` and `x-delivery-count`: RabbitMQ 4.1 and earlier do not write the first and pass a producer's own value on, which must not hide the second), so `MaxAttempts` is reached without a copy too. A producer can only raise the count of its own message. A stopped or crashed consumer counts its interrupted delivery, as before |
+| the retry channel after a refusal | stayed closed | the next copy opens a new one |
+
+No public API change, no topology change, no permission change.
+
+**Upgrade.** Copies that an earlier version left in the retry queues are read correctly: it could only write copies with the
+application's own `user_id` or none, and neither has the new header. The other direction is not compatible: an instance of an
+earlier version that takes a new copy sees the consumer's user as the publisher and buries it as `Messaging.SourceMismatch`,
+which a re-drive refuses **[verified]** (in review, both builds side by side on one queue with 40 messages of billing: the old one judged 30 a
+mismatch, the new one finished 10). Stop the old instances of a consuming application before the new ones start (its queue keeps the
+messages). If that is not possible, look for `Messaging.SourceMismatch: … authenticated <this application>` in the dead letters
+afterwards and publish those messages again at their source.
+
+**Rolling back** meets the same incompatibility, and stopping one version first does not help: copies wait up to 1 h in the retry
+queues. Before rolling back, keep the new version running until the `.retry.*` queues are empty (and, with a backlog, the
+subscription's own queue is worked off), otherwise the old version buries those copies.
+
+**Not changed.** A message without a `user_id` still skips the source check (review finding messaging-3). When a missing
+`user_id` is refused, apply it to the resolved publisher in `RabbitMqTransport.Handle`: copies of unauthenticated messages have
+no `user_id` and no trusted header, so they are refused like the first delivery. RabbitMQ versions that count a nack against
+a quorum queue's delivery limit (20 by default) drop a message after that many refused copies; the default `MaxAttempts` of 10
+is below it.
+
+Tests (`RetryTests`, two broker users with the documented permissions, `rabbitmq:4-management` 4.4) **[verified]**: billing's
+message is retried as billing's, dead-lettered at `MaxAttempts`, and the message behind it is handled meanwhile; the same for a
+consumer with `StampUserId = false`; a producer's own `x-tarol-publisher` is ignored, with and without a `user_id`, also after a
+retry; no copy goes to a producer's `CC`; copies of an earlier version keep attempt and publisher; refused copies are delayed
+and counted; a closed retry channel is opened again; a copy with this application's `user_id` is read with either `StampUserId`; stopping or
+disconnecting during a retry logs no 11303. Red on the old code: the retries, the header with a `user_id` and the
+refused copies (attempts 1, 2, 2, 2, …). The larger count: with a forged `x-acquired-count` of 1, `rabbitmq:4.1` counted 1, 2, 2, 2, …
+before and 1, 2, 3, 4 now (all of `RetryTests` also ran green on 4.1; the suite itself runs 4.4). Red when broken: honouring the header on any message, and copying `CC`.
+
+### 35.1 Skill evaluation checklist (`tarol-messaging-rabbitmq`, added)
+
+| Task given to an agent | Expected API | Mistakes to avoid |
+|---|---|---|
+| find out who published a retried message | `Incoming.AuthenticatedAs` | reading `user_id` or `x-tarol-publisher` from the broker message |
+| restrict a consumer's broker user | write on its own prefix and `amq.default` | removing `amq.default`: every retry is refused (11303) |
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

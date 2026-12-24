@@ -52,10 +52,25 @@ public sealed record RabbitMqTransportOptions
 /// A publish is <c>mandatory</c>: a contract nobody subscribes is returned by the broker; it is logged and counts as
 /// delivered (a publisher does not know its consumers). The broker validates <c>user_id</c>, so it is the authenticated
 /// publisher. A duplicate is delivered again and replayed by the consumer's key.
+/// <para>
+/// A retry copy is this application's publish, so it carries this connection's <c>user_id</c> and names the publisher the broker
+/// authenticated in <c>x-tarol-publisher</c>. The header counts only on a copy of this application's own user, which no other
+/// system can publish. A copy the broker refuses is held for its backoff (1 s to 1 min) and then requeued, which counts as an attempt.
+/// </para>
 /// </remarks>
 public sealed partial class RabbitMqTransport : IMessageTransport, IAsyncDisposable
 {
     private const string AttemptHeader = "x-tarol-attempt";
+    private const string PublisherHeader = "x-tarol-publisher";
+
+    /// <summary>
+    /// Headers a retry copy leaves behind: CC and BCC are more routing keys, so a producer could send a copy that carries this
+    /// application's user_id into any queue; the counts are the broker's, per queue.
+    /// </summary>
+    private static readonly string[] NotCopied = ["CC", "BCC", "x-acquired-count", "x-delivery-count", PublisherHeader];
+
+    private static readonly TimeSpan ShortestHold = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan LongestHold = TimeSpan.FromMinutes(1);
 
     /// <summary>The delay queues of a subscription: name suffix and TTL. A backoff goes to the nearest one (on a log scale).</summary>
     internal static readonly (string Suffix, TimeSpan Delay)[] DelayTiers =
@@ -227,8 +242,7 @@ public sealed partial class RabbitMqTransport : IMessageTransport, IAsyncDisposa
             cancellationToken).ConfigureAwait(false);
         await using (channel.ConfigureAwait(false))
         {
-            var retry = await connection.CreateChannelAsync(new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true),
-                cancellationToken).ConfigureAwait(false);
+            var retry = new RetryChannel(connection);
             await using (retry.ConfigureAwait(false))
             {
                 var broken = new TaskCompletionSource<ShutdownEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -239,7 +253,7 @@ public sealed partial class RabbitMqTransport : IMessageTransport, IAsyncDisposa
                 };
                 await channel.BasicQosAsync(0, (ushort)Math.Max(1, subscription.Concurrency), false, cancellationToken).ConfigureAwait(false);
                 var consumer = new AsyncEventingBasicConsumer(channel);
-                consumer.ReceivedAsync += (_, delivery) => Handle(delivery, channel, retry, queue, handler, cancellationToken);
+                consumer.ReceivedAsync += (_, delivery) => Handle(delivery, channel, retry, broken.Task, queue, handler, cancellationToken);
                 await channel.BasicConsumeAsync(queue, autoAck: false, consumer, cancellationToken).ConfigureAwait(false);
                 var stopped = Task.Delay(Timeout.Infinite, cancellationToken);
                 if (await Task.WhenAny(stopped, broken.Task).ConfigureAwait(false) == broken.Task && !cancellationToken.IsCancellationRequested)
@@ -258,7 +272,8 @@ public sealed partial class RabbitMqTransport : IMessageTransport, IAsyncDisposa
         _gate.Dispose();
     }
 
-    private async Task Handle(BasicDeliverEventArgs delivery, IChannel channel, IChannel retry, string queue, MessageHandler handler, CancellationToken cancellationToken)
+    private async Task Handle(BasicDeliverEventArgs delivery, IChannel channel, RetryChannel retry, Task closed, string queue, MessageHandler handler,
+        CancellationToken cancellationToken)
     {
         var data = delivery.Body.ToArray();                                                    // the body is valid inside this handler only
         var headers = delivery.BasicProperties.Headers;
@@ -271,52 +286,136 @@ public sealed partial class RabbitMqTransport : IMessageTransport, IAsyncDisposa
         } : null;
         var message = Message.From(Header, data);
         var attempt = int.TryParse(Header(AttemptHeader), NumberStyles.None, CultureInfo.InvariantCulture, out var counted) ? counted : 1;
-        if (delivery.Redelivered)
-            attempt++;                                                                         // a consumer died or a connection broke
+        // a redelivery: a consumer died, a connection broke or a copy was refused
+        attempt = (int)Math.Min(int.MaxValue - 1L, attempt + (delivery.Redelivered ? Redeliveries(Header) : 0));
+
+        // the publisher: the user the broker checked; on a copy of ours, the one we saw when we made it (our user_id
+        // counts without StampUserId too: a copy from before the setting changed). Without StampUserId a copy has no user_id; there
+        // the header can only bring the source check back, which a missing user_id skips
+        var user = delivery.BasicProperties.UserId;
+        var ours = user is null ? !_options.StampUserId : string.Equals(user, _options.User, StringComparison.Ordinal);
+        var publisher = (ours ? Header(PublisherHeader) : null) ?? user;
         var topic = delivery.RoutingKey;
         if (topic == queue && Header(MessageHeaders.Type) is { } type)
             topic = type;                                                                      // back from the retry queue
         Handled handled;
         try
         {
-            handled = await handler(new Incoming(message, attempt, delivery.BasicProperties.UserId, data, topic), cancellationToken).ConfigureAwait(false);
+            handled = await handler(new Incoming(message, attempt, publisher, data, topic), cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             return;                                                                            // unacknowledged: delivered again
         }
+        if (handled.Ack == Ack.Retry)
+        {
+            var copy = new BasicProperties(delivery.BasicProperties)
+            {
+                Expiration = null,                                                             // the delay queue's TTL decides
+                Headers = new Dictionary<string, object?>(headers ?? new Dictionary<string, object?>()),
+            };
+            foreach (var name in NotCopied)
+                copy.Headers.Remove(name);
+            copy.Headers[AttemptHeader] = (attempt + 1).ToString(CultureInfo.InvariantCulture);
+            if (publisher is not null)                                                         // else nobody was authenticated, and the copy says so too
+            {
+                copy.UserId = _options.StampUserId ? _options.User : null;                     // the broker refuses another user's id
+                copy.Headers[PublisherHeader] = publisher;
+            }
+            try
+            {
+                await retry.Publish(queue + DelayQueueFor(handled.RetryAfter), copy, data).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // stopped or disconnected: nothing was refused, and the unacknowledged delivery comes again by itself
+                if (!cancellationToken.IsCancellationRequested && !closed.IsCompleted && channel.IsOpen && retry.Connected)
+                    await Requeue(delivery, channel, closed, queue, handled.RetryAfter, e, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+        }
         try
         {
-            if (handled.Ack == Ack.Retry)
-            {
-                var copy = new BasicProperties(delivery.BasicProperties)
-                {
-                    Expiration = null,                                                         // the delay queue's TTL decides
-                    Headers = new Dictionary<string, object?>(headers ?? new Dictionary<string, object?>())
-                    {
-                        [AttemptHeader] = (attempt + 1).ToString(CultureInfo.InvariantCulture),
-                    },
-                };
-                await retry.BasicPublishAsync("", queue + DelayQueueFor(handled.RetryAfter), mandatory: true, copy, data, CancellationToken.None).ConfigureAwait(false);
-            }
             await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, CancellationToken.None).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is AlreadyClosedException or OperationInterruptedException or PublishException)
+        catch (Exception e) when (e is AlreadyClosedException or OperationInterruptedException)
         {
             AckFailed(_log, queue, e);
-            // a refused retry copy (a nack, or returned as unroutable) leaves the channel open: without a nack the delivery
-            // would hold its prefetch slot until the broker's consumer timeout, and with a concurrency of 1 stall the queue
-            if (channel.IsOpen)
+        }
+    }
+
+    /// <summary>
+    /// The copy was refused: hold the delivery for its backoff, then give it back. At once would be a hot loop, since a quorum
+    /// queue delivers it again immediately; never would hold its prefetch slot until the broker's consumer timeout.
+    /// </summary>
+    private async Task Requeue(BasicDeliverEventArgs delivery, IChannel channel, Task closed, string queue, TimeSpan after, Exception refused,
+        CancellationToken cancellationToken)
+    {
+        var hold = after < ShortestHold ? ShortestHold : after > LongestHold ? LongestHold : after;
+        RetryRefused(_log, queue, hold, refused);
+        await Task.WhenAny(Task.Delay(hold, cancellationToken), closed).ConfigureAwait(false);
+        if (cancellationToken.IsCancellationRequested || !channel.IsOpen)
+            return;                                                                            // unacknowledged: delivered again
+        try
+        {
+            await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: true, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception nack) when (nack is AlreadyClosedException or OperationInterruptedException)
+        {
+            // the channel closed meanwhile: the broker delivers it again
+        }
+    }
+
+    /// <summary>
+    /// How often the queue delivered this copy before: the larger of the broker's counts, at least 1. RabbitMQ counts every delivery
+    /// in <c>x-acquired-count</c>; versions without it (4.1 and earlier) count in <c>x-delivery-count</c> and pass a producer's own
+    /// <c>x-acquired-count</c> on. So neither hides the other: a producer can only raise the count of its own message.
+    /// </summary>
+    internal static long Redeliveries(Func<string, string?> header)
+    {
+        return Math.Clamp(Math.Max(Count("x-acquired-count"), Count("x-delivery-count")), 1, int.MaxValue);
+
+        long Count(string name) => long.TryParse(header(name), NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count : 0;
+    }
+
+    /// <summary>The confirmed channel of a subscription's retry copies; the broker closes it with a refusal, the next copy opens a new one.</summary>
+    internal sealed class RetryChannel(IConnection connection) : IAsyncDisposable
+    {
+        private readonly SemaphoreSlim _gate = new(1, 1);
+        private IChannel? _channel;
+
+        internal bool Connected => connection.IsOpen;
+
+        internal async Task Publish(string queue, BasicProperties properties, byte[] data)
+        {
+            var channel = await Open().ConfigureAwait(false);
+            await channel.BasicPublishAsync("", queue, mandatory: true, properties, data, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        private async Task<IChannel> Open()
+        {
+            await _gate.WaitAsync().ConfigureAwait(false);
+            try
             {
-                try
-                {
-                    await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: true, CancellationToken.None).ConfigureAwait(false);
-                }
-                catch (Exception nack) when (nack is AlreadyClosedException or OperationInterruptedException)
-                {
-                    // the channel closed meanwhile: the broker delivers it again
-                }
+                if (_channel is { IsOpen: true })
+                    return _channel;
+                if (_channel is not null)
+                    await _channel.DisposeAsync().ConfigureAwait(false);
+                _channel = null;
+                return _channel = await connection.CreateChannelAsync(
+                    new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true)).ConfigureAwait(false);
             }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (_channel is not null)
+                await _channel.DisposeAsync().ConfigureAwait(false);
+            _gate.Dispose();
         }
     }
 
@@ -347,4 +446,7 @@ public sealed partial class RabbitMqTransport : IMessageTransport, IAsyncDisposa
 
     [LoggerMessage(EventId = 11302, Level = LogLevel.Warning, Message = "Acknowledging a delivery of {Queue} failed; the broker delivers it again")]
     private static partial void AckFailed(ILogger logger, string queue, Exception exception);
+
+    [LoggerMessage(EventId = 11303, Level = LogLevel.Error, Message = "The broker refused a retry copy of {Queue}; the message stays in the queue and is delivered again after {Hold} (check this user's write permission on amq.default and the queue's .retry queues)")]
+    private static partial void RetryRefused(ILogger logger, string queue, TimeSpan hold, Exception exception);
 }

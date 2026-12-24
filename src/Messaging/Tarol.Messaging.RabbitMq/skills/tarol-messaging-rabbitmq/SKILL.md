@@ -19,7 +19,9 @@ description: >-
    `amq.default` for retries), read on the exchanges it consumes. With the default `StampUserId = true` the broker checks
    `user_id`, and consumers see the user as `Incoming.AuthenticatedAs`: a user named otherwise is buried
    `Messaging.SourceMismatch`. If all systems share one user, set `StampUserId = false`.
-4. **Retries are delayed by a TTL queue**; the attempt counts across them (`x-tarol-attempt`).
+4. **Retries are delayed by a TTL queue**; the attempt counts across them (`x-tarol-attempt`). A copy carries the consumer's
+   `user_id`; `Incoming.AuthenticatedAs` stays the original publisher (`x-tarol-publisher`, read only on the application's own
+   copies: never set it yourself).
 5. **A contract nobody subscribes** is returned by the broker, logged and counted as delivered (`Unroutable`).
 6. **Duplicates are delivered**: the consumer's key replays them (no broker dedup).
 
@@ -44,6 +46,9 @@ services.AddTarol(ContractJson.Default, codec => codec.Add<Auction>().Add<Invoic
 |---|---|
 | publishing to another system's exchange | `ACCESS_REFUSED` (403), the row retries until `outbox_dead` |
 | one shared user with `StampUserId = true` | every message buried `Messaging.SourceMismatch` (authenticated as that user) |
+| a consumer's user that lost write on `amq.default` | every retry copy refused: error 11303, the message is held for its backoff (1 s to 1 min) in its queue and still dead-lettered at `MaxAttempts` |
+| old and new instances of one consumer side by side when upgrading from 0.8.0-beta.2 or earlier | the old one buries new retry copies `Messaging.SourceMismatch`; stop it first |
+| rolling back to 0.8.0-beta.2 or earlier with copies in the `.retry.*` queues | the old version buries them the same way; let the new one empty those queues first |
 | forging `user_id` in your own publisher | `PRECONDITION_FAILED` (406) |
 | a consumer before the other system ever declared its exchange, without configure permission | 404 at `Prepare`; the host retries after its delay |
 | a prefix with dots | `ArgumentException`: letters, digits, `-`, `_` |
