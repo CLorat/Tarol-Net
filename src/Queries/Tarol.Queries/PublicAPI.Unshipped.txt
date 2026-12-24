@@ -1,1 +1,52 @@
 #nullable enable
+Tarol.Queries.IProjectionQuarantine
+Tarol.Queries.IProjectionQuarantine.Count(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SignalValue>!>!
+Tarol.Queries.IProjectionQuarantine.Load(string! projection, int version, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Queries.QuarantineEntry!>!>
+Tarol.Queries.IProjectionQuarantine.Release(Tarol.Queries.QuarantineEntry! stream, System.Data.Common.DbTransaction? transaction, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Queries.IProjectionQuarantine.Save(Tarol.Queries.QuarantineEntry! stream, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Queries.InMemoryProjectionQuarantine
+Tarol.Queries.InMemoryProjectionQuarantine.Count(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SignalValue>!>!
+Tarol.Queries.InMemoryProjectionQuarantine.InMemoryProjectionQuarantine() -> void
+Tarol.Queries.InMemoryProjectionQuarantine.Load(string! projection, int version, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Queries.QuarantineEntry!>!>
+Tarol.Queries.InMemoryProjectionQuarantine.Release(Tarol.Queries.QuarantineEntry! stream, System.Data.Common.DbTransaction? transaction, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Queries.InMemoryProjectionQuarantine.Save(Tarol.Queries.QuarantineEntry! stream, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Queries.ProjectionDataException
+Tarol.Queries.ProjectionDataException.ProjectionDataException() -> void
+Tarol.Queries.ProjectionDataException.ProjectionDataException(string! message) -> void
+Tarol.Queries.ProjectionDataException.ProjectionDataException(string! message, System.Exception! innerException) -> void
+Tarol.Queries.ProjectionHost.Quarantine.get -> Tarol.Queries.IProjectionQuarantine?
+Tarol.Queries.ProjectionHost.Quarantine.init -> void
+Tarol.Queries.ProjectionHost.QuarantinedStreams.get -> int
+Tarol.Queries.ProjectionQuarantineExtensions
+Tarol.Queries.QuarantineEntry
+Tarol.Queries.QuarantineEntry.<Clone>$() -> Tarol.Queries.QuarantineEntry!
+Tarol.Queries.QuarantineEntry.At.get -> System.DateTimeOffset
+Tarol.Queries.QuarantineEntry.At.init -> void
+Tarol.Queries.QuarantineEntry.Attempts.get -> int
+Tarol.Queries.QuarantineEntry.Attempts.init -> void
+Tarol.Queries.QuarantineEntry.Deconstruct(out string! Projection, out int Version, out Tarol.Persistence.StreamRef Stream, out Tarol.Persistence.GlobalPosition From, out System.Guid EventId, out int Attempts, out string! Error, out System.DateTimeOffset At) -> void
+Tarol.Queries.QuarantineEntry.Equals(Tarol.Queries.QuarantineEntry? other) -> bool
+Tarol.Queries.QuarantineEntry.Error.get -> string!
+Tarol.Queries.QuarantineEntry.Error.init -> void
+Tarol.Queries.QuarantineEntry.EventId.get -> System.Guid
+Tarol.Queries.QuarantineEntry.EventId.init -> void
+Tarol.Queries.QuarantineEntry.From.get -> Tarol.Persistence.GlobalPosition
+Tarol.Queries.QuarantineEntry.From.init -> void
+Tarol.Queries.QuarantineEntry.Name.get -> string!
+Tarol.Queries.QuarantineEntry.Projection.get -> string!
+Tarol.Queries.QuarantineEntry.Projection.init -> void
+Tarol.Queries.QuarantineEntry.QuarantineEntry(string! Projection, int Version, Tarol.Persistence.StreamRef Stream, Tarol.Persistence.GlobalPosition From, System.Guid EventId, int Attempts, string! Error, System.DateTimeOffset At) -> void
+Tarol.Queries.QuarantineEntry.RetryRequested.get -> bool
+Tarol.Queries.QuarantineEntry.RetryRequested.init -> void
+Tarol.Queries.QuarantineEntry.Stream.get -> Tarol.Persistence.StreamRef
+Tarol.Queries.QuarantineEntry.Stream.init -> void
+Tarol.Queries.QuarantineEntry.Version.get -> int
+Tarol.Queries.QuarantineEntry.Version.init -> void
+override Tarol.Queries.QuarantineEntry.Equals(object? obj) -> bool
+override Tarol.Queries.QuarantineEntry.GetHashCode() -> int
+override Tarol.Queries.QuarantineEntry.ToString() -> string!
+static Tarol.Queries.ProjectionQuarantineExtensions.RequestRetry(this Tarol.Queries.IProjectionQuarantine! quarantine, string! projection, int version, System.Collections.Generic.IEnumerable<Tarol.Persistence.StreamRef>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlySet<Tarol.Persistence.StreamRef>!>
+static Tarol.Queries.QuarantineEntry.operator !=(Tarol.Queries.QuarantineEntry? left, Tarol.Queries.QuarantineEntry? right) -> bool
+static Tarol.Queries.QuarantineEntry.operator ==(Tarol.Queries.QuarantineEntry? left, Tarol.Queries.QuarantineEntry? right) -> bool
+static Tarol.Queries.QueriesTarolBuilderExtensions.UseProjectionQuarantine(this Tarol.Persistence.TarolBuilder! builder, System.Func<System.IServiceProvider!, Tarol.Queries.IProjectionQuarantine!>! quarantine) -> Tarol.Persistence.TarolBuilder!
+virtual Tarol.Queries.ProjectionHost.Reads(string! streamType) -> bool

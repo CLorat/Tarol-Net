@@ -78,6 +78,10 @@ public static class NpgsqlQueriesTarolBuilderExtensions
                 provider.GetRequiredService<NpgsqlReadModels>().Schema, InfrastructureClock.Of(provider)));
         builder.Services.AddSingleton(new OperationsSignal(OperationsSignals.Meter, OperationsSignals.ProjectionsLag, "s",
             "Feed head time minus the time of each projection's checkpoint (its newest version).", static (provider, ct) => ProjectionLag(provider, ct)));
+        // in the read tables' database, whatever registered one before: a replayed SQL projection releases in its transaction
+        builder.UseProjectionQuarantine(provider => new NpgsqlProjectionQuarantine(dataSource(provider),
+            provider.GetRequiredService<NpgsqlReadModels>().Schema, provider.GetService<TimeProvider>()));
+        builder.Services.TryAddSingleton<NpgsqlQuarantineMarker>();
         if (push)
         {
             builder.Services.TryAddSingleton(provider => new NpgsqlProjectionPositions(dataSource(provider),
@@ -92,6 +96,31 @@ public static class NpgsqlQueriesTarolBuilderExtensions
         }
         return builder.AddProjectionPositions();
     }
+
+    /// <summary>
+    /// Keeps the streams the projections and the search index set aside in PostgreSQL (<see cref="NpgsqlProjectionQuarantine"/>).
+    /// <see cref="UseNpgsqlReadModels"/> and the PostgreSQL search packages call it; after <see cref="UseNpgsqlReadModels"/> it
+    /// changes nothing.
+    /// </summary>
+    /// <param name="builder">The builder.</param>
+    /// <param name="schema">The schema; <see langword="null"/> = the store's, else <c>tarol</c>.</param>
+    /// <param name="dataSource">The data source; <see langword="null"/> = the registered <see cref="NpgsqlDataSource"/>.</param>
+    /// <returns>The builder.</returns>
+    public static TarolBuilder UseNpgsqlProjectionQuarantine(this TarolBuilder builder, string? schema = null, Func<IServiceProvider, NpgsqlDataSource>? dataSource = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        if (schema is not null)
+            NpgsqlReadModelSchema.Validate(schema);
+        if (builder.Services.Any(static d => d.ServiceType == typeof(NpgsqlQuarantineMarker)))
+            return builder;
+        builder.Services.TryAddSingleton<NpgsqlQuarantineMarker>();
+        dataSource ??= static provider => provider.GetRequiredService<NpgsqlDataSource>();
+        return builder.UseProjectionQuarantine(provider => new NpgsqlProjectionQuarantine(dataSource(provider),
+            schema ?? provider.GetService<NpgsqlAggregateStore>()?.Schema ?? NpgsqlReadModelSchema.DefaultSchema, provider.GetService<TimeProvider>()));
+    }
+
+    // says that the registered quarantine is PostgreSQL's
+    private sealed class NpgsqlQuarantineMarker;
 
     /// <summary>
     /// The lag of each projection's newest version in seconds (step 15): recorded time of the feed head minus that of the

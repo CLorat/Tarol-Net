@@ -17,7 +17,8 @@ namespace Tarol.Queries;
 /// <remarks>
 /// Every batch runs in an <see cref="ActivityKind.Internal"/> activity <c>project &lt;name&gt;</c> of
 /// <see cref="ActivitySourceName"/>, linked to nothing (a batch mixes many commits). A failing batch is logged and retried
-/// after a backoff; the projection stops, the decisions go on.
+/// after a backoff; the projection stops, the decisions go on. A batch that fails because of the data of one stream is split
+/// until that stream is found, and only it is set aside (<see cref="Quarantine"/>).
 /// </remarks>
 public abstract partial class ProjectionHost : BackgroundService
 {
@@ -69,6 +70,8 @@ public abstract partial class ProjectionHost : BackgroundService
         var meter = meters?.Create(MeterName) ?? SharedMeter;
         _events = meter.CreateCounter<long>("tarol.projections.events", "{event}", "Feed events in projection batches, by outcome (written, refused).");
         _batches = meter.CreateCounter<long>("tarol.projections.batches", "{batch}", "Projection batches, by outcome (written, refused).");
+        _quarantines = meter.CreateCounter<long>("tarol.projections.quarantines", "{stream}",
+            "Streams a projection set aside because their data cannot be applied, by outcome (quarantined, failed, released).");
         _batchDuration = meter.CreateHistogram<double>("tarol.projections.batch.duration", "s", "Duration of a projection batch: read, apply, write.");
     }
 
@@ -79,6 +82,7 @@ public abstract partial class ProjectionHost : BackgroundService
     private readonly IProjectionGate? _runnerGate;
     private readonly Counter<long> _events;
     private readonly Counter<long> _batches;
+    private readonly Counter<long> _quarantines;
     private readonly Histogram<double> _batchDuration;
     private IProjectionGateLease? _lease;
 
@@ -151,34 +155,64 @@ public abstract partial class ProjectionHost : BackgroundService
         if (!_loaded)
         {
             var stored = await LoadCheckpoint(cancellationToken).ConfigureAwait(false);
+            if (Isolates)
+                await LoadQuarantine(cancellationToken).ConfigureAwait(false);
             lock (_gate)
                 _checkpoint = stored;
             _loaded = true;
         }
+        if (Isolates && !await RetryRequested(cancellationToken).ConfigureAwait(false))
+            return 1;                                                                  // another runner moved the checkpoint: read again
         ProjectionCheckpoint current;
         lock (_gate)
             current = _checkpoint;
 
         var events = new List<PositionedEvent>(Math.Min(_options.Batch, 4096));
+        var unreadable = new List<UnreadableEvent>();
         // §21: a projection with copies never reads past the projections it copies from (their rows must hold the batch's events)
         var cap = await Cap(cancellationToken).ConfigureAwait(false);
+        var capped = await Read(current.Position, cap?.Position, events, unreadable, cancellationToken).ConfigureAwait(false);
+        var read = events.Count + unreadable.Count;
+        var state = capped
+            ? (cap!.Value.State == ProjectionState.Current ? ProjectionState.Current : current.State)
+            : read < _options.Batch ? ProjectionState.Current : current.State;
+        if (read == 0 && state == current.State)
+            return 0;
+
+        var to = events.Count > 0 ? events[^1].Position : current.Position;
+        if (unreadable.Count > 0 && unreadable[^1].Position > to)
+            to = unreadable[^1].Position;
+        var written = Isolates
+            ? await WriteIsolated(events, unreadable, to, state, cancellationToken).ConfigureAwait(false)
+            : await Commit(events, to, state, cancellationToken).ConfigureAwait(false);
+        return written ? read : Math.Max(read, 1);
+    }
+
+    // a page of the feed up to the cap; whether the cap cut it. With a quarantine an undecodable event does not fail the page
+    private async ValueTask<bool> Read(GlobalPosition after, GlobalPosition? cap, List<PositionedEvent> events, List<UnreadableEvent> unreadable, CancellationToken cancellationToken)
+    {
         var capped = false;
-        await foreach (var e in _feed.ReadAll(current.Position, _options.Batch, cancellationToken).ConfigureAwait(false))
+        var page = Isolates
+            ? _feed.ReadAll(after, _options.Batch, unreadable, cancellationToken)
+            : _feed.ReadAll(after, _options.Batch, cancellationToken);
+        await foreach (var e in page.ConfigureAwait(false))
         {
-            if (cap is { } c && e.Position > c.Position)
+            if (e.Position > cap)
             {
                 capped = true;
                 break;
             }
             events.Add(e);
         }
-        var state = capped
-            ? (cap!.Value.State == ProjectionState.Current ? ProjectionState.Current : current.State)
-            : events.Count < _options.Batch ? ProjectionState.Current : current.State;
-        if (events.Count == 0 && state == current.State)
-            return 0;
+        return unreadable.RemoveAll(u => u.Position > cap) > 0 || capped;
+    }
 
-        var to = events.Count > 0 ? events[^1].Position : current.Position;
+    // one guarded write from the known checkpoint; false: another runner moved it, the host reads again
+    private async ValueTask<bool> Commit(List<PositionedEvent> events, GlobalPosition to, ProjectionState state, CancellationToken cancellationToken)
+    {
+        ProjectionCheckpoint current;
+        lock (_gate)
+            current = _checkpoint;
         var started = Stopwatch.GetTimestamp();
         using var activity = Source.StartActivity(ActivityKind.Internal, default(ActivityContext), name: "project " + Name);
         activity?.SetTag("tarol.projection", Name);
@@ -192,11 +226,9 @@ public abstract partial class ProjectionHost : BackgroundService
         _batchDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds, tags);
         if (!written)
         {
-            Interlocked.Increment(ref _conflicts);
             activity?.SetTag("tarol.conflict", true);
-            _loaded = false;                                                           // another runner moved the checkpoint: re-read
-            Refused(_log, Name, Version, current.Position.Transaction, current.Position.Position);
-            return events.Count == 0 ? 1 : events.Count;
+            Conflict(current.Position);
+            return false;
         }
         TaskCompletionSource moved;
         lock (_gate)
@@ -208,9 +240,18 @@ public abstract partial class ProjectionHost : BackgroundService
         moved.TrySetResult();
         if (state != current.State)
             BecameCurrent(_log, Name, Version, to.Transaction, to.Position);
+        if (rows > 0)
+            Applied(events);
         if (Observers.Count > 0)
             Tell(events, rows, to, state);
-        return events.Count;
+        return true;
+    }
+
+    private void Conflict(GlobalPosition at)
+    {
+        Interlocked.Increment(ref _conflicts);
+        _loaded = false;                                                               // another runner moved the checkpoint: re-read
+        Refused(_log, Name, Version, at.Transaction, at.Position);
     }
 
     /// <summary>Runs batches until the projection has reached the head of the feed (tests, one-off rebuilds).</summary>

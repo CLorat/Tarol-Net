@@ -2033,6 +2033,119 @@ None.
 * Not run: the other integration suites, `dotnet pack` and `eng/verify-packages.sh` (no project or package layout changed),
   and a measurement in Tarol Atlas itself (its count with the limit is [unverified] until Atlas upgrades).
 
+## 31. One stream whose data cannot be applied no longer stops the projection (2026-12-24)
+
+One event whose row PostgreSQL refuses for good (a `[Sort]` text above 2,704 bytes in the index, a NUL character, a missing
+value), or whose stored data cannot be decoded, made its batch fail on every attempt. The loop retried it for ever, so one
+tenant's event stopped the shared projection for every tenant; search (search.md §24) had the same loop.
+
+### 31.1 What happens now
+
+`ProjectionHost.Quarantine` (`IProjectionQuarantine`, set by `AddProjections` and `AddSearch`):
+
+1. A batch that fails with a **data error** is split in halves. What can be written is written together with its checkpoint,
+   so every event is still applied exactly once, until one event fails alone.
+2. Its **stream** (tenant, type, id) is recorded: projection, version, first event not applied, attempts, error. The record is
+   written before the checkpoint passes the event; a crash in between loses nothing. A runner whose checkpoint moved
+   meanwhile records nothing.
+3. The projection goes on. Later events of the stream are passed over: its row stays as it was before the event, never a later
+   state on a wrong base.
+4. The stream is **reported**: log 12005 (Error) with stream, tenant and event id; the counter
+   `tarol.projections.quarantines`; the gauge `tarol.projections.quarantined`; `tarol-dead-letters` Degraded; the dead letters
+   of kind `projections`.
+5. It **comes back**: a re-drive, an erasure or a retention requests a retry, and the runner tries by itself once per batch in
+   which the stream got new events, up to 10 attempts. A retry applies all missed events in order and deletes the record
+   (12006); a failed one leaves it (12007) and never stops the projection. A new projection `Version` starts without
+   quarantined streams and reads the whole feed. Projections that copy (`[From]`) from the row read their copies again.
+
+| Error | What the host does |
+|---|---|
+| SQLSTATE classes 22 and 54, 23502, 23514; `JsonException`, `CryptographicException`, `EncoderFallbackException`, `DecoderFallbackException`; `ProjectionDataException` (a store of your own, OpenSearch and Typesense documents refused with 400) | isolates the stream |
+| everything else: a lost connection, 08, 40, 53, 55, 57, 58, timeouts, I/O and HTTP errors, 42 (a missing table or column), 23505, an unknown event type, any other exception of the code | retries the batch with backoff, as before |
+
+### 31.2 The limit: an error that hits every stream stops the projection
+
+A wrong column definition (23502 for every row) or a lost master key looks like a data error for each stream. So a stream is set
+aside only while **other streams can be applied**:
+
+* after a write that changed rows of another stream, at most **10** streams in a row are set aside; the next success starts the
+  count again;
+* above that, and always after a start, the host first tries streams further on in the feed (at most 100 per attempt, the next
+  attempt goes on behind them). One that can be applied proves that the error is about the data, and every failing stream
+  before it is set aside, however many there are;
+* when none can be applied, the batch's error is thrown, the loop retries with backoff and `LastFailure`, 12001 and the lag
+  report it, as before.
+
+So a tenant with thousands of refused streams does not stop the others, and a wrong deployment sets at most 10 streams aside. A
+single refused event at the head of a quiet feed waits until another stream's event arrives; nobody waits behind it. An error
+that hits every stream with **one kind of event** sets all of those aside while others pass: they are reported, and one re-drive
+by filter brings them back after the fix.
+
+An `ISqlProjection` is not idempotent: it is tried in a transaction that rolls back, and a retry deletes the record in the
+transaction that applies the events, so two runners never apply them twice.
+
+### 31.3 Public API and behaviour changes
+
+* New in `Tarol.Queries`: `ProjectionHost.Quarantine` (init), `QuarantinedStreams`, `Reads(streamType)` (protected virtual),
+  `IProjectionQuarantine`, `QuarantineEntry`, `InMemoryProjectionQuarantine`, `ProjectionQuarantineExtensions.RequestRetry`,
+  `ProjectionDataException`, `UseProjectionQuarantine`. In `Tarol.Queries.Npgsql`: `NpgsqlProjectionQuarantine`,
+  `UseNpgsqlProjectionQuarantine`. In `Tarol.Persistence`: persistence.md §35.
+* **Behaviour change**: projections registered with `UseNpgsqlReadModels` or `UseInMemoryReadModels` set streams aside instead of
+  stopping. `WaitFor` and `Tarol-Read-After` answer for a passed event whose row is missing or outdated. A host created with
+  `new` has no quarantine and behaves as before, and so does `AuditHost` (31.6).
+* **Behaviour change**: the hosts create the additive table `<schema>.projection_quarantine` next to `projections`
+  (`NpgsqlReadModelSchema.ProjectionsTable` contains it). No store schema version changes; with `SchemaMode.VerifyOnly` the read
+  tables are created by the hosts as before. A role that may not create tables in the schema needs the script run first.
+* `DropVersion` deletes the version's records in its transaction.
+* An erasure (`ProjectionEraser`) of a quarantined stream removes its rows, which would hold the erased values, and requests a
+  retry; before, the re-fold failed and with it the erasure step. A retention releases the stream.
+* The stored error is the exception's type and SQL state, plus the message for errors that quote no value (not class 22, not
+  JSON). The log has the exception.
+* `Discard` accepts the gap: the stream is no longer reported and stays aside; its id can still be re-driven. The records are
+  never purged (`DeadRetention` does not apply).
+
+### 31.4 Tests **[verified]**
+
+* `Tarol.Queries.Tests/QuarantineTests`: each data error sets exactly its stream aside; no transient or code error does; an error
+  of every stream stops the host with nothing (after a start) or 10 streams (while running) set aside; 150 refused streams do not
+  stop 10 good ones; later events wait and a re-drive applies all in order; discard; a crash between record and checkpoint; a
+  runner that lost its place; a new version.
+* `Tarol.Queries.Npgsql.IntegrationTests/QuarantineTests` (PostgreSQL 17): 54000 and an undecodable payload in one tenant, the
+  other tenant's list goes on (both failed before the change: "the projection stopped at another tenant's event"); copies, audit
+  row, signal; erasure and retention; 42703 and 23502 for every row stop the projection; a SQL projection counts every event
+  once through probe, split and replay with two runners; `DropVersion`; the table created on demand.
+
+### 31.5 Skill evaluation checklist (`tarol-queries`, `tarol-queries-npgsql`)
+
+| Task | Expected API | Mistakes to avoid |
+|---|---|---|
+| a list misses one row, log 12005 | read the dead letters of kind `projections`, fix (a new `Version`, or the data), re-drive | deleting the checkpoint; deleting the record by hand (the row then stays wrong) |
+| a store of your own refuses a value for good | throw `ProjectionDataException` | throwing it for a timeout or an unreachable server |
+| a long free text in a `[Sort]` member | limit its length in the aggregate's validation | relying on the quarantine |
+
+### 31.6 Open for the owner
+
+* `AuditHost` still stops at such an event: an audit trail with a gap may be worse than a late one.
+* The last good row of a quarantined stream stays in the lists (outdated) instead of being hidden.
+* 10 streams in a row, 10 automatic attempts, 100 streams per search are constants.
+* No limit on the length of a `[Sort]` text and no analyzer for it.
+* The projections of another process that copy from a released row see it with that row's next event, not at once.
+
+### 31.7 Suppressions and analyzer configuration
+
+None.
+
+### 31.8 Verification (2026-12-24) **[verified]**
+
+* `dotnet build Tarol.slnx`: 0 warnings, 0 errors. `dotnet format Tarol.slnx --verify-no-changes`: clean. Tests without
+  integration: 2,546, 0 failed.
+* Integration: Queries 113, Search on PostgreSQL 28, OpenSearch 22, Typesense 24, Persistence 279, Operations 3, Caching 3, Audit 6,
+  DataProtection 5, Changes.AspNetCore 3; 0 failed.
+* The Queries, Queries.Npgsql, Search.Npgsql and Operations smoke apps published with Native AOT, 0 IL warnings (the Npgsql ones
+  without their database checks).
+* Failed once on purpose: with the probe of a SQL projection committed instead of rolled back, the totals are 37 instead of 35.
+* Not run: `dotnet pack`, `eng/verify-packages.sh`, the messaging, sagas, files and security integration suites.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

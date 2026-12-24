@@ -134,4 +134,62 @@ public sealed class SqlProjectionHost : ProjectionHost
         IReadOnlyList<PositionedEvent> mine = _types is null ? events : [.. events.Where(e => _types.Contains(e.StreamType))];
         return _store.Write(_projection, mine, from, through, state, cancellationToken);
     }
+
+    /// <inheritdoc />
+    protected override bool Reads(string streamType) => _types is null || _types.Contains(streamType);
+
+    // its writes do not repeat (a sum would count twice): a probe rolls back, a replay releases the stream in its transaction
+    private protected override async ValueTask<(bool Written, int Rows)> Probe(IReadOnlyList<PositionedEvent> events, ProjectionCheckpoint at, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _store.Write(new Within(_projection, static (_, rows, _) => throw new RolledBackException(rows)), events, at.Position, at.Position, at.State, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (RolledBackException probe)
+        {
+            return (true, probe.Rows);
+        }
+    }
+
+    private protected override async ValueTask<(bool Written, int Rows)> Replay(QuarantineEntry stream, IReadOnlyList<PositionedEvent> events, ProjectionCheckpoint at,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _store.Write(new Within(_projection, async (transaction, rows, ct) =>
+            {
+                if (!await Quarantine!.Release(stream, transaction, ct).ConfigureAwait(false))
+                    throw new RolledBackException(rows);                               // another runner replayed it
+            }), events, at.Position, at.Position, at.State, cancellationToken).ConfigureAwait(false);
+        }
+        catch (RolledBackException)
+        {
+            return (false, 0);
+        }
+    }
+
+    /// <summary>The projection with a step after its writes, in the same transaction.</summary>
+    private sealed class Within(ISqlProjection projection, Func<DbTransaction, int, CancellationToken, ValueTask> then) : ISqlProjection
+    {
+        public string Name => projection.Name;
+
+        public int Version => projection.Version;
+
+        public IReadOnlyCollection<string>? StreamTypes => projection.StreamTypes;
+
+        public ValueTask Prepare(DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken) => projection.Prepare(connection, transaction, cancellationToken);
+
+        public async ValueTask<int> Apply(IReadOnlyList<PositionedEvent> events, DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken)
+        {
+            var rows = await projection.Apply(events, connection, transaction, cancellationToken).ConfigureAwait(false);
+            await then(transaction, rows, cancellationToken).ConfigureAwait(false);
+            return rows;
+        }
+    }
+
+    private sealed class RolledBackException(int rows) : Exception
+    {
+        public int Rows { get; } = rows;
+    }
 }

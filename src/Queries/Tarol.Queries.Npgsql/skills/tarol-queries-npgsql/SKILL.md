@@ -98,6 +98,8 @@ public sealed class SellerTotals(string schema) : ISqlProjection
 | `DropVersion` while old pods still run | `TimeoutException` (they read it), or later `42P01` in those pods |
 | your own SQL against a read table with a member `From`, `Order`, `Limit` | the host quotes every column (`"from"`); unquoted in your SQL it is `42601` — quote it too |
 | a projection that stays building in a test or on start | `host.LastFailure` / `ProjectionHosts.Failing` name the cause (log 12004 when the table cannot be created) |
+| deleting rows of `projection_quarantine` by hand | the stream's missed events are never applied; re-drive it (`IDeadLetterAdmin.Redrive("projections", id, actor)`) |
+| an `ISqlProjection` that returns 0 rows although it wrote | the host cannot see that other streams work, so a refused event stops the projection: return the rows written |
 | `DateTimeOffset` parameters with an offset in your own SQL | Npgsql refuses them for `timestamptz`: pass `ToUniversalTime()` |
 
 ## AOT
