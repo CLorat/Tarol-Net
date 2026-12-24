@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Tarol.Operations;
 using Tarol.Options;
 using Tarol.Persistence;
@@ -44,11 +45,17 @@ var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { TypeInfoResol
     Check("GET /health/ready 200", (await http.GetAsync("/health/ready")).StatusCode == HttpStatusCode.OK);
     var tarol = await http.GetStringAsync("/health/tarol");
     using (var report = JsonDocument.Parse(tarol))
-        Check("GET /health/tarol: JSON with the four backlog checks", report.RootElement.GetProperty("checks").EnumerateObject().Count() == 4);
+    {
+        var checks = report.RootElement.GetProperty("checks");
+        Check("GET /health/tarol: JSON with the four backlog checks and the store's", checks.EnumerateObject().Count() == 5);
+        // GAP-1: this host runs in memory, so outside Development the store's check says so
+        Check("tarol-store: Degraded in memory outside Development", checks.GetProperty("tarol-store").GetProperty("status").GetString()
+            == (app.Environment.IsDevelopment() ? "Healthy" : "Degraded"));
+    }
     Check("the admin entry needs the policy", (await http.GetAsync("/tarol/admin/dead/reactions")).StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Redirect);
     Check("the admin kinds", app.Services.GetRequiredService<IDeadLetterAdmin>().Kinds.SequenceEqual([DeadLetterKinds.Jobs, DeadLetterKinds.Reactions]));
     var all = await app.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync();
-    Check("six checks registered", all.Entries.Count == 6);
+    Check("seven checks registered", all.Entries.Count == 7);
     await app.StopAsync();
 }
 

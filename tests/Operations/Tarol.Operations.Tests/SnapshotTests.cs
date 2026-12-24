@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Time.Testing;
 using Tarol.Persistence;
 using Tarol.Testing.Metrics;
@@ -203,6 +205,41 @@ public sealed class SnapshotTests
         json.RootElement.GetProperty("status").GetString().ShouldBe("Unhealthy");
         json.RootElement.GetProperty("checks").GetProperty("tarol-jobs").GetProperty("description").GetString().ShouldBe("most overdue job 700 s");
         json.RootElement.GetProperty("checks").EnumerateObject().Select(p => p.Name).Order()
-            .ShouldBe(["tarol-dead-letters", "tarol-jobs", "tarol-projections", "tarol-reactions"]);
+            .ShouldBe(["tarol-dead-letters", "tarol-jobs", "tarol-projections", "tarol-reactions", "tarol-store"]);
+    }
+
+    [Theory]
+    [InlineData("Production", HealthStatus.Degraded)]
+    [InlineData("Development", HealthStatus.Healthy)]
+    [InlineData(null, HealthStatus.Healthy)]
+    public async Task The_store_check_is_degraded_on_the_in_memory_store_outside_Development_and_never_readiness(string? environment, HealthStatus expected)
+    {
+        // GAP-1: a container without its connection string ran in memory, answered healthy and lost everything at the next restart
+        var services = Services.With(new Knobs(), new FakeTimeProvider(Services.Start));
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { TypeInfoResolver = OperationsJson.Default };
+        _ = new TarolBuilder(services, json, new EventCodec(json)).UseInMemoryStore();
+        if (environment is not null)
+            services.AddSingleton<IHostEnvironment>(new HostingEnvironment { EnvironmentName = environment });
+        await using var provider = services.BuildServiceProvider();
+        _ = await provider.GetRequiredService<OperationsHost>().PollOnce(Ct);
+
+        var store = (await Report(provider, TarolHealthTags.Tarol))["tarol-store"];
+
+        store.Status.ShouldBe(expected);
+        if (expected == HealthStatus.Degraded)
+            store.Description.ShouldBe(TarolStore.InMemoryOutsideDevelopment(provider).ShouldNotBeNull());
+        else
+            store.Description.ShouldBeNull();
+        (await Report(provider, TarolHealthTags.Ready)).ShouldHaveSingleItem().Value.Status.ShouldBe(HealthStatus.Healthy);
+    }
+
+    [Fact]
+    public async Task The_store_check_is_healthy_without_the_in_memory_store()
+    {
+        var services = Services.With(new Knobs(), new FakeTimeProvider(Services.Start));
+        services.AddSingleton<IHostEnvironment>(new HostingEnvironment { EnvironmentName = "Production" });
+        await using var provider = services.BuildServiceProvider();
+
+        (await Report(provider, TarolHealthTags.Tarol))["tarol-store"].ShouldBe((HealthStatus.Healthy, null));
     }
 }

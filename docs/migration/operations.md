@@ -1013,3 +1013,10 @@ of `Tarol.slnx`).
 
 **Step 15 done** (plan row 15).
 
+## 19. The store's check (review finding GAP-1, 2026-12-24)
+
+`AddOperations` registers one more check in the `tarol` group, `tarol-store`: Degraded with the text of
+`TarolStore.InMemoryOutsideDevelopment` when the application runs on the in-memory store in a host whose environment is not
+Development, else Healthy. It reads the registrations, not the database, and is not part of `ready`. Behaviour change: the
+JSON of `/health/tarol` has one more entry, and such a host answers `Degraded` (200) where it answered `Healthy`. The
+decision, the API and the tests are in [persistence.md §33](persistence.md#33-an-in-memory-store-outside-development-is-reported-or-refused-review-finding-gap-1-2026-12-24).

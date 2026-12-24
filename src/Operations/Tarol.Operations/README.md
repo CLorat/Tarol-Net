@@ -30,6 +30,7 @@ and logs 15005. Export with `AddMeter("Tarol.*")`; the packages' own meters (`Ta
 | `live` | `tarol-live` | never on the database: a restart does not fix PostgreSQL |
 | `ready` | `tarol-ready` | no snapshot yet, `StaleAfter` (3) polls failed, or a package's `ReadinessCheck` reports a problem (the schema not ensured, the checkpoint `LISTEN` down) |
 | `tarol` | `tarol-reactions`, `tarol-dead-letters`, `tarol-jobs`, `tarol-projections` | oldest due reaction > 30 s Degraded / 5 min Unhealthy; any dead letter Degraded; a job overdue > 1 / 10 min; a lag > 30 s / 5 min (`Thresholds`) |
+| `tarol` | `tarol-store` | Degraded when the store is the in-memory one and the host's environment is not Development: every event is lost when the process stops (`TarolStore.InMemoryOutsideDevelopment`) |
 
 Point the liveness probe at `/health/live` and readiness at `/health/ready`. `/health/tarol` (JSON) is for dashboards and
 alerts, never readiness: a backlog must not take a healthy API pod out of the load balancer.

@@ -964,3 +964,70 @@ The seed runner of N-40 (named changes read from JSON) is not part of this: Taro
 ### 32.5 Suppressions and analyzer configuration
 
 None.
+
+## 33. An in-memory store outside Development is reported or refused (review finding GAP-1, 2026-12-24)
+
+Tarol Workbook and Tarol Atlas both choose their store with a hand-written `string.IsNullOrEmpty(connectionString)`: PostgreSQL
+with a string, else `UseInMemoryStore()`. A production container whose `ConnectionStrings__<App>` is missing or misspelt
+therefore started, loaded its seed, answered healthy and lost everything at the next restart. Nothing in the framework said
+that the in-memory store is for Development and tests.
+
+### 33.1 Decision
+
+* **Nothing breaks**: `UseInMemoryStore()` keeps its signature and registers the same store everywhere. It now also says
+  where it runs. In a host whose `IHostEnvironment` is not Development it logs a warning when the store is created (event id
+  8020, category `Tarol.Persistence.InMemoryStore`), and `TarolStore.InMemoryOutsideDevelopment(services)` answers the same
+  text. Without an `IHostEnvironment` (a bare `ServiceCollection`, as in most tests) nothing is reported.
+  The store is a singleton created on first use: a reaction worker, the jobs, a projection host or the operations snapshot
+  create it when the host starts, an API without any of them with its first request. A hosted service of its own would log
+  at start in every host, but `UseInMemoryStore()` would then register a hosted service, and callers that expect only their
+  own (`GetServices<IHostedService>().Single()`, as two of `Tarol.Sagas.Tests` do) would break; the health check and the
+  refusal below do not depend on when the line is written.
+* **Health**: `AddOperations` adds `tarol-store` to the `tarol` group: Degraded with that text, else Healthy. It is not part
+  of `ready` (a pod that serves is not taken out), like the backlogs (operations.md §19).
+* **One entry for a store from configuration**: `UseNpgsqlOrInMemoryStore(connectionString, environment, options,
+  allowInMemory, setting, ensureSchema)` (Tarol.Persistence.Npgsql). With a string it is `UseNpgsqlStore`; without one it is the
+  in-memory store (with `options.Lookups`) in Development, and an `InvalidOperationException` naming the setting and the
+  environment elsewhere. `allowInMemory: true` permits it (a demo that starts from its seed); the warning and the Degraded
+  check stay, since the data is lost all the same.
+* `TarolBuilder.UsesInMemoryStore` lets the application register its read models, history and search index where the store
+  is, instead of repeating the test on the connection string.
+* Not done here: the read models, audit and search packages keep their own `UseInMemory…`/`UseNpgsql…` pairs; Workbook's and
+  Atlas's `*Storage.cs` switch to the new entry in their own repositories.
+
+### 33.2 Public API (generated: `PublicAPI.Unshipped.txt`) and behaviour
+
+* Added: `TarolBuilder.UsesInMemoryStore`, `TarolStore.InMemoryOutsideDevelopment` (Tarol.Persistence);
+  `NpgsqlTarolBuilderExtensions.UseNpgsqlOrInMemoryStore` (Tarol.Persistence.Npgsql).
+* Behaviour: a host that runs in memory with an environment other than Development (`Production` is the default of
+  `Host.CreateApplicationBuilder` when `DOTNET_ENVIRONMENT` is not set) now logs one warning when the store is created, and
+  its `/health/tarol` has the entry `tarol-store` and answers `Degraded` (still 200) where it answered `Healthy`. No
+  registration other than an internal marker is added.
+
+### 33.3 Tests **[verified]**
+
+* `InMemoryStoreNoticeTests` (Tarol.Persistence.Tests): in `Production` and `Staging` the text names the environment and
+  creating the store logs exactly one warning 8020 (no hosted service is registered); in `Development`, without an environment, and without the in-memory store nothing
+  is reported.
+* `SnapshotTests` (Tarol.Operations.Tests): `tarol-store` is Degraded with the text in `Production`, Healthy in `Development`,
+  without an environment and without the in-memory store; `tarol-ready` stays Healthy; the JSON report lists the check.
+* `NpgsqlOrInMemoryStoreTests` (Tarol.Persistence.Npgsql.IntegrationTests): no, an empty or a blank string in `Production`
+  throws with the setting, the environment and `allowInMemory: true` in its text and registers no store; `Development` and
+  `allowInMemory` give the in-memory store with the options' lookups; a connection string gives the PostgreSQL store, which
+  answers `TarolStore.IsEmpty`.
+* `Tarol.Operations.AotSmoke` (Native AOT, in memory, environment `Production`): `/health/tarol` has five checks,
+  `tarol-store` is Degraded, seven checks are registered, and the run prints the warning 8020.
+* Failed once on purpose: with the environment test removed from `TarolStore.InMemoryOutsideDevelopment` (always `null`) the
+  `Production`/`Staging` tests and the Degraded case fail; with the refusal removed from `UseNpgsqlOrInMemoryStore` the three
+  refusal cases fail ("Should throw System.InvalidOperationException but did not").
+
+### 33.4 Skill evaluation checklist (`tarol-persistence-npgsql`, `tarol-operations`)
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| a host that takes its connection string from configuration | `UseNpgsqlOrInMemoryStore(cs, builder.Environment, options, setting: "ConnectionStrings:<App>")`, then `tarol.UsesInMemoryStore` for the read models | `IsNullOrEmpty(cs) ? UseInMemoryStore() : UseNpgsqlStore(cs)`; `allowInMemory: true` to make a production start pass |
+| `/health/tarol` shows `tarol-store` Degraded | set the connection string; the store is in memory | raising a threshold; using `tarol` as readiness |
+
+### 33.5 Suppressions and analyzer configuration
+
+None.

@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Tarol.Persistence;
 
@@ -39,4 +41,37 @@ public static class TarolStore
             return false;
         return true;
     }
+
+    /// <summary>
+    /// Says that the application runs on the in-memory store (<see cref="TarolBuilder.UseInMemoryStore"/>) in a host whose
+    /// environment is not Development: every event is lost when the process stops. The store logs this text as a warning when
+    /// it is created, and the <c>tarol-store</c> health check of <c>Tarol.Operations</c> reports it as Degraded.
+    /// </summary>
+    /// <param name="services">The application's services.</param>
+    /// <returns>The text, or <see langword="null"/> with another store, in Development, or without an <see cref="IHostEnvironment"/>
+    /// (a bare service collection in a test).</returns>
+    public static string? InMemoryOutsideDevelopment(IServiceProvider services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        return services.GetService<InMemoryStoreMarker>() is not null && services.GetService<IHostEnvironment>() is { } environment
+            && !environment.IsDevelopment()
+            ? $"the store is in memory in the environment '{environment.EnvironmentName}': every event is lost when the process stops (the in-memory store is for Development and tests; register a durable store such as UseNpgsqlStore)"
+            : null;
+    }
+}
+
+/// <summary>Registered by <see cref="TarolBuilder.UseInMemoryStore"/>: the store of this application is in memory.</summary>
+internal sealed class InMemoryStoreMarker;
+
+/// <summary>Logs <see cref="TarolStore.InMemoryOutsideDevelopment"/> when the in-memory store is created (once: it is a singleton).</summary>
+internal static partial class InMemoryStoreNotice
+{
+    internal static void Warn(IServiceProvider services)
+    {
+        if (TarolStore.InMemoryOutsideDevelopment(services) is { } problem && services.GetService<ILoggerFactory>() is { } loggers)
+            InMemory(loggers.CreateLogger("Tarol.Persistence.InMemoryStore"), problem);
+    }
+
+    [LoggerMessage(EventId = 8020, Level = LogLevel.Warning, Message = "Tarol: {Problem}")]
+    private static partial void InMemory(ILogger logger, string problem);
 }

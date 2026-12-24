@@ -74,6 +74,7 @@ description, read))`): it runs on the poll, so keep it to index lookups.
 | `live` | `tarol-live` | never on the database: a restart does not fix PostgreSQL |
 | `ready` | `tarol-ready` | no snapshot yet, 3 polls failed (`StaleAfter`), the schema not ensured, the checkpoint `LISTEN` down |
 | `tarol` | `tarol-reactions`, `tarol-dead-letters`, `tarol-jobs`, `tarol-projections` | the thresholds (`o.Thresholds`) |
+| `tarol` | `tarol-store` | Degraded on the in-memory store outside Development (the connection string is missing?): every event is lost at the next restart |
 
 **Never use the `tarol` group as readiness.** The API and the worker share one database, but only the worker drains it: a
 backlog that took the API pods out of the load balancer would turn a slow worker into an outage. `/health/tarol` answers JSON

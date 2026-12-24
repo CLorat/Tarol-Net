@@ -101,10 +101,15 @@ var store = new NpgsqlAggregateStore(db, codec, TimeProvider.System, new NpgsqlS
 await store.EnsureSchema(ct);                       // version 4, compatible_from raised to 3
 ```
 
+14. **A connection string from configuration**: `tarol.UseNpgsqlOrInMemoryStore(configuration.GetConnectionString("Shop"),
+   builder.Environment, options, setting: "ConnectionStrings:Shop")`: PostgreSQL with a string, in memory without one in
+   Development only (`allowInMemory: true` for a demo). Then switch read models, audit and search on `tarol.UsesInMemoryStore`.
+
 ## Common mistakes
 
 | Mistake | Result |
 |---|---|
+| `string.IsNullOrEmpty(cs) ? tarol.UseInMemoryStore() : tarol.UseNpgsqlStore(cs)` in a host | a container without its setting runs in memory and loses everything at restart (warning 8020, `tarol-store` Degraded); `UseNpgsqlOrInMemoryStore` refuses: "No connection string for the store (…)" |
 | `NpgsqlDataSource.Create(cs)` in a Native AOT app | trimming/AOT warnings from Npgsql's full type mapping; use the slim builder |
 | slim builder without `EnableArrays()` | an Npgsql exception on the first `Append` (the events are sent as arrays) |
 | an event missing from the context | `InvalidOperationException` from `codec.Add<T>()` listing the events |

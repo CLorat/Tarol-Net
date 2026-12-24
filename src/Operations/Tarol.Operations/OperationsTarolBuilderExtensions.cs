@@ -20,8 +20,8 @@ public static class OperationsTarolBuilderExtensions
     /// <summary>
     /// The operations of a Tarol process (docs/architecture/operations.md): the <see cref="OperationsHost"/> (snapshot and
     /// gauges), the health checks (<see cref="TarolHealthTags"/>: <c>tarol-live</c>, <c>tarol-ready</c>, and
-    /// <c>tarol-reactions</c>, <c>tarol-dead-letters</c>, <c>tarol-jobs</c>, <c>tarol-projections</c> in the <c>tarol</c>
-    /// group), the <see cref="IDeadLetterAdmin"/>, and with <see cref="OperationsOptions.DeadRetention"/> the system job
+    /// <c>tarol-reactions</c>, <c>tarol-dead-letters</c>, <c>tarol-jobs</c>, <c>tarol-projections</c>, <c>tarol-store</c> in the
+    /// <c>tarol</c> group), the <see cref="IDeadLetterAdmin"/>, and with <see cref="OperationsOptions.DeadRetention"/> the system job
     /// <see cref="PurgeDeadJob"/>. Register it after the store and the other packages; map with <c>MapTarolHealth()</c> and
     /// <c>MapTarolAdmin(prefix, policy)</c>.
     /// </summary>
@@ -57,7 +57,9 @@ public static class OperationsTarolBuilderExtensions
             .Add(Backlog("tarol-reactions", BacklogCheck.Age(OperationsSignals.ReactionsOldestDue, t.ReactionsDegraded, t.ReactionsUnhealthy, "oldest due reaction")))
             .Add(Backlog("tarol-dead-letters", BacklogCheck.Dead(t.DeadDegraded)))
             .Add(Backlog("tarol-jobs", BacklogCheck.Age(OperationsSignals.JobsOverdue, t.JobsDegraded, t.JobsUnhealthy, "most overdue job")))
-            .Add(Backlog("tarol-projections", BacklogCheck.Age(OperationsSignals.ProjectionsLag, t.LagDegraded, t.LagUnhealthy, "largest projection lag")));
+            .Add(Backlog("tarol-projections", BacklogCheck.Age(OperationsSignals.ProjectionsLag, t.LagDegraded, t.LagUnhealthy, "largest projection lag")))
+            // GAP-1: an in-memory store outside Development answers requests and loses everything at the next restart
+            .Add(new HealthCheckRegistration("tarol-store", static provider => new StoreCheck(provider), null, [TarolHealthTags.Tarol]));
 
         if (options.DeadRetention is { } retention)
             services.AddSingleton(new MaintenanceTask(PurgeDeadJob, TimeSpan.FromHours(1), async (provider, at, ct) =>

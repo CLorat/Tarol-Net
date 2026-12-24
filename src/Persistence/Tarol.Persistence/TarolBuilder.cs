@@ -61,6 +61,12 @@ public sealed class TarolBuilder
     /// <summary>Whether a store was registered.</summary>
     public bool HasStore { get; private set; }
 
+    /// <summary>
+    /// Whether the registered store is the in-memory one (<see cref="UseInMemoryStore"/>): what an application asks to register
+    /// its read models, history and search index where the store is.
+    /// </summary>
+    public bool UsesInMemoryStore { get; private set; }
+
     /// <summary>The store writes an outbox row per (event, reaction) in each commit; the API process needs this too, the
     /// worker (<c>AddReactionWorker</c>) runs the rows.</summary>
     /// <param name="reactions">The reactions (<c>GeneratedReactions.Set</c>).</param>
@@ -102,17 +108,32 @@ public sealed class TarolBuilder
 
     /// <summary>The in-memory store (tests, prototypes): <see cref="IAggregateStore"/>, <see cref="IAggregateReader"/>,
     /// <see cref="IEventFeed"/>, <see cref="IOutbox"/>, <see cref="IJobRows"/> and, unless one is registered, the users
-    /// directory (<see cref="IUserNames"/>, an <see cref="InMemoryUserNames"/>).</summary>
+    /// directory (<see cref="IUserNames"/>, an <see cref="InMemoryUserNames"/>). It loses every event when the process stops:
+    /// in a host whose environment is not Development it logs a warning when the store is created (event id 8020; the workers
+    /// and the operations snapshot create it when the host starts, an API alone with its first request), and
+    /// <see cref="TarolStore.InMemoryOutsideDevelopment"/> answers the same text (the <c>tarol-store</c> health check of
+    /// <c>Tarol.Operations</c> reports it as Degraded). Without an <see cref="Microsoft.Extensions.Hosting.IHostEnvironment"/> (a bare service collection in a
+    /// test) nothing is reported.</summary>
     /// <param name="lookups">The unique lookups, if any.</param>
     /// <returns>The builder.</returns>
     public TarolBuilder UseInMemoryStore(StoreLookups? lookups = null)
     {
         Services.TryAddSingleton<IUserNames>(new InMemoryUserNames());
-        return UseInMemoryStoreCore(lookups);
+        UseInMemoryStoreCore(lookups);
+        UsesInMemoryStore = true;
+        Services.AddSingleton<InMemoryStoreMarker>();
+        return this;
     }
 
     private TarolBuilder UseInMemoryStoreCore(StoreLookups? lookups)
-        => UseStore(provider => new InMemoryAggregateStore(provider.GetRequiredService<TimeProvider>(), new InMemoryStoreOptions
+        => UseStore(provider =>
+        {
+            InMemoryStoreNotice.Warn(provider);
+            return new InMemoryAggregateStore(provider.GetRequiredService<TimeProvider>(), Options(provider, lookups));
+        }, static store => store.Outbox, static store => store.Jobs).WithInMemorySignals();
+
+    private InMemoryStoreOptions Options(IServiceProvider provider, StoreLookups? lookups)
+        => new()
         {
             Codec = Codec,
             StateOptions = Json,
@@ -120,7 +141,7 @@ public sealed class TarolBuilder
             Lookups = lookups ?? new StoreLookups(),
             Keys = provider.GetService<IKeyStore>(),   // step 16: AddDataProtection with an in-memory key store seals in tests
             InfrastructureTime = InfrastructureClock.Of(provider),
-        }), static store => store.Outbox, static store => store.Jobs).WithInMemorySignals();
+        };
 
     private TarolBuilder WithInMemorySignals()
     {
