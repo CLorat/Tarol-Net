@@ -1,1 +1,6 @@
 #nullable enable
+Tarol.Persistence.EventCodec.Decode(string! streamType, Tarol.Primitives.EventType stored, System.ReadOnlySpan<byte> payload, Tarol.Persistence.KeyRing? keys, System.Collections.Generic.IReadOnlyCollection<System.Guid>! sealedSubjects) -> Tarol.Primitives.DomainEvent!
+Tarol.Persistence.EventCodec.OpenState(string! streamType, System.ReadOnlySpan<byte> stored, Tarol.Persistence.KeyRing? keys, System.Collections.Generic.IReadOnlyCollection<System.Guid>! sealedSubjects, System.Buffers.IBufferWriter<byte>! opened) -> bool
+const Tarol.Persistence.StoreErrors.NulTextCode = "Text.Nul" -> string!
+const Tarol.Persistence.StoreErrors.ReservedTextCode = "Text.Reserved" -> string!
+static Tarol.Persistence.StoreErrors.InvalidText(System.ReadOnlySpan<byte> json, bool state = false) -> Tarol.Results.Invalid?

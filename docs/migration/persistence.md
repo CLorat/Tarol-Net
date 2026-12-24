@@ -1110,3 +1110,9 @@ Tarol Workbook and Tarol Atlas call `SeedRunner.RunIfEmpty` at every start. Thre
 ### 34.5 Suppressions and analyzer configuration
 
 None.
+
+## 35. Fix: `Append` refuses text the store cannot keep (2026-12-24)
+
+**Security fix.** `Append` answers 400 for U+0000 (`Text.Nul`) and for event text that starts with `tdp1.` (`Text.Reserved`), and the stores
+open only what their `subjects` columns say is sealed. The behaviour changes, the new public API and the tests are in
+[data-protection.md §21](data-protection.md#21-fix-text-that-looks-sealed-and-u0000-2026-12-24).
