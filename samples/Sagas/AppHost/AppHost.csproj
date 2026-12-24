@@ -9,6 +9,8 @@
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
     <PackageReference Include="Aspire.Hosting.Nats" />
     <PackageReference Include="Aspire.Hosting.RabbitMQ" />
+    <!-- pins the vulnerable transitive 18.1.0 (GHSA-r5w3-c3gf-w53h) up; see Directory.Packages.props -->
+    <PackageReference Include="YamlDotNet" />
     <ProjectReference Include="../Worker/Worker.csproj" />
     <ProjectReference Include="../Api/Api.csproj" />
     <ProjectReference Include="../Billing/Billing.csproj" />

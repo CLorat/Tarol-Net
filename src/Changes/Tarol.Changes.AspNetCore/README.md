@@ -84,6 +84,7 @@ app.MapChanges();
   `{version?, stream?, schema?, subscribe?, publish?}`, the contract record's schema in `components/schemas` (see that
   package's README).
 * **Problem details** through `IProblemDetailsService` when the app registered one, else written directly.
+  An endpoint of your own may declare `ProducesProblem()` without listing `ProblemDetails` in a JSON context.
 * **`GET /me`** (opt-in, `app.MapTarolMe()`): `{subject, actor: {kind, id}, tenant, roles}` of an authenticated caller by the
   entries' own rules (actor rule, tenant claim and mapping, role claims), so a UI shows role-dependent actions without
   decoding the identity provider's token.
