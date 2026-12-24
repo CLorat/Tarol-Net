@@ -211,6 +211,7 @@ Tarol.Persistence.IOutbox.DeadLetters(Tarol.Persistence.DeadLetterQuery! query, 
 Tarol.Persistence.IOutbox.DeadLetters(int max, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.DeadLetter!>!>!
 Tarol.Persistence.IOutbox.Discard(long id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 Tarol.Persistence.IOutbox.Due(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long>!
+Tarol.Persistence.IOutbox.Extend(Tarol.Persistence.OutboxRow! row, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 Tarol.Persistence.IOutbox.OldestDue(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Tarol.Options.Option<System.DateTimeOffset>>!
 Tarol.Persistence.IOutbox.Pending(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long>!
 Tarol.Persistence.IOutbox.Redrive(long id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
@@ -226,6 +227,9 @@ Tarol.Persistence.IReactionReader<TSelf>.Create(System.IServiceProvider! service
 Tarol.Persistence.IReadModelAdmin
 Tarol.Persistence.IReadModelAdmin.DropVersion(string! name, int version, string! actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Tarol.Persistence.IReadModelAdmin.Versions(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.ProjectionVersion!>!>!
+Tarol.Persistence.IStoreSeed
+Tarol.Persistence.IStoreSeed.Fill(string! name, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>! fill, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+Tarol.Persistence.IStoreSeed.IsEmpty(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 Tarol.Persistence.IStreamIds
 Tarol.Persistence.IStreamIds.StreamIds(string! streamType, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Guid>!>
 Tarol.Persistence.IUniqueClaims
@@ -270,6 +274,7 @@ Tarol.Persistence.InMemoryAggregateStore.ReadAll(Tarol.Persistence.GlobalPositio
 Tarol.Persistence.InMemoryAggregateStore.ReadStream(Tarol.Persistence.StreamRef stream, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.PositionedEvent!>!>!
 Tarol.Persistence.InMemoryAggregateStore.RebuildUniqueClaims<T>(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Persistence.UniqueClaimsRebuild!>
 Tarol.Persistence.InMemoryAggregateStore.Recorded.get -> System.Collections.Generic.IReadOnlyList<Tarol.Primitives.RecordedEvent!>!
+Tarol.Persistence.InMemoryAggregateStore.Seed.get -> Tarol.Persistence.IStoreSeed!
 Tarol.Persistence.InMemoryAggregateStore.Seen(Tarol.Persistence.IdempotencyKey key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<Tarol.Persistence.StoredOutcome>>
 Tarol.Persistence.InMemoryAggregateStore.StateOf(Tarol.Persistence.StreamRef stream, System.Guid subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<byte[]?>!
 Tarol.Persistence.InMemoryAggregateStore.StreamIds(string! streamType, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Guid>!>
@@ -496,6 +501,14 @@ Tarol.Persistence.RetentionPolicy.Days.get -> System.Collections.Generic.IReadOn
 Tarol.Persistence.RetentionPolicy.RetentionPolicy() -> void
 Tarol.Persistence.RetentionPolicy.Set(string! streamType, int? days) -> Tarol.Persistence.RetentionPolicy!
 Tarol.Persistence.RetentionPolicy.TryGetDays(string! streamType, out int days) -> bool
+Tarol.Persistence.SeedIncompleteException
+Tarol.Persistence.SeedIncompleteException.Error.get -> string?
+Tarol.Persistence.SeedIncompleteException.Seed.get -> string?
+Tarol.Persistence.SeedIncompleteException.SeedIncompleteException() -> void
+Tarol.Persistence.SeedIncompleteException.SeedIncompleteException(string! message) -> void
+Tarol.Persistence.SeedIncompleteException.SeedIncompleteException(string! message, System.Exception! innerException) -> void
+Tarol.Persistence.SeedIncompleteException.SeedIncompleteException(string! seed, System.DateTimeOffset startedAt, string? error) -> void
+Tarol.Persistence.SeedIncompleteException.StartedAt.get -> System.DateTimeOffset
 Tarol.Persistence.SignalValue
 Tarol.Persistence.SignalValue.Deconstruct(out double Value, out string? TagName, out string? TagValue) -> void
 Tarol.Persistence.SignalValue.Equals(Tarol.Persistence.SignalValue other) -> bool
@@ -651,6 +664,7 @@ Tarol.Persistence.TarolBuilder.UseInMemoryStore(Tarol.Persistence.StoreLookups? 
 Tarol.Persistence.TarolBuilder.UseInfrastructureTime(System.TimeProvider! time) -> Tarol.Persistence.TarolBuilder!
 Tarol.Persistence.TarolBuilder.UseStore<TStore>(System.Func<System.IServiceProvider!, TStore!>! factory, System.Func<TStore!, Tarol.Persistence.IOutbox!>! outbox) -> Tarol.Persistence.TarolBuilder!
 Tarol.Persistence.TarolBuilder.UseStore<TStore>(System.Func<System.IServiceProvider!, TStore!>! factory, System.Func<TStore!, Tarol.Persistence.IOutbox!>! outbox, System.Func<TStore!, Tarol.Persistence.IJobRows!>! jobs) -> Tarol.Persistence.TarolBuilder!
+Tarol.Persistence.TarolBuilder.UsesInMemoryStore.get -> bool
 Tarol.Persistence.TarolBuilder.WithOutboxRows(Tarol.Persistence.IOutboxReactions! rows) -> Tarol.Persistence.TarolBuilder!
 Tarol.Persistence.TarolBuilder.WithReactions(Tarol.Persistence.IOutboxReactions! reactions) -> Tarol.Persistence.TarolBuilder!
 Tarol.Persistence.TarolModule
@@ -946,8 +960,10 @@ static Tarol.Persistence.SubjectKey.Erased(System.Guid tenant, System.Guid subje
 static Tarol.Persistence.TarolModules.In(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Collections.Generic.IReadOnlyList<Tarol.Persistence.TarolModule!>!
 static Tarol.Persistence.TarolModules.operator !=(Tarol.Persistence.TarolModules? left, Tarol.Persistence.TarolModules? right) -> bool
 static Tarol.Persistence.TarolModules.operator ==(Tarol.Persistence.TarolModules? left, Tarol.Persistence.TarolModules? right) -> bool
+static Tarol.Persistence.TarolStore.InMemoryOutsideDevelopment(System.IServiceProvider! services) -> string?
 static Tarol.Persistence.TarolStore.IsEmpty(System.IServiceProvider! services, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 static Tarol.Persistence.TarolStore.Prepare(System.IServiceProvider! services, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+static Tarol.Persistence.TarolStore.SeedIfEmpty(System.IServiceProvider! services, string! name, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>! fill, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 static Tarol.Persistence.UniqueClaim.operator !=(Tarol.Persistence.UniqueClaim? left, Tarol.Persistence.UniqueClaim? right) -> bool
 static Tarol.Persistence.UniqueClaim.operator ==(Tarol.Persistence.UniqueClaim? left, Tarol.Persistence.UniqueClaim? right) -> bool
 static Tarol.Persistence.UniqueClaimsRebuild.Choose(System.Collections.Generic.IEnumerable<(System.Guid Tenant, System.Guid Stream, System.Collections.Generic.IReadOnlyList<(string! Lookup, string? Key)>! Keys)>! streams, System.Collections.Generic.IReadOnlyDictionary<(System.Guid Tenant, string! Lookup, string! Key), System.Guid>! current, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! names) -> (System.Collections.Generic.IReadOnlyList<Tarol.Persistence.UniqueClaim!>! Claims, System.Collections.Generic.IReadOnlyList<Tarol.Persistence.UniqueDuplicate!>! Duplicates)

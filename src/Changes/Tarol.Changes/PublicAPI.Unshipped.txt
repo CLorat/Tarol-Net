@@ -1,3 +1,1 @@
 #nullable enable
-Tarol.Changes.IChangeAuthorization.CheckEntry(System.Type! intent, Tarol.Changes.ChangeContext context, System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result>
-Tarol.Changes.IChangeAuthorization.MayBeGrantedTo(System.Type! intent, System.Security.Claims.ClaimsPrincipal! principal) -> bool?
