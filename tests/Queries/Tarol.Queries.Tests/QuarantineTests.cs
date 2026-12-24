@@ -173,6 +173,34 @@ public sealed class QuarantineTests
     }
 
     [Fact]
+    public async Task A_new_process_waits_for_events_once_the_last_stream_is_released()
+    {
+        // one stream more than a batch tries, and that one is released by its own new event
+        var test = ProjectionTest<AuctionRow>.Create();
+        var auctions = Seed(test, 102, A);
+        var bad = auctions.Take(101).Select(static a => a.Id.Value).ToHashSet();
+        var table = new Table { Refuses = e => bad.Contains(e.Event.StreamId) ? new SqlError("54000") : null };
+        var quarantine = new InMemoryProjectionQuarantine();
+        var old = TableHost.With(test.Store!, table, quarantine, batch: 1000);
+        await Should.ThrowAsync<SqlError>(() => old.CatchUp(Ct));                      // the first search finds no good one
+        await old.CatchUp(Ct);
+        var entries = await quarantine.Load("table", 1, Ct);
+        entries.Count.ShouldBe(101);
+        table.Refuses = static _ => null;
+        var last = auctions.Single(a => a.Id.Value == entries[^1].Stream.Id);
+        _ = last.Bid("dora", 5000m);
+        Commit(test, last, A);
+        var host = TableHost.With(test.Store!, table, quarantine, batch: 1000);
+
+        var runs = 0;
+        while (runs < 20 && await host.RunOnce(Ct) > 0)
+            runs++;
+
+        runs.ShouldBeLessThan(20);                                                     // 0 = nothing to do: the loop waits for the feed
+        host.QuarantinedStreams.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task An_error_that_hits_every_stream_stops_the_projection_and_sets_nothing_aside()
     {
         var store = Store(150, out _);

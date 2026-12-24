@@ -2081,7 +2081,7 @@ aside only while **other streams can be applied**:
 
 So a tenant with thousands of refused streams does not stop the others, and a deployment that is wrong for **every** stream sets at
 most 10 aside. One that is wrong for **some** (an old worker that cannot decode what new web code writes) has no such limit: the
-streams that work prove that the others are the data's fault. The next process that can apply them does (31.1, 5). A single refused event at the head of a quiet feed waits until another stream's event arrives; nobody waits behind it. An error
+streams that work prove that the others are the data's fault. The next process that can apply them does (31.1, 5). A single refused event at the head of a quiet feed waits until another stream's event arrives; that event can wait once for the rest of the backoff (at most 30 s). An error
 that hits every stream with **one kind of event** sets all of those aside while others pass: they are reported, and the
 deployment of the fix brings them back.
 
