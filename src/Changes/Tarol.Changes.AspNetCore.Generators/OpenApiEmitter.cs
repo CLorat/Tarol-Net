@@ -611,6 +611,41 @@ internal static class OpenApiEmitter
                 RequestIds(operation);
             }
 
+            /// <summary>An operation (N-47): its query parameters, and its answer when that is a file or nothing.</summary>
+            private static void Operation(global::Microsoft.OpenApi.OpenApiOperation operation, global::Tarol.Changes.AspNetCore.TarolEndpointMetadata metadata)
+            {
+                foreach (var parameter in metadata.Query ?? global::System.Array.Empty<global::Tarol.Changes.AspNetCore.QueryParameter>())
+                {
+                    var schema = QuerySchema(parameter);
+                    operation.Parameters!.Add(new global::Microsoft.OpenApi.OpenApiParameter
+                    {
+                        Name = parameter.Name,
+                        In = global::Microsoft.OpenApi.ParameterLocation.Query,
+                        Required = parameter.Required,
+                        Schema = parameter.Aggregate is null ? schema : Id(schema, parameter.Aggregate),
+                    });
+                }
+                if (metadata.Produces is { } produces)
+                    operation.Responses!["200"] = new global::Microsoft.OpenApi.OpenApiResponse
+                    {
+                        Description = "The file",
+                        Headers = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiHeader>
+                        {
+                            ["Content-Disposition"] = Header("attachment (or inline) with the file's name"),
+                        },
+                        Content = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiMediaType>
+                        {
+                            [produces] = new global::Microsoft.OpenApi.OpenApiMediaType { Schema = Text(format: "binary") },
+                        },
+                    };
+                else if (!operation.Responses!.TryGetValue("200", out var answer) || answer.Content is null || answer.Content.Count == 0)
+                {
+                    operation.Responses.Remove("200");                       // no answer: ASP.NET Core describes an empty 200
+                    operation.Responses["204"] = new global::Microsoft.OpenApi.OpenApiResponse { Description = "Done" };
+                }
+                operation.Responses!["503"] = new global::Microsoft.OpenApi.OpenApiResponse { Description = "A service it needs does not answer", Content = ProblemContent() };
+            }
+
             private static void Complete(global::Microsoft.OpenApi.OpenApiOperation operation, global::Tarol.Changes.AspNetCore.TarolEndpointMetadata metadata)
             {
                 if (operation.Extensions is { } done && done.ContainsKey("x-tarol-kind"))
@@ -833,6 +868,8 @@ internal static class OpenApiEmitter
                     Extension(extensions, "x-tarol-file-link", new global::System.Text.Json.Nodes.JsonObject { ["parameter"] = "link" });
                     operation.Responses["304"] = new global::Microsoft.OpenApi.OpenApiResponse { Description = "Not modified (If-None-Match)" };
                 }
+                else if (metadata.Kind == "operation")
+                    Operation(operation, metadata);
                 else if (operation.Responses.TryGetValue("200", out var ok) && ok is global::Microsoft.OpenApi.OpenApiResponse view)
                 {
                     view.Headers = etag;
@@ -843,6 +880,8 @@ internal static class OpenApiEmitter
                 foreach (var (status, given) in Problems)
                 {
                     if (metadata.Kind is "view" or "file" or "list" or "search" or "row" && status is "409" or "415" or "422")
+                        continue;
+                    if (metadata.Kind == "operation" && metadata.BodyMembers.Count == 0 && status == "415")
                         continue;
                     var description = metadata.Files.Count > 0 && status == "415" ? "The body is not multipart/form-data, or its input part is not application/json" : given;
                     if (metadata.Kind == "me" && status != "401" && !(status == "400" && metadata.Query is { Count: > 0 }))

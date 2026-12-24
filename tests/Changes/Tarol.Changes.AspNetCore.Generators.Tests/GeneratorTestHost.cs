@@ -176,6 +176,58 @@ internal static class Sources
         }
         """;
 
+    /// <summary>Operations (N-47): a body with a read aggregate and services, a file, every kind of query member, no answer.</summary>
+    public const string Operations = GeneratorTestHost.Usings + """
+        using System.Threading;
+        using System.Threading.Tasks;
+        using Tarol.Options;
+
+        namespace Shop;
+
+        public interface IWriter { string? Write(string prompt); }
+        public sealed class Clock;
+        public sealed record Quote(string Text);
+
+        public sealed partial record DraftQuote([Read] Id<Order> Order, Note Wish, [Read(Optional = true)] Id<Order>? Like, [Read] Option<Id<Order>> Base) : IValidatable;
+
+        [Endpoint("POST /orders/{order}/quote-draft", Policy = "orders:write", Raises = ["Writer.Slow"])]
+        public sealed class DraftQuoteOperation(Clock clock, IWriter? writer, IWriter second = null!) : IOperation<DraftQuote, Quote>
+        {
+            private const string Offline = "Writer.Offline";
+
+            public Task<Result<Quote>> Run(DraftQuote input, ChangeContext context, CancellationToken cancellationToken)
+                => Task.FromResult<Result<Quote>>(writer?.Write(input.Wish.ToString()) is { } text ? new Quote(text + clock + second) : Error.Unavailable(Offline));
+        }
+
+        public sealed record OrderSheet([Read] Id<Order> Order, bool Prices = false);
+
+        [Endpoint("GET /orders/{order}/sheet", Produces = "application/pdf")]
+        public sealed class OrderSheetOperation : IOperation<OrderSheet, FileAnswer>
+        {
+            Task<Result<FileAnswer>> IOperation<OrderSheet, FileAnswer>.Run(OrderSheet input, ChangeContext context, CancellationToken cancellationToken)
+                => Task.FromResult<Result<FileAnswer>>(new FileAnswer(new byte[] { 1 }, "order.pdf"));
+        }
+
+        public enum Size { Small, Large }
+
+        public sealed record Suggest(int Count, Quantity Pieces, [property: JsonPropertyName("the_size")] Size Size = Size.Large, DateOnly? Day = null,
+            TimeOnly? At = null, DateTimeOffset? Since = null, Id<Order>? Than = null, Option<string> Text = default, decimal Price = 1.5m);
+
+        [Endpoint("GET /suggestions")]
+        public sealed class SuggestOperation : IOperation<Suggest, string[]>
+        {
+            public Task<Result<string[]>> Run(Suggest input, ChangeContext context, CancellationToken cancellationToken) => Task.FromResult<Result<string[]>>(new[] { "a" });
+        }
+
+        public sealed record Ping;
+
+        [Endpoint("POST /ping")]
+        public sealed class PingOperation : IOperation<Ping>
+        {
+            public Task<Result> Run(Ping input, ChangeContext context, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+        }
+        """;
+
     public const string Entries = GeneratorTestHost.Usings + """
         namespace Shop;
 

@@ -37,6 +37,8 @@ implementation notes: [docs/migration/changes.md](../migration/changes.md). The 
    - The pipeline authorizes the change (skill `tarol-security`); its outcome maps to 201/204 with `ETag`, or to problem
      details.
    - GET by id is a view (`IView<Auction, TSelf>`); webhooks are `[Webhook]` factories.
+   - What neither changes an aggregate nor reads stored data (an AI call, a PDF) is an operation: `IOperation<TInput, TResult>`,
+     skill [tarol-operation-endpoints](../../src/Changes/Tarol.Changes.AspNetCore/skills/tarol-operation-endpoints/SKILL.md).
 
 ## HTTP in one picture
 

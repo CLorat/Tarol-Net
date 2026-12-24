@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Tarol.Changes.AspNetCore.Generators;
 
 /// <summary>
-///     Generates the HTTP entries (docs/architecture/rest.md): for every <c>[Endpoint]</c> change or view and every
+///     Generates the HTTP entries (docs/architecture/rest.md): for every <c>[Endpoint]</c> change, view or operation and every
 ///     <c>[Webhook]</c> factory, a <c>RequestDelegate</c>; per assembly <c>GeneratedEndpoints.MapChanges()</c>, and, when the
 ///     application references <c>Microsoft.AspNetCore.OpenApi</c>, <c>GeneratedOpenApi.AddTarolEndpoints(OpenApiOptions)</c>
 ///     (with <c>x-tarol-topics</c> when it also references <c>Tarol.Messaging.SignalR</c>).

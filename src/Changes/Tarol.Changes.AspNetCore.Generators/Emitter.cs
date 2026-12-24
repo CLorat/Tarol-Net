@@ -51,6 +51,8 @@ internal static class Emitter
                 List(sb, e);
             else if (e.Kind == EntryKind.Row)
                 Row(sb, e);
+            else if (e.Kind == EntryKind.Operation)
+                Operation(sb, e);
             else
                 Change(sb, e);
         }
@@ -90,15 +92,15 @@ internal static class Emitter
     private static void MapEntry(StringBuilder sb, EntryModel e)
     {
         var method = Method(e);
-        var kind = e.Kind switch { EntryKind.Creation => "creation", EntryKind.View => "view", EntryKind.File => "file", EntryKind.List => "list", EntryKind.Row => "row", _ => "change" };
+        var kind = e.Kind switch { EntryKind.Creation => "creation", EntryKind.View => "view", EntryKind.File => "file", EntryKind.List => "list", EntryKind.Row => "row", EntryKind.Operation => "operation", _ => "change" };
         var route = e.Members.Where(m => m.RouteKind is not null).ToArray();
-        var body = e.Members.Where(m => m.RouteKind is null && m.File is null).ToArray();
+        var body = e.Members.Where(m => m.RouteKind is null && m.File is null && m.Query is null).ToArray();
         sb.Append("        {\n");
         sb.Append("            var endpoint = ").Append(Builder).Append(".EndpointRouteBuilderExtensions.MapMethods(app, \"").Append(e.Pattern).Append("\", Verb")
           .Append(Pascal(e.Verb)).Append(", (").Append(Http).Append(".RequestDelegate)").Append(method).Append(");\n");
         sb.Append("            ").Append(Builder).Append(".RoutingEndpointConventionBuilderExtensions.WithName(endpoint, names + \"").Append(e.Name).Append("\");\n");
         sb.Append("            ").Append(Builder).Append(".RoutingEndpointConventionBuilderExtensions.WithMetadata(endpoint,\n");
-        if (e.Kind is not (EntryKind.View or EntryKind.List or EntryKind.Row or EntryKind.File))
+        if (e.Kind is not (EntryKind.View or EntryKind.List or EntryKind.Row or EntryKind.File or EntryKind.Operation) || (e.Kind == EntryKind.Operation && e.HasBody))
             sb.Append("                new ").Append(Http).Append(".Metadata.AcceptsMetadata(new[] { \"").Append(e.HasFiles ? "multipart/form-data" : "application/json")
               .Append("\" }, typeof(").Append(e.FullName).Append("), isOptional: ").Append(e.HasBody ? "false" : "true").Append("),\n");
         sb.Append("                new ").Append(Http).Append(".ProducesResponseTypeMetadata(").Append(e.Kind switch
@@ -108,6 +110,8 @@ internal static class Emitter
             EntryKind.File => "200",                                  // the stored type, any: the OpenAPI transformer describes it
             EntryKind.List => $"200, typeof({e.Query!.Row}), new[] {{ \"application/json\" }}",     // the row; the OpenAPI transformer wraps it in the page
             EntryKind.Row => $"200, typeof({e.Query!.Row}), new[] {{ \"application/json\" }}",
+            EntryKind.Operation when e.Operation!.AnswersFile => "200",      // the OpenAPI transformer describes the file
+            EntryKind.Operation when e.Operation.Result is { } answer => $"200, typeof({answer}), new[] {{ \"application/json\" }}",
             _ => "204",
         }).Append("),\n");
         sb.Append("                ((").Append(Http).Append(".RequestDelegate)").Append(method).Append(").Method,                // OpenAPI describes endpoints that carry a MethodInfo\n");
@@ -142,12 +146,24 @@ internal static class Emitter
                   .Append("global::Tarol.Queries.ListQuery.MaxFacets },\n");
             sb.Append("                    }");
         }
+        if (e.Members.Any(static m => m.Query is not null))
+        {
+            sb.Append(",\n                    new global::Tarol.Changes.AspNetCore.QueryParameter[]\n                    {\n");
+            foreach (var m in e.Members.Where(static m => m.Query is not null))
+                sb.Append("                        new(").Append(NameOf(m)).Append(", \"").Append(m.Query!.OpenApiKind).Append("\", new string[] { ")
+                  .Append(string.Join(", ", m.Query.Values.Select(Literal))).Append(" }, \"\")")
+                  .Append(m.Optional && m.Query.Aggregate is null ? "" : " { " + string.Join(", ", new[] { m.Optional ? null : "Required = true", m.Query.Aggregate is { } of ? "Aggregate = " + Literal(of) : null }.Where(static x => x is not null)) + " }")
+                  .Append(",\n");
+            sb.Append("                    }");
+        }
         sb.Append(")\n                {\n                    Errors = new string[] { ").Append(string.Join(", ", e.Errors.Select(Literal))).Append(" },\n");
         sb.Append("                    Owner = typeof(GeneratedEndpoints).Assembly,\n");
         if (e.MayCreate)
             sb.Append("                    MayCreate = true,\n");
         if (e.HasFiles)
             sb.Append("                    Files = Files_").Append(Key(e)).Append("(web),\n");
+        if (e.Operation is { AnswersFile: true } made)
+            sb.Append("                    Produces = ").Append(Literal(made.Produces ?? "application/octet-stream")).Append(",\n");
         if (e.Kind == EntryKind.File)
             sb.Append("                    FileLink = names + \"TarolFileLink\",\n");
         if (e.Kind is EntryKind.Creation or EntryKind.Change or EntryKind.View or EntryKind.File)
@@ -158,12 +174,15 @@ internal static class Emitter
         sb.Append("                });\n");
         if (e.HasFiles || e.Kind == EntryKind.File)
             sb.Append("            ").Append(Web).Append(".RequireFiles(app.ServiceProvider, ").Append(Literal(e.Name)).Append(");   // FI-B: fail at startup without AddFiles\n");
+        if (e.Operation?.Services.Where(static s => !s.Optional).ToArray() is { Length: > 0 } needed)
+            sb.Append("            ").Append(Web).Append(".RequireServices(app.ServiceProvider, ").Append(Literal(e.Name)).Append(", ")
+              .Append(string.Join(", ", needed.Select(static s => "typeof(" + s.Type + ")"))).Append(");   // N-47: fail at startup without one\n");
         if (e.Capability)
             sb.Append("            ").Append(Web).Append(".RequireCapabilityCheck(app.ServiceProvider, ").Append(Literal(e.Name)).Append(");   // TN-50: fail at startup without one\n");
         else if (!e.Anonymous)
         {
             var read = e.Kind is EntryKind.View or EntryKind.List or EntryKind.Row or EntryKind.File;
-            var what = e.Kind switch { EntryKind.View => "view", EntryKind.File => "file view", EntryKind.List => "list", EntryKind.Row => "row query", EntryKind.Creation => "creation", _ => "change" };
+            var what = e.Kind switch { EntryKind.View => "view", EntryKind.File => "file view", EntryKind.List => "list", EntryKind.Row => "row query", EntryKind.Creation => "creation", EntryKind.Operation => "operation", _ => "change" };
             sb.Append("            ").Append(Web).Append(".Granted(app.ServiceProvider, typeof(")
               .Append(read ? "global::Tarol.Security.Read<" + e.Aggregate + ">" : e.FullName).Append("), ")
               .Append(read ? Scope(e) : "null").Append(", ").Append(Literal(what + " " + e.Name)).Append(");   // nobody granted: an error in Development (VA-3)\n");
@@ -218,6 +237,76 @@ internal static class Emitter
         var key = id is null ? "tenant" : id.RouteKind == "id" ? "route_" + id.Name + ".Value" : "route_" + id.Name;
         sb.Append("        await web.Row<").Append(e.Query!.Row).Append(">(http, tenant, ").Append(key).Append(", ")
           .Append(Literal(e.Aggregate.Substring(e.Aggregate.LastIndexOf('.') + 1) + ".NotFound")).Append(");\n    }\n");
+    }
+
+    // an operation (N-47): bind, the edge, the rules and the role map, its [Read] aggregates, then the class with the request's services
+    private static void Operation(StringBuilder sb, EntryModel e)
+    {
+        var o = e.Operation!;
+        var route = e.Members.Where(m => m.RouteKind is not null).ToArray();
+        var query = e.Members.Where(m => m.Query is not null).ToArray();
+        if (query.Length > 0)
+            sb.Append("\n    private static string[]? names_").Append(Key(e)).Append(";\n");
+        sb.Append("\n    private static async global::System.Threading.Tasks.Task ").Append(Method(e)).Append('(').Append(Http).Append(".HttpContext http)\n    {\n");
+        sb.Append("        var web = ").Append(Web).Append(".Of(http);\n");
+        foreach (var m in route)
+            Route(sb, m);
+        if (e.HasBody)
+        {
+            sb.Append("        var (bytes, status) = await web.ReadJson(http);\n");
+            sb.Append("        if (bytes is null)\n        {\n            http.Response.StatusCode = status;                          // 413, 415\n            return;\n        }\n");
+            sb.Append("        var invalid = Bind_").Append(Key(e)).Append("(web, bytes").Append(string.Concat(route.Select(m => ", route_" + m.Name))).Append(", out var input);\n");
+            sb.Append("        if (invalid is not null)\n        {\n            await web.Problem(http, invalid);\n            return;\n        }\n");
+        }
+        else
+        {
+            if (query.Length > 0)
+                Query(sb, e, query);
+            sb.Append("        var input = new ").Append(e.FullName).Append('(').Append(string.Join(", ", e.Members.Select(m => (m.RouteKind is null ? "v_" : "route_") + m.Name))).Append(");\n");
+        }
+        sb.Append("        var run = await web.Operation(http, input").Append(e.HasBody ? "!" : "").Append(");\n");
+        sb.Append("        if (run is null)\n            return;                                                     // 400, 401, 403 or 404 written\n");
+        foreach (var r in o.Reads)
+            sb.Append("        if (!await run.Read<").Append(r.Aggregate).Append(">(\"").Append(r.Member).Append("\", ")
+              .Append(r.Option ? $"input{(e.HasBody ? "!" : "")}.{r.Member}.TryGetValue(out global::Tarol.StronglyTypedId.Id<{r.Aggregate}> id_{r.Member}) ? id_{r.Member} : null" : $"input{(e.HasBody ? "!" : "")}.{r.Member}")
+              .Append(r.Optional ? ", optional: true" : "").Append("))\n            return;                                                     // 404 or 403 written\n");
+        sb.Append("        var operation = new ").Append(o.Class).Append('(').Append(string.Join(", ", o.Services.Select(static s =>
+            "global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.Get" + (s.Optional ? "" : "Required") + "Service<" + s.Type + ">(http.RequestServices)" + (s.Optional ? "!" : "")))).Append(");\n");
+        // through the interface: the method may be implemented explicitly
+        var contract = "((global::Tarol.Changes.AspNetCore.IOperation<" + e.FullName + (o.Result is null ? "" : ", " + o.Result) + ">)operation).Run(input" + (e.HasBody ? "!" : "") + ", run.Context, http.RequestAborted)";
+        sb.Append("        var result = await ").Append(contract).Append(";\n");
+        sb.Append("        await web.").Append(o.AnswersFile ? "AnswerFile" : "Answer").Append("(http, result").Append(o.AnswersFile ? ", " + (o.Produces is null ? "null" : Literal(o.Produces)) : "").Append(");\n    }\n");
+        if (e.HasBody)
+            Binder(sb, e);
+    }
+
+    // an operation read with GET: one value per key, every problem reported at once
+    private static void Query(StringBuilder sb, EntryModel e, Member[] query)
+    {
+        sb.Append("        var names = names_").Append(Key(e)).Append(" ??= web.Names(")
+          .Append(string.Join(", ", query.Select(m => $"(\"{m.Name}\", {(m.JsonName is null ? "null" : Literal(m.JsonName))})"))).Append(");\n");
+        sb.Append("        global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;\n");
+        for (var i = 0; i < query.Length; i++)
+        {
+            var (m, q) = (query[i], query[i].Query!);
+            sb.Append("        ").Append(m.Type).Append(" v_").Append(m.Name).Append(" = ").Append(m.DefaultLiteral ?? "default!").Append(";\n");
+            sb.Append("        if (!").Append(Web).Append(".One(http, names[").Append(i).Append("], out var q_").Append(m.Name).Append("))\n");
+            sb.Append("            (errors ??= new()).Add(new(\"").Append(Field(m)).Append("\", \"Multiple\"));\n");
+            string Value(string text) => q.ValueObject is null ? text : "new " + q.ValueObject + "(" + text + ")";
+            sb.Append("        else if (q_").Append(m.Name).Append(" is not null)\n");
+            if (q.Parse == "string")
+                sb.Append("            v_").Append(m.Name).Append(" = ").Append(Value("q_" + m.Name)).Append(";\n");
+            else
+            {
+                sb.Append("        {\n            if (").Append(Web).Append(q.Parse switch { "enum" => ".TryEnum<", "date" => ".TryDate(", "time" => ".TryTime(", _ => ".TryFilter<" })
+                  .Append(q.Parse is "date" or "time" ? "" : q.Type + ">(").Append("q_").Append(m.Name).Append(", out var t_").Append(m.Name).Append("))\n");
+                sb.Append("                v_").Append(m.Name).Append(" = ").Append(Value("t_" + m.Name)).Append(";\n");
+                sb.Append("            else\n                (errors ??= new()).Add(new(\"").Append(Field(m)).Append("\", \"Format\"));\n        }\n");
+            }
+            if (!m.Optional)
+                sb.Append("        else\n            (errors ??= new()).Add(new(\"").Append(Field(m)).Append("\", \"Required\"));\n");
+        }
+        sb.Append("        if (errors is not null)\n        {\n            await web.Problem(http, new global::Tarol.Results.Invalid(errors));\n            return;\n        }\n");
     }
 
     private static void View(StringBuilder sb, EntryModel e)

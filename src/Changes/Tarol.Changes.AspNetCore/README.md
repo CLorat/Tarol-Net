@@ -47,6 +47,13 @@ app.MapChanges();
   SHA-256, `nosniff` and `Content-Security-Policy: sandbox`. Needs `AddFiles()` (startup fails without it); TWEB008 for a
   file member it cannot bind. `?link` on a file view answers a signed link (`FileLinkOptions`: keys, 5-minute lifetime) that
   serves the content without a token, for `<img src>` (step FI-D). Skill: `skills/tarol-file-endpoints/SKILL.md`.
+* **Operations** (Tarol-Language N-47): what neither changes an aggregate nor reads stored data (calling another system, a
+  document, a preview) is a class with `[Endpoint("POST …")]` that implements `IOperation<TInput, TResult>` (200 with JSON;
+  `FileAnswer` for a file made on the fly, its type in `Produces`) or `IOperation<TInput>` (204). The input binds and validates
+  like a change's (on `GET` its other members are query parameters), is granted with `May<TInput>()`, and its `[Read] Id<T>`
+  members are loaded and authorized before `Run` (404, 403). The constructor's parameters are the request's services; a missing
+  required one stops the host. No idempotency: the same request twice runs twice. Codes that are not constants in the class go
+  into `Raises`; an undeclared one is answered and logged (event 1006). Skill: `skills/tarol-operation-endpoints/SKILL.md`.
 * **Lists** (step 12): `[Endpoint("GET /auctions", Policy = "auctions:read")]` on a record implementing `IQuery<TRow>`
   over a `[Projection]` row (`Tarol.Queries`): nullable members named like a row column are equality filters from the query
   string (`?status=Open`), nullable array members are set filters from the repeated key (`string[]? Tags`, `?tags=a&tags=b`:
@@ -70,7 +77,7 @@ app.MapChanges();
 * **OpenAPI**: with `Microsoft.AspNetCore.OpenApi`, `AddOpenApi(o => o.AddTarolEndpoints())` describes every entry
   (path and header parameters, 2xx with `ETag`, problem responses, value-object rules), complete enough for a typed client:
   every problem response is the `TarolProblem` component (`type`, `status`, `title`, `code`, `detail`, `errors`);
-  `x-tarol-kind` (`creation`, `change`, `view`, `file`, `list`, `search`, `admin`) on every operation; `x-tarol-files` on a
+  `x-tarol-kind` (`creation`, `change`, `view`, `file`, `list`, `search`, `operation`, `admin`) on every operation; `x-tarol-files` on a
   change with files; `x-tarol-errors`, the codes
   known at compile time (Tarol's own and the literal `Error.*("…")` codes of the change and the aggregate methods it calls);
   `x-tarol-id: "<Aggregate>"` on `Id<T>` schemas and path parameters; `Tarol-Position` and `Idempotent-Replayed` on writes,
@@ -99,7 +106,7 @@ app.MapChanges();
   when reporting an error, and what the traces are found by.
 * **Browsers on another origin** (CORS): `TarolHeaders.Allowed` are the request headers a browser client sends,
   `TarolHeaders.Exposed` the response headers it must read (`ETag`, `Location`, `Tarol-Position`, `Tarol-Stale`,
-  `Idempotent-Replayed`, `Retry-After`, `WWW-Authenticate`); without them a script cannot revalidate or read its own writes.
+  `Idempotent-Replayed`, `Retry-After`, `WWW-Authenticate`, `Content-Disposition`); without them a script cannot revalidate or read its own writes.
   The recipe (origins and credentials stay yours; `UseCors` before `UseAuthentication`, a preflight carries no token):
 
   ```csharp

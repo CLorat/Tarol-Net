@@ -4,7 +4,8 @@ namespace Tarol.Changes.AspNetCore;
 
 /// <summary>
 /// An HTTP entry (docs/architecture/rest.md §2): on a change record (<c>"POST /auctions/{auction}/bids"</c>; POST, PUT,
-/// PATCH or DELETE) or on a view record (<c>"GET /auctions/{auction}"</c>, an <see cref="IView{TAggregate, TSelf}"/>).
+/// PATCH or DELETE), on a view record (<c>"GET /auctions/{auction}"</c>, an <see cref="IView{TAggregate, TSelf}"/>) or on the
+/// class of an operation (<see cref="IOperation{TInput, TResult}"/>).
 /// The generator writes one <c>RequestDelegate</c> per entry and <c>MapChanges()</c>.
 /// </summary>
 /// <param name="route">The verb, a space and the route pattern; route values bind the input members of the same name.</param>
@@ -48,6 +49,15 @@ public sealed class EndpointAttribute(string route) : Attribute
     /// types only, never the view's data.
     /// </summary>
     public bool Sensitive { get; init; }
+
+    /// <summary>
+    /// For an operation (<see cref="IOperation{TInput, TResult}"/>): the error codes it may answer that its own code does not name as
+    /// constants, for the OpenAPI document's <c>x-tarol-errors</c>. A code it answers without declaring it is logged (1006).
+    /// </summary>
+    public string[] Raises { get; init; } = [];
+
+    /// <summary>For an operation that answers a <see cref="FileAnswer"/>: its content type, e.g. <c>"application/pdf"</c>.</summary>
+    public string? Produces { get; init; }
 }
 
 /// <summary>
@@ -131,12 +141,12 @@ public readonly record struct ViewContext(Tarol.Kernel.OperationContext Operatio
 }
 
 /// <summary>What the generator knows about an entry, as endpoint metadata (read by the generated OpenAPI transformers).</summary>
-/// <param name="Kind">"change", "creation", "view", "file" (a file view), "list", "search" or "webhook" (the OpenAPI document's <c>x-tarol-kind</c>).</param>
+/// <param name="Kind">"change", "creation", "view", "file" (a file view), "list", "search", "operation" or "webhook" (the OpenAPI document's <c>x-tarol-kind</c>).</param>
 /// <param name="Input">The input (change or view) type.</param>
 /// <param name="RouteValues">The route values the input binds.</param>
 /// <param name="BodyMembers">The JSON names of the members read from the body (empty: no body).</param>
 /// <param name="Policy">The endpoint policy, if any.</param>
-/// <param name="Query">The query-string parameters of a list (filters, <c>sort</c>, <c>after</c>, <c>limit</c>, <c>offset</c>, <c>count</c>).</param>
+/// <param name="Query">The query-string parameters of a list (filters, <c>sort</c>, <c>after</c>, <c>limit</c>, <c>offset</c>, <c>count</c>) or of an operation read with GET.</param>
 public sealed record TarolEndpointMetadata(string Kind, Type Input, IReadOnlyList<RouteValue> RouteValues, IReadOnlyList<string> BodyMembers, string? Policy,
     IReadOnlyList<QueryParameter>? Query = null)
 {
@@ -166,9 +176,12 @@ public sealed record TarolEndpointMetadata(string Kind, Type Input, IReadOnlyLis
 
     /// <summary>A list whose rows an <see cref="IListScope{TQuery}"/> restricts to the caller's (the OpenAPI document's <c>x-tarol-scoped</c>).</summary>
     public bool Scoped { get; init; }
+
+    /// <summary>The content type of the file an operation makes (<see cref="FileAnswer"/>), else <see langword="null"/>.</summary>
+    public string? Produces { get; init; }
 }
 
-/// <summary>A query-string parameter of a list entry.</summary>
+/// <summary>A query-string parameter of a list entry, or of an operation read with GET.</summary>
 /// <param name="Name">Its key (<c>status</c>, <c>sort</c>).</param>
 /// <param name="Kind"><c>"string"</c>, <c>"uuid"</c>, <c>"boolean"</c>, <c>"int32"</c>, <c>"int64"</c>, <c>"number"</c>, <c>"date-time"</c>, <c>"date"</c>, <c>"time"</c> or <c>"enum"</c>.</param>
 /// <param name="Values">The allowed values of an enum (its member names).</param>
@@ -187,6 +200,12 @@ public sealed record QueryParameter(string Name, string Kind, IReadOnlyList<stri
 
     /// <summary>The greatest value of an <c>"int32"</c>, <c>"int64"</c> or <c>"number"</c> parameter (OpenAPI <c>maximum</c>), or <see langword="null"/>.</summary>
     public long? Maximum { get; init; }
+
+    /// <summary>Whether the request must have it (OpenAPI <c>required</c>): an operation's member without a default.</summary>
+    public bool Required { get; init; }
+
+    /// <summary>The aggregate of an <c>Id&lt;T&gt;</c> parameter (OpenAPI <c>x-tarol-id</c>), or <see langword="null"/>.</summary>
+    public string? Aggregate { get; init; }
 }
 
 /// <summary>A route value of an entry.</summary>

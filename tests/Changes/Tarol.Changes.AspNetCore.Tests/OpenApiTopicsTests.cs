@@ -23,6 +23,7 @@ public sealed class OpenApiTopicsTests
         if (ownAuthorizer)
             builder.Services.AddSingleton<ITopicAuthorizer, Nobody>();
         builder.Services.AddSingleton<ICapabilityCheck, LinkCheck>();
+        builder.Services.AddSingleton<Appraiser>();
         builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>().Add<Payout>().Add<Memo>())
             .WithOutboxRows(GeneratedPublications.Set)                 // as the sample's API: the rows only, the worker publishes
             .UseInMemoryStore()

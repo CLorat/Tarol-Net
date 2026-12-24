@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 
 namespace Tarol.Changes.AspNetCore.Generators;
 
-internal enum EntryKind { Change, Creation, View, List, Row, File }
+internal enum EntryKind { Change, Creation, View, List, Row, File, Operation }
 
 /// <summary>An input member: C# name, type, explicit JSON name, route value kind (null = body), optional, default literal.</summary>
 internal sealed record Member(string Name, string Type, string? JsonName, string? RouteName, string? RouteKind, bool Optional, string? DefaultLiteral)
@@ -16,7 +16,26 @@ internal sealed record Member(string Name, string Type, string? JsonName, string
 
     /// <summary>A file member (<c>[File] FileRef</c>, step FI-B): read from its multipart part, never from the JSON.</summary>
     public FileModel? File { get; init; }
+
+    /// <summary>A member of an operation read with GET, from the query string (N-47).</summary>
+    public QueryMemberModel? Query { get; init; }
 }
+
+/// <summary>How a query-string member of an operation is read: its non-nullable type, the parse kind and OpenAPI kind of
+/// <see cref="FilterModel"/>, the enum's names, the value object that wraps the value, the aggregate of an id.</summary>
+internal sealed record QueryMemberModel(string Type, string Parse, string OpenApiKind, EquatableArray<string> Values, string? ValueObject, string? Aggregate);
+
+/// <summary>What an operation adds (N-47): its class, its answer (null: none), whether that is a file and its content type, its
+/// constructor's services and its <c>[Read]</c> members.</summary>
+internal sealed record OperationModel(string Class, string? Result, bool AnswersFile, string? Produces, EquatableArray<ServiceModel> Services,
+    EquatableArray<OperationReadModel> Reads);
+
+/// <summary>A constructor parameter of an operation: its type and whether it may be missing.</summary>
+internal sealed record ServiceModel(string Type, bool Optional);
+
+/// <summary>A <c>[Read]</c> member of an operation's input: its name and its aggregate; whether it is an <c>Option&lt;Id&lt;T&gt;&gt;</c>, and whether a
+/// missing aggregate is left out.</summary>
+internal sealed record OperationReadModel(string Member, string Aggregate, bool Option, bool Optional);
 
 /// <summary>The rules of a file member: the accepted types and the largest size (its <c>[File]</c>).</summary>
 internal sealed record FileModel(EquatableArray<string> Types, long MaxBytes);
@@ -65,15 +84,18 @@ internal sealed record EntryModel(string Name, string FullName, EntryKind Kind, 
     /// <summary>A capability link (<c>Capability = true</c>, TN-50): anonymous, tenant and token from the route, ICapabilityCheck.</summary>
     public bool Capability { get; init; }
 
+    /// <summary>What an operation adds; null for every other kind.</summary>
+    public OperationModel? Operation { get; init; }
+
     /// <summary>A change that takes files: its body is multipart/form-data (step FI-B).</summary>
     public bool HasFiles => System.Linq.Enumerable.Any(Members, static m => m.File is not null);
 
-    public bool HasBody => Kind is not (EntryKind.View or EntryKind.List or EntryKind.File) && Members.Count > 0 && System.Linq.Enumerable.Any(Members, m => m.RouteKind is null);
+    public bool HasBody => Kind is not (EntryKind.View or EntryKind.List or EntryKind.File) && Members.Count > 0 && System.Linq.Enumerable.Any(Members, m => m.RouteKind is null && m.Query is null);
 
     // equality without the location, so a moved declaration regenerates nothing
     public bool Equals(EntryModel? other) => other is not null && Name == other.Name && FullName == other.FullName && Kind == other.Kind
         && Aggregate == other.Aggregate && Verb == other.Verb && Pattern == other.Pattern && Policy == other.Policy && Anonymous == other.Anonymous
-        && Members.Equals(other.Members) && Equals(Query, other.Query) && Errors.Equals(other.Errors) && MayCreate == other.MayCreate && Startable == other.Startable && Contextual == other.Contextual && Asking == other.Asking && Restricted == other.Restricted && Sensitive == other.Sensitive && Capability == other.Capability;
+        && Members.Equals(other.Members) && Equals(Query, other.Query) && Errors.Equals(other.Errors) && MayCreate == other.MayCreate && Startable == other.Startable && Contextual == other.Contextual && Asking == other.Asking && Restricted == other.Restricted && Sensitive == other.Sensitive && Capability == other.Capability && Equals(Operation, other.Operation);
 
     public override int GetHashCode() => (FullName, Verb, Pattern).GetHashCode();
 }

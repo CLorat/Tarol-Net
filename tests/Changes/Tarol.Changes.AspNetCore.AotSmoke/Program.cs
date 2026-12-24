@@ -45,7 +45,7 @@ tarol.AddProjections(p => p.Add<AuctionRow>(o => o.Poll = TimeSpan.FromMilliseco
 tarol.AddSearch(s => { s.Add<Auction>(); s.Projection.Poll = TimeSpan.FromMilliseconds(20); }).UseInMemorySearch();   // step 18D
 tarol.AddSecurity(roles =>
     {
-        roles.Role("seller").May<CreateAuction>().May<CloseAuction>();
+        roles.Role("seller").May<CreateAuction>().May<CloseAuction>().May<AppraiseLot>().May<AuctionReport>().May<SuggestReserves>();
         roles.Role("bidder").May<PlaceBid>().May<Read<Auction>>();
     })
     .AddEndpoints()
@@ -61,6 +61,7 @@ builder.Services.AddSingleton<IAuthorizationHandler, CloseAuctionRule>();
 builder.Services.AddSingleton<IAuthorizationHandler, ReadOwnAuction>();
 builder.Services.AddSingleton<IListScope<FamilyAuctions>, FamilyScope>();                 // TN-6: the list requires its scope
 builder.Services.AddSingleton<ICapabilityCheck, LinkCheck>();                              // TN-50: the capability link's check
+builder.Services.AddSingleton<Appraiser>();                                                // N-47: an operation's service
 builder.Services.AddProblemDetails();
 builder.Services.Configure<WebhookOptions>(o => o.Senders["payments"] = new WebhookSender { Secrets = { "whsec" } });
 builder.Services.AddAuthentication("smoke").AddScheme<AuthenticationSchemeOptions, SmokeScheme>("smoke", null);
@@ -157,6 +158,14 @@ Check("GET /users natively: the names recorded from the claims, unknown ids left
 var page = await Send(HttpMethod.Get, "/auctions?limit=1&sort=Id", null, "alice");
 var badCursor = await Send(HttpMethod.Get, "/auctions?after=x", null, "alice");
 Check("list: cursor page, bad cursor 400", page.Status == HttpStatusCode.OK && badCursor.Status == HttpStatusCode.BadRequest && badCursor.Body.Contains("\"after\""), badCursor.Body);
+// N-47: operations
+var appraisal = await Send(HttpMethod.Post, "/appraisals", """{"title":"Sunflowers"}""", "alice");
+var report = await Send(HttpMethod.Get, $"/auctions/{id}/report?trail=true", null, "alice");
+var suggested = await Send(HttpMethod.Get, "/reserves?count=1&like=Irises&status=closed&day=2026-12-24", null, "alice");
+Check("operations natively: a service's answer as JSON, a file made from the read aggregate, query members (N-47)",
+    appraisal.Status == HttpStatusCode.OK && appraisal.Body.Contains("\"worth\":1000", StringComparison.Ordinal)
+    && report.Status == HttpStatusCode.OK && report.Body.EndsWith(" with its trail", StringComparison.Ordinal) && report.R.Content.Headers.ContentDisposition?.DispositionType == "attachment"
+    && suggested.Status == HttpStatusCode.OK && suggested.Body.Contains("Closed 2026-12-24 1", StringComparison.Ordinal), $"{appraisal.Body} {report.Status} {report.Body} {suggested.Body}");
 var close = await Send(HttpMethod.Post, $"/auctions/{id}/close", null, "alice");
 Check("close by the seller: 204", close.Status == HttpStatusCode.NoContent, close.Body);
 var anonymous = await Send(HttpMethod.Post, "/auctions", auction, null);

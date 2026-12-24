@@ -51,6 +51,10 @@ internal static class Discovery
             return Row(type, attribute, verb, pattern, placeholders, (INamedTypeSymbol)rowQuery.TypeArguments[0], location, ct);
         if (attribute.NamedArguments.Any(n => n.Key == "RequiresScope" && n.Value.Value is true))
             return Fail(Diagnostics.NotAnEntry, type.Name, "RequiresScope applies to list queries (IQuery<TRow>) only");
+        if (type.AllInterfaces.FirstOrDefault(static i => i.OriginalDefinition.ToDisplayString() is OperationName or SilentOperationName) is { } operation)
+            return Operation(type, operation, attribute, verb, pattern, placeholders, location, context.SemanticModel.Compilation, ct);
+        if (attribute.NamedArguments.Any(static n => n.Key is "Raises" or "Produces"))
+            return Fail(Diagnostics.NotAnEntry, type.Name, "Raises and Produces apply to operations (IOperation<TInput, TResult>) only");
 
         string? aggregate = null;
         var kind = EntryKind.Change;
@@ -71,7 +75,7 @@ internal static class Discovery
         if (aggregate is null)
             return Fail(Diagnostics.NotAnEntry, type.Name, IsAggregate(type)
                 ? "an aggregate's stored state is not an API; declare a view (IView<TAggregate, TSelf>) with [Endpoint(\"GET …\")]"
-                : "it implements neither IChange<T>, ICreation<T>, IView<TAggregate, TSelf> nor IFileView<TAggregate, TSelf>");
+                : "it implements neither IChange<T>, ICreation<T>, IView<TAggregate, TSelf>, IFileView<TAggregate, TSelf> nor IOperation<TInput, TResult>");
         if (type.IsGenericType || type.DeclaredAccessibility != Accessibility.Public)
             return Fail(Diagnostics.NotAnEntry, type.Name, "an entry is a public, non-generic type");
         var read = kind is EntryKind.View or EntryKind.File;
@@ -117,82 +121,7 @@ internal static class Discovery
         }
         else
         {
-            var ctor = type.InstanceConstructors
-                .Where(c => c.DeclaredAccessibility == Accessibility.Public && !(c.Parameters.Length == 1 && SymbolEqualityComparer.Default.Equals(c.Parameters[0].Type, type)))
-                .OrderByDescending(c => c.Parameters.Length).FirstOrDefault();
-            if (ctor is null || (ctor.Parameters.Length == 0 && type.GetMembers().OfType<IPropertySymbol>().Any(p => !p.IsStatic && p.SetMethod is not null && !p.IsImplicitlyDeclared && p.Name != "EqualityContract")))
-                return new(null, default, new EquatableArray<DiagnosticInfo>(ImmutableArray.Create(DiagnosticInfo.Create(Diagnostics.NoConstructor, location, type.Name))));
-            foreach (var p in ctor.Parameters)
-            {
-                ct.ThrowIfCancellationRequested();
-                var name = char.ToUpperInvariant(p.Name[0]) + p.Name.Substring(1);
-                var placeholder = placeholders.FirstOrDefault(h => string.Equals(h, p.Name, StringComparison.OrdinalIgnoreCase));
-                var memberType = p.Type.ToDisplayString(Fq);
-                string? routeKind = null;
-                if (placeholder is not null)
-                {
-                    routeKind = RouteKind(p.Type);
-                    if (routeKind is null)
-                    {
-                        diagnostics.Add(DiagnosticInfo.Create(Diagnostics.RouteValue, location, type.Name,
-                            $"route member '{name}' is a {p.Type.ToDisplayString()}; route members are Id<T>, Guid, string, int, long or an enum"));
-                        continue;
-                    }
-                }
-                var property = type.GetMembers(name).OfType<IPropertySymbol>().FirstOrDefault();
-                var jsonName = JsonName(p.GetAttributes()) ?? (property is null ? null : JsonName(property.GetAttributes()));
-                // step FI-B: a file is a direct [File] FileRef member, read from its multipart part; a FileRef never comes from the JSON
-                var fileAttribute = p.GetAttributes().Concat(property?.GetAttributes() ?? ImmutableArray<AttributeData>.Empty)
-                    .FirstOrDefault(static a => a.AttributeClass?.ToDisplayString() == FileAttribute);
-                FileModel? file = null;
-                if (IsFileRef(p.Type))
-                {
-                    var problem = placeholder is not null ? "a file is not a route value"
-                        : capability ? "a capability link takes no file"
-                        : fileAttribute is null ? "a file member needs [File(Types = [...])]: the accepted types and, optionally, MaxBytes"
-                        : null;
-                    var types = fileAttribute?.NamedArguments.FirstOrDefault(static n => n.Key == "Types").Value is { Kind: TypedConstantKind.Array } t
-                        ? t.Values.Select(static v => v.Value as string).Where(static v => v is not null).Select(static v => v!).ToImmutableArray()
-                        : ImmutableArray<string>.Empty;
-                    var maxBytes = fileAttribute?.NamedArguments.FirstOrDefault(static n => n.Key == "MaxBytes").Value.Value is long max ? max : DefaultMaxBytes;
-                    problem ??= types.IsEmpty ? "[File] names the accepted types: Types = [FileTypes.Jpeg, …]"
-                        : maxBytes < 1 ? "[File] MaxBytes is at least 1"
-                        : null;
-                    if (problem is not null)
-                    {
-                        diagnostics.Add(DiagnosticInfo.Create(Diagnostics.FileMember, location, type.Name, name, problem));
-                        continue;
-                    }
-                    file = new FileModel(new EquatableArray<string>(types), maxBytes);
-                }
-                else if (fileAttribute is not null)
-                {
-                    diagnostics.Add(DiagnosticInfo.Create(Diagnostics.FileMember, location, type.Name, name, "[File] goes on a FileRef or FileRef? member"));
-                    continue;
-                }
-                else if (HoldsFileRef(p.Type, 0))
-                {
-                    diagnostics.Add(DiagnosticInfo.Create(Diagnostics.FileMember, location, type.Name, name,
-                        "a FileRef is a direct [File] member of the input; in a list, an Option<T> or a nested record it would be read from the request's JSON"));
-                    continue;
-                }
-                var optional = p.HasExplicitDefaultValue || p.NullableAnnotation == NullableAnnotation.Annotated
-                               || p.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
-                members.Add(new Member(name, memberType, jsonName, placeholder, routeKind, optional, Default(p))
-                {
-                    Nested = placeholder is null && file is null ? NestedOf(p.Type, 0) : default,
-                    NestedList = file is null && IsList(p.Type),
-                    File = file,
-                });
-                if (placeholder is null && file is null)
-                    Reach(type, p, name, jsonName, valueObjects, memberRules, reached, 0);
-                if (IsOptionWithDefault(p))
-                    warnings.Add(DiagnosticInfo.Create(Diagnostics.OptionDefault, location, type.Name, name));
-            }
-            foreach (var h in placeholders.Where(h => !ctor.Parameters.Any(p => string.Equals(h, p.Name, StringComparison.OrdinalIgnoreCase))))
-                if (!(capability && h is "tenant" or "token"))                          // TN-50: the edge reads them
-                    diagnostics.Add(DiagnosticInfo.Create(Diagnostics.RouteValue, location, type.Name, $"the route value '{{{h}}}' is not a member of the input"));
-            if (diagnostics.Count > 0)
+            if (!Bind(type, type.Name, placeholders, capability, query: false, location, members, valueObjects, memberRules, reached, diagnostics, warnings, ct))
                 return new(null, default, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutableArray()));
         }
         var policy = attribute.NamedArguments.FirstOrDefault(n => n.Key == "Policy").Value.Value as string;
@@ -217,6 +146,212 @@ internal static class Discovery
         {
             MemberRules = new EquatableArray<MemberRulesModel>(memberRules.ToImmutableArray()),
         };
+    }
+
+    /// <summary>The members of an input record: route values, files, the body (or, with <paramref name="query"/>, the query string).</summary>
+    private static bool Bind(INamedTypeSymbol type, string entry, List<string> placeholders, bool capability, bool query, LocationInfo? location, List<Member> members,
+        List<ValueObjectModel> valueObjects, List<MemberRulesModel> memberRules, HashSet<string> reached, List<DiagnosticInfo> diagnostics,
+        List<DiagnosticInfo> warnings, CancellationToken ct)
+    {
+        var ctor = type.InstanceConstructors
+            .Where(c => c.DeclaredAccessibility == Accessibility.Public && !(c.Parameters.Length == 1 && SymbolEqualityComparer.Default.Equals(c.Parameters[0].Type, type)))
+            .OrderByDescending(c => c.Parameters.Length).FirstOrDefault();
+        if (ctor is null || (ctor.Parameters.Length == 0 && type.GetMembers().OfType<IPropertySymbol>().Any(p => !p.IsStatic && p.SetMethod is not null && !p.IsImplicitlyDeclared && p.Name != "EqualityContract")))
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Diagnostics.NoConstructor, location, type.Name));
+            return false;
+        }
+        foreach (var p in ctor.Parameters)
+        {
+            ct.ThrowIfCancellationRequested();
+            var name = char.ToUpperInvariant(p.Name[0]) + p.Name.Substring(1);
+            var placeholder = placeholders.FirstOrDefault(h => string.Equals(h, p.Name, StringComparison.OrdinalIgnoreCase));
+            var memberType = p.Type.ToDisplayString(Fq);
+            string? routeKind = null;
+            if (placeholder is not null)
+            {
+                routeKind = RouteKind(p.Type);
+                if (routeKind is null)
+                {
+                    diagnostics.Add(DiagnosticInfo.Create(Diagnostics.RouteValue, location, entry,
+                        $"route member '{name}' is a {p.Type.ToDisplayString()}; route members are Id<T>, Guid, string, int, long or an enum"));
+                    continue;
+                }
+            }
+            var property = type.GetMembers(name).OfType<IPropertySymbol>().FirstOrDefault();
+            var jsonName = JsonName(p.GetAttributes()) ?? (property is null ? null : JsonName(property.GetAttributes()));
+            // step FI-B: a file is a direct [File] FileRef member, read from its multipart part; a FileRef never comes from the JSON
+            var fileAttribute = p.GetAttributes().Concat(property?.GetAttributes() ?? ImmutableArray<AttributeData>.Empty)
+                .FirstOrDefault(static a => a.AttributeClass?.ToDisplayString() == FileAttribute);
+            FileModel? file = null;
+            if (IsFileRef(p.Type))
+            {
+                var problem = placeholder is not null ? "a file is not a route value"
+                    : capability ? "a capability link takes no file"
+                    : fileAttribute is null ? "a file member needs [File(Types = [...])]: the accepted types and, optionally, MaxBytes"
+                    : null;
+                var types = fileAttribute?.NamedArguments.FirstOrDefault(static n => n.Key == "Types").Value is { Kind: TypedConstantKind.Array } t
+                    ? t.Values.Select(static v => v.Value as string).Where(static v => v is not null).Select(static v => v!).ToImmutableArray()
+                    : ImmutableArray<string>.Empty;
+                var maxBytes = fileAttribute?.NamedArguments.FirstOrDefault(static n => n.Key == "MaxBytes").Value.Value is long max ? max : DefaultMaxBytes;
+                problem ??= types.IsEmpty ? "[File] names the accepted types: Types = [FileTypes.Jpeg, …]"
+                    : maxBytes < 1 ? "[File] MaxBytes is at least 1"
+                    : null;
+                if (problem is not null)
+                {
+                    diagnostics.Add(DiagnosticInfo.Create(Diagnostics.FileMember, location, entry, name, problem));
+                    continue;
+                }
+                file = new FileModel(new EquatableArray<string>(types), maxBytes);
+            }
+            else if (fileAttribute is not null)
+            {
+                diagnostics.Add(DiagnosticInfo.Create(Diagnostics.FileMember, location, entry, name, "[File] goes on a FileRef or FileRef? member"));
+                continue;
+            }
+            else if (HoldsFileRef(p.Type, 0))
+            {
+                diagnostics.Add(DiagnosticInfo.Create(Diagnostics.FileMember, location, entry, name,
+                    "a FileRef is a direct [File] member of the input; in a list, an Option<T> or a nested record it would be read from the request's JSON"));
+                continue;
+            }
+            QueryMemberModel? asked = null;
+            if (query && placeholder is null && (asked = QueryMember(p.Type)) is null)
+            {
+                diagnostics.Add(DiagnosticInfo.Create(Diagnostics.RouteValue, location, entry,
+                    $"'{name}' is a {p.Type.ToDisplayString()}, which cannot be read from the query string of a GET (a single value: an id, a text, a number, a date, an enum, a value object of one); use POST"));
+                continue;
+            }
+            var optional = (query && IsOption(p.Type)) || p.HasExplicitDefaultValue || p.NullableAnnotation == NullableAnnotation.Annotated
+                           || p.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+            members.Add(new Member(name, memberType, jsonName, placeholder, routeKind, optional, Default(p))
+            {
+                Query = asked,
+                Nested = placeholder is null && file is null && !query ? NestedOf(p.Type, 0) : default,
+                NestedList = file is null && IsList(p.Type),
+                File = file,
+            });
+            if (placeholder is null && file is null)
+                Reach(type, p, name, jsonName, valueObjects, memberRules, reached, 0);
+            if (!query && IsOptionWithDefault(p))
+                warnings.Add(DiagnosticInfo.Create(Diagnostics.OptionDefault, location, type.Name, name));
+        }
+        foreach (var h in placeholders.Where(h => !ctor.Parameters.Any(p => string.Equals(h, p.Name, StringComparison.OrdinalIgnoreCase))))
+            if (!(capability && h is "tenant" or "token"))                          // TN-50: the edge reads them
+                diagnostics.Add(DiagnosticInfo.Create(Diagnostics.RouteValue, location, entry, $"the route value '{{{h}}}' is not a member of the input"));
+        return diagnostics.Count == 0;
+    }
+
+    private const string OperationName = "Tarol.Changes.AspNetCore.IOperation<TInput, TResult>";
+    private const string SilentOperationName = "Tarol.Changes.AspNetCore.IOperation<TInput>";
+
+    /// <summary>An operation (N-47): the class that runs it; its input binds like a change's, its answer is a value, a file or nothing.</summary>
+    private static EntryResult Operation(INamedTypeSymbol type, INamedTypeSymbol contract, AttributeData attribute, string verb, string pattern, List<string> placeholders,
+        LocationInfo? location, Compilation compilation, CancellationToken ct)
+    {
+        EntryResult Fail(string why)
+            => new(null, default, new EquatableArray<DiagnosticInfo>(ImmutableArray.Create(DiagnosticInfo.Create(Diagnostics.NotAnEntry, location, type.Name, why))));
+        object? Named(string name) => attribute.NamedArguments.FirstOrDefault(n => n.Key == name).Value is { Kind: not TypedConstantKind.Array } v ? v.Value : null;
+
+        if (type.IsGenericType || type.IsAbstract || type.TypeKind != TypeKind.Class || type.DeclaredAccessibility != Accessibility.Public)
+            return Fail("an operation is a public, non-generic, non-abstract class");
+        if (type.AllInterfaces.Count(static i => i.OriginalDefinition.ToDisplayString() is OperationName or SilentOperationName) > 1)
+            return Fail("a class is one operation");
+        if (Named("Anonymous") is true || Named("Capability") is true)
+            return Fail("an operation is granted by a role (May<TInput>), so its caller is signed in: no Anonymous, no Capability");
+        if (Named("Restricted") is true || Named("Sensitive") is true)
+            return Fail("Restricted and Sensitive apply to reads; an operation has its own grant (May<TInput>)");
+        if (contract.TypeArguments[0] is not INamedTypeSymbol { IsGenericType: false, TypeKind: TypeKind.Class or TypeKind.Struct } input || input.DeclaredAccessibility != Accessibility.Public)
+            return Fail("its input is a public, non-generic record");
+        if (input.AllInterfaces.Any(static i => i.OriginalDefinition.ToDisplayString() is "Tarol.Changes.IChange<T>" or "Tarol.Changes.ICreation<T>"))
+            return Fail($"{input.Name} is a change; put [Endpoint] on it, the pipeline runs it");
+        if (input.GetAttributes().Any(static a => a.AttributeClass?.OriginalDefinition.ToDisplayString() == "Tarol.Changes.ReadsAttribute<T>"))
+            return Fail($"{input.Name} has [Reads<T>], which is a change's; an operation reads the aggregates of its [Read] ids, and others with IAggregateReader");
+        var result = contract.TypeArguments.Length == 2 ? contract.TypeArguments[1] : null;
+        var file = result?.ToDisplayString() is "Tarol.Changes.AspNetCore.FileAnswer" or "Tarol.Changes.AspNetCore.FileAnswer?";
+        var produces = Named("Produces") as string;
+        if (produces is not null && !file)
+            return Fail("Produces is the content type of a FileAnswer; every other answer is JSON");
+
+        var constructors = type.InstanceConstructors.Where(static c => c.DeclaredAccessibility == Accessibility.Public).ToArray();
+        if (constructors.Length != 1)
+            return Fail("an operation has one public constructor; its parameters are the request's services");
+        var services = new List<ServiceModel>();
+        foreach (var p in constructors[0].Parameters)
+        {
+            if (p.RefKind != RefKind.None || p.Type.IsValueType || p.GetAttributes().Any(static a => a.AttributeClass?.Name is "FromKeyedServicesAttribute" or "ServiceKeyAttribute"))
+                return Fail($"the constructor's parameter '{p.Name}' is not a service by its type (a class or an interface, without a key)");
+            services.Add(new ServiceModel(p.Type.ToDisplayString(Fq), p.HasExplicitDefaultValue || p.NullableAnnotation == NullableAnnotation.Annotated));
+        }
+
+        var members = new List<Member>();
+        var valueObjects = new List<ValueObjectModel>();
+        var memberRules = new List<MemberRulesModel>();
+        var diagnostics = new List<DiagnosticInfo>();
+        var warnings = new List<DiagnosticInfo>();
+        if (!Bind(input, type.Name, placeholders, capability: false, query: verb == "GET", location, members, valueObjects, memberRules, new HashSet<string>(StringComparer.Ordinal),
+                diagnostics, warnings, ct))
+            return new(null, default, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutableArray()));
+        if (members.Any(static m => m.File is not null))
+            return Fail("an operation takes no file: a file is stored with the change that refers to it");
+
+        var reads = new List<OperationReadModel>();
+        var codes = new SortedSet<string>(Codes(EntryKind.Operation, "", placeholders.Contains("tenant"), type, compilation, ct), StringComparer.Ordinal);
+        if (attribute.NamedArguments.FirstOrDefault(static n => n.Key == "Raises").Value is { Kind: TypedConstantKind.Array, IsNull: false } raises)
+            codes.UnionWith(raises.Values.Select(static v => v.Value as string).Where(static v => !string.IsNullOrEmpty(v)).Select(static v => v!));
+        foreach (var member in members)
+        {
+            var parameter = input.InstanceConstructors.SelectMany(static c => c.Parameters)
+                .FirstOrDefault(p => string.Equals(p.Name, member.Name, StringComparison.OrdinalIgnoreCase));
+            var property = input.GetMembers(member.Name).OfType<IPropertySymbol>().FirstOrDefault();
+            var read = (parameter?.GetAttributes() ?? ImmutableArray<AttributeData>.Empty).Concat(property?.GetAttributes() ?? ImmutableArray<AttributeData>.Empty)
+                .FirstOrDefault(static a => a.AttributeClass?.ToDisplayString() == "Tarol.Changes.ReadAttribute");
+            if (read is null || parameter is null)
+                continue;
+            var id = parameter.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable ? nullable.TypeArguments[0]
+                : IsOption(parameter.Type) ? ((INamedTypeSymbol)parameter.Type).TypeArguments[0] : parameter.Type;
+            if (RouteKind(id) != "id")
+                return Fail($"[Read] goes on an Id<T> member; '{member.Name}' is a {parameter.Type.ToDisplayString()}");
+            var aggregate = ((INamedTypeSymbol)id).TypeArguments[0];
+            var optional = read.NamedArguments.Any(static n => n.Key == "Optional" && n.Value.Value is true);
+            reads.Add(new OperationReadModel(member.Name, aggregate.ToDisplayString(Fq), IsOption(parameter.Type), optional));
+            if (!optional)
+                codes.Add(aggregate.Name + ".NotFound");
+        }
+        var model = new EntryModel(input.Name, input.ToDisplayString(Fq), EntryKind.Operation, "", verb, pattern, Named("Policy") as string, false,
+            new EquatableArray<Member>(members.ToImmutableArray()), location)
+        {
+            Errors = new EquatableArray<string>(codes.ToImmutableArray()),
+            Operation = new OperationModel(type.ToDisplayString(Fq), result?.ToDisplayString(Fq), file, produces, new EquatableArray<ServiceModel>(services.ToImmutableArray()),
+                new EquatableArray<OperationReadModel>(reads.ToImmutableArray())),
+        };
+        return new(model, new EquatableArray<ValueObjectModel>(valueObjects.ToImmutableArray()), new EquatableArray<DiagnosticInfo>(warnings.ToImmutableArray()))
+        {
+            MemberRules = new EquatableArray<MemberRulesModel>(memberRules.ToImmutableArray()),
+        };
+    }
+
+    private static bool IsOption(ITypeSymbol type)
+        => type is INamedTypeSymbol { TypeArguments.Length: 1 } option && option.OriginalDefinition.ToDisplayString() == "Tarol.Options.Option<T>";
+
+    /// <summary>How a member of an operation is read from the query string: a scalar, an id, or a value object of one; null: it can't be.</summary>
+    private static QueryMemberModel? QueryMember(ITypeSymbol type)
+    {
+        var value = Underlying(IsOption(type) ? ((INamedTypeSymbol)type).TypeArguments[0] : type);
+        if (RouteKind(value) == "id")
+            return new QueryMemberModel(value.ToDisplayString(Fq), "parsable", "uuid", default, null, ((INamedTypeSymbol)value).TypeArguments[0].Name);
+        string? wrapper = null;
+        if (ValueObject(value) is not null)
+        {
+            wrapper = value.ToDisplayString(Fq);
+            value = ((INamedTypeSymbol)value).InstanceConstructors.First(c => c.Parameters.Length == 1 && !SymbolEqualityComparer.Default.Equals(c.Parameters[0].Type, value)).Parameters[0].Type;
+        }
+        if (!IsScalar(value) || ParseKind(value) is not { Parse: { } parse } kind)
+            return null;
+        var names = value.TypeKind == TypeKind.Enum
+            ? value.GetMembers().OfType<IFieldSymbol>().Where(static f => f.HasConstantValue).Select(static f => f.Name).ToImmutableArray()
+            : ImmutableArray<string>.Empty;
+        return new QueryMemberModel(value.ToDisplayString(Fq), parse, kind.OpenApi, new EquatableArray<string>(names), wrapper, null);
     }
 
     /// <summary>
@@ -846,6 +981,13 @@ internal static class Discovery
 
     public static IEnumerable<DiagnosticInfo> Duplicates(ImmutableArray<EntryModel> entries, ImmutableArray<HookModel> hooks)
     {
+        // an operation is granted and named by its input: two of one input could not be told apart
+        foreach (var group in entries.Where(static e => e.Operation is not null).GroupBy(static e => e.FullName, StringComparer.Ordinal).Where(static g => g.Count() > 1))
+        {
+            var all = group.OrderBy(static e => e.Operation!.Class, StringComparer.Ordinal).ToArray();
+            yield return DiagnosticInfo.Create(Diagnostics.NotAnEntry, all[1].Location, Short(all[1].Operation!.Class),
+                $"{Short(all[0].Operation!.Class)} takes {all[0].Name} too; each operation has its own input record");
+        }
         foreach (var group in entries.GroupBy(e => e.Verb + " " + Normalized(e.Pattern), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
         {
             var all = group.OrderBy(e => e.FullName, StringComparer.Ordinal).ToArray();
@@ -983,7 +1125,7 @@ internal static class Discovery
         if (kind is EntryKind.Change or EntryKind.Creation && aggregateSymbol is not null)
             foreach (var unique in aggregateSymbol.GetAttributes().Where(static a => a.AttributeClass?.ToDisplayString() == "Tarol.Primitives.UniqueAttribute"))
                 codes.Add(UniqueCode(unique, aggregateSymbol.Name));
-        if (kind is EntryKind.Change or EntryKind.Creation && compilation is not null)
+        if (kind is EntryKind.Change or EntryKind.Creation or EntryKind.Operation && compilation is not null)
         {
             var visited = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
             foreach (var method in input.GetMembers().OfType<IMethodSymbol>())

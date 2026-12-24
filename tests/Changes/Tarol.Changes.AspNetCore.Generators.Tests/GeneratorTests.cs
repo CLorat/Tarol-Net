@@ -350,6 +350,54 @@ public sealed class DiagnosticTests
         string.Join("\n", GeneratorTestHost.Diagnose(true, Sources.Files).Select(d => d.ToString())).ShouldBeEmpty();
     }
 
+    [Fact]
+    public void Operations_get_their_delegates_query_parameters_and_answers()            // N-47
+        => Snapshot.Match("operations", GeneratorTestHost.Run(GeneratorTestHost.Compile(true, GeneratorTestHost.Domain, Sources.Operations)));
+
+    [Fact]
+    public void The_generated_operations_compile_without_warnings_with_and_without_OpenApi()
+    {
+        string.Join("\n", GeneratorTestHost.Diagnose(false, Sources.Operations).Select(d => d.ToString())).ShouldBeEmpty();
+        string.Join("\n", GeneratorTestHost.Diagnose(true, Sources.Operations).Select(d => d.ToString())).ShouldBeEmpty();
+    }
+
+    private const string Asked = "public sealed record In(Id<Order> Order);\n";
+    private const string Runs = " : IOperation<In> { public System.Threading.Tasks.Task<Result> Run(In i, ChangeContext c, System.Threading.CancellationToken t) => System.Threading.Tasks.Task.FromResult(Result.Success()); }";
+
+    [Theory]
+    [InlineData("""[Endpoint("POST /a/{order}")] public abstract class Op""", "public, non-generic, non-abstract class")]
+    [InlineData("""[Endpoint("POST /a/{order}")] internal sealed class Op""", "public, non-generic, non-abstract class")]
+    [InlineData("""[Endpoint("POST /a/{order}", Anonymous = true)] public sealed class Op""", "no Anonymous, no Capability")]
+    [InlineData("""[Endpoint("POST /a/{tenant}/{token}/{order}", Capability = true)] public sealed class Op""", "no Anonymous, no Capability")]
+    [InlineData("""[Endpoint("GET /a/{order}", Sensitive = true)] public sealed class Op""", "apply to reads")]
+    [InlineData("""[Endpoint("GET /a/{order}", Produces = "text/plain")] public sealed class Op""", "content type of a FileAnswer")]
+    [InlineData("""[Endpoint("POST /a/{order}")] public sealed class Op(int retries)""", "'retries' is not a service by its type")]
+    public void TWEB002_an_operation_is_a_public_class_granted_by_role(string op, string message)
+        => Message(Asked + op + Runs, "TWEB002").ShouldContain(message);
+
+    [Fact]
+    public void TWEB002_an_operations_input_is_its_own_record()
+    {
+        const string task = "System.Threading.Tasks.Task<Result> Run(IN i, ChangeContext c, System.Threading.CancellationToken t) => System.Threading.Tasks.Task.FromResult(Result.Success()); }";
+        string Op(string name, string input, string route) => $"[Endpoint(\"{route}\")] public sealed class {name} : IOperation<{input}> {{ public " + task.Replace("IN", input, StringComparison.Ordinal);
+
+        Message("public sealed partial record C(Id<Order> Order)" + Close + Op("Op", "C", "POST /a/{order}"), "TWEB002").ShouldContain("C is a change");
+        Message(Asked + Op("A", "In", "POST /a/{order}") + Op("B", "In", "POST /b/{order}"), "TWEB002").ShouldContain("A takes In too");
+        Message("public sealed record In([Read] string Order); " + Op("Op", "In", "POST /a"), "TWEB002").ShouldContain("[Read] goes on an Id<T> member");
+        Message(FileUsings + "public sealed record In([File(Types = [FileTypes.Pdf])] FileRef Scan); " + Op("Op", "In", "POST /a"), "TWEB002").ShouldContain("takes no file");
+        Message(Asked + """[Endpoint("POST /a/{order}", Raises = ["X.Y"])] public sealed partial record C(Id<Order> Order)""" + Close, "TWEB002").ShouldContain("apply to operations");
+        Message(Asked + Op("Op", "In", "POST /a/{order}/{nope}"), "TWEB003").ShouldContain("'{nope}' is not a member");
+    }
+
+    [Theory]
+    [InlineData("string[] Tags", "string[]")]
+    [InlineData("Quote Quote", "Shop.Quote")]
+    public void TWEB003_a_GET_operation_reads_single_values_from_the_query_string(string member, string type)
+        => Message($$"""
+            public sealed record Quote(string Text, int Count); public sealed record In({{member}});
+            [Endpoint("GET /a")] public sealed class Op{{Runs}}
+            """, "TWEB003").ShouldContain($"is a {type}, which cannot be read from the query string");
+
     private const string FileUsings = "using Tarol.Files;\nusing Tarol.Options;\n";
 
     [Fact]
@@ -477,5 +525,19 @@ public sealed class ListScopeSkillExampleTests
             """ + example;
 
         GeneratorTestHost.Diagnose(false, source).Select(d => d.ToString()).ShouldBeEmpty();
+    }
+}
+
+/// <summary>The example of skills/tarol-operation-endpoints/SKILL.md (N-47), read from the file: every API name compiles.</summary>
+public sealed class OperationSkillExampleTests
+{
+    [Fact]
+    public void The_example_compiles_with_the_generators()
+    {
+        var skill = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "../../../../src/Changes/Tarol.Changes.AspNetCore/skills/tarol-operation-endpoints/SKILL.md"));
+        var start = skill.IndexOf("public sealed partial record DraftQuote", StringComparison.Ordinal);
+        var example = skill[start..skill.IndexOf("```", start, StringComparison.Ordinal)];
+        GeneratorTestHost.Diagnose(true, GeneratorTestHost.Usings + "using System.Threading;\nusing System.Threading.Tasks;\nnamespace Shop;\n" + example)
+            .Select(d => d.ToString()).ShouldBeEmpty();
     }
 }
