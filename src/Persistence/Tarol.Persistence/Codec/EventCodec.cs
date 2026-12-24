@@ -292,7 +292,7 @@ public sealed class EventCodec
     /// </summary>
     /// <typeparam name="T">The aggregate type (registered).</typeparam>
     /// <param name="type">The event's stored type.</param>
-    /// <param name="payload">The stored, plain payload (already sealed fields stay as they are).</param>
+    /// <param name="payload">The stored, plain payload (a field that is sealed already would be sealed again).</param>
     /// <param name="stream">The stream id.</param>
     /// <param name="keys">The keys of its subjects.</param>
     /// <param name="sealedPayload">Receives the sealed payload.</param>
@@ -373,12 +373,12 @@ public sealed class EventCodec
 
     /// <summary>
     /// Reads a stored event as a store does: only a field sealed for one of <paramref name="sealedSubjects"/> is opened. Text
-    /// that only looks like a sealed field stays text.
+    /// that only looks like a sealed field stays text. An erased subject's <c>[PersonalData]</c> members read as <c>null</c>.
     /// </summary>
     /// <param name="streamType">The stream type it was stored under.</param>
     /// <param name="stored">Its stored alias and version.</param>
     /// <param name="payload">Its stored payload.</param>
-    /// <param name="keys">The keys of <paramref name="sealedSubjects"/>; <see langword="null"/> = every sealed field reads as <c>null</c>.</param>
+    /// <param name="keys">The keys of <paramref name="sealedSubjects"/>; <see langword="null"/> = as if every subject were erased.</param>
     /// <param name="sealedSubjects">What the store recorded beside the payload when it sealed it (<see cref="SubjectsOf{T}(EventType, ReadOnlySpan{byte}, Guid, ICollection{Guid})"/>); empty = nothing is sealed.</param>
     /// <returns>The event.</returns>
     /// <exception cref="System.Security.Cryptography.CryptographicException">A sealed <c>[PersonalData]</c> member was tampered with or relabelled.</exception>
@@ -439,11 +439,11 @@ public sealed class EventCodec
 
     /// <summary>
     /// Opens a stored state as a store does: only a field sealed for one of <paramref name="sealedSubjects"/> is opened. Text
-    /// that only looks like a sealed field stays text.
+    /// that only looks like a sealed field stays text. An erased subject's <c>[PersonalData]</c> members read as <c>null</c>.
     /// </summary>
     /// <param name="streamType">The stream type (registered).</param>
     /// <param name="stored">The stored state.</param>
-    /// <param name="keys">The keys of <paramref name="sealedSubjects"/>; <see langword="null"/> = every sealed field reads as <c>null</c>.</param>
+    /// <param name="keys">The keys of <paramref name="sealedSubjects"/>; <see langword="null"/> = as if every subject were erased.</param>
     /// <param name="sealedSubjects">What the store recorded beside the state when it sealed it (<see cref="StateSubjectsOf{T}"/>); empty = nothing is sealed.</param>
     /// <param name="opened">Receives the opened JSON; nothing is written when nothing is sealed.</param>
     /// <returns><see langword="false"/> when nothing is sealed: read <paramref name="stored"/> as it is.</returns>
@@ -477,8 +477,18 @@ public sealed class EventCodec
         // an old version has no shape: its sealed fields are opened wherever they are, before the upcasters
         var shape = _tables.Personal.GetValueOrDefault((streamType, Key(stored)));
         var opened = new ArrayBufferWriter<byte>(payload.Length);
-        PersonalJson.Open(payload, keys, opened, sealedSubjects, shape);
-        return DecodePlain(streamType, stored, opened.WrittenSpan);
+        var kept = PersonalJson.Open(payload, keys, opened, sealedSubjects, shape);
+        try
+        {
+            return DecodePlain(streamType, stored, opened.WrittenSpan);
+        }
+        catch (JsonException) when (kept)
+        {
+            // a member that is not text, sealed before its mark was removed: null after the erasure, as while it was marked
+            opened.ResetWrittenCount();
+            PersonalJson.Open(payload, keys, opened, sealedSubjects);
+            return DecodePlain(streamType, stored, opened.WrittenSpan);
+        }
     }
 
     private DomainEvent DecodePlain(string streamType, EventType stored, ReadOnlySpan<byte> payload)

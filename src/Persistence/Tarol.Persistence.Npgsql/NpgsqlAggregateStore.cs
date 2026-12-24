@@ -708,7 +708,9 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
     /// Seals the personal fields of <typeparamref name="T"/>'s events and states written before they were marked (or
     /// before the store had keys): the one physical rewrite of <c>events</c> Tarol does, never automatic (§14 item 1).
     /// Pages of <paramref name="batch"/> events, one transaction each, in position order; a field of an already erased
-    /// subject becomes <c>null</c>. Safe to rerun and to run while writers commit.
+    /// subject becomes <c>null</c>. Safe to rerun and to run while writers commit. A row without recorded <c>subjects</c> is
+    /// plaintext to it: fill in that column first when a tool of your own copied sealed rows without it, or their fields are
+    /// sealed twice.
     /// </summary>
     /// <typeparam name="T">The aggregate type.</typeparam>
     /// <param name="batch">Events per transaction (e.g. 500).</param>

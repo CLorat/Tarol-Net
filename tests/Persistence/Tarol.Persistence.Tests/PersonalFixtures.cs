@@ -81,6 +81,24 @@ public partial class Order : AggregateRoot<Order>
     private void On(Readdressed e) { ShipTo = e.ShipTo; Note = e.Note; }
 }
 
+/// <summary><c>Score</c> was <c>[PersonalData]</c> once, in the same event version: older rows hold it sealed.</summary>
+public partial class Review : AggregateRoot<Review>
+{
+    [PersonalData] public string? Author { get; private set; }
+    public int? Score { get; private set; }
+
+    public static Review Write(string author, int score)
+    {
+        var review = new Review(Id<Review>.New());
+        review.Raise(new Written(author, score));
+        return review;
+    }
+
+    public sealed record Written([property: PersonalData] string? Author, int? Score) : Event;
+
+    private void On(Written e) { Author = e.Author; Score = e.Score; }
+}
+
 /// <summary>"customer.signed_up" v1 named the name "fullName"; it is a sealed field, and the upcaster sees it opened.</summary>
 public sealed class SignedUpToRegistered : IEventUpcaster
 {
@@ -100,6 +118,7 @@ public sealed class SignedUpToRegistered : IEventUpcaster
 [JsonSerializable(typeof(Customer.Described))]
 [JsonSerializable(typeof(Customer.Moved))]
 [JsonSerializable(typeof(Contact.Added))]
+[JsonSerializable(typeof(Review.Written))]
 [JsonSerializable(typeof(Order.Placed))]
 [JsonSerializable(typeof(Order.Readdressed))]
 [JsonSerializable(typeof(Address))]

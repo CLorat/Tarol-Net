@@ -198,20 +198,26 @@ public sealed class UntrustedTextTests(Postgres postgres)
         }
     }
 
-    [Fact]
-    public async Task An_Erased_Subject_Still_Reads_As_Null_Beside_A_Look_Alike()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_Erased_Subject_Still_Reads_As_Null_Beside_A_Look_Alike(bool ownStream)
     {
         var (store, keys) = await Create(sealing: true);
         await using var _ = keys;
         var context = NewTenant();
         var eve = NewPatron();
         await Commit(store, eve, context);
-        await Poison(store, eve.Id, "tdp1.x");
+        var text = ownStream ? Forged(eve.Id.Value) : "tdp1.x";
+        await Poison(store, eve.Id, text);
         await keys!.EraseSubject(TenantOf(context), eve.Id.Value, Ct);
 
         var loaded = await Load(store, eve.Id, context);
-        (loaded.Name, loaded.City).ShouldBe((null, "tdp1.x"));
-        ((Patron.Registered)(await Feed(store, 1)).Single()).ShouldBe(new Patron.Registered(null, null, null, "tdp1.x", "DE"));
+        (loaded.Name, loaded.City).ShouldBe((null, text));
+        ((Patron.Registered)(await Feed(store, 1)).Single()).ShouldBe(new Patron.Registered(null, null, null, text, "DE")); // what a projection folds again
+        await postgres.Execute($"UPDATE {store.Schema}.streams SET schema = -1 WHERE id = '{eve.Id.Value}'"); // replay
+        loaded = await Load(store, eve.Id, context);
+        (loaded.Name, loaded.City).ShouldBe((null, text));
     }
 
     [Fact]

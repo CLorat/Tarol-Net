@@ -91,7 +91,7 @@ _ = await store.PurgeKeys(TimeProvider.System.GetUtcNow() - TimeSpan.FromDays(7)
   sealing refuse the schema instead of reading envelopes as values. A store without keys writes exactly what it wrote
   before; loading needs schema version 3.
 * Events written before a member was marked stay plaintext until `store.SealHistory<T>(500, ct)`: an explicit, batched
-  rewrite that is safe to rerun.
+  rewrite that is safe to rerun. It takes every row without `subjects` for plaintext.
 * For `Tarol.DataProtection`: `StreamsOf` / `EventsOf(tenant, subject)` (opened with that subject's key only),
   `StateOf`, `DeletePersonalLookups`, and `DeleteStreams(type, olderThan, 500)`, which skips streams with pending reactions.
 * Erase through `IDataSubjects`. `keys.EraseSubject` alone does not make projections or caches forget.

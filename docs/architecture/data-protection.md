@@ -63,8 +63,9 @@ open **[verified]**. A field grows from its JSON to about 77 bytes more: 67 → 
 events table grows by 40 % in the probe (6.1 → 8.5 MB including the GIN index) **[verified]**.
 
 The prefix alone proves nothing, because a user can type it. A store opens a string only when the row's `subjects` column names the
-envelope's subject and the envelope authenticates; all else is text. `Append` refuses new event text that starts with `tdp1.`
-([migration note](../migration/data-protection.md#21-fix-text-that-looks-sealed-and-u0000-2026-12-24)).
+envelope's subject and the envelope authenticates; all else is text. Once the subject is erased nothing
+authenticates: then a member the event's shape marks reads as `null`, and any other keeps its text. `Append` refuses new event text
+that starts with `tdp1.` ([migration note](../migration/data-protection.md#21-fix-text-that-looks-sealed-and-u0000-2026-12-24)).
 
 The `EventCodec` seals **after** the serializer and opens **before** the upcasters and the serializer. It makes one pass with
 `Utf8JsonReader`/`Utf8JsonWriter` over raw value slices, the same code for every type **[verified]**:

@@ -108,19 +108,23 @@ internal static class PersonalJson
     /// <summary>
     /// Writes <paramref name="json"/> with every envelope opened (anywhere in it), <c>null</c> for erased subjects. The prefix
     /// alone proves nothing, a user can type it: a string stays text when it is malformed, when it names a subject the store
-    /// did not record, or when it does not authenticate and <paramref name="shape"/> does not mark the member.
+    /// did not record, or when <paramref name="shape"/> does not mark the member and no key opens it (a wrong or an erased key):
+    /// an erasure must not turn a user's text into <c>null</c>.
     /// </summary>
     /// <param name="json">The stored JSON.</param>
-    /// <param name="keys">The keys; <see langword="null"/> = every envelope reads as <c>null</c>.</param>
+    /// <param name="keys">The keys; <see langword="null"/> = as if every subject were erased.</param>
     /// <param name="output">The opened JSON.</param>
     /// <param name="sealedSubjects">The subjects the store recorded when it sealed the row; <see langword="null"/> = not known.</param>
-    /// <param name="shape">The personal members, when the codec knows them: there a failing envelope was tampered with.</param>
+    /// <param name="shape">The personal members, when the codec knows them: there a failing envelope was tampered with. <see langword="null"/> = every envelope of an erased subject reads as <c>null</c>.</param>
+    /// <returns>Whether an envelope of an erased subject was kept as text, because <paramref name="shape"/> does not mark its member.</returns>
     /// <exception cref="CryptographicException">An envelope in a member of <paramref name="shape"/> does not authenticate.</exception>
-    public static void Open(ReadOnlySpan<byte> json, KeyRing? keys, IBufferWriter<byte> output, IReadOnlyCollection<Guid>? sealedSubjects = null, ResolvedShape? shape = null)
+    public static bool Open(ReadOnlySpan<byte> json, KeyRing? keys, IBufferWriter<byte> output, IReadOnlyCollection<Guid>? sealedSubjects = null, ResolvedShape? shape = null)
     {
         var reader = new Utf8JsonReader(json);
         var copied = 0;
+        var kept = false;
         ArrayBufferWriter<byte>? plain = null;
+        HashSet<int>? marked = null;                                 // where the personal members start: one walk for all envelopes
         while (reader.Read())
         {
             if (reader.TokenType != JsonTokenType.String || reader.ValueIsEscaped || !Envelope.IsWellFormed(reader.ValueSpan, out var subject)
@@ -134,8 +138,14 @@ internal static class PersonalJson
             {
                 opened = keys is not null && Envelope.TryOpen(keys, reader.ValueSpan, plain);
             }
-            catch (CryptographicException) when (shape is null || !IsMarked(shape, json, start))
+            catch (CryptographicException) when (shape is null || !(marked ??= Marked(shape, json)).Contains(start))
             {
+                continue;
+            }
+
+            if (!opened && shape is not null && !(marked ??= Marked(shape, json)).Contains(start))
+            {
+                kept = true;
                 continue;
             }
 
@@ -148,19 +158,12 @@ internal static class PersonalJson
         }
 
         Write(output, json[copied..]);
+        return kept;
     }
 
-    /// <summary>Whether the value at <paramref name="start"/> is a personal member of <paramref name="shape"/>.</summary>
-    private static bool IsMarked(ResolvedShape shape, ReadOnlySpan<byte> json, int start)
-    {
-        foreach (var field in Fields(shape, json, Guid.Empty, anySubject: true))
-        {
-            if (field.Start == start)
-                return true;
-        }
-
-        return false;
-    }
+    /// <summary>Where the non-null personal members of <paramref name="shape"/> start in <paramref name="json"/>.</summary>
+    private static HashSet<int> Marked(ResolvedShape shape, ReadOnlySpan<byte> json)
+        => [.. Fields(shape, json, Guid.Empty, anySubject: true).Select(static f => f.Start)];
 
     /// <summary>
     /// Writes an opened value; U+0000, which versions before the check on append sealed, becomes U+FFFD. PostgreSQL refuses

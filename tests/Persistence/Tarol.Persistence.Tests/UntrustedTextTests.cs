@@ -22,7 +22,7 @@ public sealed class UntrustedTextTests
     private readonly OperationContext _context = OperationContext.Start(Actor.User("eve"), Id<ITenant>.New(), TimeProvider.System);
 
     private static EventCodec Codec() => new EventCodec(new JsonSerializerOptions(PersonalJson.Default.Options))
-        .Add<Customer>().Add<Order>().Add<Account>().Upcast<Customer>(new SignedUpToRegistered());
+        .Add<Customer>().Add<Order>().Add<Account>().Add<Review>().Upcast<Customer>(new SignedUpToRegistered());
 
     private static InMemoryAggregateStore Store(bool sealing)
         => new(TimeProvider.System, new InMemoryStoreOptions { Codec = Codec(), Keys = sealing ? InMemoryKeyStore.Create() : null });
@@ -129,6 +129,40 @@ public sealed class UntrustedTextTests
         }
 
         codec.Decode("customer", new EventType("customer.moved", 1), """{"country":"tdp1.x"}"""u8).ShouldBe(new Customer.Moved("tdp1.x")); // no keys
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Text_That_Names_Its_Own_Stream_Stays_Text_Once_The_Subject_Is_Erased(bool withKeys)
+    {
+        // null here failed the erasure and every rebuild of a projection whose column is not nullable
+        var codec = Codec();
+        var stream = Guid.CreateVersion7();
+        var name = Sealed(await InMemoryKeyStore.Create().Keys(Tenant, [stream], create: true, _ct), stream, "\"Eve\"");
+        var erased = withKeys ? new KeyRing(Tenant) : null;                          // null: a store without a key store reads the row
+        erased?.Add(SubjectKey.Erased(Tenant, stream));
+        var text = Forged(stream);
+
+        var payload = Encoding.UTF8.GetBytes($$"""{"name":"{{name}}","email":null,"home":null,"country":"{{text}}"}""");
+        codec.Decode("customer", new EventType("customer.registered", 1), payload, erased, [stream]).ShouldBe(new Customer.Registered(null, null, null, text));
+
+        var opened = new ArrayBufferWriter<byte>();
+        codec.OpenState("customer", Encoding.UTF8.GetBytes($$"""{"name":"{{name}}","country":"{{text}}"}"""), erased, [stream], opened).ShouldBeTrue();
+        Encoding.UTF8.GetString(opened.WrittenSpan).ShouldBe($$"""{"name":null,"country":"{{text}}"}""");
+    }
+
+    [Fact]
+    public async Task A_Value_Sealed_Before_Its_Mark_Was_Removed_Still_Reads_After_The_Erasure()
+    {
+        var stream = Guid.CreateVersion7();
+        var keys = await InMemoryKeyStore.Create().Keys(Tenant, [stream], create: true, _ct);
+        var payload = Encoding.UTF8.GetBytes($$"""{"author":"{{Sealed(keys, stream, "\"Eve\"")}}","score":"{{Sealed(keys, stream, "5")}}"}""");
+        var erased = new KeyRing(Tenant);
+        erased.Add(SubjectKey.Erased(Tenant, stream));
+
+        Codec().Decode("review", new EventType("review.written", 1), payload, keys, [stream]).ShouldBe(new Review.Written("Eve", 5));
+        Codec().Decode("review", new EventType("review.written", 1), payload, erased, [stream]).ShouldBe(new Review.Written(null, null));
     }
 
     [Fact]
