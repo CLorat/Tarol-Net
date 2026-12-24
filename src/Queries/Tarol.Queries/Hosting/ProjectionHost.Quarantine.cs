@@ -19,6 +19,9 @@ public abstract partial class ProjectionHost
     /// <summary>How often a quarantined stream is tried again by itself, once per batch in which it got new events.</summary>
     internal const int AutomaticAttempts = 10;
 
+    /// <summary>How many streams that another process set aside one batch tries again.</summary>
+    internal const int RetriesPerBatch = 100;
+
     /// <summary>How often a runner without quarantined streams looks for requests of other processes.</summary>
     internal static readonly TimeSpan QuarantineRecheck = TimeSpan.FromMinutes(1);
 
@@ -29,6 +32,8 @@ public abstract partial class ProjectionHost
     private readonly HashSet<StreamRef> _healthy = [];                                 // streams applied lately, at most QuarantineStreak + 1
     private readonly HashSet<StreamRef> _probed = [];                                  // streams that failed in the running search
     private readonly HashSet<StreamRef> _skipped = [];                                 // quarantined streams with new events in this batch
+    private readonly HashSet<StreamRef> _tried = [];                                   // quarantined streams this process could not apply
+    private bool _untried;                                                             // a batch left some of the others for the next one
     private int _streak;
     private GlobalPosition _provenBefore;
     private GlobalPosition _probeFor;                                                  // the event the running search is for, and how far it read
@@ -99,6 +104,7 @@ public abstract partial class ProjectionHost
         _quarantineRead = _time.GetTimestamp();
         foreach (var stream in await Quarantine!.Load(Name, Version, cancellationToken).ConfigureAwait(false))
             _quarantined[stream.Stream] = stream;
+        _tried.IntersectWith(_quarantined.Keys);
     }
 
     /// <summary>Writes a batch without its quarantined streams; a data error is narrowed down to its stream.</summary>
@@ -210,6 +216,7 @@ public abstract partial class ProjectionHost
         var entry = new QuarantineEntry(Name, Version, item.Stream, item.Position, item.EventId, 1, ProjectionDataErrors.Describe(error), _time.GetUtcNow());
         await Quarantine!.Save(entry, cancellationToken).ConfigureAwait(false);        // before the checkpoint passes the event: a crash in between loses nothing
         _quarantined[item.Stream] = entry;
+        _tried.Add(item.Stream);
         _healthy.Remove(item.Stream);
         _streak++;
         Count("quarantined");
@@ -237,7 +244,7 @@ public abstract partial class ProjectionHost
     /// <summary>
     /// Whether streams other than the failing one can be applied. Few failures in a row are believed after a success; more must be
     /// proved by a stream further on in the feed. So one tenant's streams, however many, never stop the others, while an error that
-    /// hits every stream (wrong code, a lost master key) sets nothing more aside.
+    /// hits every stream (wrong code) sets nothing more aside.
     /// </summary>
     private async ValueTask<bool> OthersWork(Item failing, CancellationToken cancellationToken)
     {
@@ -258,7 +265,9 @@ public abstract partial class ProjectionHost
         var tried = 0;
         foreach (var stream in events.Where(e => Reads(e.StreamType)).GroupBy(StreamOf))
         {
-            if (_probed.Contains(stream.Key) || _quarantined.ContainsKey(stream.Key))
+            if (_quarantined.ContainsKey(stream.Key))
+                _probed.Add(stream.Key);                                               // it may be released before the search ends: these events come first
+            if (_probed.Contains(stream.Key))
                 continue;
             if (++tried > ProbeStreams)
                 break;
@@ -296,34 +305,47 @@ public abstract partial class ProjectionHost
         return unreadable.Count > 0 && unreadable[^1].Position > last ? unreadable[^1].Position : last;
     }
 
-    /// <summary>Tries the streams an operator, an erasure or a released projection asked for; false when another runner moved the checkpoint.</summary>
+    /// <summary>
+    /// Tries the streams an operator, an erasure or a released projection asked for, and once those that another process set aside
+    /// (this one may have the fix); false when another runner moved the checkpoint.
+    /// </summary>
     private async ValueTask<bool> RetryRequested(CancellationToken cancellationToken)
     {
         if (_quarantined.Count == 0 && !Volatile.Read(ref _recheck) && _time.GetElapsedTime(_quarantineRead) < QuarantineRecheck)
             return true;
         Volatile.Write(ref _recheck, false);
+        _untried = false;
         await LoadQuarantine(cancellationToken).ConfigureAwait(false);                 // another runner may have released one
         foreach (var entry in _quarantined.Values.Where(static q => q.RetryRequested).ToArray())
         {
             if (!await Retry(entry, cancellationToken).ConfigureAwait(false))
                 return false;
         }
+        StreamRef[] untried = [.. _quarantined.Values.Where(q => !q.RetryRequested && !_tried.Contains(q.Stream) && q.From <= _checkpoint.Position).Select(static q => q.Stream)];
+        foreach (var stream in untried.Take(RetriesPerBatch))
+        {
+            if (!await Retry(_quarantined[stream], cancellationToken, counted: false).ConfigureAwait(false))
+                return false;
+            _untried |= untried.Length > RetriesPerBatch && (_tried.Contains(stream) || !_quarantined.ContainsKey(stream));
+        }
         return true;
     }
 
     /// <summary>
     /// Applies all missed events of a quarantined stream, in order, and releases it. Whatever fails here fails for this stream only
-    /// and never stops the projection.
+    /// and never stops the projection. A failure that is not <paramref name="counted"/> changes nothing in the record.
     /// </summary>
-    private async ValueTask<bool> Retry(QuarantineEntry entry, CancellationToken cancellationToken)
+    private async ValueTask<bool> Retry(QuarantineEntry entry, CancellationToken cancellationToken, bool counted = true)
     {
         var at = _checkpoint;
+        if (entry.From > at.Position)
+            return true;                                                               // the feed still brings the event; another runner may just have passed it
         try
         {
             var events = await ((IDataProtectionStore)_feed).ReadStream(entry.Stream, cancellationToken).ConfigureAwait(false);
             List<PositionedEvent> missed = [.. events.Where(e => e.Position <= at.Position && (SkipsApplied || e.Position >= entry.From))];
             var rows = 0;
-            if (missed.Count == 0)                                                     // the stream was deleted, or the feed still brings the event
+            if (missed.Count == 0)                                                     // the stream was deleted
                 _ = await Quarantine!.Release(entry, null, cancellationToken).ConfigureAwait(false);
             else
             {
@@ -343,11 +365,15 @@ public abstract partial class ProjectionHost
         catch (Exception e) when (e is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
         {
             // the database is away: try again; the save fails too then, and the loop backs off
-            var next = ProjectionDataErrors.IsTransient(e)
+            var transient = ProjectionDataErrors.IsTransient(e);
+            var next = !counted ? entry : transient
                 ? entry with { RetryRequested = true }
                 : entry with { RetryRequested = false, Attempts = entry.Attempts + 1, Error = ProjectionDataErrors.Describe(e), At = _time.GetUtcNow() };
-            await Quarantine!.Save(next, cancellationToken).ConfigureAwait(false);
+            if (counted)
+                await Quarantine!.Save(next, cancellationToken).ConfigureAwait(false);
             _quarantined[entry.Stream] = next;
+            if (!transient)
+                _tried.Add(entry.Stream);
             Count("failed");
             RetryFailed(_log, e, Name, Version, entry.Stream.StreamType, entry.Stream.Id, entry.Stream.Tenant, next.Attempts);
         }

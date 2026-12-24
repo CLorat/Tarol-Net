@@ -140,7 +140,7 @@ stream), and throw `ProjectionDataException` for data the target refuses for goo
 | a cursor reused with another sort or filter, `Limit = 500`, `Offset = 5000` | `Invalid` with field `after`, `limit` or `offset` (HTTP 400) |
 | reading `ProjectionHost.Position` in the API process | it is only this process's view: use `IProjectionPositions` |
 | an `ISqlProjection` without `UseNpgsqlReadModels()` | `InvalidOperationException` when the host is resolved |
-| a row is missing or outdated, log 12005 | its stream is quarantined: the data cannot be applied (54000: a `[Sort]` text too long). Limit the text in the aggregate, or raise `Version`; then re-drive the dead letter of kind `projections` |
+| a row is missing or outdated, log 12005 | its stream is quarantined: the data cannot be applied (54000: a `[Sort]` text too long). Limit the text in the aggregate, or raise `Version`. A process started with the fix applies it by itself; otherwise re-drive the dead letter of kind `projections` |
 | `MaxConcurrentBatches(0)`, or raising it above the pool's `Maximum Pool Size` | `ArgumentOutOfRangeException`; above the pool, batches wait for connections and API requests with them |
 
 ## AOT

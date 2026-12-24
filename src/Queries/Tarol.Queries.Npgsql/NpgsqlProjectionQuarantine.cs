@@ -103,11 +103,13 @@ public sealed class NpgsqlProjectionQuarantine : IProjectionQuarantine
     }
 
     /// <inheritdoc />
+    /// <remarks>The checkpoint of a search index may be in another schema or engine, so the names of the records count too.</remarks>
     public async Task<IReadOnlyList<SignalValue>> Count(CancellationToken cancellationToken)
     {
         await using var command = _db.CreateCommand($"""
             SELECT p.name, count(q.id)
-            FROM (SELECT DISTINCT ON (name) name, version FROM {Schema}.projections ORDER BY name, version DESC) p
+            FROM (SELECT name, max(version) AS version FROM (SELECT name, version FROM {Schema}.projections
+                  UNION ALL SELECT name, version FROM {Schema}.projection_quarantine) v GROUP BY name) p
             LEFT JOIN {Schema}.projection_quarantine q ON q.name = p.name AND q.version = p.version AND q.attempts > 0 AND q.discarded_at IS NULL
             GROUP BY p.name ORDER BY p.name
             """);

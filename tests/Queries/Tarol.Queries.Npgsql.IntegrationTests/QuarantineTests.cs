@@ -232,6 +232,83 @@ public sealed class QuarantineTests(Postgres postgres)
         (await Quarantine(setup).Load("seller-totals", 1, Ct)).ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_worker_without_the_new_master_key_waits_and_the_next_one_builds_every_row(bool wrongKey)
+    {
+        var setup = await postgres.Create();
+        byte[] Key(byte value) => [value, .. new byte[31]];
+        Setup Process(IKeyEncryptionKey master) => setup with
+        {
+            Store = new NpgsqlAggregateStore(postgres.DataSource, new EventCodec(Postgres.Json).Add<Person>(), TimeProvider.System, new NpgsqlStoreOptions
+            {
+                Schema = setup.Schema,
+                Keys = new NpgsqlKeyStore(postgres.DataSource, master, TimeProvider.System, new NpgsqlKeyStoreOptions { Schema = setup.Schema }),
+            }),
+        };
+        // the documented rotation: the web process has the new key already, the worker does not, or has another one under its id
+        var old = Process(new ConfiguredKeyEncryptionKey("k1", Key(1), wrongKey ? [new("k2", Key(9))] : null));
+        var next = Process(new ConfiguredKeyEncryptionKey("k2", Key(2), [new("k1", Key(1))]));
+        ProjectionHost<PersonRow> Runner(Setup process) => new(process.Store, setup.ReadModels.Store<PersonRow>()) { Quarantine = Quarantine(setup) };
+        await old.Commit(Person.Register("a1"), TenantA);
+        var runner = Runner(old);
+        await old.CatchUp(runner);
+        for (var i = 0; i < 5; i++)
+            await next.Commit(Person.Register($"b{i}"), TenantB);
+        var last = await next.Commit(Person.Register("a2"), TenantA);
+
+        await Eventually(async () =>
+        {
+            try
+            {
+                await runner.CatchUp(Ct);
+                return runner.Position >= last;                                        // it passed what it cannot read
+            }
+            catch (MasterKeyException)
+            {
+                return true;
+            }
+        });
+        (await Quarantine(setup).Load("persons", 1, Ct)).ShouldBeEmpty();
+        runner = Runner(next);
+        await Eventually(async () => await runner.CatchUp(Ct) >= 0 && runner.Position >= last);
+
+        (await setup.ReadModels.Store<PersonRow>().All(Query(TenantA))).Count.ShouldBe(2);
+        (await setup.ReadModels.Store<PersonRow>().All(Query(TenantB))).Select(static r => r.Name).Order().ShouldBe(["b0", "b1", "b2", "b3", "b4"]);
+    }
+
+    [Fact]
+    public async Task A_new_process_applies_what_an_older_one_set_aside_without_a_redrive()
+    {
+        var setup = await postgres.Create();
+        await setup.Commit(SoftwareSystem.Create("before"), TenantB);
+        var system = SoftwareSystem.Create("later");
+        await setup.Commit(system, TenantA);
+        await postgres.Execute($$"""UPDATE {{setup.Schema}}.events SET payload = '{"name": 5}' WHERE stream_id = '{{system.Id.Value}}'""");
+        ProjectionHost<SystemRow> Host() => new(setup.Store, setup.ReadModels.Store<SystemRow>()) { Quarantine = Quarantine(setup) };
+        await setup.CatchUp(Host());
+        (await Quarantine(setup).Load("systems", 1, Ct)).ShouldHaveSingleItem();
+        await postgres.Execute($$"""UPDATE {{setup.Schema}}.events SET payload = '{"name": "later"}' WHERE stream_id = '{{system.Id.Value}}'""");
+
+        await Host().CatchUp(Ct);
+
+        (await setup.ReadModels.Store<SystemRow>().All(Query(TenantA))).ShouldHaveSingleItem().Name.ShouldBe("later");
+        (await Quarantine(setup).Load("systems", 1, Ct)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_quarantined_stream_counts_without_a_checkpoint_in_the_schema()
+    {
+        // search keeps its checkpoint in its own schema or in an engine
+        var setup = await postgres.Create();
+        await setup.Host<SystemRow>().CatchUp(Ct);
+        await Quarantine(setup).Save(new QuarantineEntry("search", 1, new StreamRef(TenantA.Value, SoftwareSystem.StreamType, Guid.NewGuid()), new GlobalPosition(1, 1),
+            Guid.NewGuid(), 1, "x", Postgres.Now), Ct);
+
+        (await Quarantine(setup).Count(Ct)).Select(static v => (v.TagValue, v.Value)).ShouldBe([("search", 1), ("systems", 0)]);
+    }
+
     [Fact]
     public async Task Dropping_a_projection_version_drops_its_quarantine()
     {

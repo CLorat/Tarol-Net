@@ -166,9 +166,9 @@ public sealed class QuarantineTests
     }
 
     [Fact]
-    public void Timeouts_and_io_errors_are_not_data_errors()
+    public void Timeouts_io_errors_and_a_missing_master_key_are_not_data_errors()
     {
-        foreach (var error in new Exception[] { new TimeoutException(), new IOException(), new HttpRequestException(), new InvalidOperationException(), new OperationCanceledException() })
+        foreach (var error in new Exception[] { new MasterKeyException(), new TimeoutException(), new IOException(), new HttpRequestException(), new InvalidOperationException(), new OperationCanceledException() })
             ProjectionDataErrors.IsData(error).ShouldBeFalse(error.GetType().Name);
     }
 
@@ -396,5 +396,138 @@ public sealed class QuarantineTests
         provider.GetRequiredService<ProjectionHost<AuctionRow>>().Quarantine.ShouldBeSameAs(quarantine);
         provider.GetServices<IDeadLetterSource>().Where(static s => s.Kind == DeadLetterKinds.Projections).ShouldHaveSingleItem().ShouldBeSameAs(quarantine);
         provider.GetServices<OperationsSignal>().Count(static s => s.Name == OperationsSignals.ProjectionsQuarantined).ShouldBe(1);
+    }
+
+    private static async Task<InMemoryAggregateStore> SetAside(int streams, Table table, InMemoryProjectionQuarantine quarantine, List<Auction> auctions)
+    {
+        var store = Store(streams + 1, out var seeded);
+        auctions.AddRange(seeded);
+        var good = seeded[^1].Id.Value;
+        table.Refuses = e => e.Event.StreamId == good ? null : new JsonException();     // a runner that does not know what new code writes
+        var host = TableHost.With(store, table, quarantine, batch: 1000);
+        if (streams > ProjectionHost.ProbeStreams)
+            await Should.ThrowAsync<JsonException>(() => host.CatchUp(Ct));             // the first search ends before the good one
+        await host.CatchUp(Ct);
+        return store;
+    }
+
+    [Fact]
+    public async Task A_process_with_the_fix_applies_every_stream_an_older_one_set_aside_without_a_redrive()
+    {
+        var (table, quarantine, auctions) = (new Table(), new InMemoryProjectionQuarantine(), new List<Auction>());
+        var streams = ProjectionHost.RetriesPerBatch + 20;                             // more than one batch tries
+        var store = await SetAside(streams, table, quarantine, auctions);
+        (await quarantine.Load("table", 1, Ct)).Count.ShouldBe(streams);
+        table.Refuses = static _ => null;
+
+        var host = TableHost.With(store, table, quarantine);
+        await host.CatchUp(Ct);
+
+        auctions.ShouldAllBe(a => table.Rows[a.Id.Value].Count == (int)a.Version);
+        (await quarantine.Load("table", 1, Ct)).ShouldBeEmpty();
+        host.QuarantinedStreams.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_new_process_tries_a_stream_it_cannot_apply_once_and_leaves_the_record_as_it_was()
+    {
+        var (table, quarantine) = (new Table(), new InMemoryProjectionQuarantine());
+        var store = await SetAside(1, table, quarantine, []);
+        var before = (await quarantine.Load("table", 1, Ct)).ShouldHaveSingleItem();
+        var (refuses, tries) = (table.Refuses, 0);
+        table.Refuses = e =>
+        {
+            var error = refuses(e);
+            tries += error is null ? 0 : 1;
+            return error;
+        };
+
+        var host = TableHost.With(store, table, quarantine);
+        for (var i = 0; i < 5; i++)
+            await host.CatchUp(Ct);
+
+        tries.ShouldBe(1);
+        (await quarantine.Load("table", 1, Ct)).ShouldHaveSingleItem().ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task A_runner_behind_the_one_that_set_a_stream_aside_does_not_release_it()
+    {
+        // without a gate: the other runner recorded the stream and has not committed yet, or this one has read an older checkpoint
+        var store = Store(6, out var auctions);
+        var bad = auctions[2];
+        var table = new Table { Refuses = Poison(static () => new SqlError("54000"), bad.Id.Value) };
+        var quarantine = new InMemoryProjectionQuarantine();
+        var one = TableHost.With(store, table, quarantine);
+        var records = new List<int>();
+        one.OnWrite = () =>
+        {
+            if (one.QuarantinedStreams == 0 || records.Count > 0)
+                return;
+            records.Add(0);
+            var two = TableHost.With(store, table, quarantine);                        // starts between the record and the checkpoint
+            two.OnWrite = () => records.Add(quarantine.Load("table", 1, Ct).AsTask().GetAwaiter().GetResult().Count);
+            two.RunOnce(Ct).GetAwaiter().GetResult();
+        };
+
+        await one.CatchUp(Ct);
+
+        records.Skip(1).ShouldAllBe(static count => count == 1);
+        records.Count.ShouldBeGreaterThan(1);
+        (await quarantine.Load("table", 1, Ct)).ShouldHaveSingleItem().Stream.Id.ShouldBe(bad.Id.Value);
+    }
+
+    [Fact]
+    public async Task The_search_for_proof_never_applies_a_released_stream_out_of_order()
+    {
+        var test = ProjectionTest<AuctionRow>.Create();
+        var refused = new HashSet<Guid>();
+        Auction New(string name, Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant>> tenant)
+        {
+            var auction = Auction.Open(name, name, Now.AddDays(1), Now);
+            Commit(test, auction, tenant);
+            return auction;
+        }
+        var stream = New("released", A);
+        void Bid(decimal amount)
+        {
+            stream.Bid("dora", amount).IsSuccess.ShouldBeTrue();
+            Commit(test, stream, A);
+        }
+        var broken = true;
+        var table = new Table
+        {
+            Refuses = e => refused.Contains(e.Event.StreamId) || (broken && e.Event.StreamId == stream.Id.Value && e.Event.Event.Version == 2) ? new SqlError("54000") : null,
+        };
+        var quarantine = new InMemoryProjectionQuarantine();
+        _ = New("good", B);
+        Bid(1m);
+        await TableHost.With(test.Store!, table, quarantine, batch: 2).CatchUp(Ct);
+        (await quarantine.Load("table", 1, Ct)).ShouldHaveSingleItem();
+        refused.Add(New("refused 1", A).Id.Value);
+        Bid(2m);
+        refused.Add(New("refused 2", A).Id.Value);
+        Bid(3m);
+        _ = New("proof", B);
+        var host = TableHost.With(test.Store!, table, quarantine, batch: 2);           // a restart
+        await Should.ThrowAsync<SqlError>(() => host.CatchUp(Ct));                     // the first page of the search has no proof
+
+        broken = false;
+        IDeadLetterSource letters = quarantine;
+        (await letters.Redrive((await letters.List(new DeadLetterQuery(), Ct)).Items.ShouldHaveSingleItem().Id, "ops", Ct)).ShouldBeTrue();
+        for (var attempt = 0; attempt < 5 && host.Position != await Head(test.Store!); attempt++)
+        {
+            try
+            {
+                await host.CatchUp(Ct);
+            }
+            catch (SqlError)
+            {
+                // the search goes on with the next attempt
+            }
+        }
+
+        host.Position.ShouldBe(await Head(test.Store!));
+        table.Rows[stream.Id.Value].ShouldBe([1, 2, 3, 4]);
     }
 }

@@ -136,7 +136,7 @@ public static class DeadLetterKinds
 
     /// <summary>
     /// Streams a projection cannot apply (<c>projection_quarantine</c>). A re-drive makes the projection apply the whole stream
-    /// again; a discard only stops reporting it: the stream stays set aside, and its id can still be re-driven.
+    /// again; a discard only stops reporting it: the stream stays set aside until a re-drive or a new process can apply it.
     /// </summary>
     public const string Projections = "projections";
 }

@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Tarol.Persistence;
 
 namespace Tarol.Queries;
 
@@ -40,21 +41,22 @@ internal static class ProjectionDataErrors
 {
     /// <summary>
     /// Whether the failure is about the data and stays: only these are isolated. Everything else (a lost connection, a deadlock, a
-    /// timeout, a missing column, an exception of the projection's code) is retried by the loop as a whole batch.
+    /// timeout, a missing master key, a missing column, an exception of the projection's code) is retried by the loop as a whole batch.
     /// </summary>
     public static bool IsData(Exception error) => error switch
     {
+        MasterKeyException => false,
         ProjectionDataException or JsonException or CryptographicException or EncoderFallbackException or DecoderFallbackException => true,
         DbException { SqlState: { Length: 5 } state } => state is "23502" or "23514"
             || state.StartsWith("22", StringComparison.Ordinal) || state.StartsWith("54", StringComparison.Ordinal),
         _ => false,
     };
 
-    /// <summary>Whether the failure is about the database or the network, not about the stream a retry runs.</summary>
+    /// <summary>Whether the failure is about the database, the network or the master key, not about the stream a retry runs.</summary>
     public static bool IsTransient(Exception error) => error switch
     {
         DbException { SqlState: { Length: 5 } state } => state[..2] is "08" or "40" or "53" or "55" or "57" or "58",
-        DbException or TimeoutException or IOException or SocketException or HttpRequestException or OperationCanceledException => true,
+        MasterKeyException or DbException or TimeoutException or IOException or SocketException or HttpRequestException or OperationCanceledException => true,
         _ => false,
     };
 

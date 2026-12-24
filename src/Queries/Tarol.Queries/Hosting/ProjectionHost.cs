@@ -177,7 +177,7 @@ public abstract partial class ProjectionHost : BackgroundService
             ? (cap!.Value.State == ProjectionState.Current ? ProjectionState.Current : current.State)
             : read < _options.Batch ? ProjectionState.Current : current.State;
         if (read == 0 && state == current.State)
-            return 0;
+            return _untried ? 1 : 0;                                                   // 1: quarantined streams wait for their first try here
 
         var to = events.Count > 0 ? events[^1].Position : current.Position;
         if (unreadable.Count > 0 && unreadable[^1].Position > to)

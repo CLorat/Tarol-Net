@@ -2054,18 +2054,21 @@ tenant's event stopped the shared projection for every tenant; search (search.md
    `tarol.projections.quarantines`; the gauge `tarol.projections.quarantined`; `tarol-dead-letters` Degraded; the dead letters
    of kind `projections`.
 5. It **comes back**: a re-drive, an erasure or a retention requests a retry, and the runner tries by itself once per batch in
-   which the stream got new events, up to 10 attempts. A retry applies all missed events in order and deletes the record
+   which the stream got new events, up to 10 attempts. A process also tries every stream that **another process** set aside
+   once (100 per batch), so a deployment with the fix heals what the old version set aside, without a re-drive. Such a try
+   changes nothing in the record when it fails and does not count as an attempt. It includes discarded streams. A retry applies all missed events in order and deletes the record
    (12006); a failed one leaves it (12007) and never stops the projection. A new projection `Version` starts without
    quarantined streams and reads the whole feed. Projections that copy (`[From]`) from the row read their copies again.
 
 | Error | What the host does |
 |---|---|
 | SQLSTATE classes 22 and 54, 23502, 23514; `JsonException`, `CryptographicException`, `EncoderFallbackException`, `DecoderFallbackException`; `ProjectionDataException` (a store of your own, OpenSearch and Typesense documents refused with 400) | isolates the stream |
+| `MasterKeyException`: a tenant key cannot be opened with the master keys of this process (a rotation that has not reached it, a wrong key) | retries the batch with backoff, as before: the data is fine |
 | everything else: a lost connection, 08, 40, 53, 55, 57, 58, timeouts, I/O and HTTP errors, 42 (a missing table or column), 23505, an unknown event type, any other exception of the code | retries the batch with backoff, as before |
 
 ### 31.2 The limit: an error that hits every stream stops the projection
 
-A wrong column definition (23502 for every row) or a lost master key looks like a data error for each stream. So a stream is set
+A wrong column definition (23502 for every row) looks like a data error for each stream. So a stream is set
 aside only while **other streams can be applied**:
 
 * after a write that changed rows of another stream, at most **10** streams in a row are set aside; the next success starts the
@@ -2076,10 +2079,16 @@ aside only while **other streams can be applied**:
 * when none can be applied, the batch's error is thrown, the loop retries with backoff and `LastFailure`, 12001 and the lag
   report it, as before.
 
-So a tenant with thousands of refused streams does not stop the others, and a wrong deployment sets at most 10 streams aside. A
-single refused event at the head of a quiet feed waits until another stream's event arrives; nobody waits behind it. An error
-that hits every stream with **one kind of event** sets all of those aside while others pass: they are reported, and one re-drive
-by filter brings them back after the fix.
+So a tenant with thousands of refused streams does not stop the others, and a deployment that is wrong for **every** stream sets at
+most 10 aside. One that is wrong for **some** (an old worker that cannot decode what new web code writes) has no such limit: the
+streams that work prove that the others are the data's fault. The next process that can apply them does (31.1, 5). A single refused event at the head of a quiet feed waits until another stream's event arrives; nobody waits behind it. An error
+that hits every stream with **one kind of event** sets all of those aside while others pass: they are reported, and the
+deployment of the fix brings them back.
+
+A missing master key is never the data's fault, however few tenants it hits: during the documented rotation the old worker lacks
+the key that new web processes wrap new tenants' keys with. It waits, and the new worker builds every row. The price is the
+behaviour from before: a tenant key that no process can open (its earlier master key is lost) stops the projection for everyone
+until the key is configured again or the tenant is erased.
 
 An `ISqlProjection` is not idempotent: it is tried in a transaction that rolls back, and a retry deletes the record in the
 transaction that applies the events, so two runners never apply them twice.
@@ -2093,6 +2102,9 @@ transaction that applies the events, so two runners never apply them twice.
 * **Behaviour change**: projections registered with `UseNpgsqlReadModels` or `UseInMemoryReadModels` set streams aside instead of
   stopping. `WaitFor` and `Tarol-Read-After` answer for a passed event whose row is missing or outdated. A host created with
   `new` has no quarantine and behaves as before, and so does `AuditHost` (31.6).
+* **Behaviour change**: a tenant key that does not open is a `MasterKeyException` (persistence.md §35), which a projection waits for.
+* `IProjectionQuarantine.Count` in PostgreSQL also counts a projection without a checkpoint in the schema (search with a schema or
+  an engine of its own). Records of an older search version there count until the new version has a record, or they are discarded.
 * **Behaviour change**: the hosts create the additive table `<schema>.projection_quarantine` next to `projections`
   (`NpgsqlReadModelSchema.ProjectionsTable` contains it). No store schema version changes; with `SchemaMode.VerifyOnly` the read
   tables are created by the hosts as before. A role that may not create tables in the schema needs the script run first.
@@ -2101,7 +2113,7 @@ transaction that applies the events, so two runners never apply them twice.
   retry; before, the re-fold failed and with it the erasure step. A retention releases the stream.
 * The stored error is the exception's type and SQL state, plus the message for errors that quote no value (not class 22, not
   JSON). The log has the exception.
-* `Discard` accepts the gap: the stream is no longer reported and stays aside; its id can still be re-driven. The records are
+* `Discard` accepts the gap: the stream is no longer reported and stays aside until a re-drive or a new process can apply it. The records are
   never purged (`DeadRetention` does not apply).
 
 ### 31.4 Tests **[verified]**
@@ -2109,11 +2121,16 @@ transaction that applies the events, so two runners never apply them twice.
 * `Tarol.Queries.Tests/QuarantineTests`: each data error sets exactly its stream aside; no transient or code error does; an error
   of every stream stops the host with nothing (after a start) or 10 streams (while running) set aside; 150 refused streams do not
   stop 10 good ones; later events wait and a re-drive applies all in order; discard; a crash between record and checkpoint; a
-  runner that lost its place; a new version.
+  runner that lost its place; a new version. After the review (each failed before): a new process applies 120 streams of an
+  older one without a re-drive, or tries once and leaves the record; the search for proof does not apply a released stream out of
+  order (versions 1, 2, 4, 3 before). A runner behind the one that recorded a stream does not release it (failed with the guard
+  taken out).
 * `Tarol.Queries.Npgsql.IntegrationTests/QuarantineTests` (PostgreSQL 17): 54000 and an undecodable payload in one tenant, the
   other tenant's list goes on (both failed before the change: "the projection stopped at another tenant's event"); copies, audit
   row, signal; erasure and retention; 42703 and 23502 for every row stop the projection; a SQL projection counts every event
-  once through probe, split and replay with two runners; `DropVersion`; the table created on demand.
+  once through probe, split and replay with two runners; `DropVersion`; the table created on demand. After the review (each failed
+  before): the master key rotation with an old worker that lacks the new key or has a wrong one (5 streams were set aside); a new
+  process heals an undecodable event once it decodes; a search record without a checkpoint in the schema counts.
 
 ### 31.5 Skill evaluation checklist (`tarol-queries`, `tarol-queries-npgsql`)
 
@@ -2127,6 +2144,8 @@ transaction that applies the events, so two runners never apply them twice.
 
 * `AuditHost` still stops at such an event: an audit trail with a gap may be worse than a late one.
 * The last good row of a quarantined stream stays in the lists (outdated) instead of being hidden.
+* A tenant key that no configured master key opens stops the projections for every tenant, as before the quarantine.
+* A new process tries discarded streams too, once.
 * 10 streams in a row, 10 automatic attempts, 100 streams per search are constants.
 * No limit on the length of a `[Sort]` text and no analyzer for it.
 * The projections of another process that copy from a released row see it with that row's next event, not at once.
@@ -2144,6 +2163,9 @@ None.
 * The Queries, Queries.Npgsql, Search.Npgsql and Operations smoke apps published with Native AOT, 0 IL warnings (the Npgsql ones
   without their database checks).
 * Failed once on purpose: with the probe of a SQL projection committed instead of rolled back, the totals are 37 instead of 35.
+* After the review's corrections the solution was built and formatted again, and the affected suites ran: Persistence 223, Queries 209,
+  Search 55, DataProtection 11, Files 37, Operations 23; integration: Persistence 279, Queries 117, Files 34, Search on PostgreSQL 28,
+  DataProtection 5, Operations 3; 0 failed. The other suites and the smoke apps above ran before them only.
 * Not run: `dotnet pack`, `eng/verify-packages.sh`, the messaging, sagas, files and security integration suites.
 
 ## Tatalu round 3

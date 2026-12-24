@@ -12,18 +12,20 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   or that cannot be decoded, no longer stops a projection or search for every tenant. Only its stream is set aside, recorded in
   `<schema>.projection_quarantine`, and reported: log 12005, the gauge `tarol.projections.quarantined`, `tarol-dead-letters`
   Degraded, dead letters of the kind `projections`. A re-drive, a fitting later event or a new projection version brings it back.
-  Transient errors are retried as before, and an error that hits every stream still stops the projection
+  A process with the fix applies what an older one set aside without a re-drive. Transient errors and a missing master key are
+  retried as before, and an error that hits every stream still stops the projection
   ([docs/migration/queries.md](docs/migration/queries.md#31-one-stream-whose-data-cannot-be-applied-no-longer-stops-the-projection-2026-12-24)).
 
 ### Added
 
 - `IProjectionQuarantine`, `ProjectionHost.Quarantine`, `ProjectionDataException` (Tarol.Queries), `NpgsqlProjectionQuarantine`
   (Tarol.Queries.Npgsql), `IEventFeed.ReadAll` with `UnreadableEvent`, `DeadLetterKinds.Projections`,
-  `OperationsSignals.ProjectionsQuarantined` (Tarol.Persistence).
+  `OperationsSignals.ProjectionsQuarantined`, `MasterKeyException` (Tarol.Persistence).
 
 ### Changed
 
 - The projection hosts create the additive table `projection_quarantine` next to `projections`; the store's schema version stays.
+- The key stores throw `MasterKeyException`, a `CryptographicException`, when a tenant key does not open with the configured master keys.
 - The text of the health check `tarol-dead-letters` ends with the number of quarantined projection streams.
 - `OpenSearchIndex` and `TypesenseIndex` throw `ProjectionDataException` instead of `HttpRequestException` for documents refused with
   status 400.
