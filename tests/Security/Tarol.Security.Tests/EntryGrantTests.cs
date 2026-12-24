@@ -77,6 +77,38 @@ public sealed class EntryGrantTests
     }
 
     [Fact]
+    public async Task A_row_rule_over_a_base_type_of_the_input_may_grant_it()
+    {
+        // ChangeHandler runs for every change that is a TChange, so a rule over a base type or an interface covers the input
+        await using var provider = Services(static services => services.AddSingleton<IAuthorizationHandler, EveryChangeRule>());
+        var authorization = provider.GetRequiredService<IChangeAuthorization>();
+
+        authorization.MayBeGrantedTo(typeof(CreateAuction), User("zoe")).ShouldBe(true);
+        authorization.MayBeGrantedTo(typeof(AuctionArtwork), User("zoe")).ShouldBe(true);
+    }
+
+    [Fact]
+    public async Task It_cannot_tell_with_a_handler_that_sees_every_requirement()
+    {
+        // a class that implements IAuthorizationHandler itself, and a handler of a type the change requirement is assignable to
+        foreach (var handler in new IAuthorizationHandler[] { new DirectHandler(), new AnyRequirementHandler() })
+        {
+            await using var provider = Services(services => services.AddSingleton(handler));
+            provider.GetRequiredService<IChangeAuthorization>().MayBeGrantedTo(typeof(CreateAuction), User("zoe")).ShouldBeNull(handler.GetType().Name);
+        }
+    }
+
+    [Fact]
+    public async Task A_handler_of_another_requirement_does_not_stop_it_telling()
+    {
+        await using var provider = Services(static services => services.AddSingleton<IAuthorizationHandler, OtherHandler>());
+        var authorization = provider.GetRequiredService<IChangeAuthorization>();
+
+        authorization.MayBeGrantedTo(typeof(CreateAuction), User("zoe")).ShouldBe(false);
+        authorization.MayBeGrantedTo(typeof(CreateAuction), User("alice", "seller")).ShouldBe(true);
+    }
+
+    [Fact]
     public async Task The_refusal_is_401_or_403_and_reported_without_an_aggregate()
     {
         var recorder = new Recorder();
@@ -107,6 +139,28 @@ public sealed class EntryGrantTests
     private sealed class OwnHandler : AuthorizationHandler<ChangeRequirement>
     {
         protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, ChangeRequirement requirement) => Task.CompletedTask;
+    }
+
+    private sealed class EveryChangeRule : ChangeHandler<object, Auction>
+    {
+        protected override Task Handle(AuthorizationHandlerContext context, ChangeRequirement requirement, object change, Auction aggregate) => Task.CompletedTask;
+    }
+
+    private sealed class DirectHandler : IAuthorizationHandler
+    {
+        public Task HandleAsync(AuthorizationHandlerContext context) => Task.CompletedTask;
+    }
+
+    private sealed class AnyRequirementHandler : AuthorizationHandler<IAuthorizationRequirement>
+    {
+        protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, IAuthorizationRequirement requirement) => Task.CompletedTask;
+    }
+
+    private sealed class OtherRequirement : IAuthorizationRequirement;
+
+    private sealed class OtherHandler : AuthorizationHandler<OtherRequirement>
+    {
+        protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, OtherRequirement requirement) => Task.CompletedTask;
     }
 
     private sealed class Unknown : IChangeAuthorization

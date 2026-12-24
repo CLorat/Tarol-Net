@@ -855,9 +855,14 @@ never run the entry, and the body (up to `MaxBody`) was parsed for them.
   one of the caller's roles (or `Authenticated()`) names the input type, or a `ChangeHandler<TChange, TAggregate>` covers it (a
   row rule may succeed for anyone; like VA-3 the check cannot see inside it). Those are decided on the loaded aggregate, after
   the input is read: a seller whose row rule denies still gets 400 for a broken body. It answers `null` (cannot tell, nothing
-  refused early) when built without the role map or when the application registered its own
-  `AuthorizationHandler<ChangeRequirement>` that is not a `ChangeHandler`. A handler that implements `IAuthorizationHandler`
-  directly and grants changes is not seen (VA-3's startup check has the same limit): derive it from `ChangeHandler`.
+  refused early) when built without the role map or when the application registered a handler of its own that may see the
+  change requirement: an `AuthorizationHandler<ChangeRequirement>` (or of a type it is assignable to) that is not a
+  `ChangeHandler`, or a class that implements `IAuthorizationHandler` itself (it sees every requirement). Such an application
+  keeps the old order for changes; derive the rule from `ChangeHandler` to get the early check. An
+  `AuthorizationHandler<TOther>` does not matter. A `ChangeHandler<TChange, …>` covers every input that is a `TChange` (a base
+  type, an interface), as it does when it runs.
+* **Idempotent replay**: the pipeline's "key seen" step precedes its permission step, so a caller who ran a change and then
+  lost the role got the stored answer for a retry with the same key; that retry is now 403.
 * **Not changed**: capability links (no principal: the token is the grant), webhooks, reads and lists (no input; already checked
   first). The endpoint policy still runs before all of it, so an anonymous caller of an ordinary entry gets 401 as before.
   The edge's own refusals (tenant claim, a malformed header) can precede the 403.
@@ -873,8 +878,9 @@ never run the entry, and the body (up to `MaxBody`) was parsed for them.
 * **Suppressions**: none.
 * **Tests** **[verified]**: `GrantFirstTests` (5, over HTTP: operation and change refused before binding, the granted caller's
   400 kept, conditioned / relation / row-rule grants read the input first, an authorization that cannot tell, the endpoint
-  policy's 401), `EntryGrantTests` (4: per-caller grants, `null` cases, the refusal and its access record). With
-  `MayBeGrantedTo` answering `null` and the rules run before `CheckOperation`, 7 of the 9 fail. Five generator snapshots gain
+  policy's 401), `EntryGrantTests` (7: per-caller grants, a rule over a base type, the `null` cases, a handler of another requirement,
+  the refusal and its access record). With `MayBeGrantedTo` answering `null` and the rules run before `CheckOperation`, 7 of
+  the first 9 fail; with the rule matched by type equality and a direct `IAuthorizationHandler` ignored, 2 more fail. Five generator snapshots gain
   the `web.Enter` line.
 * **Skills**: `tarol-operation-endpoints` rule 3 and `tarol-security`'s mistakes table say that the 403 comes first.
   Evaluation, added to both checklists: task "a caller without the role sends a broken body"; expected: 403 `Auth.Forbidden`,

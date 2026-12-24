@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Tarol.Changes;
@@ -71,17 +72,21 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
         _roles = roles;
         _handlers = [.. handlers];
         _observers = observers.Any ? observers : null;
-        _unknownRules = Array.Exists(_handlers, static handler => handler is not (IChangeRule or RoleGrantHandler) && HandlesChanges(handler.GetType()));
+        _unknownRules = Array.Exists(_handlers, static handler => handler is not (IChangeRule or RoleGrantHandler or PassThroughAuthorizationHandler)
+            && MayHandleChanges(handler.GetType()));
     }
 
-    // a handler of the change requirement that is no row rule of ours (an application's own AuthorizationHandler<ChangeRequirement>):
-    // it may grant anything, so MayBeGrantedTo cannot tell
-    private static bool HandlesChanges(Type? handler)
+    // a handler that is no row rule of ours and may see the change requirement: the application's own
+    // AuthorizationHandler<ChangeRequirement> (or of a type the requirement is assignable to), or one that implements
+    // IAuthorizationHandler itself and so sees every requirement. It may grant anything, so MayBeGrantedTo cannot tell.
+    // An AuthorizationHandler<TOther> never sees a change.
+    private static bool MayHandleChanges(Type handler)
     {
-        for (; handler is not null; handler = handler.BaseType)
-            if (handler.IsGenericType && handler.GenericTypeArguments[0] == typeof(ChangeRequirement))
-                return true;
-        return false;
+        for (var type = handler; type is not null; type = type.BaseType)
+            if (type.IsGenericType && type.GetGenericTypeDefinition() is { } definition
+                && (definition == typeof(AuthorizationHandler<>) || definition == typeof(AuthorizationHandler<,>)))
+                return type.GenericTypeArguments[0].IsAssignableFrom(typeof(ChangeRequirement));
+        return true;
     }
 
     /// <inheritdoc />
@@ -108,7 +113,8 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
     /// <see langword="true"/> when a grant of one of the caller's roles names the intent (a condition or relation counts: it is
     /// judged on the loaded aggregate) or a <see cref="ChangeHandler{TChange, TAggregate}"/> covers it (it may succeed for anyone);
     /// <see langword="false"/> otherwise. <see langword="null"/> when built without the role map, or when the application
-    /// registered its own handler of <see cref="ChangeRequirement"/>, which this cannot see inside.
+    /// registered a handler of its own that may see a <see cref="ChangeRequirement"/> (an <c>AuthorizationHandler</c> of it, or
+    /// a class that implements <see cref="IAuthorizationHandler"/> itself), which this cannot see inside.
     /// </remarks>
     public bool? MayBeGrantedTo(Type intent, ClaimsPrincipal principal)
     {
@@ -119,7 +125,7 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
         if (_roles.MayGrant(principal, intent))
             return true;
         foreach (var handler in _handlers)
-            if (handler is IChangeRule rule && rule.Covers(intent, null))
+            if (handler is IChangeRule rule && rule.CoversInput(intent))
                 return true;
         return false;
     }
