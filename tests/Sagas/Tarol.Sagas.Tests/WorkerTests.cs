@@ -473,6 +473,27 @@ public sealed class WorkerTests
     }
 
     [Fact]
+    public async Task A_heartbeat_that_does_not_answer_cancels_the_run_when_the_lease_runs_out()
+    {
+        // a store that hangs (a connection into nowhere) instead of failing: the beat must not wait for it past the lease
+        var rows = new SlowRows(TimeSpan.FromSeconds(30));
+        var (store, pipeline, alice) = Setup(TimeProvider.System, rows);
+        (await store.Append(Auction.Create("alice", 100, TimeProvider.System.GetUtcNow()), 0, alice, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+        var outbox = new Heartbeat(store.Outbox, async (_, _, _) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), Ct);                             // ignores the call's token, as a hung socket does
+            return true;
+        });
+        var started = Stopwatch.StartNew();
+
+        var attempt = (await new ReactionWorker(outbox, rows, pipeline, TimeProvider.System, ShortLease).RunOnce(Ct)).ShouldHaveSingleItem();
+
+        attempt.Kept.ShouldBeFalse();
+        (rows.Cancelled, outbox.Beats, outbox.Verdicts).ShouldBe((1, 1, 0));
+        started.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));                     // at the lease's end (600 ms), not after 30 s
+    }
+
+    [Fact]
     public async Task Shutdown_during_a_slow_reaction_stops_it_and_leaves_the_row_to_its_lease()
     {
         var rows = new SlowRows(TimeSpan.FromSeconds(30));

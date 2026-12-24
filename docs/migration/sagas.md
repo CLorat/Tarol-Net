@@ -829,7 +829,10 @@ What changed:
 * **A failing heartbeat** (the store is unreachable) is logged (9013, Warning) and tried again at the next beat while the
   lease still holds; when the lease would run out by the next beat (less than half an interval after it), the run is
   cancelled (9014, Error), the job worker's rule with a margin for the beat's round trip. So a store outage that swallows
-  two beats in a row (at most two thirds of the lease) stops running rows instead of letting them run twice.
+  two beats in a row (at most two thirds of the lease) stops running rows instead of letting them run twice. An extension
+  that does not answer (a connection into nowhere, a command timeout longer than the lease's rest) is not waited for past
+  the lease: the beat stops waiting when the lease ends and cancels the run (9014). The job worker's beat has no such
+  bound yet.
 * The message of log 9003 now reads "lost its lease" instead of "outlived its lease".
 * `ReactionOptions.Lease` is no longer a bound on a reaction's duration. It is how long the row of a dead worker waits,
   and how long the rows of a batch wait behind a slow row: only the running row is extended; the rows behind it are claimed
@@ -850,7 +853,9 @@ Tests **[verified]** (`Tarol.Sagas.Tests.WorkerTests`, real time with a 600 ms l
 * `Without_a_heartbeat_a_reaction_longer_than_the_lease_runs_twice_at_once`: the same set-up on an outbox with the
   default `Extend` shows the fault the fix removes.
 * `A_lost_lease_cancels_the_run_and_records_no_verdict`, `A_heartbeat_that_keeps_failing_cancels_the_run_before_the_lease_runs_out`
-  (both ran the full 30 s and failed with the heartbeat switched off), `Shutdown_during_a_slow_reaction_stops_it_and_leaves_the_row_to_its_lease`.
+  (both ran the full 30 s and failed with the heartbeat switched off),
+  `A_heartbeat_that_does_not_answer_cancels_the_run_when_the_lease_runs_out` (failed after 30 s with the beat awaiting
+  `Extend` unbounded), `Shutdown_during_a_slow_reaction_stops_it_and_leaves_the_row_to_its_lease`.
 * `OutboxContract.An_extended_lease_holds_past_the_first_and_a_lost_one_cannot_be_extended`, against the in-memory and the
   Npgsql outbox.
 

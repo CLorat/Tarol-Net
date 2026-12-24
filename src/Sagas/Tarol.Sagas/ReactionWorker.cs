@@ -280,7 +280,7 @@ public sealed partial class ReactionWorker
     /// Extends the row's lease every lease/3 while it runs; on a lost lease it cancels the run. A failed extension (the store
     /// is briefly unreachable) is logged and tried again at the next beat; when the lease would run out by then (less than
     /// half an interval after it), the run is cancelled, so another worker that claims the expired row does not run it
-    /// alongside this one (as the job worker).
+    /// alongside this one (as the job worker). An extension that does not answer counts as failed when the lease ends.
     /// </summary>
     private async Task Beat(OutboxRow row, DateTimeOffset held, CancellationTokenSource lease)
     {
@@ -295,13 +295,17 @@ public sealed partial class ReactionWorker
                     return;
                 try
                 {
-                    var extended = _infrastructure.GetUtcNow() + _options.Lease;        // read before the call: never later than the store's
-                    if (!await _outbox.Extend(row, _options.Lease, lease.Token).ConfigureAwait(false))
+                    var now = _infrastructure.GetUtcNow();                              // read before the call: never later than the store's
+                    // a store that does not answer must not hold the beat past the lease: the call ends when the lease does
+                    var call = _outbox.Extend(row, _options.Lease, lease.Token);
+                    _ = call.ContinueWith(static t => _ = t.Exception, CancellationToken.None,     // observed also when nobody waits for it any more
+                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                    if (!await call.WaitAsync(held > now ? held - now : TimeSpan.Zero, _infrastructure, lease.Token).ConfigureAwait(false))
                     {
                         await lease.CancelAsync().ConfigureAwait(false);
                         return;
                     }
-                    held = extended;
+                    held = now + _options.Lease;
                 }
                 catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
                 {
