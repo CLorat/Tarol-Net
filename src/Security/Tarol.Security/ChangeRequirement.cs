@@ -24,7 +24,7 @@ public sealed class ChangeRequirement : IAuthorizationRequirement
 
     /// <summary>
     /// For a read: the view, list or row query it is for (TN-43); <see langword="null"/> for a change or an unscoped read. A
-    /// <c>ChangeHandler&lt;Read&lt;T&gt;, T&gt;</c> row rule runs for every view; a <see cref="ViewHandler{TView, TAggregate}"/> for one.
+    /// <c>ChangeHandler&lt;Read&lt;T&gt;, T&gt;</c> row rule runs for every view and row query; a <see cref="ViewHandler{TView, TAggregate}"/> for one.
     /// </summary>
     public ReadScope? View { get; init; }
 

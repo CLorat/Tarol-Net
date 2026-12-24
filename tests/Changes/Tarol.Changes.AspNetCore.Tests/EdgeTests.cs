@@ -133,7 +133,7 @@ public sealed class EdgeTests
         // (c) the static codes: Tarol's own and the domain's literal Error codes
         Codes(bids).ShouldBe(["Auction.NotFound", "Auction.NotOpen", "Auth.Forbidden", "Bid.OwnAuction", "Bid.TooLow", "Idempotency.DuplicateKey",
             "Idempotency.KeyReused", "Stream.VersionConflict"]);
-        Codes(view).ShouldBe(["Auction.NotFound", "Auth.Forbidden"]);
+        Codes(view).ShouldBe(["Auction.NotFound", "Auction.Secret", "Auth.Forbidden"]);
         Codes(search).ShouldContain(SearchEndpoints.BuildingCode);
         // (c2) BC-28: the lifecycle's NotAllowed (RequireTransitionTo) and the codes the row rules Deny with
         var close = paths.GetProperty("/auctions/{auction}/close").GetProperty("post");

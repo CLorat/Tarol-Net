@@ -32,7 +32,7 @@ public sealed class EndpointAttribute(string route) : Attribute
     public bool Capability { get; init; }
 
     /// <summary>
-    /// For a list query: an <see cref="IListScope{TQuery}"/> must be registered (startup fails without one), so a list whose rows
+    /// For a list or row query: an <see cref="IListScope{TQuery}"/> must be registered (startup fails without one), so a list whose rows
     /// depend on the caller can never answer unfiltered (TN-6). Without it, a registered scope still applies.
     /// </summary>
     public bool RequiresScope { get; init; }
@@ -174,7 +174,7 @@ public sealed record TarolEndpointMetadata(string Kind, Type Input, IReadOnlyLis
     /// <summary>The endpoint name of the signed-link route a file view links to (step FI-D; <c>?link</c>), else <see langword="null"/>.</summary>
     public string? FileLink { get; init; }
 
-    /// <summary>A list whose rows an <see cref="IListScope{TQuery}"/> restricts to the caller's (the OpenAPI document's <c>x-tarol-scoped</c>).</summary>
+    /// <summary>A list or row query whose rows an <see cref="IListScope{TQuery}"/> restricts to the caller's (the OpenAPI document's <c>x-tarol-scoped</c>).</summary>
     public bool Scoped { get; init; }
 
     /// <summary>The content type of the file an operation makes (<see cref="FileAnswer"/>), else <see langword="null"/>.</summary>

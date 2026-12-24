@@ -31,6 +31,13 @@ public abstract class ChangeHandler<TChange, TAggregate> : AuthorizationHandler<
     // type or an interface of the input). A rule for reads never does.
     bool IChangeRule.CoversInput(Type input) => typeof(TChange).IsAssignableFrom(input);
 
+    bool IChangeRule.JudgesRead(Type? intent, Type? view) => JudgesRead(intent, view);
+
+    // whether this rule judges reads of the intent's aggregate: every one (view null), or those of one view (a ViewHandler);
+    // intent null: whatever the aggregate
+    private protected virtual bool JudgesRead(Type? intent, Type? view)
+        => view is null && (intent is null || intent == typeof(Read<TAggregate>)) && typeof(TChange).IsAssignableFrom(typeof(Read<TAggregate>));
+
     /// <summary>Decides for one change on one aggregate.</summary>
     /// <param name="context">The authorization context (<c>context.User</c> is the caller).</param>
     /// <param name="requirement">The requirement to succeed.</param>
@@ -51,10 +58,15 @@ public abstract class ChangeHandler<TChange, TAggregate> : AuthorizationHandler<
 }
 
 /// <summary>
-/// A row rule for one view, list or row query of its aggregate (TN-43, VA-2): it runs for reads of <typeparamref name="TView"/>
-/// only, after the role map. <c>ChangeHandler&lt;Read&lt;TAggregate&gt;, TAggregate&gt;</c> rules still run for every view.
+/// A row rule for one view or row query of its aggregate (TN-43, VA-2): it runs for reads of <typeparamref name="TView"/>
+/// only, after the role map. <c>ChangeHandler&lt;Read&lt;TAggregate&gt;, TAggregate&gt;</c> rules still run for every view and row query.
 /// </summary>
-/// <typeparam name="TView">The view or query record.</typeparam>
+/// <remarks>
+/// It judges the loaded aggregate, so it cannot run for a list, nor for a row query of an SQL projection: <c>MapChanges</c>
+/// throws for such a <typeparamref name="TView"/>; restrict it with an <c>IListScope&lt;TView&gt;</c>. It throws too when
+/// <typeparamref name="TAggregate"/> is not the aggregate <typeparamref name="TView"/> reads. A row query needs its grant in the role map: a rule can refuse the row, not grant it.
+/// </remarks>
+/// <typeparam name="TView">The view or row query record.</typeparam>
 /// <typeparam name="TAggregate">The aggregate.</typeparam>
 public abstract class ViewHandler<TView, TAggregate> : ChangeHandler<Read<TAggregate>, TAggregate>
     where TAggregate : AggregateRoot<TAggregate>, IAggregateRoot<TAggregate>
@@ -67,6 +79,9 @@ public abstract class ViewHandler<TView, TAggregate> : ChangeHandler<Read<TAggre
     }
 
     private protected override bool Covers(Type intent, ReadScope? scope) => intent == typeof(Read<TAggregate>) && scope?.View == typeof(TView);
+
+    private protected override bool JudgesRead(Type? intent, Type? view)
+        => (intent is null || intent == typeof(Read<TAggregate>)) && view == typeof(TView);
 
     /// <summary>Decides for a read of <typeparamref name="TView"/>: <c>Deny</c>, <c>context.Succeed(requirement)</c>, or nothing.</summary>
     /// <param name="context">The authorization context.</param>
@@ -82,4 +97,7 @@ internal interface IChangeRule
     bool Covers(Type intent, ReadScope? scope);
 
     bool CoversInput(Type input);
+
+    // for IChangeAuthorization.ReadRules
+    bool JudgesRead(Type? intent, Type? view);
 }

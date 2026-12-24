@@ -918,3 +918,66 @@ anonymous.
   before. The generator snapshots with a binder gain the limit's two lines.
 * **Skills**: `tarol-endpoints` rules 1 and 3, `tarol-file-endpoints`' table. Evaluation: one row
   added to the checklist of §11.2.
+
+## 24. One row by id is judged by the row rules (2026-12-24)
+
+`IRowQuery<TRow>` (TN-54) answered one projection row by its id after asking the role map only (`CheckList`). A caller with
+`Read<T>` therefore read every row of the tenant by its id, although a `ChangeHandler<Read<T>, T>` or a `ViewHandler<TQuery, T>`
+denied it: both were registered, neither ran, and nothing said so. The documentation of `ViewHandler` promised the opposite, for
+lists too.
+
+* **Behaviour change, a row an aggregate backs** (every projection that is not `Sql`; for a `PerEntity` row it is the aggregate that
+  holds the entity, `Versioned<TRow>.Stream`): after the role map's grant, the
+  wait for `Tarol-Read-After` and the read of the row, the endpoint loads the aggregate and asks `IChangeAuthorization.Check` with
+  the query's `ReadScope`, as a view does. A denial is 403 with the rule's code. It comes before the `ETag` is compared, so a caller
+  who is refused never gets a 304. A row whose aggregate cannot be loaded is 404 `X.NotFound` (it was 200).
+* **The role map is still required.** A rule, a condition (N-5) or a relation (N-16) that grants a view does not grant the row query:
+  403 `Auth.Forbidden` as before. So the change only narrows, also for a `Restricted` row query, which needs `MayRead`.
+* **New, a scope on a row query**: `RequiresScope = true` is accepted (it was TWEB002), and a registered `IListScope<TQuery>` applies with or
+  without it. The scope is evaluated on the row that was read (`ListQueryPlan.Matches`), not with a second query, so the row that is
+  judged is the row that is answered, on both stores. A row outside the scope is 404, the same answer as a missing row. It works on
+  every row query, before the rules; for a row of an SQL projection it is the only restriction, because no aggregate backs it.
+* **Behaviour change, startup**: `MapChanges` throws `InvalidOperationException` in every environment when a registered rule can never run:
+  * a `ViewHandler<TQuery, T>` for a list, or for a row query of an SQL projection, whatever `T` is;
+  * a `ViewHandler<TView, T>` for a view, file view or row query that reads another aggregate than `T`: a rule sees only the aggregate it
+    names. For a view it was silent since TN-43;
+  * a `ChangeHandler<Read<T>, T>` (or of a base type of `Read<T>`) and a row query of an SQL projection of `T` without an
+    `IListScope<TQuery>`. A scope that answers `ListScope.All` says that the rule does not concern those rows.
+
+  A `Read<T>` rule next to an unscoped **list** is not refused: that rows of a list need an `IListScope` is documented (§3, queries.md §19).
+* **Not seen by the startup check**: a handler of the application's own (`AuthorizationHandler<ChangeRequirement, T>`). It runs on a row of an
+  aggregate; on a list or a row of an SQL projection it does not, silently as before. Derive the rule from `ChangeHandler`. Nor is a
+  `ViewHandler` whose `TView` no `[Endpoint]` of the assembly maps (a row record in place of its query, for instance): the check goes
+  through the entries.
+* **Limit, a lagging row**: the rule judges the aggregate as it is now, and the row is as old as the projection's lag. When one change
+  both opens an aggregate to a caller and removes something from it, the caller can read the row from before the change until the
+  projection has caught up. Do not rely on a rule over the current state to hide what the row used to hold.
+* **Known gap of the VA-3 check**: a row query or list that only a row rule covers (no grant in the role map) passes the startup check
+  "nobody may call it", which cannot tell it from a view, and answers 403 on every call. Closed, not open.
+* **Access observers** (TN-59): a granted `Sensitive` row read is now reported once, as `Read<T>` with the row's id (was `List<T>` without an
+  id; the id of a `PerEntity` row is its aggregate's), and only when a row is answered (or 304). A row of an SQL projection is reported
+  as before.
+* **OpenAPI document**: a row query lists the `Read<T>` rules' codes in `x-tarol-errors`, and a scoped one carries `x-tarol-scoped` with a
+  sentence about the 404.
+* **Public API.** `Tarol.Changes`: `IChangeAuthorization.ReadRules(Type? intent, Type? view)` (default: none), implemented by
+  `Tarol.Security.ChangeAuthorization`. `Tarol.Changes.AspNetCore`, hidden, for generated code: `ChangeEndpoints.RequireViewRules`,
+  `RequireListRules`, `RequireRowRules<TQuery, TRow>` and `Row<TQuery, TAggregate, TRow>`. **Removed**: `ChangeEndpoints.Row<TRow>`, the unchecked one. An assembly with
+  row queries that was compiled against the old runtime gets a `MissingMethodException` (500) on them until it is rebuilt: closed, not
+  open. Its lists work, without the startup check.
+* **Cost**: one aggregate load per answered row, the load a view makes, always: the endpoint cannot know that no handler
+  would refuse. A missing row, a row outside the scope and a row of an SQL projection load nothing. Over HTTP on PostgreSQL 17 in local
+  Docker (500 requests one after the other, minimum of 6 rounds, a shared 4-core machine): 1.8 ms for the row of an aggregate,
+  1.2 ms for a row without the load, 0.8 ms for a view **[verified]**, so about 0.6 ms. A client that reads the row only to save the
+  load can read the view.
+* **Suppressions**: none.
+* **Tests** **[verified]**: `RowRuleEndpointTests` (13 over HTTP; with the old code 10 of the first 11 fail, the one that passes states that a rule
+  does not grant the row; the two on a row per entity and on a rule of another aggregate failed on the first version of this change), `NpgsqlRowRuleTests` (PostgreSQL store and read models; fails without the check), `GrantCoverageTests` (+1), the `lists`
+  generator snapshot with a row query, and one check in the Native AOT smoke app (0 IL warnings).
+* **Skills**: `tarol-list-endpoints` and `tarol-security` say which rules run where. Evaluation, added to both checklists:
+
+| Task | Expected API | Mistakes to avoid |
+|---|---|---|
+| only the owner reads the projection row of a document by id | the document's `ChangeHandler<Read<Document>, Document>` (already there for the view), or a `ViewHandler<DocumentRowById, Document>` | an ownership check in the client; a second endpoint |
+| only the bidder reads the row of a bid (`PerEntity`) | `IListScope<BidRowById>` with `RequiresScope = true`; or a `ViewHandler<BidRowById, Auction>` when the auction decides | `ViewHandler<BidRowById, Bid>`: the entity is no aggregate (does not compile) |
+| who reads one row of an SQL projection | `IListScope<TRowQuery>` with `RequiresScope = true` | a `ViewHandler` (stops the start) |
+| a row rule for a list | `IListScope<TQuery>` | a `ViewHandler` for the list (stops the start) |

@@ -37,6 +37,7 @@ public static class GeneratedEndpoints
                     FileLink = names + "TarolFileLink",
                     Aggregate = "Order",
                 });
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireViewRules(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), typeof(global::Shop.OrderPhoto));
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireFiles(app.ServiceProvider, "OrderPhoto");   // FI-B: fail at startup without AddFiles
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.OrderPhoto), false), "file view OrderPhoto");   // nobody granted: an error in Development (VA-3)
             global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint);                   // no Policy: the default policy (fail closed, C-11)
@@ -78,6 +79,7 @@ public static class GeneratedEndpoints
                     FileLink = names + "TarolFileLink",
                     Aggregate = "Order",
                 });
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireViewRules(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), typeof(global::Shop.OrderReceipt));
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireFiles(app.ServiceProvider, "OrderReceipt");   // FI-B: fail at startup without AddFiles
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.OrderReceipt), true), "file view OrderReceipt");   // nobody granted: an error in Development (VA-3)
             global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint);                   // no Policy: the default policy (fail closed, C-11)

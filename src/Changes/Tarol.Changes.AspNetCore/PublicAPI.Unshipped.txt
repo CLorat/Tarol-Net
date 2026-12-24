@@ -1,2 +1,6 @@
 #nullable enable
+Tarol.Changes.AspNetCore.ChangeEndpoints.Row<TQuery, TAggregate, TRow>(Microsoft.AspNetCore.Http.HttpContext! http, System.Guid? id, Tarol.Changes.ReadScope read, bool requiresScope) -> System.Threading.Tasks.Task!
 const Tarol.Changes.AspNetCore.ChangeEndpoints.MaxErrors = 100 -> int
+static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(System.IServiceProvider! services, System.Type! query) -> void
+static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireRowRules<TQuery, TRow>(System.IServiceProvider! services, System.Type! intent) -> void
+static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireViewRules(System.IServiceProvider! services, System.Type! intent, System.Type! view) -> void

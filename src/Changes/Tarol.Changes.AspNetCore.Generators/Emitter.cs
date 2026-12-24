@@ -168,10 +168,19 @@ internal static class Emitter
             sb.Append("                    FileLink = names + \"TarolFileLink\",\n");
         if (e.Kind is EntryKind.Creation or EntryKind.Change or EntryKind.View or EntryKind.File)
             sb.Append("                    Aggregate = ").Append(Literal(IdAggregate(e.Aggregate))).Append(",\n");
-        if (e.Query is { } scoped && e.Kind == EntryKind.List)
+        if (e.Query is { } scoped)
             sb.Append("                    Scoped = ").Append(Web).Append(".HasScope<").Append(e.FullName).Append(">(app.ServiceProvider, ")
               .Append(scoped.RequiresScope ? "true" : "false").Append("),\n");
         sb.Append("                });\n");
+        // a row rule that can never run (no aggregate is loaded, or another one) stops the start
+        if (e.Kind == EntryKind.List)
+            sb.Append("            ").Append(Web).Append(".RequireListRules(app.ServiceProvider, typeof(").Append(e.FullName).Append("));\n");
+        else if (e.Kind is EntryKind.View or EntryKind.File)
+            sb.Append("            ").Append(Web).Append(".RequireViewRules(app.ServiceProvider, typeof(global::Tarol.Security.Read<").Append(e.Aggregate)
+              .Append(">), typeof(").Append(e.FullName).Append("));\n");
+        else if (e.Kind == EntryKind.Row)
+            sb.Append("            ").Append(Web).Append(".RequireRowRules<").Append(e.FullName).Append(", ").Append(e.Query!.Row)
+              .Append(">(app.ServiceProvider, typeof(global::Tarol.Security.Read<").Append(e.Aggregate).Append(">));\n");
         if (e.HasFiles || e.Kind == EntryKind.File)
             sb.Append("            ").Append(Web).Append(".RequireFiles(app.ServiceProvider, ").Append(Literal(e.Name)).Append(");   // FI-B: fail at startup without AddFiles\n");
         if (e.Operation?.Services.Where(static s => !s.Optional).ToArray() is { Length: > 0 } needed)
@@ -225,7 +234,7 @@ internal static class Emitter
         sb.Append("            return;\n        }\n");
     }
 
-    // a row (TN-54): the list's access, then the one row of the route's id or of the caller's tenant
+    // a row (TN-54): the row of the route's id or of the caller's tenant; access, scope and row rules are Row's
     private static void Row(StringBuilder sb, EntryModel e)
     {
         var id = e.Members.FirstOrDefault();
@@ -233,10 +242,9 @@ internal static class Emitter
         sb.Append("        var web = ").Append(Web).Append(".Of(http);\n");
         if (id is not null)
             Route(sb, id);
-        sb.Append("        if (await web.ListAccess<").Append(e.Aggregate).Append(">(http, ").Append(Scope(e)).Append(") is not { } tenant)\n            return;\n");
-        var key = id is null ? "tenant" : id.RouteKind == "id" ? "route_" + id.Name + ".Value" : "route_" + id.Name;
-        sb.Append("        await web.Row<").Append(e.Query!.Row).Append(">(http, tenant, ").Append(key).Append(", ")
-          .Append(Literal(e.Aggregate.Substring(e.Aggregate.LastIndexOf('.') + 1) + ".NotFound")).Append(");\n    }\n");
+        var key = id is null ? "null" : id.RouteKind == "id" ? "route_" + id.Name + ".Value" : "route_" + id.Name;
+        sb.Append("        await web.Row<").Append(e.FullName).Append(", ").Append(e.Aggregate).Append(", ").Append(e.Query!.Row).Append(">(http, ").Append(key).Append(", ")
+          .Append(Scope(e)).Append(", requiresScope: ").Append(e.Query.RequiresScope ? "true" : "false").Append(");\n    }\n");
     }
 
     // an operation (N-47): bind, the edge, the rules and the role map, its [Read] aggregates, then the class with the request's services
