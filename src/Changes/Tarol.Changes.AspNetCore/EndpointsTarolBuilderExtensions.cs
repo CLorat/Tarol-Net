@@ -61,6 +61,8 @@ public static class EndpointsTarolBuilderExtensions
                     continue;
                 o.SerializerOptions.TypeInfoResolverChain.Insert(at++, resolver);
             }
+            // Workbook WS-5: last, so an application's own context for the problem types answers first
+            o.SerializerOptions.TypeInfoResolverChain.Add(ProblemJson.Default);
         });
         return builder;
     }

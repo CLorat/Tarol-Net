@@ -784,3 +784,16 @@ organisation). With the organisation check it failed two checks; its token now u
     lists it.
   * The Native AOT smoke app: 0 IL warnings, 6/6 checks.
   * Not run: the other integration suites and the other AOT smoke apps (no other package changed).
+
+## 20. Problem details of an application's own endpoints in the document (2026-12-24)
+
+* **Why** (Tarol Workbook WS-5): `GET /openapi/v1.json` answered 500 (`NotSupportedException`: no `JsonTypeInfo` for
+  `Microsoft.AspNetCore.Mvc.ProblemDetails`) in a host with `JsonSerializerIsReflectionEnabledByDefault` off, as soon as one
+  hand-written endpoint declared `ProducesProblem`. ASP.NET Core adds its own context for the type only with
+  `AddProblemDetails()`; the generated entries don't need it (their problems are the `TarolProblem` component).
+* **Behaviour**: `AddEndpoints()` appends an internal source-generated context with `ProblemDetails` and
+  `HttpValidationProblemDetails` to the end of `JsonOptions.SerializerOptions.TypeInfoResolverChain`, so an application that
+  lists the types in its own context keeps its own metadata. No public API change; a host's own registration can be removed.
+* **Test** **[verified]**: `OpenApiProblemTests` maps such an endpoint without a reflection-based resolver and reads both
+  schemas from the document; it failed with the exception above before the change.
+* **Suppressions**: none.

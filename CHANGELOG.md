@@ -6,6 +6,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Fixed
+
+- The OpenAPI document of an application with source-generated JSON only no longer answers 500 when one of its own endpoints
+  declares `ProducesProblem` or `ProducesValidationProblem`: `AddEndpoints()` adds the metadata of `ProblemDetails` and
+  `HttpValidationProblemDetails`, after the application's own JSON contexts
+  ([docs/migration/rest.md](docs/migration/rest.md#20-problem-details-of-an-applications-own-endpoints-in-the-document-2026-12-24)).
+
 ### Changed
 
 - Tests: the Typesense integration tests run against Typesense 30.2 (was 28.0), and the contract's snippet tests say what
