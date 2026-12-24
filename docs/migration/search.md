@@ -926,3 +926,22 @@ second after `/health`: no miss. The cause is open.
   lists what the index answered and what the same search answers again at once (hits, titles, scores, snippets, highlights). A
   hit that has its snippet on the second search points at timing, one without it both times at the engine's answer. With
   highlighting switched off in `TypesenseIndex` on purpose, both tests fail with that message **[verified]**.
+
+## 24. A document the index refuses no longer stops search for everyone (2026-12-24)
+
+One aggregate whose document the index refuses for good (PostgreSQL: a `tsvector` above 1 MB, 54000; OpenSearch: one term above
+32,766 bytes, 400) made the search host retry its batch for ever, for every tenant. `SearchHost` now has the quarantine of every
+projection: queries.md §31 has the rules, the limit and the reports.
+
+* `AddSearch` gives the host the registered `IProjectionQuarantine`. `UseNpgsqlSearch` and `UseNpgsqlSearchCheckpoints` register
+  `NpgsqlProjectionQuarantine` (table `projection_quarantine` in the index's or checkpoints' schema) unless
+  `UseNpgsqlReadModels` did, `UseInMemorySearch` the in-memory one unless another is registered; without any of them (an engine with checkpoints of your own) search stops as before.
+* **Behaviour change**: `OpenSearchIndex` and `TypesenseIndex` throw `ProjectionDataException` instead of `HttpRequestException` when
+  every refused document was refused with status 400. Any other status (429, 503) stays an `HttpRequestException` and is retried.
+* A quarantined stream keeps its last documents. `Reindex` (an erasure) removes them and requests a retry; `Remove` (a
+  retention) releases the stream.
+* Search reads the current aggregate, so a stream comes back by itself once a later event makes it fit.
+* Tests **[verified]**: `QuarantineTests` (unit), `HostedSearchTests.A_document_the_index_refuses…` on PostgreSQL 17 (failed before:
+  "the search index stopped at another tenant's document"), `OpenSearchTests.A_document_the_engine_refuses…` on OpenSearch
+  2.19.1. The Typesense classification is tested on its response lines only: no document it refuses was found.
+* Suppressions: none.
