@@ -26,7 +26,8 @@ description: >-
    `GET` the members outside the route are query parameters: an id, a text, a number, a `bool`, a date or time, an enum by its
    name, a value object of one of these; no lists or records (TWEB003: use `POST`).
 3. **Grant the input**: `roles.Role("admin").May<DraftQuote>()`. Without a grant every call is 403 (the startup check warns).
-   There is no aggregate, so row rules do not run for the operation itself.
+   There is no aggregate, so row rules do not run for the operation itself. The grant is checked before the body is read:
+   a caller without it gets 403, never the field errors.
 4. **`[Read] Id<T>` loads before `Run`**: the caller must be allowed to read it (`May<Read<T>>()` and its row rules; 403), a
    missing one or another tenant's is 404. `context.Read<T>()` returns it. Anything else: `IAggregateReader` in the constructor.
 5. **Services come through the constructor** (one public constructor), from the request's scope. A required one that is not

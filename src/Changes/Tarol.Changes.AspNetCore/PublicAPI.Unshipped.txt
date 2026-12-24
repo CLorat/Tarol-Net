@@ -1,1 +1,2 @@
 #nullable enable
+Tarol.Changes.AspNetCore.ChangeEndpoints.Enter(Microsoft.AspNetCore.Http.HttpContext! http, System.Type! intent) -> System.Threading.Tasks.ValueTask<bool>

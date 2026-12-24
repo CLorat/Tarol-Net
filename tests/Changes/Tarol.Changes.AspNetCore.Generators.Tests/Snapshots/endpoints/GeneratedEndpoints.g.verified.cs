@@ -103,6 +103,8 @@ public static class GeneratedEndpoints
     private static async global::System.Threading.Tasks.Task Run_Shop_OpenOrder(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
         var web = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Of(http);
+        if (!await web.Enter(http, typeof(global::Shop.OpenOrder)))
+            return;                                                     // 401 or 403 written: nothing could grant it to the caller
         var (bytes, status) = await web.ReadJson(http);
         if (bytes is null)
         {
@@ -188,6 +190,8 @@ public static class GeneratedEndpoints
     private static async global::System.Threading.Tasks.Task Run_Shop_AddItems(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
         var web = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Of(http);
+        if (!await web.Enter(http, typeof(global::Shop.AddItems)))
+            return;                                                     // 401 or 403 written: nothing could grant it to the caller
         if (!global::Tarol.StronglyTypedId.Id<global::Shop.Order>.TryParse(http.Request.RouteValues["order"] as string, null, out var route_Order))
         {
             await web.Problem(http, global::Tarol.Results.Invalid.Field("Order", "Format"));
@@ -290,6 +294,8 @@ public static class GeneratedEndpoints
     private static async global::System.Threading.Tasks.Task Run_Shop_RemoveLine(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
         var web = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Of(http);
+        if (!await web.Enter(http, typeof(global::Shop.RemoveLine)))
+            return;                                                     // 401 or 403 written: nothing could grant it to the caller
         if (!global::Tarol.StronglyTypedId.Id<global::Shop.Order>.TryParse(http.Request.RouteValues["order"] as string, null, out var route_Order))
         {
             await web.Problem(http, global::Tarol.Results.Invalid.Field("Order", "Format"));

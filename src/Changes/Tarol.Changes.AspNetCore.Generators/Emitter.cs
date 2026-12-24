@@ -249,6 +249,7 @@ internal static class Emitter
             sb.Append("\n    private static string[]? names_").Append(Key(e)).Append(";\n");
         sb.Append("\n    private static async global::System.Threading.Tasks.Task ").Append(Method(e)).Append('(').Append(Http).Append(".HttpContext http)\n    {\n");
         sb.Append("        var web = ").Append(Web).Append(".Of(http);\n");
+        sb.Append("        if (!await web.Enter(http, typeof(").Append(e.FullName).Append(")))\n            return;                                                     // 401 or 403 written: nothing could grant it to the caller\n");
         foreach (var m in route)
             Route(sb, m);
         if (e.HasBody)
@@ -476,6 +477,8 @@ internal static class Emitter
         var route = e.Members.Where(m => m.RouteKind is not null).ToArray();
         sb.Append("\n    private static async global::System.Threading.Tasks.Task ").Append(Method(e)).Append('(').Append(Http).Append(".HttpContext http)\n    {\n");
         sb.Append("        var web = ").Append(Web).Append(".Of(http);\n");
+        if (!e.Capability)                                                  // a capability link has no principal: its token is the grant
+            sb.Append("        if (!await web.Enter(http, typeof(").Append(e.FullName).Append(")))\n            return;                                                     // 401 or 403 written: nothing could grant it to the caller\n");
         foreach (var m in route)
             Route(sb, m);
         if (e.HasFiles)
