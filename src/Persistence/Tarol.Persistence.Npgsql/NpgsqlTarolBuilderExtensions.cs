@@ -85,6 +85,39 @@ public static class NpgsqlTarolBuilderExtensions
     }
 
     /// <summary>
+    /// The store where the application runs: PostgreSQL with <paramref name="connectionString"/> (as
+    /// <see cref="UseNpgsqlStore(TarolBuilder, string, NpgsqlStoreOptions?, bool)"/>), else the in-memory store, which loses every
+    /// event when the process stops and is therefore registered only in Development, or with <paramref name="allowInMemory"/>
+    /// (a demo that starts from its seed). A missing or misspelt connection string elsewhere stops the start instead of
+    /// answering healthy without a database. Read <see cref="TarolBuilder.UsesInMemoryStore"/> afterwards to register the read
+    /// models, the history and the search index where the store is.
+    /// </summary>
+    /// <param name="builder">The Tarol builder.</param>
+    /// <param name="connectionString">The connection string; <see langword="null"/>, empty or white space = none configured.</param>
+    /// <param name="environment">The host's environment (<c>builder.Environment</c>).</param>
+    /// <param name="options">Schema, lookups (also the in-memory store's), outbox reactions, state options.</param>
+    /// <param name="allowInMemory">Register the in-memory store without a connection string outside Development too. It still
+    /// logs its warning and <c>tarol-store</c> stays Degraded.</param>
+    /// <param name="setting">The name of the missing setting for the error's text, e.g. <c>ConnectionStrings:Shop</c>.</param>
+    /// <param name="ensureSchema">As for <see cref="UseNpgsqlStore(TarolBuilder, string, NpgsqlStoreOptions?, bool)"/>.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="InvalidOperationException">No connection string outside Development, and <paramref name="allowInMemory"/> is <see langword="false"/>.</exception>
+    public static TarolBuilder UseNpgsqlOrInMemoryStore(this TarolBuilder builder, string? connectionString, IHostEnvironment environment,
+        NpgsqlStoreOptions? options = null, bool allowInMemory = false, string? setting = null, bool ensureSchema = true)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(environment);
+        if (!string.IsNullOrWhiteSpace(connectionString))
+            return builder.UseNpgsqlStore(connectionString, options, ensureSchema);
+        if (!allowInMemory && !environment.IsDevelopment())
+            throw new InvalidOperationException(
+                $"No connection string for the store ({setting ?? "none was passed"}) in the environment '{environment.EnvironmentName}'. " +
+                "The in-memory store loses every event when the process stops, so it is registered only in Development. " +
+                "Set the connection string, or pass allowInMemory: true for an installation that may start empty.");
+        return builder.UseInMemoryStore(options?.Lookups);
+    }
+
+    /// <summary>
     /// Registers the schema's hosted service ahead of every hosted service registered so far (N-36): the host starts its services
     /// in registration order, so the projection, search, audit and reaction hosts read the feed only after the schema is ensured,
     /// also those registered before the store (<c>AddSearch</c> before <c>UseNpgsqlStore</c>).

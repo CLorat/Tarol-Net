@@ -87,6 +87,21 @@ Query the state with SQL (`state->>'lot'`); add expression or GIN indexes for yo
   hosts (`Tarol.Queries.Npgsql`) wake at once instead of polling; off by default like `Notify`. `Append` returns the
   commit's `GlobalPosition` (its transaction and the position of its last event).
 
+## A store from configuration
+
+```csharp
+var tarol = builder.Services.AddTarol(…)
+    .UseNpgsqlOrInMemoryStore(builder.Configuration.GetConnectionString("Shop"), builder.Environment, options,
+        setting: "ConnectionStrings:Shop");
+_ = tarol.UsesInMemoryStore ? tarol.UseInMemoryReadModels() : tarol.UseNpgsqlReadModels();
+```
+
+With a connection string this is `UseNpgsqlStore(connectionString, options)`. Without one it is the in-memory store (with
+`options.Lookups`), but only in Development: anywhere else it throws an `InvalidOperationException` that names the setting
+and the environment, so a container whose connection string is missing or misspelt does not start, answer healthy and lose
+its data at the next restart. `allowInMemory: true` permits it (a demo that starts from its seed); the store then still logs
+its warning (8020) and `tarol-store` of `Tarol.Operations` is Degraded.
+
 ## Operations (step 15)
 
 * The data source `UseNpgsqlStore(connectionString)` builds traces Npgsql commands only inside an activity: an idle

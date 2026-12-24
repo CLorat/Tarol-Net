@@ -1,1 +1,2 @@
 #nullable enable
+static Tarol.Persistence.Npgsql.NpgsqlTarolBuilderExtensions.UseNpgsqlOrInMemoryStore(this Tarol.Persistence.TarolBuilder! builder, string? connectionString, Microsoft.Extensions.Hosting.IHostEnvironment! environment, Tarol.Persistence.Npgsql.NpgsqlStoreOptions? options = null, bool allowInMemory = false, string? setting = null, bool ensureSchema = true) -> Tarol.Persistence.TarolBuilder!
