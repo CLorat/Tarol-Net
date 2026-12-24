@@ -1,1 +1,23 @@
 #nullable enable
+Tarol.Persistence.IEventFeed.ReadAll(Tarol.Persistence.GlobalPosition after, int limit, System.Collections.Generic.ICollection<Tarol.Persistence.UnreadableEvent!>! unreadable, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Tarol.Persistence.PositionedEvent!>!
+Tarol.Persistence.InMemoryAggregateStore.ReadAll(Tarol.Persistence.GlobalPosition after, int limit, System.Collections.Generic.ICollection<Tarol.Persistence.UnreadableEvent!>! unreadable, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Tarol.Persistence.PositionedEvent!>!
+Tarol.Persistence.UnreadableEvent
+Tarol.Persistence.UnreadableEvent.<Clone>$() -> Tarol.Persistence.UnreadableEvent!
+Tarol.Persistence.UnreadableEvent.Deconstruct(out Tarol.Persistence.GlobalPosition Position, out Tarol.Persistence.StreamRef Stream, out System.Guid EventId, out System.Exception! Error) -> void
+Tarol.Persistence.UnreadableEvent.Equals(Tarol.Persistence.UnreadableEvent? other) -> bool
+Tarol.Persistence.UnreadableEvent.Error.get -> System.Exception!
+Tarol.Persistence.UnreadableEvent.Error.init -> void
+Tarol.Persistence.UnreadableEvent.EventId.get -> System.Guid
+Tarol.Persistence.UnreadableEvent.EventId.init -> void
+Tarol.Persistence.UnreadableEvent.Position.get -> Tarol.Persistence.GlobalPosition
+Tarol.Persistence.UnreadableEvent.Position.init -> void
+Tarol.Persistence.UnreadableEvent.Stream.get -> Tarol.Persistence.StreamRef
+Tarol.Persistence.UnreadableEvent.Stream.init -> void
+Tarol.Persistence.UnreadableEvent.UnreadableEvent(Tarol.Persistence.GlobalPosition Position, Tarol.Persistence.StreamRef Stream, System.Guid EventId, System.Exception! Error) -> void
+const Tarol.Persistence.DeadLetterKinds.Projections = "projections" -> string!
+const Tarol.Persistence.OperationsSignals.ProjectionsQuarantined = "tarol.projections.quarantined" -> string!
+override Tarol.Persistence.UnreadableEvent.Equals(object? obj) -> bool
+override Tarol.Persistence.UnreadableEvent.GetHashCode() -> int
+override Tarol.Persistence.UnreadableEvent.ToString() -> string!
+static Tarol.Persistence.UnreadableEvent.operator !=(Tarol.Persistence.UnreadableEvent? left, Tarol.Persistence.UnreadableEvent? right) -> bool
+static Tarol.Persistence.UnreadableEvent.operator ==(Tarol.Persistence.UnreadableEvent? left, Tarol.Persistence.UnreadableEvent? right) -> bool

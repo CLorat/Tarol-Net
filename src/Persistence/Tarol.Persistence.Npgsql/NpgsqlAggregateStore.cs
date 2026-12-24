@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -574,20 +575,41 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
     /// <inheritdoc />
     public async IAsyncEnumerable<PositionedEvent> ReadAll(GlobalPosition after, int limit, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        // one key query per tenant of the page, for the keys the cache lacks (data-protection.md §6.3)
+        foreach (var e in await RecordedEvents.Decode(await FeedPage(after, limit, cancellationToken).ConfigureAwait(false), _codec, _keys, cancellationToken).ConfigureAwait(false))
+            yield return e;
+    }
+
+    /// <inheritdoc />
+    public async IAsyncEnumerable<PositionedEvent> ReadAll(GlobalPosition after, int limit, ICollection<UnreadableEvent> unreadable,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(unreadable);
+        var page = await FeedPage(after, limit, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<PositionedEvent> events;
+        try
+        {
+            events = await RecordedEvents.Decode(page, _codec, _keys, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is JsonException or CryptographicException)
+        {
+            events = await RecordedEvents.Decode(page, unreadable, _codec, _keys, cancellationToken).ConfigureAwait(false);
+        }
+        foreach (var e in events)
+            yield return e;
+    }
+
+    private async Task<List<RecordedEvents.Raw>> FeedPage(GlobalPosition after, int limit, CancellationToken cancellationToken)
+    {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
         await using var command = _db.CreateCommand(_sql.ReadAll);
         Add(command, after.Transaction.ToString(CultureInfo.InvariantCulture), after.Position, limit);
         var rows = new List<RecordedEvents.Raw>(Math.Min(limit, 1024));
         var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
-        {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 rows.Add(RecordedEvents.ReadRaw(reader, 0));
-        }
-
-        // one key query per tenant of the page, for the keys the cache lacks (data-protection.md §6.3)
-        foreach (var e in await RecordedEvents.Decode(rows, _codec, _keys, cancellationToken).ConfigureAwait(false))
-            yield return e;
+        return rows;
     }
 
     // ------------------------------------------------------------------------------------------------- data protection

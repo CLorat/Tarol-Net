@@ -18,6 +18,32 @@ public interface IEventFeed
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The events.</returns>
     IAsyncEnumerable<PositionedEvent> ReadAll(GlobalPosition after, int limit, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Reads like <see cref="ReadAll(GlobalPosition, int, CancellationToken)"/>, but an event whose stored data cannot be decoded
+    /// (a <see cref="System.Text.Json.JsonException"/> or <see cref="System.Security.Cryptography.CryptographicException"/>) is
+    /// added to <paramref name="unreadable"/> instead of failing the whole page: one broken event must not stop a reader of every
+    /// tenant's events. The reader decides what happens to it; it counts towards <paramref name="limit"/>. The default (a feed of
+    /// your own) reports none and fails as before.
+    /// </summary>
+    /// <param name="after">The last position handled; <see cref="GlobalPosition.Start"/> for the beginning.</param>
+    /// <param name="limit">The maximum number of events, the unreadable ones included.</param>
+    /// <param name="unreadable">Receives the unreadable events of the page, in feed order; complete once the events are read.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The readable events.</returns>
+    IAsyncEnumerable<PositionedEvent> ReadAll(GlobalPosition after, int limit, ICollection<UnreadableEvent> unreadable, CancellationToken cancellationToken)
+        => ReadAll(after, limit, cancellationToken);
+}
+
+/// <summary>An event of the <see cref="IEventFeed"/> whose stored data cannot be decoded.</summary>
+/// <param name="Position">Its position.</param>
+/// <param name="Stream">Its stream.</param>
+/// <param name="EventId">The event's id.</param>
+/// <param name="Error">Why it cannot be decoded.</param>
+public sealed record UnreadableEvent(GlobalPosition Position, StreamRef Stream, Guid EventId, Exception Error)
+{
+    /// <summary>Whether <paramref name="error"/> is about the event's stored data (not about its type, the code or the key store's reach).</summary>
+    internal static bool Is(Exception error) => error is System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException;
 }
 
 /// <summary>

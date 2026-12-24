@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Npgsql;
 using Tarol.Kernel;
 using Tarol.Options;
@@ -57,6 +59,25 @@ internal static class RecordedEvents
                 new RecordedEvent(row.StreamId, new StreamEvent(row.Version, row.EntityId, row.ParentId, domainEvent), row.EventId, row.RecordedAt, row.Context));
         }
 
+        return events;
+    }
+
+    /// <summary>Decodes a page row by row after it failed as a whole: the rows that cannot be decoded go to <paramref name="unreadable"/>.</summary>
+    public static async ValueTask<IReadOnlyList<PositionedEvent>> Decode(IReadOnlyList<Raw> rows, ICollection<UnreadableEvent> unreadable, EventCodec codec, IKeyStore? keys,
+        CancellationToken cancellationToken)
+    {
+        var events = new List<PositionedEvent>(rows.Count);
+        foreach (var row in rows)
+        {
+            try
+            {
+                events.AddRange(await Decode([row], codec, keys, cancellationToken).ConfigureAwait(false));
+            }
+            catch (Exception e) when (e is JsonException or CryptographicException)
+            {
+                unreadable.Add(new UnreadableEvent(row.Position, new StreamRef(row.Tenant, row.StreamType, row.StreamId), row.EventId, e));
+            }
+        }
         return events;
     }
 
