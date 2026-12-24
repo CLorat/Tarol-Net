@@ -1058,6 +1058,9 @@ Tarol Workbook and Tarol Atlas call `SeedRunner.RunIfEmpty` at every start. Thre
   `completed_at` makes every later `Fill` throw `SeedIncompleteException` (name, start, error, or "the process stopped"),
   whichever seed asks: the host does not start on a half-filled store. The operator starts again on an empty store, or
   deletes the row to keep the part (the store is then data in use and never seeded).
+* **Nothing committed, nothing recorded.** A `fill` that fails while the store still holds no event (a missing seed file, a
+  malformed file, a refused first step) removes its row again: there is no part to refuse, and after the file is fixed the
+  next start seeds. Without this the empty store would be refused at every later start.
 * A store that holds events and no record (every store from before this change) is data in use, as before: `false`, and no
   record is written.
 * `TarolStore.SeedIfEmpty(services, name, fill, ct)` prepares the store and calls `Fill`; `SeedRunner.RunIfEmpty` calls it
@@ -1081,7 +1084,8 @@ Tarol Workbook and Tarol Atlas call `SeedRunner.RunIfEmpty` at every start. Thre
 * `StoreSeedContract` (tests/Persistence/Shared) against the in-memory store, a PostgreSQL schema and an upgraded version 1
   schema (two stores on one schema are the two instances): fills an empty store once; never fills a store in use and leaves
   no record there; a seed that threw after its first commit is refused afterwards with the seed's name and the error, for
-  both instances; of two that start together one seeds while the other waits, then skips.
+  both instances; a seed that threw before its first commit leaves no record and the next `Fill` seeds (without the removal
+  of the record it fails with `SeedIncompleteException`); of two that start together one seeds while the other waits, then skips.
 * `NpgsqlStoreSeedTests`: with an open transaction that has a transaction id, an appended event is not shown by
   `IEventFeed.ReadAll(Start, 1)` while `TarolStore.IsEmpty` answers `false` and `SeedIfEmpty` does not run; a row without
   `completed_at` (what a killed process leaves) is refused with "the process stopped", and without the row the store is data

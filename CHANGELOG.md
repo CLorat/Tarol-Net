@@ -26,7 +26,8 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 - `SeedRunner.RunIfEmpty` (Tarol.Changes) no longer leaves a half-filled store that every later start skips as "data in use":
   the seed is recorded under the context's name, and after a seed that stopped (a refused step, a stopped process) the next
-  start throws a `SeedIncompleteException` naming the seed, its start and the refusal. Of two instances that start on an empty
+  start throws a `SeedIncompleteException` naming the seed, its start and the refusal (a seed that failed before anything
+  committed, e.g. a missing file, is not recorded and runs at the next start). Of two instances that start on an empty
   database one seeds; the other waits and skips. Start again on an empty store, or remove the row from `<schema>.seeds` to
   keep the part as it is.
 - `TarolStore.IsEmpty` asks the store itself (PostgreSQL: `events`) instead of the feed, whose horizon a long-running or

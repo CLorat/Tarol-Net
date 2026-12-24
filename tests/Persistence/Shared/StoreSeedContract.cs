@@ -77,6 +77,20 @@ public abstract class StoreSeedContract
     }
 
     [Fact]
+    public async Task A_seed_that_failed_before_its_first_commit_left_no_part_and_runs_again()
+    {
+        // a missing or malformed seed file: once it is fixed the next start seeds, the still empty store is not refused
+        var (store, seed, other) = await Create();
+
+        var failed = await Should.ThrowAsync<FileNotFoundException>(() => seed.Fill("Catalogue", _ => throw new FileNotFoundException("no seed.json"), Ct));
+        failed.Message.ShouldBe("no seed.json");
+        (await seed.IsEmpty(Ct)).ShouldBeTrue();
+
+        (await other.Fill("Catalogue", _ => Append(store, "Billing"), Ct)).ShouldBeTrue();
+        (await seed.Fill("Catalogue", _ => Append(store, "Shipping"), Ct)).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Of_two_instances_that_start_together_one_seeds_and_the_other_waits_and_skips()
     {
         var (store, seed, other) = await Create();

@@ -115,7 +115,7 @@ registered `StorePreparation`s, then `fill` through the store's `IStoreSeed`, on
 recorded seed. One caller seeds at a time (a second starting instance waits, then skips), and the seed's start, end and error
 are recorded: a seed that stopped half-way cannot continue (its later steps name items by ids only that run knew), so every
 later start throws a `SeedIncompleteException` instead of skipping the seed as data in use. Start again on an empty store, or
-remove the record to keep the part. `TarolStore.IsEmpty` asks the store, not the feed. `UseInMemoryStore` and `UseNpgsqlStore`
+remove the record to keep the part. A `fill` that failed before it committed any event leaves no record and runs again. `TarolStore.IsEmpty` asks the store, not the feed. `UseInMemoryStore` and `UseNpgsqlStore`
 register an `IStoreSeed`; a store without one is asked through its feed, unlocked and unrecorded. `SeedRunner.RunIfEmpty`
 (`Tarol.Changes`) uses it.
 

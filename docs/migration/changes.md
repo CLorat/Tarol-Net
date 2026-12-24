@@ -942,6 +942,8 @@ None.
   use. The store now records the seed, and the next `RunIfEmpty` throws `SeedIncompleteException`: `The seed 'Auctions'
   started at … and did not finish (seed step 2 (TagAuction): …): the store holds a part of it. …`. Fix the file and start
   again on an empty store.
+* A seed that failed before any step committed (a missing or malformed file, a refused first step) leaves the store empty
+  and unrecorded: the next start seeds again, as before.
 * Of two instances that start on an empty store one seeds; the other waits and returns `false`.
 * The emptiness is the store's, not the feed's.
 

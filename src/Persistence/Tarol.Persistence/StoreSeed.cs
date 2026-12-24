@@ -16,7 +16,9 @@ public interface IStoreSeed
 
     /// <summary>
     /// Runs <paramref name="fill"/> if the store holds no event and no seed was recorded, and records its start, its end and
-    /// its failure. A second caller waits for the first and then finds the seed recorded.
+    /// its failure. A second caller waits for the first and then finds the seed recorded. A <paramref name="fill"/> that
+    /// fails before it committed any event (a missing file, a malformed first step) leaves no record: the store is still
+    /// empty, and the next call seeds again.
     /// </summary>
     /// <param name="name">The seed's name in the record and in the refusal, e.g. the context's name.</param>
     /// <param name="fill">Writes the seed through the application's commands.</param>
@@ -121,7 +123,8 @@ internal sealed class InMemoryStoreSeed(TimeProvider time, Func<bool> isEmpty) :
             }
             catch (Exception e)
             {
-                _run = run with { Error = e.Message };
+                // nothing committed (a missing file, a malformed first step): no part to refuse, the next call seeds again
+                _run = isEmpty() ? null : run with { Error = e.Message };
                 throw;
             }
             _run = run with { Completed = true };
