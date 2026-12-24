@@ -124,6 +124,9 @@ used: releases go through the preinstalled `gh` CLI, not a third-party action.
 pushes to `main`, pull requests and weekly; `security-extended` queries. Results go to code scanning. Available only while the
 repository is public, or with GitHub Code Security on a private one (RL-1) **[unverified]**.
 
+Beside it, `security.yml` (weekly: advisories, secrets, workflows, the security tests, a probe of the running sample) and
+`zap.yml` (nightly: OWASP ZAP against the sample): [migration/release.md](../migration/release.md) §25.
+
 ## 8. Meta-package (D-8, RL-4)
 
 Generators already flow to a consumer through package dependencies: a consumer of `Tarol.Sagas` alone gets all seven generators
