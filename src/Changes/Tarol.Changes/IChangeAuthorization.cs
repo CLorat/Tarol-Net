@@ -87,6 +87,31 @@ public interface IChangeAuthorization
     /// <param name="scope">The view or query record of a read; <see langword="null"/> for a change.</param>
     /// <returns>Whether it may be granted, or <see langword="null"/> when unknown.</returns>
     bool? MayBeGranted(Type intent, ReadScope? scope) => null;
+
+    /// <summary>
+    /// Whether anything could grant <paramref name="intent"/> to this caller, asked before the request's input is read (Workbook
+    /// WS-26): a caller no role and no row rule could grant the entry to is refused without learning the input's rules. It sees
+    /// neither the input nor the aggregate, so a <see langword="true"/> decides nothing: the check with both still runs.
+    /// <see langword="null"/> (the default): this authorization cannot tell, the input is read first.
+    /// </summary>
+    /// <param name="intent">The input type of the change or operation.</param>
+    /// <param name="principal">The caller's claims.</param>
+    /// <returns>Whether it may be granted to the caller, or <see langword="null"/> when unknown.</returns>
+    bool? MayBeGrantedTo(Type intent, ClaimsPrincipal principal) => null;
+
+    /// <summary>
+    /// Refuses an entry before its input is read when <see cref="MayBeGrantedTo"/> says nothing could grant it to the caller
+    /// (WS-26); otherwise success, and the check with the input (and the aggregate) follows. <c>Tarol.Security</c> logs, counts
+    /// and reports the refusal like every other.
+    /// </summary>
+    /// <param name="intent">The input type of the change or operation.</param>
+    /// <param name="context">The operation context and the time.</param>
+    /// <param name="principal">The caller's claims.</param>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    /// <returns>Success, or <c>Error.Unauthorized</c> / <c>Error.Forbidden</c>.</returns>
+    ValueTask<Result> CheckEntry(Type intent, ChangeContext context, ClaimsPrincipal principal, CancellationToken cancellationToken)
+        => ValueTask.FromResult<Result>(MayBeGrantedTo(intent, principal) is not false ? Result.Success()
+            : principal?.Identity?.IsAuthenticated == true ? Error.Forbidden("Auth.Forbidden") : Error.Unauthorized("Auth.Required"));
 }
 
 /// <summary>

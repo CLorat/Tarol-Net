@@ -88,6 +88,23 @@ public sealed class ChangeRoles
     }
 
     /// <summary>
+    /// Whether a grant of one of the caller's roles (or "authenticated") names <paramref name="intent"/>: a plain grant, or a
+    /// condition or relation that may hold once the aggregate is loaded (WS-26; asked before the input is read).
+    /// </summary>
+    internal bool MayGrant(ClaimsPrincipal user, Type intent)
+    {
+        if (user.Identity?.IsAuthenticated != true)
+            return false;
+        if (_authenticated.Contains(intent) || _authenticatedConditions.Exists(c => c.Intent == intent) || _authenticatedRelations.Exists(r => r.Intent == intent))
+            return true;
+        foreach (var (role, set) in _grants)
+            if ((set.Contains(intent) || _conditions[role].Exists(c => c.Intent == intent) || _relations[role].Exists(r => r.Intent == intent))
+                && user.IsInRole(role))
+                return true;
+        return false;
+    }
+
+    /// <summary>
     /// Whether a relation grant of one of the caller's roles holds (N-16): the aggregate's key is among the ids the relation
     /// answers for the caller. Not for a <c>Restricted</c> view. The code of the first that does not hold is the refusal's.
     /// </summary>
