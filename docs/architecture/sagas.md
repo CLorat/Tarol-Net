@@ -91,7 +91,9 @@ loop:  rows = outbox.Claim(batch 32, lease 1 min)                         ← he
 * **Lease** (1 min): a worker that dies after the reaction's commit leaves the row claimed; after the lease another worker
   claims it (attempt 2), the key replays, one commit **[verified]** (`Environment.FailFast` in a child process, redelivery
   after 3.1 s with a 3 s lease). `Complete`/`Retry`/`Bury` present the claim id and return `false` after a lost lease
-  (8C) **[verified]**. The lease must exceed the slowest reaction plus clock skew between nodes (time.md).
+  (8C) **[verified]**. While a row runs, the worker extends its lease every lease/3 (`IOutbox.Extend`) and cancels the run
+  when the lease is lost (docs/migration/sagas.md §23), so the lease need not exceed the slowest reaction; it must exceed
+  the clock skew between nodes (time.md).
 * **Shutdown**: cancellation stops the loop between rows; a row in flight keeps its lease and comes back after it. No
   attempt is lost, at most delayed by one lease.
 * **Wake-up** (S-10): poll with a 100 ms default (claim until empty, then wait); LISTEN/NOTIFY is opt-in because a NOTIFY

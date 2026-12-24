@@ -9,7 +9,12 @@ public sealed class ReactionOptions
     /// <summary>Rows claimed per round trip (default 32).</summary>
     public int Batch { get; set; } = 32;
 
-    /// <summary>How long a claimed row stays with its worker (default 1 min); longer than the slowest reaction plus clock skew.</summary>
+    /// <summary>
+    /// How long a claimed row stays with its worker before another may claim it (default 1 min). While a row runs the worker
+    /// extends it every lease/3, so a reaction or effect may take longer than the lease; it is how long a row of a worker
+    /// that died waits, and how long the rows of a batch wait behind a slow one. Keep it well above the clock skew between
+    /// nodes and above three round trips to the store.
+    /// </summary>
     public TimeSpan Lease { get; set; } = TimeSpan.FromMinutes(1);
 
     /// <summary>How long an idle worker waits before it claims again (default 100 ms; with <c>Notify</c> a commit wakes it sooner).</summary>

@@ -154,6 +154,16 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
     }
 
     /// <inheritdoc />
+    public async Task<bool> Extend(OutboxRow row, TimeSpan lease, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lease, TimeSpan.Zero);
+        await using var command = _db.CreateCommand(_sql.Extend);
+        Add(command, row.Id, row.ClaimId, _infrastructure.GetUtcNow() + lease);
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
+    }
+
+    /// <inheritdoc />
     public Task<bool> Bury(OutboxRow row, string reason, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -448,6 +458,11 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
         public string Release => field ??= $"""
             UPDATE {schema}.outbox SET due_at = $3, claim_id = NULL, lease_until = NULL, last_error = $4, attempts = greatest(attempts - 1, 0)
             WHERE id = $1 AND claim_id = $2
+            """;
+
+        // the heartbeat: only the claim's owner moves its lease; a row claimed again (another claim_id) is left alone
+        public string Extend => field ??= $"""
+            UPDATE {schema}.outbox SET lease_until = $3 WHERE id = $1 AND claim_id = $2
             """;
 
         public string Bury => field ??= $"""

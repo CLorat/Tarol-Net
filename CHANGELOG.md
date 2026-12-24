@@ -14,8 +14,17 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   `TarolBuilder.UsesInMemoryStore` says which store was registered
   ([docs/migration/persistence.md](docs/migration/persistence.md#33-an-in-memory-store-outside-development-is-reported-or-refused-review-finding-gap-1-2026-12-24)).
 
+- `IOutbox.Extend(row, lease, ct)` (Tarol.Persistence): the heartbeat of a claimed outbox row, implemented by the in-memory
+  and the Npgsql outbox; a default interface member, so another store compiles unchanged (and has no heartbeat).
+
 ### Changed
 
+- The reaction worker (Tarol.Sagas) extends the lease of the row it runs every `ReactionOptions.Lease`/3, so a reaction,
+  publication or effect that takes longer than the lease (1 min) is no longer claimed again and run a second time alongside
+  itself. When the lease is lost all the same, the handler's `CancellationToken` is cancelled and no verdict is recorded
+  (`ReactionAttempt.Kept` is `false`, reason `Outbox.LeaseLost…`, log 9003); a heartbeat the store refuses is logged as 9013
+  and, when the lease runs out, 9014. `Lease` no longer has to exceed the slowest reaction
+  ([docs/migration/sagas.md](docs/migration/sagas.md#23-fix-the-worker-renews-the-lease-of-a-running-row-review-findings-proc-1-atl-8-2026-12-24)).
 - An in-memory store outside Development no longer goes unnoticed: `UseInMemoryStore()` logs a warning when the store is created
   (event id 8020) if the host's environment is not Development, and `AddOperations` adds the health check `tarol-store` to
   the `tarol` group, Degraded in that case. `/health/tarol` has one more entry; readiness is unchanged. Tests on a bare
