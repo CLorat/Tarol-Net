@@ -43,6 +43,7 @@ Tarol.Changes.AspNetCore.ChangeEndpoints.AnswerFile(Microsoft.AspNetCore.Http.Ht
 Tarol.Changes.AspNetCore.ChangeEndpoints.CapabilityEdge(Microsoft.AspNetCore.Http.HttpContext! http, string! entry, System.Type! input, System.ReadOnlyMemory<byte> body = default(System.ReadOnlyMemory<byte>)) -> System.Threading.Tasks.ValueTask<(Tarol.Kernel.OperationContext! Context, Tarol.Changes.ChangeOptions Options, Tarol.Results.Violation? Refused)>
 Tarol.Changes.AspNetCore.ChangeEndpoints.ChangeEndpoints(Tarol.Changes.AspNetCore.ChangeEndpointOptions! options, Tarol.Changes.ChangePipeline! pipeline, Tarol.Persistence.IAggregateReader! reader, System.TimeProvider! time, Tarol.Changes.IChangeAuthorization? authorization) -> void
 Tarol.Changes.AspNetCore.ChangeEndpoints.Edge(Microsoft.AspNetCore.Http.HttpContext! http, System.ReadOnlySpan<byte> body = default(System.ReadOnlySpan<byte>)) -> (Tarol.Kernel.OperationContext! Context, Tarol.Changes.ChangeOptions Options, Tarol.Results.Violation? Refused)
+Tarol.Changes.AspNetCore.ChangeEndpoints.Enter(Microsoft.AspNetCore.Http.HttpContext! http, System.Type! intent) -> System.Threading.Tasks.ValueTask<bool>
 Tarol.Changes.AspNetCore.ChangeEndpoints.Is(ref System.Text.Json.Utf8JsonReader reader, string! name) -> bool
 Tarol.Changes.AspNetCore.ChangeEndpoints.Json.get -> System.Text.Json.JsonSerializerOptions!
 Tarol.Changes.AspNetCore.ChangeEndpoints.List<TRow>(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Queries.ListQuery! query) -> System.Threading.Tasks.Task!

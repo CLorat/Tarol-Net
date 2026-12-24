@@ -6,7 +6,19 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
+## [0.8.0]
+
+Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
+and that the API may still change before 1.0. The first pre-release is `0.8.0-beta.1`, in lockstep with Tarol-Svelte and
+`@clorat/tarol`. Nothing breaks against `0.1.0-preview.36`: upgrading is changing the version.
+`0.8.0-beta.2` makes a seed run once and be recorded, refuses or reports an in-memory store outside Development, renews
+the lease of a running reaction, and checks the caller's grant before it reads the request (upgrade: PostgreSQL store schema
+version 7, additive, the table `seeds`; a caller without a grant gets 403 where a broken request got 400, 404 or 422; a seed
+that stopped half-way is refused at the next start; `/health/tarol` has the entry `tarol-store`).
+
+### In 0.8.0-beta.2: seeds that run once, the store outside Development, leases, the grant before the input
+
+#### Added
 
 - `TarolStore.SeedIfEmpty(services, name, fill, ct)` and `IStoreSeed` (Tarol.Persistence; `NpgsqlStoreSeed`, `store.Seed`
   in Tarol.Persistence.Npgsql): a seed fills an empty store once, one instance at a time, and is recorded, so one that stopped
@@ -22,7 +34,7 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 - `IOutbox.Extend(row, lease, ct)` (Tarol.Persistence): the heartbeat of a claimed outbox row, implemented by the in-memory
   and the Npgsql outbox; a default interface member, so another store compiles unchanged (and has no heartbeat).
 
-### Changed
+#### Changed
 
 - `SeedRunner.RunIfEmpty` (Tarol.Changes) no longer leaves a half-filled store that every later start skips as "data in use":
   the seed is recorded under the context's name, and after a seed that stopped (a refused step, a stopped process) the next
@@ -54,13 +66,9 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   `IChangeAuthorization.MayBeGrantedTo` and `CheckEntry` (default members: cannot tell, nothing refused early), log event 1008
   ([docs/migration/rest.md](docs/migration/rest.md#22-the-grant-before-the-input-review-findings-proc-9-rest-1-wb-10-2026-12-24)).
 
-## [0.8.0]
+### In 0.8.0-beta.1
 
-Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
-and that the API may still change before 1.0. The first pre-release is `0.8.0-beta.1`, in lockstep with Tarol-Svelte and
-`@clorat/tarol`. Nothing breaks against `0.1.0-preview.36`: upgrading is changing the version.
-
-### Added
+#### Added
 
 - Operations (Tarol-Language N-47): `[Endpoint]` on a class that implements `IOperation<TInput, TResult>` or
   `IOperation<TInput>` is an HTTP entry that neither changes an aggregate nor reads stored data, such as calling another
@@ -69,14 +77,14 @@ and that the API may still change before 1.0. The first pre-release is `0.8.0-be
   New: `EndpointAttribute.Raises` and `Produces`, `IChangeAuthorization.CheckOperation` (refuses unless implemented), the skill
   `tarol-operation-endpoints` ([docs/migration/rest.md](docs/migration/rest.md#21-operations-2026-12-24)).
 
-### Fixed
+#### Fixed
 
 - The OpenAPI document of an application with source-generated JSON only no longer answers 500 when one of its own endpoints
   declares `ProducesProblem` or `ProducesValidationProblem`: `AddEndpoints()` adds the metadata of `ProblemDetails` and
   `HttpValidationProblemDetails`, after the application's own JSON contexts
   ([docs/migration/rest.md](docs/migration/rest.md#20-problem-details-of-an-applications-own-endpoints-in-the-document-2026-12-24)).
 
-### Changed
+#### Changed
 
 - `TarolHeaders.Exposed` (and `WithTarolHeaders()`) lists `Content-Disposition` too.
 - Tests: the Typesense integration tests run against Typesense 30.2 (was 28.0), and the contract's snippet tests say what

@@ -25,6 +25,7 @@ Tarol.Persistence.Npgsql.NpgsqlAggregateStore.RebuildStates<T>(System.Threading.
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.RebuildUniqueClaims<T>(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Persistence.UniqueClaimsRebuild!>
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Schema.get -> string!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.SealHistory<T>(int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<(long Events, long States)>!
+Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Seed.get -> Tarol.Persistence.Npgsql.NpgsqlStoreSeed!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Seen(Tarol.Persistence.IdempotencyKey key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<Tarol.Persistence.StoredOutcome>>
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.StateOf(Tarol.Persistence.StreamRef stream, System.Guid subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<byte[]?>!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.StreamIds(string! streamType, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Guid>!>
@@ -80,6 +81,7 @@ Tarol.Persistence.Npgsql.NpgsqlOutbox.DeadLetters(int max, System.Threading.Canc
 Tarol.Persistence.Npgsql.NpgsqlOutbox.Discard(long id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 Tarol.Persistence.Npgsql.NpgsqlOutbox.DisposeAsync() -> System.Threading.Tasks.ValueTask
 Tarol.Persistence.Npgsql.NpgsqlOutbox.Due(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long>!
+Tarol.Persistence.Npgsql.NpgsqlOutbox.Extend(Tarol.Persistence.OutboxRow! row, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 Tarol.Persistence.Npgsql.NpgsqlOutbox.OldestDue(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Tarol.Options.Option<System.DateTimeOffset>>!
 Tarol.Persistence.Npgsql.NpgsqlOutbox.Pending(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long>!
 Tarol.Persistence.Npgsql.NpgsqlOutbox.Purge(System.DateTimeOffset olderThan, int max, string! actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
@@ -132,6 +134,9 @@ Tarol.Persistence.Npgsql.NpgsqlStoreOptions.StateOptions.get -> System.Text.Json
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.StateOptions.init -> void
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.TraceRootCommands.get -> bool
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.TraceRootCommands.init -> void
+Tarol.Persistence.Npgsql.NpgsqlStoreSeed
+Tarol.Persistence.Npgsql.NpgsqlStoreSeed.Fill(string! name, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>! fill, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+Tarol.Persistence.Npgsql.NpgsqlStoreSeed.IsEmpty(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 Tarol.Persistence.Npgsql.NpgsqlTarolBuilderExtensions
 Tarol.Persistence.Npgsql.NpgsqlTracing
 Tarol.Persistence.Npgsql.NpgsqlUserNames
@@ -169,6 +174,7 @@ Tarol.Persistence.Npgsql.UpgradeStep.Version.get -> int
 Tarol.Persistence.Npgsql.UpgradeStep.Version.init -> void
 const Tarol.Persistence.Npgsql.NpgsqlSchema.DefaultSchema = "tarol" -> string!
 const Tarol.Persistence.Npgsql.NpgsqlSchema.SealingVersion = 3 -> int
+const Tarol.Persistence.Npgsql.NpgsqlSchema.Version = 7 -> int
 override Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.Equals(object? obj) -> bool
 override Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.GetHashCode() -> int
 override Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.ToString() -> string!
@@ -196,6 +202,7 @@ static Tarol.Persistence.Npgsql.NpgsqlSchemaDefinition.operator ==(Tarol.Persist
 static Tarol.Persistence.Npgsql.NpgsqlStoreOptions.operator !=(Tarol.Persistence.Npgsql.NpgsqlStoreOptions? left, Tarol.Persistence.Npgsql.NpgsqlStoreOptions? right) -> bool
 static Tarol.Persistence.Npgsql.NpgsqlStoreOptions.operator ==(Tarol.Persistence.Npgsql.NpgsqlStoreOptions? left, Tarol.Persistence.Npgsql.NpgsqlStoreOptions? right) -> bool
 static Tarol.Persistence.Npgsql.NpgsqlTarolBuilderExtensions.UseNpgsqlKeyStore(this Tarol.Persistence.TarolBuilder! builder, Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions? options = null) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Persistence.Npgsql.NpgsqlTarolBuilderExtensions.UseNpgsqlOrInMemoryStore(this Tarol.Persistence.TarolBuilder! builder, string? connectionString, Microsoft.Extensions.Hosting.IHostEnvironment! environment, Tarol.Persistence.Npgsql.NpgsqlStoreOptions? options = null, bool allowInMemory = false, string? setting = null, bool ensureSchema = true) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Persistence.Npgsql.NpgsqlTarolBuilderExtensions.UseNpgsqlStore(this Tarol.Persistence.TarolBuilder! builder, System.Func<System.IServiceProvider!, Npgsql.NpgsqlDataSource!>! dataSource, Tarol.Persistence.Npgsql.NpgsqlStoreOptions? options = null, bool ensureSchema = true) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Persistence.Npgsql.NpgsqlTarolBuilderExtensions.UseNpgsqlStore(this Tarol.Persistence.TarolBuilder! builder, string! connectionString, Tarol.Persistence.Npgsql.NpgsqlStoreOptions? options = null, bool ensureSchema = true) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Persistence.Npgsql.NpgsqlTracing.AutoPrepareUnlessSet(this Npgsql.NpgsqlSlimDataSourceBuilder! builder, int statements = 64) -> Npgsql.NpgsqlSlimDataSourceBuilder!
