@@ -148,6 +148,20 @@ internal sealed class InMemoryOutbox(TimeProvider time, TimeProvider infrastruct
         }
     }
 
+    public Task<bool> Extend(OutboxRow row, TimeSpan lease, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lease, TimeSpan.Zero);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            if (Owned(row) is not { } owned)
+                return Task.FromResult(false);
+            owned.LeaseUntil = infrastructure.GetUtcNow() + lease;
+            return Task.FromResult(true);
+        }
+    }
+
     public Task<bool> Bury(OutboxRow row, string reason, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);

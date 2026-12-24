@@ -148,7 +148,7 @@ public sealed record DeadLetter(long Id, string Reaction, Option<Id<ITenant>> Te
 /// </summary>
 /// <remarks>
 /// <para>At least once: a row whose lease expired is claimable again, and a worker that lost its lease gets
-/// <see langword="false"/> from <see cref="Complete"/>, <see cref="Retry"/> and <see cref="Bury"/>.</para>
+/// <see langword="false"/> from <see cref="Extend"/>, <see cref="Complete"/>, <see cref="Retry"/> and <see cref="Bury"/>.</para>
 /// <para>Two clocks (N-24): due times are business time (the store's <see cref="TimeProvider"/>); leases and retry backoffs are
 /// on the infrastructure's clock (<see cref="InfrastructureClock"/>, by default the same).</para>
 /// </remarks>
@@ -188,6 +188,20 @@ public interface IOutbox
     /// back once its lease has expired.
     /// </returns>
     Task<bool> Release(OutboxRow row, CancellationToken cancellationToken) => Task.FromResult(false);
+
+    /// <summary>
+    /// Extends the lease of a claimed row to now + <paramref name="lease"/> on the infrastructure's clock: the heartbeat of a
+    /// worker whose reaction, publication or effect is still running (every lease/3), so the row is not claimed again and run
+    /// alongside it.
+    /// </summary>
+    /// <param name="row">The claimed row.</param>
+    /// <param name="lease">The new lease from now.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>
+    /// <see langword="false"/> when the lease was lost: stop, another worker may have the row. A store that cannot extend (the
+    /// default) answers <see langword="true"/> without doing anything: its lease has to outlast the slowest reaction.
+    /// </returns>
+    Task<bool> Extend(OutboxRow row, TimeSpan lease, CancellationToken cancellationToken) => Task.FromResult(true);
 
     /// <summary>Moves a row to the dead letters; the next row of its stream and reaction becomes the head.</summary>
     /// <param name="row">The claimed row.</param>

@@ -91,6 +91,7 @@ one outbox row per (event, reaction), and `store.Outbox` (`IOutbox`) serves them
 | `Claim(max, lease, ct)` | due **heads** with their event and `Traceparent`: the oldest row of a (tenant, type, stream, reaction), or any row of a scheduled reaction (by due time) |
 | `Complete(row, ct)` | removes it; the next row of its stream becomes the head |
 | `Retry(row, at, reason, ct)` | due again at `at`, stays the head (later rows wait) |
+| `Extend(row, lease, ct)` | the heartbeat of a row still running: the lease from now |
 | `Bury(row, reason, ct)` | moves it to the dead letters; the next row runs |
 | `DeadLetters(max, ct)`, `Redrive(id, ct)` | read them; re-drive one behind the rows that waited |
 | `Pending(ct)`, `WaitForRows(timeout, ct)` | live rows; wait for a commit or the poll interval |

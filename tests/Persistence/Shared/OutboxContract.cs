@@ -179,6 +179,27 @@ public abstract class OutboxContract
     }
 
     [Fact]
+    public async Task An_extended_lease_holds_past_the_first_and_a_lost_one_cannot_be_extended()
+    {
+        var (store, outbox) = await Create();
+        _ = await Joined(store);
+        var first = (await outbox.Claim(10, TimeSpan.FromSeconds(30), Ct)).Single();
+
+        Time.Advance(TimeSpan.FromSeconds(20));
+        (await outbox.Extend(first, TimeSpan.FromSeconds(30), Ct)).ShouldBeTrue();      // the heartbeat: held until 0:50
+        Time.Advance(TimeSpan.FromSeconds(20));
+        (await outbox.Claim(10, TimeSpan.FromSeconds(30), Ct)).ShouldBeEmpty();         // 0:40, past the first lease: still held
+
+        Time.Advance(TimeSpan.FromSeconds(11));
+        var second = (await outbox.Claim(10, TimeSpan.FromSeconds(30), Ct)).Single();   // 0:51, no heartbeat came: claimed again
+        (second.Id, second.Attempts).ShouldBe((first.Id, 2));
+        (await outbox.Extend(first, TimeSpan.FromSeconds(30), Ct)).ShouldBeFalse();     // the first worker learns it at its next beat
+        Time.Advance(TimeSpan.FromSeconds(29));
+        (await outbox.Claim(10, TimeSpan.FromSeconds(30), Ct)).ShouldBeEmpty();         // and did not move the second's lease
+        (await outbox.Complete(second, Ct)).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task A_buried_row_becomes_a_dead_letter_and_the_next_row_runs()
     {
         var (store, outbox) = await Create();
