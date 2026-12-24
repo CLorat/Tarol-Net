@@ -311,10 +311,10 @@ public abstract partial class ProjectionHost
     /// </summary>
     private async ValueTask<bool> RetryRequested(CancellationToken cancellationToken)
     {
+        _untried = false;                                                              // also when none is left: the loop must wait then
         if (_quarantined.Count == 0 && !Volatile.Read(ref _recheck) && _time.GetElapsedTime(_quarantineRead) < QuarantineRecheck)
             return true;
         Volatile.Write(ref _recheck, false);
-        _untried = false;
         await LoadQuarantine(cancellationToken).ConfigureAwait(false);                 // another runner may have released one
         foreach (var entry in _quarantined.Values.Where(static q => q.RetryRequested).ToArray())
         {
