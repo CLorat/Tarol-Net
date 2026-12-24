@@ -472,6 +472,8 @@ internal static class Emitter
         sb.Append("        }\n");
     }
 
+    private const string Refused = "        if (refused is not null)\n        {\n            await web.Problem(http, refused);\n            return;\n        }\n";
+
     private static void Change(StringBuilder sb, EntryModel e)
     {
         var route = e.Members.Where(m => m.RouteKind is not null).ToArray();
@@ -503,20 +505,20 @@ internal static class Emitter
         {
             sb.Append("        var (bytes, status) = await web.ReadJson(http);\n");
             sb.Append("        if (bytes is null)\n        {\n            http.Response.StatusCode = status;                          // 413, 415\n            return;\n        }\n");
+            if (e.Capability)                                               // the token first: a stranger's body is not bound
+                sb.Append("        var (context, options, refused) = await web.CapabilityEdge(http, ").Append(Literal(e.Name)).Append(", typeof(").Append(e.FullName).Append("), bytes);\n").Append(Refused);
             sb.Append("        var invalid = Bind_").Append(Key(e)).Append("(web, bytes").Append(string.Concat(route.Select(m => ", route_" + m.Name))).Append(", out var input);\n");
             sb.Append("        if (invalid is not null)\n        {\n            await web.Problem(http, invalid);\n            return;\n        }\n");
-            sb.Append(e.Capability
-                ? "        var (context, options, refused) = await web.CapabilityEdge(http, " + Literal(e.Name) + ", typeof(" + e.FullName + "), bytes);\n"
-                : "        var (context, options, refused) = web.Edge(http, bytes);\n");
+            if (!e.Capability)
+                sb.Append("        var (context, options, refused) = web.Edge(http, bytes);\n").Append(Refused);
         }
         else
         {
             sb.Append("        var input = new ").Append(e.FullName).Append('(').Append(string.Join(", ", e.Members.Select(m => "route_" + m.Name))).Append(");\n");
             sb.Append(e.Capability
                 ? "        var (context, options, refused) = await web.CapabilityEdge(http, " + Literal(e.Name) + ", typeof(" + e.FullName + "));\n"
-                : "        var (context, options, refused) = web.Edge(http);\n");
+                : "        var (context, options, refused) = web.Edge(http);\n").Append(Refused);
         }
-        sb.Append("        if (refused is not null)\n        {\n            await web.Problem(http, refused);\n            return;\n        }\n");
         sb.Append("        var result = await web.Pipeline.Run(input").Append(e.HasBody ? "!" : "").Append(", context, options, http.RequestAborted);\n");
         sb.Append("        await web.Write(http, result, created: ").Append(e.Kind == EntryKind.Creation ? "true" : "false").Append(");\n    }\n");
         if (e.HasBody)

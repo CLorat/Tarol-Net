@@ -50,6 +50,22 @@ public sealed class CapabilityTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_token_is_checked_before_the_body_is_bound()
+    {
+        // http-02: a stranger without a valid token made the server bind and check a body
+        var stranger = await _app.Post($"/links/{TenantA}/used/close", "{}", Nobody);
+
+        stranger.Status.ShouldBe(HttpStatusCode.NotFound, stranger.Body);
+        stranger.Body.ShouldContain("Link.NotFound");
+        Check.Asked.Single().Token.ShouldBe("used");
+
+        var invited = await _app.Post($"/links/{TenantA}/open-sesame/close", "{}", Nobody);
+
+        invited.Status.ShouldBe(HttpStatusCode.BadRequest, invited.Body);
+        invited.Body.ShouldContain("Required");
+    }
+
+    [Fact]
     public async Task A_link_of_another_tenant_finds_nothing_and_a_signed_in_caller_changes_nothing()
     {
         var auction = await _app.Created(Alice);

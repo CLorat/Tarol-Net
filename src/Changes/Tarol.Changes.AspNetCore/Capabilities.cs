@@ -25,7 +25,8 @@ public sealed record CapabilityRequest(string Entry, Type Input, Id<ITenant> Ten
 /// </summary>
 public interface ICapabilityCheck
 {
-    /// <summary>Checks a link.</summary>
+    /// <summary>Checks a link. Runs before the input is bound, so the input may still be refused (400) after it: do not use the
+    /// token up here, the change does that.</summary>
     /// <param name="request">The entry, tenant and token.</param>
     /// <param name="cancellationToken">The request's token.</param>
     /// <returns>
