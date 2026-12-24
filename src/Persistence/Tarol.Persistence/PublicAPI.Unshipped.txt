@@ -1,1 +1,3 @@
 #nullable enable
+Tarol.Persistence.TarolBuilder.UsesInMemoryStore.get -> bool
+static Tarol.Persistence.TarolStore.InMemoryOutsideDevelopment(System.IServiceProvider! services) -> string?

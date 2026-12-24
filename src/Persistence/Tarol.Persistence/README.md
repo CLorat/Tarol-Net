@@ -164,3 +164,12 @@ code, and JSON goes through the options you pass. The smoke app publishes with 0
 `UseInMemoryStore()` here, `UseNpgsqlStore(…)` in `Tarol.Persistence.Npgsql`, or `UseStore(factory, outbox[, jobs])` for
 another implementation; it registers `IAggregateStore`, `IAggregateReader`, `IOutbox`, `IJobRows` (when given) and, when
 implemented, `IEventFeed` and `IIdempotencyKeyPurge`.
+
+**The in-memory store is for Development and tests**: it loses every event when the process stops. In a host whose
+environment is not Development, `UseInMemoryStore()` logs a warning when the store is created (event id 8020, category
+`Tarol.Persistence.InMemoryStore`; a worker or the operations snapshot creates it when the host starts, an API alone with its
+first request), `TarolStore.InMemoryOutsideDevelopment(services)` answers the same text, and the
+`tarol-store` health check of `Tarol.Operations` is Degraded. A bare `ServiceCollection` without an `IHostEnvironment` (a unit
+test) reports nothing. `TarolBuilder.UsesInMemoryStore` says which store was registered; an application that takes its
+connection string from configuration registers the store with `UseNpgsqlOrInMemoryStore` (`Tarol.Persistence.Npgsql`), which
+refuses to start in memory outside Development.
