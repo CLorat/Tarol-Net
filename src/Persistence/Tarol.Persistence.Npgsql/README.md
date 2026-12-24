@@ -128,8 +128,9 @@ Schema version 3 adds `tenant_keys`, `subject_keys`, nullable `subjects` columns
 version 4 adds the index `streams_retention` on `streams (type, updated_at)` (built concurrently, compatible from 1).
 `NpgsqlKeyStore` caches unwrapped keys per process. An erasure writes the tombstone and a `NOTIFY` in one statement, and
 every process evicts the key. With `NpgsqlStoreOptions.Keys`, `[PersonalData]` is sealed on `Append` and opened on every
-read, personal lookups keep blind indexes, and `EnsureSchema` raises `compatible_from` to 3. `SealHistory<T>` seals
-plaintext written before. `StreamsOf`, `EventsOf`, `StateOf`, `DeletePersonalLookups` and `DeleteStreams` serve
+read, personal lookups keep blind indexes, and `EnsureSchema` raises `compatible_from` to 3. The `subjects` columns say
+what is sealed, not the text of the JSON: keep them when you copy or restore rows. `SealHistory<T>` seals plaintext written
+before. `StreamsOf`, `EventsOf`, `StateOf`, `DeletePersonalLookups` and `DeleteStreams` serve
 `Tarol.DataProtection`. Logs 8006–8008 (Debug).
 
 ## AOT

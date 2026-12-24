@@ -22,6 +22,8 @@ description: >-
    `AggregateChanges.Committed(aggregate)`. On any failure discard the instance. Creating: expected version `0`.
 3. **Conflicts are results.** `StoreErrors.IsVersionConflict(result)` → someone committed first; return it (409) or,
    in a worker, retry later with a fresh load. `Idempotency.DuplicateKey` and `Lookup.Taken` are also `Error.Conflict`.
+   Text a store cannot keep is an `Invalid` (400) naming the event's member: U+0000 (`Text.Nul`), or event text that starts
+   with `tdp1.`, the prefix of sealed fields (`Text.Reserved`). Return it; do not escape the text.
 4. **Keys only for redeliverable work** (webhooks, reactions, consumers, REST `Idempotency-Key`): check `Seen(key)`
    first and return the stored outcome; pass the key to `Append` so it is stored in the same commit. Failures store no key.
    A key may carry a `Fingerprint` (`new IdempotencyKey(…) { Fingerprint = hash }`): stored with the outcome; the change
@@ -157,9 +159,10 @@ foreach (var d in rebuild.Duplicates)
   personal data for the subject is refused with `DataProtectionErrors.SubjectErasedCode` (409). A returning person is a
   new subject.
 * In tests: `new InMemoryAggregateStore(time, new InMemoryStoreOptions { Codec = codec, Keys = InMemoryKeyStore.Create(time) })`.
-* Codec, for store authors: `Encode` (plain) → `SubjectsOf<T>` → `IKeyStore.Keys(tenant, subjects, create: true)` →
-  `Seal<T>`. To read: `SealedSubjects` → `Keys(…, create: false)` → `Decode(…, keys)`. For the state:
-  `StateSubjectsOf<T>`, `SealState<T>`, `OpenState`. Upcasters see opened values.
+* Codec, for store authors: `Encode` (plain) → `StoreErrors.InvalidText` → `SubjectsOf<T>` → `IKeyStore.Keys(tenant, subjects,
+  create: true)` → `Seal<T>`; store the subjects beside the payload. To read: those subjects → `Keys(…, create: false)` →
+  `Decode(…, keys, sealedSubjects)`. For the state: `InvalidText(state, state: true)`, `StateSubjectsOf<T>`, `SealState<T>`,
+  `OpenState(streamType, …)`. Never decide by the text (`IsSealed`): a user can type it. Upcasters see opened values.
 * A unique lookup over a personal value: `lookups.DefinePersonal<Customer>("email", c => c.Email?.ToLowerInvariant())`.
   The store keeps a blind index (`IKeyStore.BlindIndex`), never the value, and `Find` hashes the key you pass, so
   normalize it the same way. A plain `Define` stores the value in plain text.
@@ -176,7 +179,7 @@ var loaded = (await store.Load(customer.Id, context, ct)).GetValueOrThrow();   /
 
 | Mistake | Result |
 |---|---|
-| `Decode` with a `KeyRing` that lacks one of the payload's subjects | `InvalidOperationException`: fetch the keys of `SealedSubjects` first |
+| `Decode` with a `KeyRing` that lacks one of the payload's subjects | `InvalidOperationException`: fetch the keys of its recorded subjects first |
 | an envelope copied to another subject or tenant | `CryptographicException` (the tag binds tenant and subject) |
 | `Keys = …` on `InMemoryStoreOptions` without a `Codec` | `ArgumentException` |
 

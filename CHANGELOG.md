@@ -6,6 +6,28 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Security
+
+- Text that starts with `tdp1.`, the prefix of a sealed `[PersonalData]` field, no longer passes for a sealed field
+  (Tarol.Persistence, Tarol.Persistence.Npgsql). One such value in any string of an event stopped every projection, the search
+  index, the change log and the loads of that stream. A store now opens only what it recorded as sealed (the `subjects`
+  columns), so rows that already hold such text read as text, and `Append` refuses it in a new event with 400 `Text.Reserved` on
+  the member ([docs/migration/data-protection.md](docs/migration/data-protection.md#21-fix-text-that-looks-sealed-and-u0000-2026-12-24)).
+- `Append` refuses the character U+0000 in an event or a state with 400 `Text.Nul` on the member. In a `[PersonalData]` member it
+  was sealed and committed, and then stopped every PostgreSQL projection that copies the member; elsewhere it was a 500. A
+  sealed U+0000 that is already stored reads as U+FFFD, so stopped projections go on without a rebuild or an erasure.
+
+### Added
+
+- `StoreErrors.InvalidText(json, state)`, `NulTextCode` and `ReservedTextCode`, and the overloads of `EventCodec.Decode` and
+  `EventCodec.OpenState` that take the recorded `sealedSubjects`: what an `IAggregateStore` of your own needs for the same.
+
+### Changed
+
+- `NpgsqlAggregateStore.Find` answers `None` for a key with U+0000 (it threw a `PostgresException`).
+- Loads read the `subjects` columns: `NpgsqlAggregateStore` needs schema version 3 or later to load, also without a key store
+  (`EnsureSchema` brings it; the feed already needed version 5).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
