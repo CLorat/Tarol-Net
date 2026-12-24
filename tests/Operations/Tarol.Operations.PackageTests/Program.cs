@@ -12,7 +12,7 @@ await using var provider = services.BuildServiceProvider();
 
 var snapshot = await provider.GetRequiredService<OperationsHost>().PollOnce();
 var report = await provider.GetRequiredService<HealthCheckService>().CheckHealthAsync();
-if (snapshot.Failures != 0 || report.Status != HealthStatus.Healthy || report.Entries.Count != 6)
+if (snapshot.Failures != 0 || report.Status != HealthStatus.Healthy || report.Entries.Count != 7)   // live, ready, four backlogs, the store
 {
     Console.Error.WriteLine($"Tarol.Operations package consumer: unexpected snapshot {snapshot} or report {report.Status} ({report.Entries.Count} checks)");
     return 1;
