@@ -87,7 +87,11 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         Outbox = new NpgsqlOutbox(dataSource, codec, time, options.InfrastructureTime ?? time, options.Schema, options.Reactions, options.Notify, options.Keys);
         Jobs = new NpgsqlJobRows(dataSource, time, options.InfrastructureTime ?? time, options.Schema);
         Users = new NpgsqlUserNames(dataSource, time, options.Schema);
+        Seed = new NpgsqlStoreSeed(dataSource, time, options.Schema);
     }
+
+    /// <summary>The store's seed (<c>seeds</c>, schema version 7; DATA-4): whether it holds no event, and a seed that runs once.</summary>
+    public NpgsqlStoreSeed Seed { get; }
 
     /// <summary>The users directory (<c>user_names</c>, schema version 6; S-15): the display name of each user id per tenant.</summary>
     public NpgsqlUserNames Users { get; }

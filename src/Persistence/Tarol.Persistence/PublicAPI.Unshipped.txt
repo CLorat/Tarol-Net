@@ -1,4 +1,17 @@
 #nullable enable
 Tarol.Persistence.IOutbox.Extend(Tarol.Persistence.OutboxRow! row, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+Tarol.Persistence.IStoreSeed
+Tarol.Persistence.IStoreSeed.Fill(string! name, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>! fill, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+Tarol.Persistence.IStoreSeed.IsEmpty(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Persistence.InMemoryAggregateStore.Seed.get -> Tarol.Persistence.IStoreSeed!
+Tarol.Persistence.SeedIncompleteException
+Tarol.Persistence.SeedIncompleteException.Error.get -> string?
+Tarol.Persistence.SeedIncompleteException.Seed.get -> string?
+Tarol.Persistence.SeedIncompleteException.SeedIncompleteException() -> void
+Tarol.Persistence.SeedIncompleteException.SeedIncompleteException(string! message) -> void
+Tarol.Persistence.SeedIncompleteException.SeedIncompleteException(string! message, System.Exception! innerException) -> void
+Tarol.Persistence.SeedIncompleteException.SeedIncompleteException(string! seed, System.DateTimeOffset startedAt, string? error) -> void
+Tarol.Persistence.SeedIncompleteException.StartedAt.get -> System.DateTimeOffset
 Tarol.Persistence.TarolBuilder.UsesInMemoryStore.get -> bool
 static Tarol.Persistence.TarolStore.InMemoryOutsideDevelopment(System.IServiceProvider! services) -> string?
+static Tarol.Persistence.TarolStore.SeedIfEmpty(System.IServiceProvider! services, string! name, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>! fill, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!

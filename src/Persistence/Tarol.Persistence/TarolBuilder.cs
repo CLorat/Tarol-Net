@@ -108,7 +108,7 @@ public sealed class TarolBuilder
 
     /// <summary>The in-memory store (tests, prototypes): <see cref="IAggregateStore"/>, <see cref="IAggregateReader"/>,
     /// <see cref="IEventFeed"/>, <see cref="IOutbox"/>, <see cref="IJobRows"/> and, unless one is registered, the users
-    /// directory (<see cref="IUserNames"/>, an <see cref="InMemoryUserNames"/>). It loses every event when the process stops:
+    /// directory (<see cref="IUserNames"/>, an <see cref="InMemoryUserNames"/>) and the store's seed (<see cref="IStoreSeed"/>). It loses every event when the process stops:
     /// in a host whose environment is not Development it logs a warning when the store is created (event id 8020; the workers
     /// and the operations snapshot create it when the host starts, an API alone with its first request), and
     /// <see cref="TarolStore.InMemoryOutsideDevelopment"/> answers the same text (the <c>tarol-store</c> health check of
@@ -120,6 +120,7 @@ public sealed class TarolBuilder
     {
         Services.TryAddSingleton<IUserNames>(new InMemoryUserNames());
         UseInMemoryStoreCore(lookups);
+        Services.TryAddSingleton<IStoreSeed>(static provider => provider.GetRequiredService<InMemoryAggregateStore>().Seed);
         UsesInMemoryStore = true;
         Services.AddSingleton<InMemoryStoreMarker>();
         return this;

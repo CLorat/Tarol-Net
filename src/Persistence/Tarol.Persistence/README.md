@@ -108,6 +108,17 @@ their id: `Record(tenant, id, name, ct)` (insert or replace; ids up to `UserName
 `Tarol.Persistence.Npgsql` stores them in `user_names`. `Tarol.Changes.AspNetCore` records them from the token's claims and
 serves `GET /users` (`AddUserNames`, skill `tarol-user-names`).
 
+## Seeds
+
+`TarolStore.SeedIfEmpty(services, name, fill, ct)` fills an empty store once, also before the host starts: it runs the
+registered `StorePreparation`s, then `fill` through the store's `IStoreSeed`, only when the store holds no event and no
+recorded seed. One caller seeds at a time (a second starting instance waits, then skips), and the seed's start, end and error
+are recorded: a seed that stopped half-way cannot continue (its later steps name items by ids only that run knew), so every
+later start throws a `SeedIncompleteException` instead of skipping the seed as data in use. Start again on an empty store, or
+remove the record to keep the part. `TarolStore.IsEmpty` asks the store, not the feed. `UseInMemoryStore` and `UseNpgsqlStore`
+register an `IStoreSeed`; a store without one is asked through its feed, unlocked and unrecorded. `SeedRunner.RunIfEmpty`
+(`Tarol.Changes`) uses it.
+
 ## Job rows
 
 `IJobRows` (`store.Jobs` here, `NpgsqlJobRows` in `Tarol.Persistence.Npgsql`) holds one row per (tenant, job): the cursor of

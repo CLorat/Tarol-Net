@@ -49,7 +49,10 @@ else
 
         var wallet = Wallet.Open("alice");
         _ = wallet.Add(5);
-        Check("append", (await store.Append(wallet, 0, context, key, default)).IsSuccess);
+        // DATA-4: the append is the seed of the empty store; it runs once and is recorded (table seeds, version 7)
+        Check("the store is empty", await store.Seed.IsEmpty(default));
+        Check("seed fills the empty store", await store.Seed.Fill("Smoke", async token => Check("append", (await store.Append(wallet, 0, context, key, token)).IsSuccess), default));
+        Check("seed runs once", !await store.Seed.Fill("Smoke", static _ => throw new InvalidOperationException("a second seed"), default) && !await store.Seed.IsEmpty(default));
         AggregateChanges.Committed(wallet);
         var loaded = (await store.Load(wallet.Id, context, default)).GetValueOrThrow();
         Check("load from stored state", loaded.Total == 5 && loaded.Version == 2);

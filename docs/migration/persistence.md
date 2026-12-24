@@ -1031,3 +1031,78 @@ that the in-memory store is for Development and tests.
 ### 33.5 Suppressions and analyzer configuration
 
 None.
+
+## 34. A seed runs once, is recorded, and asks the store itself (review finding DATA-4, 2026-12-24)
+
+Tarol Workbook and Tarol Atlas call `SeedRunner.RunIfEmpty` at every start. Three weaknesses:
+
+1. The steps commit one by one and a refused step throws. The next start found events, took the store for data in use and
+   skipped the seed: a half-filled store, never completed, with one exception in a past log.
+2. Nothing kept two instances that start on an empty database from both seeding.
+3. `TarolStore.IsEmpty` read one event of the feed. The feed hides events of transactions at or above
+   `pg_snapshot_xmin` (persistence.md §9), which a writing or idle-in-transaction session anywhere in the cluster holds
+   back; a restart in that state saw "empty" and seeded again. (A read-only `pg_dump` has no transaction id and does not.)
+
+### 34.1 Decision
+
+* **The store answers, not the feed.** `IStoreSeed.IsEmpty` reads the store (`SELECT NOT EXISTS (SELECT 1 FROM events)`;
+  the in-memory store its list). `TarolStore.IsEmpty` uses it when one is registered and falls back to the feed for a store
+  without one.
+* **One seeder at a time.** `IStoreSeed.Fill(name, fill, ct)` runs under a session advisory lock per PostgreSQL schema
+  (`hashtext('<schema>.seed')`), polled with `pg_try_advisory_lock` as the schema upgrader does, on a connection of its own;
+  the seed's commands commit on others. The second instance waits and then finds the seed recorded.
+* **Recorded, and refused when unfinished.** Atomic was not open: every step is a commit of the change pipeline, and the
+  store has no transaction across commits. Resuming was not either: a later step names an earlier item by an id only the
+  stopped run knew (deterministic ids are DATA-5, not part of this). So `Fill` writes a row before the first step
+  (`seeds`: name, `started_at`) and completes it after the last (`completed_at`), or stores the `error`. A row without
+  `completed_at` makes every later `Fill` throw `SeedIncompleteException` (name, start, error, or "the process stopped"),
+  whichever seed asks: the host does not start on a half-filled store. The operator starts again on an empty store, or
+  deletes the row to keep the part (the store is then data in use and never seeded).
+* A store that holds events and no record (every store from before this change) is data in use, as before: `false`, and no
+  record is written.
+* `TarolStore.SeedIfEmpty(services, name, fill, ct)` prepares the store and calls `Fill`; `SeedRunner.RunIfEmpty` calls it
+  with the context's name ([changes.md](changes.md) §22.6).
+
+### 34.2 Public API (generated: `PublicAPI.Unshipped.txt`) and behaviour
+
+* Added (Tarol.Persistence): `IStoreSeed` (`IsEmpty`, `Fill`), `SeedIncompleteException` (`Seed`, `StartedAt`, `Error`),
+  `TarolStore.SeedIfEmpty`, `InMemoryAggregateStore.Seed`. Added (Tarol.Persistence.Npgsql): `NpgsqlStoreSeed`,
+  `NpgsqlAggregateStore.Seed`. `UseInMemoryStore` and `UseNpgsqlStore` register the store's seed as `IStoreSeed` with `TryAdd`.
+* **Schema version 7** (compatible from 1, additive): `CREATE TABLE IF NOT EXISTS <schema>.seeds (name text PRIMARY KEY,
+  started_at timestamptz NOT NULL, completed_at timestamptz NULL, error text NULL)`. `NpgsqlSchema.Version` is 7 (was 6).
+  `EnsureSchema` in `SchemaMode.Upgrade` adds the table; an application in `SchemaMode.VerifyOnly` refuses to start until a
+  migration tool ran `NpgsqlSchema.UpgradeScript(schema, from: 6)`. Code of version 6 keeps running on a version 7 schema.
+* Behaviour: `TarolStore.IsEmpty` answers from the store, so it is `false` for an event the feed does not show yet.
+  `RunIfEmpty` after a seed that stopped throws instead of returning `false`; a second concurrent `RunIfEmpty` waits for the
+  first instead of seeding too. A seed that ran before this change left no record: its store is data in use, as before.
+
+### 34.3 Tests **[verified]**
+
+* `StoreSeedContract` (tests/Persistence/Shared) against the in-memory store, a PostgreSQL schema and an upgraded version 1
+  schema (two stores on one schema are the two instances): fills an empty store once; never fills a store in use and leaves
+  no record there; a seed that threw after its first commit is refused afterwards with the seed's name and the error, for
+  both instances; of two that start together one seeds while the other waits, then skips.
+* `NpgsqlStoreSeedTests`: with an open transaction that has a transaction id, an appended event is not shown by
+  `IEventFeed.ReadAll(Start, 1)` while `TarolStore.IsEmpty` answers `false` and `SeedIfEmpty` does not run; a row without
+  `completed_at` (what a killed process leaves) is refused with "the process stopped", and without the row the store is data
+  in use.
+* `TarolStoreTests`: `SeedIfEmpty` prepares, runs, and refuses after a stopped seed; a store without an `IStoreSeed` is asked
+  through its feed. The step counts of `DataProtectionTests` (12 → 13, 9 → 10 steps run).
+* `Tarol.Persistence.Npgsql.AotSmoke` (Native AOT, 0 IL warnings, against PostgreSQL 17): the store is empty, its first
+  append runs as the seed, a second `Fill` does not run.
+* Failed once on purpose: with `RunIfEmpty` as it was (`IsEmpty`, then `Run`), `IsEmpty` through the feed, and `Fill` without
+  its lock and without the check of the record, ten tests fail: the stopped-seed cases with "should throw
+  SeedIncompleteException but did not" (`SeedTests`, `TarolStoreTests`, the contract on all three stores,
+  `A_seed_whose_process_stopped…`), the two-instances case with the second `Fill` answering `True` on all three stores, and
+  the horizon case with `IsEmpty` answering `True`.
+
+### 34.4 Skill evaluation checklist (`tarol-persistence`)
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| load demo data into a new database before `app.Run()` | `TarolStore.SeedIfEmpty(app.Services, "Shop", ct => …, ct)` (or `SeedRunner.RunIfEmpty`) | `if (await TarolStore.IsEmpty(…)) { … }` by hand (no lock, no record); reading `IEventFeed` |
+| the host stops with `SeedIncompleteException` | fix the seed file, start on an empty database; or delete the row in `<schema>.seeds` to keep the part | catching the exception to start anyway |
+
+### 34.5 Suppressions and analyzer configuration
+
+None.

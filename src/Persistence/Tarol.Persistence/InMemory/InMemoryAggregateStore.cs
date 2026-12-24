@@ -65,7 +65,15 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
         _outbox = options.Reactions is { } reactions ? new InMemoryOutbox(time, infrastructure, reactions) : null;
         _outboxPort = _outbox ?? new InMemoryOutbox(time, infrastructure, OutboxReactions.From(static _ => ReadOnlySpan<string>.Empty));
         Jobs = new InMemoryJobRows(time, infrastructure);
+        Seed = new InMemoryStoreSeed(time, () =>
+        {
+            lock (_gate)
+                return _recorded.Count == 0;
+        });
     }
+
+    /// <summary>The store's seed (DATA-4): whether it holds no event, and a seed that runs once, one caller at a time.</summary>
+    public IStoreSeed Seed { get; }
 
     /// <summary>The outbox: rows of <see cref="InMemoryStoreOptions.Reactions"/>, written in each commit (empty without reactions).</summary>
     public IOutbox Outbox => _outboxPort;

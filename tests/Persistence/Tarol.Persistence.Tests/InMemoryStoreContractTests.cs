@@ -56,3 +56,13 @@ public sealed class InMemoryUserNamesContractTests : UserNamesContract
 {
     protected override Task<IUserNames> Create() => Task.FromResult<IUserNames>(new InMemoryUserNames());
 }
+
+/// <summary>The seed contract on the in-memory store (DATA-4); a process has one store, so both instances are the same seed.</summary>
+public sealed class InMemoryStoreSeedContractTests : StoreSeedContract
+{
+    protected override Task<(IAggregateStore Store, IStoreSeed Seed, IStoreSeed Other)> Create()
+    {
+        var store = new InMemoryAggregateStore(TimeProvider.System, new InMemoryStoreOptions { Codec = CreateCodec() });
+        return Task.FromResult<(IAggregateStore, IStoreSeed, IStoreSeed)>((store, store.Seed, store.Seed));
+    }
+}
