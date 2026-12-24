@@ -47,7 +47,8 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Invoice>())
   meanwhile it occupies one of the subscription's `Concurrency` slots.
 * **Upgrading from 0.8.0-beta.2 or earlier**: stop the old instances of a consuming application before the new ones start. An
   old instance does not know `x-tarol-publisher` and buries a new retry copy as `Messaging.SourceMismatch`. Copies that old
-  instances left in the retry queues are read as before.
+  instances left in the retry queues are read as before. Before rolling back, keep the new version running until the
+  `.retry.*` queues are empty (a copy waits up to 1 h), otherwise the old version buries those copies.
 * **`Prefix`** puts a namespace in front of exchanges and queues for environments that share a virtual host.
 
 Design: docs/architecture/messaging.md §6. Licence: AGPL-3.0-only, see LICENSE; a commercial licence is available from the owner (NOTICE).

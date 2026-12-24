@@ -13,7 +13,8 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   back at once, without a delay, without reaching `MaxAttempts` and in front of every other message of the queue. The copy
   now carries the consumer's `user_id` and names the authenticated publisher in `x-tarol-publisher`, which counts only on the
   application's own copies. **Upgrade: stop the old instances of a consuming application before the new ones start**; an old
-  instance buries a new retry copy as `Messaging.SourceMismatch`
+  instance buries a new retry copy as `Messaging.SourceMismatch`. **Rolling back** has the same problem: first keep the new
+  version running until the `.retry.*` queues are empty (a copy waits up to 1 h)
   ([docs/migration/messaging.md](docs/migration/messaging.md#35-fix-a-retry-of-another-systems-message-is-accepted-by-rabbitmq-messaging-1-2026-12-24)).
 
 #### Changed
