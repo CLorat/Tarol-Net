@@ -568,6 +568,8 @@ internal static class Emitter
             sb.Append("                        reader.Skip();\n                    }\n                }\n");
         }
         sb.Append(body.Length > 0 ? "                else\n" : "").Append("                {\n                    reader.Read();\n                    reader.Skip();                             // a member the input does not have (or a route member)\n                }\n");
+        if (body.Length > 0)                                                    // the same mistyped member again and again
+            sb.Append("                if (errors is { Count: >= ").Append(Web).Append(".MaxErrors })\n                    return new global::Tarol.Results.Invalid(errors);\n");
         sb.Append("            }\n        }\n");
         sb.Append("        catch (global::System.Text.Json.JsonException)\n        {\n            return global::Tarol.Results.Invalid.Field(\"\", \"Json\");\n        }\n");
         foreach (var m in body.Where(m => !m.Optional))

@@ -1,1 +1,2 @@
 #nullable enable
+const Tarol.Changes.AspNetCore.ChangeEndpoints.MaxErrors = 100 -> int

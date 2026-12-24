@@ -11,6 +11,26 @@ namespace Tarol.Changes.AspNetCore.Tests;
 /// <summary>The edge's options: hand-written problem details, the actor and tenant hooks (R-16), OpenAPI (R-12).</summary>
 public sealed class EdgeTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_problem_lists_at_most_a_hundred_field_errors(bool problemDetailsService)
+    {
+        // http-02: the value rules (or a domain rule) may refuse every item of a list; the answer was a hundred times the request
+        await using var app = await Start(problemDetailsService);
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = app.App.Services };
+        using var body = new MemoryStream();
+        http.Response.Body = body;
+
+        await app.App.Services.GetRequiredService<ChangeEndpoints>()
+            .Problem(http, new Tarol.Results.Invalid([.. Enumerable.Range(0, 1000).Select(i => new Tarol.Results.FieldError($"Lines[{i}].Sku", "Length"))]));
+
+        var problem = System.Text.Json.JsonElement.Parse(body.ToArray());
+        http.Response.StatusCode.ShouldBe(400);
+        foreach (var part in new[] { "errors", "errorDetails" })
+            problem.GetProperty(part).EnumerateObject().Select(e => e.Name).ShouldBe(Enumerable.Range(0, 100).Select(i => $"lines[{i}].sku"));
+    }
+
     [Fact]
     public async Task Without_IProblemDetailsService_the_problem_details_are_written_directly()
     {

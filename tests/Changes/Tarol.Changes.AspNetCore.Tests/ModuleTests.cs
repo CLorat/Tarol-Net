@@ -312,6 +312,65 @@ public sealed class ModuleTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_list_of_empty_records_answers_a_hundred_errors()
+    {
+        // http-02: every item added its errors after a scan of all errors before it; 64 KB of "{}" took a core for most of a minute
+        var recipe = await Send(HttpMethod.Post, "/recipes", """{"title":"Soup"}""");
+        var id = JsonElement.Parse(recipe.Body).GetProperty("id").GetString();
+        var steps = string.Join(',', Enumerable.Repeat("{}", 1000));
+
+        var answer = await Send(HttpMethod.Put, $"/recipes/{id}/plan", $$"""{"first":{"on":"2026-11-25","shade":"Dark"},"steps":[{{steps}}]}""");
+
+        answer.Status.ShouldBe(HttpStatusCode.BadRequest, answer.Body[..Math.Min(500, answer.Body.Length)]);
+        var errors = JsonElement.Parse(answer.Body).GetProperty("errors").EnumerateObject().Select(e => e.Name).ToArray();
+        errors.Length.ShouldBe(100);
+        errors[0].ShouldBe("steps[0].on");
+        errors[^1].ShouldBe("steps[49].shade");
+    }
+
+    [Fact]
+    public void The_search_for_missing_members_stops_at_a_hundred_errors()
+    {
+        // http-02: the work is counted by the names it converts, one per member it looks for; one item here has 2 required members
+        var app = _app.Services.GetRequiredService<ChangeEndpoints>();
+        var naming = new CountingPolicy();
+        var web = new ChangeEndpoints(new ChangeEndpointOptions { Json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { PropertyNamingPolicy = naming } },
+            app.Pipeline, app.Reader, TimeProvider.System, _app.Services.GetRequiredService<IChangeAuthorization>());
+        RequiredMember[] members = [new("Steps", null, false, true, [new("On", null, false, false, null), new("Shade", null, false, false, null)])];
+        List<FieldError>? errors = null;
+
+        web.Missing(System.Text.Encoding.UTF8.GetBytes($$"""{"steps":[{{string.Join(',', Enumerable.Repeat("{}", 1000))}}]}"""), members, ref errors);
+
+        errors!.Count.ShouldBe(100);
+        naming.Converted.ShouldBe(1 + 100);                                          // "steps", then the members of the first 50 items; not 2,001
+    }
+
+    [Fact]
+    public async Task A_mistyped_member_sent_again_and_again_stops_the_binder_at_a_hundred_errors()
+    {
+        var recipe = await Send(HttpMethod.Post, "/recipes", """{"title":"Soup"}""");
+        var id = JsonElement.Parse(recipe.Body).GetProperty("id").GetString();
+
+        var answer = await Send(HttpMethod.Put, $"/recipes/{id}/plan", "{" + string.Join(',', Enumerable.Repeat("\"first\":1", 1000)) + "}");
+
+        answer.Status.ShouldBe(HttpStatusCode.BadRequest);
+        var errors = JsonElement.Parse(answer.Body).GetProperty("errors");
+        errors.GetProperty("first").EnumerateArray().Select(c => c.GetString()).ShouldBe(Enumerable.Repeat("Json", 100));
+        errors.TryGetProperty("steps", out _).ShouldBeFalse();                      // the rest was not read, so nothing is said about it
+    }
+
+    private sealed class CountingPolicy : JsonNamingPolicy
+    {
+        public int Converted { get; private set; }
+
+        public override string ConvertName(string name)
+        {
+            Converted++;
+            return CamelCase.ConvertName(name);
+        }
+    }
+
+    [Fact]
     public async Task Contract_types_and_constants_of_both_assemblies_are_in_the_document()
     {
         // TN-35 (Tatalu FB-F02.6-2, FB-F13.5-1): an enum no operation uses and a backend constant reached the client only as a copy
