@@ -6,6 +6,22 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+#### Security
+
+- RabbitMQ (Tarol.Messaging.RabbitMq): a retry of another system's message is accepted by the broker. The copy kept the
+  publisher's `user_id`, which RabbitMQ refuses from the consumer's user, so with one broker user per system the message came
+  back at once, without a delay, without reaching `MaxAttempts` and in front of every other message of the queue. The copy
+  now carries the consumer's `user_id` and names the authenticated publisher in `x-tarol-publisher`, which counts only on the
+  application's own copies. **Upgrade: stop the old instances of a consuming application before the new ones start**; an old
+  instance buries a new retry copy as `Messaging.SourceMismatch`
+  ([docs/migration/messaging.md](docs/migration/messaging.md#35-fix-a-retry-of-another-systems-message-is-accepted-by-rabbitmq-messaging-1-2026-12-24)).
+
+#### Changed
+
+- RabbitMQ: a retry copy the broker refuses is held for its backoff (1 s to 1 min) before it is requeued, each redelivery counts
+  as an attempt, and the refusal is logged as an error (event 11303). A retry copy no longer keeps a producer's `CC`/`BCC`
+  headers.
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
