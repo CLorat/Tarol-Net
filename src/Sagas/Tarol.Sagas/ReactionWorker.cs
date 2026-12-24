@@ -13,7 +13,10 @@ namespace Tarol.Sagas;
 /// <param name="Row">The row as claimed.</param>
 /// <param name="Verdict">Done, retried or buried.</param>
 /// <param name="Reason">Why it was not done (the error code, or the exception).</param>
-/// <param name="Kept">Whether the outbox accepted the verdict; <see langword="false"/>: the lease was lost to another worker.</param>
+/// <param name="Kept">
+/// Whether the outbox accepted the verdict; <see langword="false"/>: the lease was lost to another worker (also when the
+/// heartbeat found it lost and stopped the run: <see cref="Verdict.Retry"/> then, with nothing recorded).
+/// </param>
 public sealed record ReactionAttempt(OutboxRow Row, Verdict Verdict, Option<string> Reason, bool Kept);
 
 /// <summary>
@@ -23,10 +26,14 @@ public sealed record ReactionAttempt(OutboxRow Row, Verdict Verdict, Option<stri
 /// <c>Tarol.Messaging</c>), then complete, retry with backoff, or bury the row.
 /// </summary>
 /// <remarks>
-/// Every row runs in its own <see cref="ActivityKind.Consumer"/> activity of <see cref="ActivitySourceName"/>, named by its
+/// <para>While a row runs, the worker extends its lease every <see cref="ReactionOptions.Lease"/>/3
+/// (<see cref="IOutbox.Extend"/>), so a reaction or effect that takes longer than the lease is not claimed again and run
+/// alongside itself. When the lease is lost all the same (the store was unreachable for longer than the lease), the token
+/// the handler runs with is cancelled and no verdict is recorded: the row belongs to the worker that claimed it again.</para>
+/// <para>Every row runs in its own <see cref="ActivityKind.Consumer"/> activity of <see cref="ActivitySourceName"/>, named by its
 /// handler (<c>reaction &lt;name&gt;</c>, <c>publish &lt;contract&gt;</c>, <c>effect &lt;name&gt;</c>), linked to
 /// the trace that committed the event (a saga's next step can be days later; it is never a child). The reaction's own
-/// commit records that activity, so the next hop links to it.
+/// commit records that activity, so the next hop links to it.</para>
 /// </remarks>
 public sealed partial class ReactionWorker
 {
@@ -95,8 +102,10 @@ public sealed partial class ReactionWorker
     public async Task<IReadOnlyList<ReactionAttempt>> RunOnce(CancellationToken cancellationToken = default)
     {
         // the whole batch shares one lease: a row is started only while at least half of it is left, so a slow batch does not
-        // run its tail after the lease expired, alongside another worker that claimed those rows again
-        var startBefore = _infrastructure.GetUtcNow() + _options.Lease / 2;
+        // run its tail after the lease expired, alongside another worker that claimed those rows again. Only the row that
+        // runs has its lease extended (Beat); the rows behind a slow one go back, or to the worker that claimed them since.
+        var claimedAt = _infrastructure.GetUtcNow();
+        var startBefore = claimedAt + _options.Lease / 2;
         var rows = await _outbox.Claim(_options.Batch, _options.Lease, cancellationToken).ConfigureAwait(false);
         var attempts = new List<ReactionAttempt>(rows.Count);
         for (var i = 0; i < rows.Count; i++)
@@ -107,7 +116,7 @@ public sealed partial class ReactionWorker
                 await ReleaseRest(rows, i).ConfigureAwait(false);
                 break;
             }
-            attempts.Add(await Handle(rows[i], cancellationToken).ConfigureAwait(false));
+            attempts.Add(await Handle(rows[i], claimedAt + _options.Lease, cancellationToken).ConfigureAwait(false));
         }
         return attempts;
     }
@@ -173,7 +182,12 @@ public sealed partial class ReactionWorker
         }
     }
 
-    internal async Task<ReactionAttempt> Handle(OutboxRow row, CancellationToken cancellationToken)
+    /// <summary>Handles a row claimed just now with <see cref="ReactionOptions.Lease"/> (the test kit's drain).</summary>
+    internal Task<ReactionAttempt> Handle(OutboxRow row, CancellationToken cancellationToken)
+        => Handle(row, _infrastructure.GetUtcNow() + _options.Lease, cancellationToken);
+
+    /// <summary>Runs a claimed row and records its verdict; <paramref name="held"/> is until when its lease holds at the latest.</summary>
+    internal async Task<ReactionAttempt> Handle(OutboxRow row, DateTimeOffset held, CancellationToken cancellationToken)
     {
         ActivityLink[]? links = row.Traceparent.TryGetValue(out string? traceparent) && ActivityContext.TryParse(traceparent, null, out var origin)
             ? [new ActivityLink(origin)]
@@ -191,9 +205,12 @@ public sealed partial class ReactionWorker
         Verdict verdict;
         string? reason = null;
         var versionConflict = false;
+        var stopped = false;
+        using var lease = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var beat = Beat(row, held, lease);
         try
         {
-            var result = await _rows.RunPositioned(_pipeline, row.Reaction, row.Event, cancellationToken).ConfigureAwait(false);
+            var result = await _rows.RunPositioned(_pipeline, row.Reaction, row.Event, lease.Token).ConfigureAwait(false);
             verdict = DeliveryPolicy.Classify(result);
             if (result.TryGetValue(out Violation? violation))
             {
@@ -201,14 +218,29 @@ public sealed partial class ReactionWorker
                 versionConflict = violation is Error { Type: ErrorType.Conflict, Code: StoreErrors.VersionConflictCode };
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (lease.IsCancellationRequested)
         {
-            throw;                                                                  // the lease brings the row back
+            stopped = true;                                                         // shutdown, or the heartbeat lost the lease
+            verdict = Verdict.Retry;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             verdict = Verdict.Retry;
             reason = e.GetType().Name + ": " + e.Message;
+        }
+        finally
+        {
+            await lease.CancelAsync().ConfigureAwait(false);                        // the run is over: stop the heartbeat
+            await beat.ConfigureAwait(false);
+        }
+        if (stopped)
+        {
+            cancellationToken.ThrowIfCancellationRequested();                       // shutdown: the lease brings the row back
+            // the lease is gone, or about to go with the store unreachable: the row is another worker's now, so no verdict
+            activity?.SetTag("tarol.verdict", "LeaseLost");
+            activity?.SetStatus(ActivityStatusCode.Error, LeaseLostReason);
+            LeaseLost(_log, row.Reaction, row.Id, row.Attempts);
+            return new ReactionAttempt(row, Verdict.Retry, LeaseLostReason, false);
         }
         if (verdict == Verdict.Retry && row.Attempts >= _options.Policy.MaxAttempts)
             verdict = Verdict.Bury;
@@ -241,6 +273,56 @@ public sealed partial class ReactionWorker
         return new ReactionAttempt(row, verdict, reason is null ? Option.None : reason, kept);
     }
 
+    /// <summary>The <see cref="ReactionAttempt.Reason"/> of a run the heartbeat stopped.</summary>
+    internal const string LeaseLostReason = "Outbox.LeaseLost: the lease was lost while the row ran; the run was cancelled";
+
+    /// <summary>
+    /// Extends the row's lease every lease/3 while it runs; on a lost lease it cancels the run. A failed extension (the store
+    /// is briefly unreachable) is logged and tried again at the next beat; when the lease would run out by then (less than
+    /// half an interval after it), the run is cancelled, so another worker that claims the expired row does not run it
+    /// alongside this one (as the job worker).
+    /// </summary>
+    private async Task Beat(OutboxRow row, DateTimeOffset held, CancellationTokenSource lease)
+    {
+        var interval = _options.Lease / 3;
+        try
+        {
+            while (true)
+            {
+                // most rows are done long before the first beat: end without an exception per row
+                await Task.Delay(interval, _infrastructure, lease.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                if (lease.IsCancellationRequested)
+                    return;
+                try
+                {
+                    var extended = _infrastructure.GetUtcNow() + _options.Lease;        // read before the call: never later than the store's
+                    if (!await _outbox.Extend(row, _options.Lease, lease.Token).ConfigureAwait(false))
+                    {
+                        await lease.CancelAsync().ConfigureAwait(false);
+                        return;
+                    }
+                    held = extended;
+                }
+                catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
+                {
+                    // the next beat needs time for its round trip before the lease ends: half an interval of margin
+                    if (_infrastructure.GetUtcNow() + interval + interval / 2 < held)
+                    {
+                        HeartbeatFailed(_log, row.Reaction, row.Id, held, e);         // the lease still holds: try again
+                        continue;
+                    }
+                    HeartbeatGaveUp(_log, row.Reaction, row.Id, held, e);
+                    await lease.CancelAsync().ConfigureAwait(false);
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // the run ended, or the worker stops, during a beat
+        }
+    }
+
     private static string Describe(Violation violation) => violation switch
     {
         Error e => $"{e.Type} {e.Code}" + (e.Detail is null ? "" : ": " + e.Detail),
@@ -254,11 +336,17 @@ public sealed partial class ReactionWorker
     [LoggerMessage(EventId = 9002, Level = LogLevel.Error, Message = "Reaction {Reaction} (row {RowId}) was given up after attempt {Attempt} and is a dead letter: {Reason}")]
     private static partial void Buried(ILogger logger, string reaction, long rowId, int attempt, string? reason);
 
-    [LoggerMessage(EventId = 9003, Level = LogLevel.Warning, Message = "Reaction {Reaction} (row {RowId}, attempt {Attempt}) outlived its lease; another worker owns the row")]
+    [LoggerMessage(EventId = 9003, Level = LogLevel.Warning, Message = "Reaction {Reaction} (row {RowId}, attempt {Attempt}) lost its lease; another worker owns the row")]
     private static partial void LeaseLost(ILogger logger, string reaction, long rowId, int attempt);
 
     [LoggerMessage(EventId = 9012, Level = LogLevel.Warning, Message = "The batch outlived half its lease; {Count} of {Batch} rows were handed back unrun (lower ReactionOptions.Batch or raise Lease)")]
     private static partial void BatchOutlived(ILogger logger, int count, int batch);
+
+    [LoggerMessage(EventId = 9013, Level = LogLevel.Warning, Message = "The heartbeat of reaction {Reaction} (row {RowId}) failed; its lease holds until {Held} and the next beat tries again")]
+    private static partial void HeartbeatFailed(ILogger logger, string reaction, long rowId, DateTimeOffset held, Exception exception);
+
+    [LoggerMessage(EventId = 9014, Level = LogLevel.Error, Message = "The heartbeat of reaction {Reaction} (row {RowId}) failed and its lease runs out at {Held}; the run is cancelled")]
+    private static partial void HeartbeatGaveUp(ILogger logger, string reaction, long rowId, DateTimeOffset held, Exception exception);
 
     [LoggerMessage(EventId = 9004, Level = LogLevel.Error, Message = "The reaction worker loop failed; it waits and claims again")]
     private static partial void LoopFailed(ILogger logger, Exception exception);

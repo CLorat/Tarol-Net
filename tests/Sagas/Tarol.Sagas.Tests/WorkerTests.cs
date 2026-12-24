@@ -298,6 +298,198 @@ public sealed class WorkerTests
         store.Recorded.ShouldContain(e => e.Event.Event is Payout.Due);
     }
 
+    /// <summary>One slow reaction to every opened auction: counts its runs, how many ran at once, and the cancelled ones.</summary>
+    private sealed class SlowRows(TimeSpan takes) : IOutboxRowHandler
+    {
+        private static readonly string[] Rows = ["slow"];
+        private int _running;
+        private int _runs;
+        private int _most;
+        private int _cancelled;
+
+        public int Runs => Volatile.Read(ref _runs);
+        public int MostAtOnce => Volatile.Read(ref _most);
+        public int Cancelled => Volatile.Read(ref _cancelled);
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public IReadOnlyList<string> Names => Rows;
+
+        public ReadOnlySpan<string> ReactionsTo(DomainEvent domainEvent) => domainEvent is Auction.Opened ? Rows : ReadOnlySpan<string>.Empty;
+
+        public DateTimeOffset? DueAt(DomainEvent domainEvent, string reaction) => null;
+
+        public bool IsScheduled(string reaction) => false;
+
+        public string ActivityName(string reaction) => "slow";
+
+        public async ValueTask<Result<ChangeOutcome>> Run(ChangePipeline pipeline, string reaction, RecordedEvent recorded, CancellationToken cancellationToken)
+        {
+            _ = Interlocked.Increment(ref _runs);
+            var now = Interlocked.Increment(ref _running);
+            for (int most; now > (most = Volatile.Read(ref _most));)
+                _ = Interlocked.CompareExchange(ref _most, now, most);
+            Started.TrySetResult();
+            try
+            {
+                await Task.Delay(takes, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                _ = Interlocked.Increment(ref _cancelled);
+                throw;
+            }
+            finally
+            {
+                _ = Interlocked.Decrement(ref _running);
+            }
+            return new ChangeOutcome(recorded.StreamId, recorded.Event.Version, 0);
+        }
+    }
+
+    /// <summary>The outbox with a heartbeat that does what the test says; <see langword="null"/> = no heartbeat at all (the interface's default).</summary>
+    private sealed class Heartbeat(IOutbox inner, Func<OutboxRow, TimeSpan, CancellationToken, Task<bool>>? extend) : IOutbox
+    {
+        public int Beats;
+        public int Verdicts;
+
+        public Task<IReadOnlyList<OutboxRow>> Claim(int max, TimeSpan lease, CancellationToken cancellationToken) => inner.Claim(max, lease, cancellationToken);
+
+        public Task<bool> Extend(OutboxRow row, TimeSpan lease, CancellationToken cancellationToken)
+        {
+            _ = Interlocked.Increment(ref Beats);
+            return extend is null ? Task.FromResult(true) : extend(row, lease, cancellationToken);
+        }
+
+        public Task<bool> Complete(OutboxRow row, CancellationToken cancellationToken)
+        {
+            _ = Interlocked.Increment(ref Verdicts);
+            return inner.Complete(row, cancellationToken);
+        }
+
+        public Task<bool> Retry(OutboxRow row, DateTimeOffset retryAt, string reason, CancellationToken cancellationToken)
+        {
+            _ = Interlocked.Increment(ref Verdicts);
+            return inner.Retry(row, retryAt, reason, cancellationToken);
+        }
+
+        public Task<bool> Bury(OutboxRow row, string reason, CancellationToken cancellationToken)
+        {
+            _ = Interlocked.Increment(ref Verdicts);
+            return inner.Bury(row, reason, cancellationToken);
+        }
+
+        public Task<bool> Release(OutboxRow row, CancellationToken cancellationToken) => inner.Release(row, cancellationToken);
+        public Task<IReadOnlyList<DeadLetter>> DeadLetters(int max, CancellationToken cancellationToken) => inner.DeadLetters(max, cancellationToken);
+        public Task<IReadOnlyList<DeadLetter>> DeadLetters(DeadLetterQuery query, CancellationToken cancellationToken) => inner.DeadLetters(query, cancellationToken);
+        public Task<bool> Discard(long id, CancellationToken cancellationToken) => inner.Discard(id, cancellationToken);
+        public Task<Option<DateTimeOffset>> OldestDue(CancellationToken cancellationToken) => inner.OldestDue(cancellationToken);
+        public Task<bool> Redrive(long id, CancellationToken cancellationToken) => inner.Redrive(id, cancellationToken);
+        public Task<long> Pending(CancellationToken cancellationToken) => inner.Pending(cancellationToken);
+        public Task WaitForRows(TimeSpan timeout, CancellationToken cancellationToken) => inner.WaitForRows(timeout, cancellationToken);
+    }
+
+    private static readonly ReactionOptions ShortLease = new() { Lease = TimeSpan.FromMilliseconds(600), PollInterval = TimeSpan.FromMilliseconds(10) };
+
+    /// <summary>A second worker loop polling the same outbox while <paramref name="first"/> runs its row.</summary>
+    private static async Task<IReadOnlyList<ReactionAttempt>> Alongside(ReactionWorker second, Task<IReadOnlyList<ReactionAttempt>> first)
+    {
+        var attempts = new List<ReactionAttempt>();
+        while (!first.IsCompleted)
+        {
+            attempts.AddRange(await second.RunOnce(Ct));
+            await Task.Delay(10, Ct);
+        }
+        return attempts;
+    }
+
+    [Fact]
+    public async Task A_reaction_longer_than_the_lease_keeps_its_row_and_runs_once()
+    {
+        // PROC-1: without the heartbeat the second worker claims the row after 600 ms and runs it alongside the first
+        var rows = new SlowRows(TimeSpan.FromMilliseconds(1500));                       // two and a half leases long
+        var (store, pipeline, alice) = Setup(TimeProvider.System, rows);
+        (await store.Append(Auction.Create("alice", 100, TimeProvider.System.GetUtcNow()), 0, alice, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+        var first = new ReactionWorker(store.Outbox, rows, pipeline, TimeProvider.System, ShortLease).RunOnce(Ct);
+        await rows.Started.Task.WaitAsync(Ct);
+
+        var others = await Alongside(new ReactionWorker(store.Outbox, rows, pipeline, TimeProvider.System, ShortLease), first);
+
+        (await first).ShouldHaveSingleItem().ShouldSatisfyAllConditions(a => a.Verdict.ShouldBe(Verdict.Done), a => a.Kept.ShouldBeTrue());
+        others.ShouldBeEmpty();
+        (rows.Runs, rows.MostAtOnce, rows.Cancelled).ShouldBe((1, 1, 0));
+        (await store.Outbox.Pending(Ct)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Without_a_heartbeat_a_reaction_longer_than_the_lease_runs_twice_at_once()
+    {
+        // the check of the test above, failing on purpose: an outbox that cannot extend (IOutbox.Extend's default)
+        var rows = new SlowRows(TimeSpan.FromMilliseconds(1500));
+        var (store, pipeline, alice) = Setup(TimeProvider.System, rows);
+        (await store.Append(Auction.Create("alice", 100, TimeProvider.System.GetUtcNow()), 0, alice, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+        var outbox = new Heartbeat(store.Outbox, extend: null);
+        var first = new ReactionWorker(outbox, rows, pipeline, TimeProvider.System, ShortLease).RunOnce(Ct);
+        await rows.Started.Task.WaitAsync(Ct);
+
+        var others = await Alongside(new ReactionWorker(outbox, rows, pipeline, TimeProvider.System, ShortLease), first);
+
+        others.ShouldNotBeEmpty();
+        rows.MostAtOnce.ShouldBeGreaterThan(1);
+        (await first).ShouldHaveSingleItem().Kept.ShouldBeFalse();                       // and only learns it afterwards
+    }
+
+    [Fact]
+    public async Task A_lost_lease_cancels_the_run_and_records_no_verdict()
+    {
+        var rows = new SlowRows(TimeSpan.FromSeconds(30));
+        var (store, pipeline, alice) = Setup(TimeProvider.System, rows);
+        (await store.Append(Auction.Create("alice", 100, TimeProvider.System.GetUtcNow()), 0, alice, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+        var outbox = new Heartbeat(store.Outbox, (_, _, _) => Task.FromResult(false));  // another worker has the row
+
+        var attempt = (await new ReactionWorker(outbox, rows, pipeline, TimeProvider.System, ShortLease).RunOnce(Ct)).ShouldHaveSingleItem();
+
+        (attempt.Verdict, attempt.Kept).ShouldBe((Verdict.Retry, false));
+        attempt.Reason.GetValueOrThrow().ShouldStartWith("Outbox.LeaseLost");
+        (rows.Runs, rows.Cancelled).ShouldBe((1, 1));
+        (outbox.Beats, outbox.Verdicts).ShouldBe((1, 0));                               // the row is the other worker's: hands off
+    }
+
+    [Fact]
+    public async Task A_heartbeat_that_keeps_failing_cancels_the_run_before_the_lease_runs_out()
+    {
+        var rows = new SlowRows(TimeSpan.FromSeconds(30));
+        var (store, pipeline, alice) = Setup(TimeProvider.System, rows);
+        (await store.Append(Auction.Create("alice", 100, TimeProvider.System.GetUtcNow()), 0, alice, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+        var outbox = new Heartbeat(store.Outbox, (_, _, _) => throw new InvalidOperationException("database down"));
+        var started = Stopwatch.StartNew();
+
+        var attempt = (await new ReactionWorker(outbox, rows, pipeline, TimeProvider.System, ShortLease).RunOnce(Ct)).ShouldHaveSingleItem();
+
+        attempt.Kept.ShouldBeFalse();
+        rows.Cancelled.ShouldBe(1);
+        outbox.Beats.ShouldBeInRange(1, 2);                                             // tries again while the lease still holds
+        started.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));                     // not the reaction's 30 s
+        outbox.Verdicts.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Shutdown_during_a_slow_reaction_stops_it_and_leaves_the_row_to_its_lease()
+    {
+        var rows = new SlowRows(TimeSpan.FromSeconds(30));
+        var (store, pipeline, alice) = Setup(TimeProvider.System, rows);
+        (await store.Append(Auction.Create("alice", 100, TimeProvider.System.GetUtcNow()), 0, alice, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+        var outbox = new Heartbeat(store.Outbox, store.Outbox.Extend);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var run = new ReactionWorker(outbox, rows, pipeline, TimeProvider.System, ShortLease).RunOnce(stop.Token);
+        await rows.Started.Task.WaitAsync(Ct);
+
+        await stop.CancelAsync();
+
+        _ = await Should.ThrowAsync<OperationCanceledException>(() => run);
+        (rows.Cancelled, outbox.Verdicts).ShouldBe((1, 0));
+        (await store.Outbox.Pending(Ct)).ShouldBe(1);
+    }
+
     private sealed class RecordsVerdictTokens(IOutbox inner) : IOutbox
     {
         public List<bool> Cancellable { get; } = [];
