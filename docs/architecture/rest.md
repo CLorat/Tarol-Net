@@ -177,7 +177,9 @@ view through the app's JSON context **[verified]**. The stored state itself (G1)
 intent of any query, `IView<,>` as the shape a projection-backed query can return later. Step 12 ([queries.md](queries.md))
 adds list queries on `IQuery<TRow>` records over projections (QR-4) and `Tarol-Position` on change responses (QR-5),
 implemented in 12C ([migration/queries.md](../migration/queries.md) §17): a list is authorized by `CheckList<T>` (the role map's
-`Read<T>` without a resource, so row rules never run) and is always tenant-scoped.
+`Read<T>` without a resource, so row rules never run) and is always tenant-scoped. A row query by id (`IRowQuery<TRow>`) needs the
+same grant and is then judged like a view: its aggregate is loaded for `Check<T>`
+([migration/rest.md](../migration/rest.md) §23).
 
 ## 8. Webhooks (R-10) **[verified]**
 

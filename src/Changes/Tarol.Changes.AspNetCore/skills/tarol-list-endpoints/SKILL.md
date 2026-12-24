@@ -10,7 +10,7 @@ description: >-
 # List and row endpoints (Tarol.Changes.AspNetCore)
 
 A query record names a projection row (`IQuery<TRow>`: a page, `IRowQuery<TRow>`: one row) and carries `[Endpoint("GET …")]`; the
-generator writes the endpoint, its access check (the role map's `Read<T>`), and its OpenAPI operation. Rows come from the
+generator writes the endpoint, its access check (the role map's `Read<T>`, for one row the row rules too), and its OpenAPI operation. Rows come from the
 projection of skill `tarol-queries`.
 
 ## Rules and example
@@ -51,7 +51,11 @@ public sealed record MyAuctions([FromClaim("sub")] string Seller) : IQuery<Aucti
   the process with `ProjectionHosts.WaitUntilCurrent(timeout, ct)` (`Building` names the rest) instead of retrying on 503;
   `p.ReadyWhenCurrent()` keeps readiness down until then. A host that keeps failing names why in `host.LastFailure`
   (`ProjectionHosts.Failing`, also in the readiness text).
-* Grant the list with the role map: `roles.Role("bidder").May<Read<Auction>>()`. Row rules do not run on lists.
+* Grant the list or row query with the role map: `roles.Role("bidder").May<Read<Auction>>()`. Row rules do not run on lists.
+* **One row by id is judged like a view**: the endpoint loads the row's aggregate and runs its `ChangeHandler<Read<T>, T>` rules
+  and a `ViewHandler<TRowQuery, T>` (403 with the rule's code, never a 304). A rule can only refuse the row; the grant comes from
+  the role map. A row of a `PerEntity` or `Sql` projection has no aggregate: give it an `IListScope<TRowQuery>` with
+  `RequiresScope = true`; a row outside the scope is 404. A scope works on every row query.
 * Rows that depend on domain data ("a parent sees only their children's entries"): implement `IListScope<TQuery>` and
   mark the entry `RequiresScope = true` (startup fails without the registration). When an `IRelation` already answers "the
   ids this caller is related to" (the one `MayRelated` grants by), `services.AddRelationScope<TQuery, TRelation>("id")` is the
@@ -94,6 +98,8 @@ public sealed class ChildScope(IChildren children) : IListScope<Logs>
 |---|---|
 | a scope that returns `ListScope.All` when the caller's set is empty | the caller sees every row: return the empty set (or `ListScope.None`) |
 | `RequiresScope = true` without the registration, or on a change | `InvalidOperationException` at `MapChanges`; TWEB002 |
+| a `ViewHandler<TQuery, T>` for a list, or for a row query of a `PerEntity`/`Sql` projection | `MapChanges` throws "has the row rule …, which can never run": use an `IListScope<TQuery>` |
+| a `Read<T>` row rule, and a row query of a `PerEntity`/`Sql` projection without a scope | `MapChanges` throws: register an `IListScope<TQuery>` (`ListScope.All` when the rule does not concern those rows) |
 | a non-nullable filter, a member naming no column, a sort naming a non-`[Sort]` member | TQRY005 |
 | `string? Tags` on an array column; `int[]? Tags` on a `string[]` column; `?tags=a,b` | TQRY005 "is an array: filter it with an array member"; TQRY005 "holds string, not int"; one value `a,b` |
 | `[FromClaim]` on a member the route also names | TQRY006 (warning: the claim wins) |

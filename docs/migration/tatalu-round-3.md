@@ -433,6 +433,7 @@ was red before (a new API's test did not compile before), and the Tatalu file wh
   `CheckList` (defaults call the old ones), `ChangeRequirement.View`, `RoleGrants.MayRead<TAggregate, TView>()`,
   `ChangeRoles.Grants(user, read, scope)`, `ViewHandler<TView, TAggregate>`, `[Endpoint(…, Restricted = true)]`. A restricted view,
   list or row query is granted only by `MayRead`; `Read<T>` row rules still run (a restricted view narrows, never widens).
+  Correction: until [rest.md](rest.md) §23 no row rule ran on a row query, and none runs on a list.
 * **VA-C, behaviour change:** `IChangeAuthorization.MayBeGranted(intent, scope)` (default `null`: cannot tell);
   `ChangeAuthorization` answers from the role map and the registered `ChangeHandler`/`ViewHandler` rules (new constructor with
   `ChangeRoles`, the handlers and `AccessObservers`). The generated `MapChanges` calls `ChangeEndpoints.Granted` per authorized

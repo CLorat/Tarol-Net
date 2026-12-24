@@ -120,7 +120,8 @@ public enum AuctionSort { EndsAt, [Descending] HighestBid }
   1e6 rows, 5.9 ms at 1e5.
 * **Who sees which rows** (QR-6): a list needs the `Read<T>` grant (R-5) and is always tenant-scoped. Row visibility is a
   filter bound to the caller: a member marked `[FromClaim("sub")]` is set from the principal, never from the request.
-  Row rules (`ChangeHandler<,>`) authorize one loaded aggregate; they do not run on lists, and the docs say so.
+  Row rules (`ChangeHandler<,>`) authorize one loaded aggregate; they do not run on lists, and the docs say so. One row by id
+  (`IRowQuery<TRow>`) loads its aggregate and they run; a row per entity or of an SQL projection takes a scope instead.
   A set of visible rows that is domain data, not a claim (TN-6), comes from a server-side `IListScope<TQuery>`: its
   `ListScope` adds set filters (`column = ANY(…)`, `array && …`, or the row id) after the request's filters; an empty
   set lists nothing. `[Endpoint(…, RequiresScope = true)]` makes the registration mandatory (startup fails without it).

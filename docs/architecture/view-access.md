@@ -86,7 +86,9 @@ public sealed class ConfidentialRule : ViewHandler<HealthView, ChildHealth> { โ€
   the view is not restricted and `Read<T>` is granted, or when `MayRead<T, TView>` is granted. A `Read<T>` row rule still runs for every view
   (a restricted view narrows, it never widens).
 * `IChangeAuthorization.Check`/`CheckList` gain an overload with the view type; generated endpoints pass `typeof(TView)`/`typeof(TQuery)`.
-* `ViewHandler<TView, TAggregate>` mirrors `ChangeHandler` and matches on `requirement.View == typeof(TView)`.
+* `ViewHandler<TView, TAggregate>` mirrors `ChangeHandler` and matches on `requirement.View == typeof(TView)`. It judges a loaded
+  aggregate: a view, or a row query by id. For a list, or a row without an aggregate, `MapChanges` refuses it
+  ([migration/rest.md](../migration/rest.md) ยง23).
 
 **VA-3: a missing grant is reported.** At startup `Tarol.Security` walks the generated endpoint metadata (`TarolEndpointMetadata.Kind`,
 `Input`) and logs warning 1003 "list MyNotifications needs Read&lt;Notification&gt; (or MayRead&lt;Notification, MyNotifications&gt;); no role

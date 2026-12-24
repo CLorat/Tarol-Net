@@ -30,8 +30,10 @@ description: >-
    none and are not checked. A privileged system action opts in: `new ChangeOptions(Principal: SystemPrincipal.For(actor, "refunds"))`.
 4. A GET is the intent `Read<TAggregate>`: grant it like a change; it grants every view, list and row query of the aggregate
    except a restricted one. `[Endpoint("GET …", Restricted = true)]` needs `roles.Role("tpp").MayRead<Caregiver, TaxView>()`,
-   which grants that one view (or list) and nothing else. A row rule for one view: `ViewHandler<TView, TAggregate>`
-   (`HandleView`); `ChangeHandler<Read<T>, T>` rules still run for every view, so a restricted view narrows, never widens.
+   which grants that one view (or list) and nothing else. A row rule for one view or row query: `ViewHandler<TView, TAggregate>`
+   (`HandleView`); `ChangeHandler<Read<T>, T>` rules still run for every view and row query, so a restricted view narrows, never
+   widens. Lists and row queries need the role map's grant: a rule can refuse a row (403), not grant it. Rules never run on a
+   list, nor on a row of a `PerEntity` or SQL projection (no aggregate to judge): restrict those with an `IListScope<TQuery>`.
 5. **Who** is a permission (here); **what state allows** is a guard in the aggregate (409). Never read roles in an aggregate.
 6. Another tenant's aggregate is never loaded (404), so rules never see it.
 7. Register rules as **singleton** `IAuthorizationHandler`s; `requirement.Context` has `Now`, `Operation` and `Read<T>()`.
@@ -82,6 +84,7 @@ public sealed class CloseAuctionRule : ChangeHandler<CloseAuction, Auction>
 | a change no role grants (and no rule succeeds) | 403 `Auth.Forbidden`: fail closed |
 | expecting 400 or 404 for a caller without the role | 403 `Auth.Forbidden` before the route and body are read, when no grant of the caller's roles names the change and no `ChangeHandler` covers it |
 | an `[Endpoint]` that no role and no `ChangeHandler`/`ViewHandler` covers | `MapChanges` throws `InvalidOperationException` "The change X needs X; no role and no row rule grants it" in Development, warning 1003 elsewhere (VA-3) |
+| a `ViewHandler` for a list, or a read rule on a row query without an aggregate and without a scope | `MapChanges` throws `InvalidOperationException` "… which can never run", in every environment |
 | a rule that only calls `Succeed` for the seller, expecting it to restrict | the seller role still grants others; use `Deny` to restrict |
 | `May<C>()` and `May<C, A>(…)` on the same role | the plain grant wins, the condition never restricts; grant one of them |
 | a conditioned `Read<T>` grant for a list | 403 `Auth.Forbidden`: conditions see one aggregate; scope lists with an `IListScope` |

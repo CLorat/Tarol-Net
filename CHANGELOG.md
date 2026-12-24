@@ -6,6 +6,27 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Security
+
+- One row by id (`IRowQuery<TRow>`) is judged by the row rules of its aggregate (Tarol.Changes.AspNetCore, Tarol.Security). Before,
+  the endpoint asked the role map only: a caller with `Read<T>` read every row of the tenant by its id, although a
+  `ChangeHandler<Read<T>, T>` or a `ViewHandler` for the query denied it. Now the aggregate is loaded and a denial is 403 with the
+  rule's code, also instead of a 304; a row whose aggregate no longer exists is 404. Rebuild every assembly with row endpoints
+  ([docs/migration/rest.md](docs/migration/rest.md#23-one-row-by-id-is-judged-by-the-row-rules-2026-12-24)).
+
+### Added
+
+- `RequiresScope` and `IListScope<TQuery>` on row queries: a row outside the caller's scope is 404. It is the way to restrict a row
+  that has no aggregate (`PerEntity` and SQL projections).
+- `IChangeAuthorization.ReadRules(intent, view)`: the registered row rules of a read (default member: none).
+
+### Changed
+
+- `MapChanges` throws, in every environment, when a registered row rule can never run: a `ViewHandler` for a list or for a row query
+  of a `PerEntity` or SQL projection, and a `Read<T>` rule with such a row query that has no `IListScope`. These rules were silent.
+- `ChangeEndpoints.Row<TRow>` (hidden, for generated code) is replaced by `Row<TQuery, TAggregate, TRow>`, which cannot be called without
+  the check.
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
