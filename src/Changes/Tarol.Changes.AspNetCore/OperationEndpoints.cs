@@ -108,7 +108,34 @@ public sealed partial class ChangeEndpoints
     /// <summary>The default <see cref="FileAnswer.ContentType"/> of an operation that declares none.</summary>
     private const string AnyFile = "application/octet-stream";
 
-    /// <summary>Starts an operation (N-47): the edge, the input's rules, the role map's <c>May&lt;TInput&gt;</c>. Called by generated code.</summary>
+    /// <summary>
+    /// Refuses a change or operation before its input is read when nothing could grant it to the caller (WS-26): no grant of the
+    /// caller's roles names it and no row rule covers it (<see cref="IChangeAuthorization.MayBeGrantedTo"/>), so a caller without
+    /// the grant learns nothing from the binder or the input's rules. Called by generated code, first.
+    /// </summary>
+    /// <param name="http">The request.</param>
+    /// <param name="intent">The entry's input type.</param>
+    /// <returns><see langword="false"/> when the answer is written (401, 403, or the edge's refusal).</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ValueTask<bool> Enter(HttpContext http, Type intent)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(intent);
+        return _authorization.MayBeGrantedTo(intent, http.User ?? NoOne) is false ? Refuse(http, intent) : new(true);
+    }
+
+    private async ValueTask<bool> Refuse(HttpContext http, Type intent)
+    {
+        var (operation, options, refused) = Edge(http);
+        if (refused is null
+            && !(await _authorization.CheckEntry(intent, new ChangeContext(operation, _time.GetUtcNow()), options.Principal ?? NoOne, http.RequestAborted)
+                .ConfigureAwait(false)).TryGetValue(out refused))
+            return true;
+        await Problem(http, refused).ConfigureAwait(false);
+        return false;
+    }
+
+    /// <summary>Starts an operation (N-47): the edge, the role map's <c>May&lt;TInput&gt;</c>, then the input's rules. Called by generated code.</summary>
     /// <typeparam name="TInput">The input.</typeparam>
     /// <param name="http">The request.</param>
     /// <param name="input">The bound input.</param>
@@ -119,17 +146,18 @@ public sealed partial class ChangeEndpoints
     {
         ArgumentNullException.ThrowIfNull(http);
         var (operation, options, refused) = Edge(http);
+        var context = new ChangeContext(operation, _time.GetUtcNow()) { Confirmations = options.Confirmed };
+        var principal = options.Principal ?? NoOne;
+        // the grant before the input's rules (WS-26): a caller without it gets 403, never the field errors
+        if (refused is null
+            && (await _authorization.CheckOperation(input, context, principal, http.RequestAborted).ConfigureAwait(false)).TryGetValue(out Violation? denied))
+            refused = denied;
         if (refused is null && input is IValidatable validatable)
         {
             var errors = default(ValidationErrors);
             validatable.Validate(ref errors);
             refused = errors.ToInvalid();
         }
-        var context = new ChangeContext(operation, _time.GetUtcNow()) { Confirmations = options.Confirmed };
-        var principal = options.Principal ?? NoOne;
-        if (refused is null
-            && (await _authorization.CheckOperation(input, context, principal, http.RequestAborted).ConfigureAwait(false)).TryGetValue(out Violation? denied))
-            refused = denied;
         if (refused is null)
             return new OperationRequest(this, http, principal, context);
         await Problem(http, refused).ConfigureAwait(false);

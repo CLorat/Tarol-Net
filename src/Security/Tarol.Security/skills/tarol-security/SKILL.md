@@ -80,6 +80,7 @@ public sealed class CloseAuctionRule : ChangeHandler<CloseAuction, Auction>
 | Mistake | What happens |
 |---|---|
 | a change no role grants (and no rule succeeds) | 403 `Auth.Forbidden`: fail closed |
+| expecting 400 or 404 for a caller without the role | 403 `Auth.Forbidden` before the route and body are read, when no grant of the caller's roles names the change and no `ChangeHandler` covers it |
 | an `[Endpoint]` that no role and no `ChangeHandler`/`ViewHandler` covers | `MapChanges` throws `InvalidOperationException` "The change X needs X; no role and no row rule grants it" in Development, warning 1003 elsewhere (VA-3) |
 | a rule that only calls `Succeed` for the seller, expecting it to restrict | the seller role still grants others; use `Deny` to restrict |
 | `May<C>()` and `May<C, A>(…)` on the same role | the plain grant wins, the condition never restricts; grant one of them |

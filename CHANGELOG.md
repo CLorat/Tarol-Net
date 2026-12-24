@@ -30,6 +30,14 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   the `tarol` group, Degraded in that case. `/health/tarol` has one more entry; readiness is unchanged. Tests on a bare
   `ServiceCollection` (no `IHostEnvironment`) are not affected.
 
+- A change or operation checks the caller's grant before it reads the request (Tarol.Changes.AspNetCore, Tarol.Security;
+  Workbook WS-26). A signed-in caller whom nothing could grant the entry to (no grant of their roles names the input type, no
+  `ChangeHandler` row rule covers it) gets 403 `Auth.Forbidden` before the route values and the body are bound: no longer 400
+  with the field errors for a broken body, nor 404 or 422. An operation checks `May<TInput>()` before the input's rules in
+  every case. A grant judged on the aggregate (a condition, a relation, a row rule) is decided after the load as before. New:
+  `IChangeAuthorization.MayBeGrantedTo` and `CheckEntry` (default members: cannot tell, nothing refused early), log event 1008
+  ([docs/migration/rest.md](docs/migration/rest.md#22-the-grant-before-the-input-review-findings-proc-9-rest-1-wb-10-2026-12-24)).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

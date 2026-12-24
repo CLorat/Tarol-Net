@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Tarol.Changes;
@@ -40,6 +41,7 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
     private readonly ChangeRoles? _roles;
     private readonly IAuthorizationHandler[] _handlers = [];
     private readonly AccessObservers? _observers;
+    private readonly bool _unknownRules;
 
     /// <summary>Creates the authorization.</summary>
     /// <param name="authorization">ASP.NET Core's authorization service (<c>AddAuthorizationCore</c>).</param>
@@ -70,6 +72,21 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
         _roles = roles;
         _handlers = [.. handlers];
         _observers = observers.Any ? observers : null;
+        _unknownRules = Array.Exists(_handlers, static handler => handler is not (IChangeRule or RoleGrantHandler or PassThroughAuthorizationHandler)
+            && MayHandleChanges(handler.GetType()));
+    }
+
+    // a handler that is no row rule of ours and may see the change requirement: the application's own
+    // AuthorizationHandler<ChangeRequirement> (or of a type the requirement is assignable to), or one that implements
+    // IAuthorizationHandler itself and so sees every requirement. It may grant anything, so MayBeGrantedTo cannot tell.
+    // An AuthorizationHandler<TOther> never sees a change.
+    private static bool MayHandleChanges(Type handler)
+    {
+        for (var type = handler; type is not null; type = type.BaseType)
+            if (type.IsGenericType && type.GetGenericTypeDefinition() is { } definition
+                && (definition == typeof(AuthorizationHandler<>) || definition == typeof(AuthorizationHandler<,>)))
+                return type.GenericTypeArguments[0].IsAssignableFrom(typeof(ChangeRequirement));
+        return true;
     }
 
     /// <inheritdoc />
@@ -90,6 +107,51 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
                 return true;
         return false;
     }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <see langword="true"/> when a grant of one of the caller's roles names the intent (a condition or relation counts: it is
+    /// judged on the loaded aggregate) or a <see cref="ChangeHandler{TChange, TAggregate}"/> covers it (it may succeed for anyone);
+    /// <see langword="false"/> otherwise. <see langword="null"/> when built without the role map, or when the application
+    /// registered a handler of its own that may see a <see cref="ChangeRequirement"/> (an <c>AuthorizationHandler</c> of it, or
+    /// a class that implements <see cref="IAuthorizationHandler"/> itself), which this cannot see inside.
+    /// </remarks>
+    public bool? MayBeGrantedTo(Type intent, ClaimsPrincipal principal)
+    {
+        ArgumentNullException.ThrowIfNull(intent);
+        ArgumentNullException.ThrowIfNull(principal);
+        if (_roles is null || _unknownRules)
+            return null;
+        if (_roles.MayGrant(principal, intent))
+            return true;
+        foreach (var handler in _handlers)
+            if (handler is IChangeRule rule && rule.CoversInput(intent))
+                return true;
+        return false;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<Result> CheckEntry(Type intent, ChangeContext context, ClaimsPrincipal principal, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(intent);
+        ArgumentNullException.ThrowIfNull(principal);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (MayBeGrantedTo(intent, principal) is not false)
+            return Result.Success();
+        // nothing could grant it to this caller: refused before the input is read, so there is no aggregate and no id to name
+        var anonymous = principal.Identity?.IsAuthenticated != true;
+        var code = anonymous ? RequiredCode : ForbiddenCode;
+        var actor = context.Operation.Actor;
+        _denied.Add(1, new KeyValuePair<string, object?>("change", intent.Name), new KeyValuePair<string, object?>("reason", code),
+            new KeyValuePair<string, object?>("actor.kind", actor.Kind.ToString()));
+        EntryRefused(_log, intent.Name, actor.Kind, actor.Id, code);
+        if (_observers is not null)
+            await _observers.Report(Record(context, intent.Name, "", null, null, AccessDecision.Denied, code), cancellationToken).ConfigureAwait(false);
+        return anonymous ? Error.Unauthorized(RequiredCode) : Error.Forbidden(code);
+    }
+
+    [LoggerMessage(EventId = 1008, Level = LogLevel.Warning, Message = "Refused {Entry} for {ActorKind} {ActorId} before its input was read: {Reason}")]
+    private static partial void EntryRefused(ILogger logger, string entry, ActorKind actorKind, string actorId, string reason);
 
     /// <inheritdoc />
     public ValueTask<Result> Check<T>(object change, T aggregate, ChangeContext context, ClaimsPrincipal principal, CancellationToken cancellationToken)

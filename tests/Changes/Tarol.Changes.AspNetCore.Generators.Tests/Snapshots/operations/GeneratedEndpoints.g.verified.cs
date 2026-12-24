@@ -113,6 +113,8 @@ public static class GeneratedEndpoints
     private static async global::System.Threading.Tasks.Task Run_Shop_DraftQuote(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
         var web = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Of(http);
+        if (!await web.Enter(http, typeof(global::Shop.DraftQuote)))
+            return;                                                     // 401 or 403 written: nothing could grant it to the caller
         if (!global::Tarol.StronglyTypedId.Id<global::Shop.Order>.TryParse(http.Request.RouteValues["order"] as string, null, out var route_Order))
         {
             await web.Problem(http, global::Tarol.Results.Invalid.Field("Order", "Format"));
@@ -223,6 +225,8 @@ public static class GeneratedEndpoints
     private static async global::System.Threading.Tasks.Task Run_Shop_OrderSheet(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
         var web = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Of(http);
+        if (!await web.Enter(http, typeof(global::Shop.OrderSheet)))
+            return;                                                     // 401 or 403 written: nothing could grant it to the caller
         if (!global::Tarol.StronglyTypedId.Id<global::Shop.Order>.TryParse(http.Request.RouteValues["order"] as string, null, out var route_Order))
         {
             await web.Problem(http, global::Tarol.Results.Invalid.Field("Order", "Format"));
@@ -259,6 +263,8 @@ public static class GeneratedEndpoints
     private static async global::System.Threading.Tasks.Task Run_Shop_Ping(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
         var web = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Of(http);
+        if (!await web.Enter(http, typeof(global::Shop.Ping)))
+            return;                                                     // 401 or 403 written: nothing could grant it to the caller
         var input = new global::Shop.Ping();
         var run = await web.Operation(http, input);
         if (run is null)
@@ -273,6 +279,8 @@ public static class GeneratedEndpoints
     private static async global::System.Threading.Tasks.Task Run_Shop_Suggest(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
         var web = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Of(http);
+        if (!await web.Enter(http, typeof(global::Shop.Suggest)))
+            return;                                                     // 401 or 403 written: nothing could grant it to the caller
         var names = names_Shop_Suggest ??= web.Names(("Count", null), ("Pieces", null), ("Size", "the_size"), ("Day", null), ("At", null), ("Since", null), ("Than", null), ("Text", null), ("Price", null));
         global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
         int v_Count = default!;

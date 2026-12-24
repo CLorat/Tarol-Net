@@ -27,6 +27,10 @@ public abstract class ChangeHandler<TChange, TAggregate> : AuthorizationHandler<
 
     private protected virtual bool Covers(Type intent, ReadScope? scope) => intent == typeof(TChange);
 
+    // WS-26: whether this rule runs for an input of that type, as HandleRequirementAsync decides it (TChange may be a base
+    // type or an interface of the input). A rule for reads never does.
+    bool IChangeRule.CoversInput(Type input) => typeof(TChange).IsAssignableFrom(input);
+
     /// <summary>Decides for one change on one aggregate.</summary>
     /// <param name="context">The authorization context (<c>context.User</c> is the caller).</param>
     /// <param name="requirement">The requirement to succeed.</param>
@@ -76,4 +80,6 @@ public abstract class ViewHandler<TView, TAggregate> : ChangeHandler<Read<TAggre
 internal interface IChangeRule
 {
     bool Covers(Type intent, ReadScope? scope);
+
+    bool CoversInput(Type input);
 }

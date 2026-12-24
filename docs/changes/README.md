@@ -43,7 +43,8 @@ implementation notes: [docs/migration/changes.md](../migration/changes.md). The 
 ## HTTP in one picture
 
 ```text
-request → authentication (the app's) → endpoint policy → route + body → context (actor, tenant, key, If-Match)
+request → authentication (the app's) → endpoint policy → could anything grant it to the caller? (401/403)
+        → route + body → context (actor, tenant, key, If-Match)
         → ChangePipeline: validate → key seen → [Read] → load (404) → permission (401/403) → If-Match (409) → Execute → append
         → 201 / 204 + ETag, or 400 / 403 / 404 / 409 / 422 problem details
 ```

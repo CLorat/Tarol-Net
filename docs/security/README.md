@@ -52,6 +52,7 @@ arrive as one JSON-object claim, rest.md §11).
 | granted, no deny | success | 2xx |
 | a rule denied | `Error.Forbidden(<code>)` | 403 problem details with `code` |
 | nothing granted | `Error.Forbidden("Auth.Forbidden")` | 403 |
+| nothing could grant it to the caller (no grant of their roles names the input type, no row rule covers it) | `IChangeAuthorization.CheckEntry`: `Error.Forbidden("Auth.Forbidden")` | 403 before the route and the body are read: no 400, 404 or 422 first |
 | anonymous | `Error.Unauthorized("Auth.Required")` | 401 |
 | principal, but no `AddSecurity` | `Error.Forbidden("Auth.NotConfigured")` | 403 |
 | another tenant | `Error.NotFound` (the load) | 404 |
