@@ -6,6 +6,21 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+- `UseNpgsqlOrInMemoryStore(connectionString, environment, …)` (Tarol.Persistence.Npgsql): the store of an application that
+  takes its connection string from configuration. Without a connection string it registers the in-memory store in Development
+  only; elsewhere it refuses to start and names the missing setting, unless `allowInMemory: true`.
+  `TarolBuilder.UsesInMemoryStore` says which store was registered
+  ([docs/migration/persistence.md](docs/migration/persistence.md#33-an-in-memory-store-outside-development-is-reported-or-refused-review-finding-gap-1-2026-12-24)).
+
+### Changed
+
+- An in-memory store outside Development no longer goes unnoticed: `UseInMemoryStore()` logs a warning when the store is created
+  (event id 8020) if the host's environment is not Development, and `AddOperations` adds the health check `tarol-store` to
+  the `tarol` group, Degraded in that case. `/health/tarol` has one more entry; readiness is unchanged. Tests on a bare
+  `ServiceCollection` (no `IHostEnvironment`) are not affected.
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
