@@ -72,6 +72,13 @@ internal sealed class BacklogCheck(OperationsHost host, Func<OperationsSnapshot,
     };
 }
 
+/// <summary>The store's check of the <c>tarol</c> group: Degraded on the in-memory store outside Development (no round trip).</summary>
+internal sealed class StoreCheck(IServiceProvider services) : IHealthCheck
+{
+    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+        => Task.FromResult(TarolStore.InMemoryOutsideDevelopment(services) is { } problem ? HealthCheckResult.Degraded(problem) : HealthCheckResult.Healthy());
+}
+
 /// <summary>Maps the three health groups.</summary>
 public static class TarolHealthEndpoints
 {

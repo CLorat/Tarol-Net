@@ -18,7 +18,8 @@ description: >-
 2. **Probes**: liveness `/health/live`, readiness `/health/ready`. **Never** `/health/tarol` as readiness: a backlog would take
    every API pod out of the load balancer while only the worker can drain it.
 3. **Alerts** read `tarol.reactions.oldest_due` (seconds; also `/health/tarol`), `tarol.jobs.overdue`, `tarol.projections.lag`
-   and the `*.dead` gauges, not the backlog size (`tarol.reactions.backlog` is an estimate).
+   and the `*.dead` gauges, not the backlog size (`tarol.reactions.backlog` is an estimate). `tarol-store` Degraded means the
+   in-memory store outside Development: the connection string is missing, every event is lost at the next restart.
 4. **Database numbers come from the snapshot** (`OperationsHost`, one poll every `PollEvery`, 15 s). A new number is an
    `OperationsSignal` singleton (cheap index lookups; it runs on the poll), never a gauge callback that queries.
 5. **Export** with `AddMeter("Tarol.*", "Npgsql")` and `AddSource("Tarol.*", "Npgsql")`; there is no Tarol OpenTelemetry package.
