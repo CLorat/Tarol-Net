@@ -141,6 +141,9 @@ internal static class Sources
 
         [Endpoint("GET /orders/tagged")]
         public sealed record TaggedOrders(string[]? Tags, OrderState[]? State, System.Collections.Generic.IReadOnlyList<System.DateOnly>? Day) : IQuery<OrderRow>;
+
+        [Endpoint("GET /order-rows/{order}", RequiresScope = true, Restricted = true)]
+        public sealed record OrderRowById(Id<Order> Order) : IRowQuery<OrderRow>;
         """;
     /// <summary>Step FI-B: a creation with a required and an optional file, a change with only a file, two file views.</summary>
     public const string Files = GeneratorTestHost.Usings + """

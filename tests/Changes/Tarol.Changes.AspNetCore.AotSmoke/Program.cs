@@ -60,6 +60,8 @@ tarol.WithOutboxRows(GeneratedPublications.Set)
 builder.Services.AddSingleton<IAuthorizationHandler, CloseAuctionRule>();
 builder.Services.AddSingleton<IAuthorizationHandler, ReadOwnAuction>();
 builder.Services.AddSingleton<IListScope<FamilyAuctions>, FamilyScope>();                 // TN-6: the list requires its scope
+builder.Services.AddSingleton<IListScope<BidRowById>, OwnBids>().AddSingleton<IListScope<SellerTotal>, EverySellerTotal>();   // rows without an aggregate
+builder.Services.AddSingleton<IAuthorizationHandler, NoRowsForSam>();
 builder.Services.AddSingleton<ICapabilityCheck, LinkCheck>();                              // TN-50: the capability link's check
 builder.Services.AddSingleton<Appraiser>();                                                // N-47: an operation's service
 builder.Services.AddProblemDetails();
@@ -136,6 +138,10 @@ var stranger = await Send(HttpMethod.Get, "/family/auctions?count=true", null, "
 Check("list scope natively: a parent sees the followed sellers' rows, a stranger an empty page (TN-6)",
     family.Status == HttpStatusCode.OK && JsonElement.Parse(family.Body).GetProperty("items").EnumerateArray().Any(i => i.GetProperty("id").GetString() == id)
     && stranger.Status == HttpStatusCode.OK && JsonElement.Parse(stranger.Body).GetProperty("total").GetInt64() == 0, family.Body + stranger.Body);
+var row = await Send(HttpMethod.Get, $"/auction-rows/{id}", null, "alice", h => h.Add(Positions.ReadAfterHeader, position));
+var deniedRow = await Send(HttpMethod.Get, $"/auction-rows/{id}", null, "sam", h => h.IfNoneMatch.Add(row.R.Headers.ETag!));
+Check("one row natively: its aggregate's row rule judges it, before the 304", row.Status == HttpStatusCode.OK
+    && deniedRow.Status == HttpStatusCode.Forbidden && deniedRow.Body.Contains("Auction.NoRows"), row.Body + deniedRow.Body);
 var faceted = await Send(HttpMethod.Get, "/auctions?facets=status&limit=1", null, "alice", h => h.Add(Positions.ReadAfterHeader, position));
 var familyFacets = await Send(HttpMethod.Get, "/family/auctions?facets=status", null, "sam", h => h.Add(Positions.ReadAfterHeader, position));
 var unknownFacet = await Send(HttpMethod.Get, "/auctions?facets=seller", null, "alice");
@@ -237,4 +243,15 @@ internal static class Publications
 {
     [Publishes<Bid.Placed>("artflow.bid-placed", 1)]
     public static BidPlacedV1 BidPlacedV1(Bid.Placed e, RecordedEvent r) => new(r.StreamId, e.Amount, e.At);
+}
+
+/// <summary>A row rule of one row query: sam reads no auction row.</summary>
+internal sealed class NoRowsForSam : ViewHandler<AuctionRowById, Auction>
+{
+    protected override Task HandleView(AuthorizationHandlerContext context, ChangeRequirement requirement, Auction aggregate)
+    {
+        if (context.User.FindFirst("sub")?.Value == "sam")
+            Deny(context, "Auction.NoRows");
+        return Task.CompletedTask;
+    }
 }

@@ -33,7 +33,7 @@ internal sealed class TestApp : IAsyncDisposable
     public static async Task<TestApp> Start(bool problemDetailsService = true, Action<ChangeEndpointOptions>? endpoints = null,
         Action<TarolBuilder>? store = null, bool projections = true, bool search = false, Tarol.Search.ISearchIndex? searchIndex = null,
         string? corsOrigin = null, bool scopes = true, Action<DeviceGateOptions>? devices = null, bool findings = false,
-        Action<UserNameOptions>? users = null)
+        Action<UserNameOptions>? users = null, Action<IServiceCollection>? services = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -85,6 +85,7 @@ internal sealed class TestApp : IAsyncDisposable
         builder.Services.AddSingleton<AccessRecorder>().AddSingleton<Tarol.Security.IAccessObserver>(s => s.GetRequiredService<AccessRecorder>());
         if (scopes)
             builder.Services.AddSingleton<FamilyScope>().AddSingleton<IListScope<FamilyAuctions>>(s => s.GetRequiredService<FamilyScope>());
+        builder.Services.AddSingleton<IListScope<BidRowById>, OwnBids>().AddSingleton<IListScope<SellerTotal>, EverySellerTotal>();
         if (problemDetailsService)
             builder.Services.AddProblemDetails();
         builder.Services.Configure<WebhookOptions>(o =>
@@ -101,6 +102,7 @@ internal sealed class TestApp : IAsyncDisposable
 
         if (corsOrigin is not null)                                            // the README's recipe (BC-1)
             builder.Services.AddCors(o => o.AddPolicy("browser", p => p.WithOrigins(corsOrigin).AllowAnyMethod().WithTarolHeaders()));
+        services?.Invoke(builder.Services);
         var app = builder.Build();
         if (corsOrigin is not null)
             app.UseCors("browser");

@@ -14,8 +14,9 @@ namespace Tarol.Changes.AspNetCore;
 /// (<see cref="ListScope.In{T}"/> over a column, an array column or the row id). Register it in the services
 /// (<c>services.AddScoped&lt;IListScope&lt;DailyLogs&gt;, ChildScope&gt;()</c>); with <c>[Endpoint(…, RequiresScope = true)]</c> a
 /// missing registration fails at startup. The scope's filters bind the cursor and the page cache key like the request's.
+/// For a row query (<c>IRowQuery&lt;TRow&gt;</c>) the found row must match the scope; a row outside it is 404, like a missing one.
 /// </summary>
-/// <typeparam name="TQuery">The list query record.</typeparam>
+/// <typeparam name="TQuery">The list or row query record.</typeparam>
 public interface IListScope<TQuery>
     where TQuery : class
 {
@@ -32,10 +33,10 @@ public sealed partial class ChangeEndpoints
     private static readonly object ListCallerKey = new();
 
     /// <summary>
-    /// Whether a list query has a registered <see cref="IListScope{TQuery}"/> (the generated <c>MapChanges</c> asks once, for the
+    /// Whether a list or row query has a registered <see cref="IListScope{TQuery}"/> (the generated <c>MapChanges</c> asks once, for the
     /// endpoint metadata and the OpenAPI document's <c>x-tarol-scoped</c>).
     /// </summary>
-    /// <typeparam name="TQuery">The list query record.</typeparam>
+    /// <typeparam name="TQuery">The list or row query record.</typeparam>
     /// <param name="services">The application's services.</param>
     /// <param name="required">Whether the entry declares <c>RequiresScope = true</c>.</param>
     /// <returns>Whether a scope is registered.</returns>
@@ -49,7 +50,7 @@ public sealed partial class ChangeEndpoints
                          ?? services.GetService<IListScope<TQuery>>() is not null;
         if (required && !registered)
             throw new InvalidOperationException(
-                $"The list {typeof(TQuery).Name} declares RequiresScope = true, but no IListScope<{typeof(TQuery).Name}> is registered; add services.AddScoped<IListScope<{typeof(TQuery).Name}>, …>().");
+                $"The query {typeof(TQuery).Name} declares RequiresScope = true, but no IListScope<{typeof(TQuery).Name}> is registered; add services.AddScoped<IListScope<{typeof(TQuery).Name}>, …>().");
         return registered;
     }
 
@@ -69,17 +70,22 @@ public sealed partial class ChangeEndpoints
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(query);
+        return query.Within(await CallerScope<TQuery>(http, required).ConfigureAwait(false));
+    }
+
+    private async ValueTask<ListScope> CallerScope<TQuery>(HttpContext http, bool required)
+        where TQuery : class
+    {
         var scope = required ? http.RequestServices.GetRequiredService<IListScope<TQuery>>() : http.RequestServices.GetService<IListScope<TQuery>>();
         if (scope is null)
-            return query;
+            return ListScope.All;
         if (http.Items[ListCallerKey] is not (OperationContext context, ClaimsPrincipal principal))
         {
             OperationContext edge;
             (edge, var options, _) = Edge(http);
             (context, principal) = (edge, options.Principal ?? NoOne);
         }
-        var answer = await scope.Scope(new ChangeContext(context, _time.GetUtcNow()), principal, http.RequestAborted).ConfigureAwait(false)
-                     ?? throw new InvalidOperationException($"The IListScope<{typeof(TQuery).Name}> answered null; answer ListScope.All or ListScope.None.");
-        return query.Within(answer);
+        return await scope.Scope(new ChangeContext(context, _time.GetUtcNow()), principal, http.RequestAborted).ConfigureAwait(false)
+               ?? throw new InvalidOperationException($"The IListScope<{typeof(TQuery).Name}> answered null; answer ListScope.All or ListScope.None.");
     }
 }

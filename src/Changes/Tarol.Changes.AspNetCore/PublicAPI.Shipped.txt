@@ -70,7 +70,6 @@ Tarol.Changes.AspNetCore.ChangeEndpoints.ReadBytes(Microsoft.AspNetCore.Http.Htt
 Tarol.Changes.AspNetCore.ChangeEndpoints.ReadJson(Microsoft.AspNetCore.Http.HttpContext! http) -> System.Threading.Tasks.ValueTask<(byte[]? Bytes, int Status)>
 Tarol.Changes.AspNetCore.ChangeEndpoints.Reader.get -> Tarol.Persistence.IAggregateReader!
 Tarol.Changes.AspNetCore.ChangeEndpoints.Receive(Microsoft.AspNetCore.Http.HttpContext! http, System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.FileField!>! fields) -> System.Threading.Tasks.Task<Tarol.Changes.AspNetCore.FileUpload?>!
-Tarol.Changes.AspNetCore.ChangeEndpoints.Row<TRow>(Microsoft.AspNetCore.Http.HttpContext! http, System.Guid tenant, System.Guid id, string! notFound) -> System.Threading.Tasks.Task!
 Tarol.Changes.AspNetCore.ChangeEndpoints.Scope<TQuery>(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Queries.ListQuery! query, bool required = false) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ListQuery!>
 Tarol.Changes.AspNetCore.ChangeEndpoints.TryValue<TMember>(ref System.Text.Json.Utf8JsonReader reader, out TMember? value) -> bool
 Tarol.Changes.AspNetCore.ChangeEndpoints.Write(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Results.Result<Tarol.Changes.ChangeOutcome> result, bool created = false) -> System.Threading.Tasks.Task!

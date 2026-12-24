@@ -37,6 +37,58 @@ public sealed partial class ChangeEndpoints
         return false;
     }
 
+    /// <summary>
+    /// Refuses at startup a list with a row rule of its own: a rule judges one loaded aggregate and never runs on a list, so a
+    /// <c>ViewHandler</c> for it would be silent. (<c>Read&lt;T&gt;</c> rules are not about the list; they judge the aggregate's views.)
+    /// </summary>
+    /// <param name="services">The application's services.</param>
+    /// <param name="intent">The read intent, <c>Read&lt;T&gt;</c>.</param>
+    /// <param name="query">The list query record.</param>
+    /// <exception cref="InvalidOperationException">A row rule for the list is registered.</exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void RequireListRules(IServiceProvider services, Type intent, Type query)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(query);
+        if (services.GetService<IChangeAuthorization>()?.ReadRules(intent, query) is { Count: > 0 } rules)
+            throw new InvalidOperationException(
+                $"The list {query.Name} has the row rule {Names(rules)}, which can never run: a row rule judges one loaded aggregate, a list loads none. Restrict the rows with an IListScope<{query.Name}> and remove the rule.");
+    }
+
+    /// <summary>
+    /// Refuses at startup a row query whose row rules can never run: a row of a <c>PerEntity</c> or SQL projection has no aggregate
+    /// to judge. A rule for the query itself is always refused; the aggregate's <c>Read&lt;T&gt;</c> rules are, unless an
+    /// <see cref="IListScope{TQuery}"/> decides for the row (<see cref="Tarol.Queries.ListScope.All"/> when they do not concern it).
+    /// </summary>
+    /// <typeparam name="TQuery">The row query record.</typeparam>
+    /// <typeparam name="TRow">The projection's row record.</typeparam>
+    /// <param name="services">The application's services.</param>
+    /// <param name="intent">The read intent, <c>Read&lt;T&gt;</c>.</param>
+    /// <exception cref="InvalidOperationException">A registered row rule can never run for the row.</exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void RequireRowRules<TQuery, TRow>(IServiceProvider services, Type intent)
+        where TQuery : class
+        where TRow : class, Tarol.Queries.IProjection<TRow>
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        if (IsAggregateRow<TRow>() || services.GetService<IChangeAuthorization>() is not { } authorization)
+            return;
+        var query = typeof(TQuery).Name;
+        var why = $"which can never run: a row of the projection '{TRow.Name}' is {(TRow.Sql ? "computed in SQL" : "one entity's")}, so there is no aggregate to judge.";
+        if (authorization.ReadRules(intent, typeof(TQuery)) is { Count: > 0 } own)
+            throw new InvalidOperationException($"The row query {query} has the row rule {Names(own)}, {why} Restrict the row with an IListScope<{query}> and remove the rule.");
+        if (authorization.ReadRules(intent, null) is { Count: > 0 } rules && !HasScope<TQuery>(services, required: false))
+            throw new InvalidOperationException(
+                $"The row query {query} needs {Name(intent)}, whose reads have the row rule {Names(rules)}, {why} Register an IListScope<{query}> that says which rows the caller may read (ListScope.All when the rule does not concern them).");
+    }
+
+    // a row per stream of a row projection: its key is the aggregate's id
+    private static bool IsAggregateRow<TRow>()
+        where TRow : class, Tarol.Queries.IProjection<TRow>
+        => !TRow.PerEntity && !TRow.Sql;
+
+    private static string Names(IReadOnlyList<Type> rules) => string.Join(", ", rules.Select(Name));
+
     [LoggerMessage(EventId = 1003, Level = LogLevel.Warning, Message = "{Message}")]
     private static partial void LogUngranted(ILogger logger, string message);
 

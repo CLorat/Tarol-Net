@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +10,7 @@ using Tarol.Persistence;
 using Tarol.Primitives;
 using Tarol.Queries;
 using Tarol.Results;
+using Tarol.Security;
 using Tarol.StronglyTypedId;
 
 namespace Tarol.Changes.AspNetCore;
@@ -351,21 +353,33 @@ public sealed partial class ChangeEndpoints
     }
 
     /// <summary>
-    /// Answers a row request (TN-54): <c>Tarol-Read-After</c> as for a list, 503 while the projection builds, the row of
-    /// (<paramref name="tenant"/>, <paramref name="id"/>) with its <c>ETag</c> (the row's version; 304 for a match) and
-    /// <c>Tarol-Position</c>, or 404 <paramref name="notFound"/>.
+    /// Answers a row request (TN-54): the role map's grant as for a list, <c>Tarol-Read-After</c>, 503 while the projection builds,
+    /// then the row of the caller's tenant with its <c>ETag</c> (the row's version; 304 for a match) and <c>Tarol-Position</c>. The
+    /// found row is judged before anything of it is answered, a 304 included: a row outside the caller's
+    /// <see cref="IListScope{TQuery}"/> is 404 like a missing one, and a row of an aggregate is refused (403) when the aggregate's
+    /// <c>Read&lt;T&gt;</c> rules or a <c>ViewHandler</c> for <typeparamref name="TQuery"/> refuse it, as a view is.
     /// </summary>
+    /// <typeparam name="TQuery">The row query record.</typeparam>
+    /// <typeparam name="TAggregate">The aggregate whose projection is read.</typeparam>
     /// <typeparam name="TRow">The projection's row record (in the application's JSON context).</typeparam>
     /// <param name="http">The request.</param>
-    /// <param name="tenant">The tenant key from <see cref="ListAccess{TAggregate}(HttpContext)"/>.</param>
-    /// <param name="id">The row's stream id.</param>
-    /// <param name="notFound">The code of a missing row (<c>X.NotFound</c>).</param>
+    /// <param name="id">The row's id from the route; <see langword="null"/>: the caller's tenant's row of a <c>[PerTenant]</c> aggregate.</param>
+    /// <param name="read">The query record and whether it is restricted or sensitive.</param>
+    /// <param name="requiresScope">Whether the entry declares <c>RequiresScope = true</c>.</param>
     /// <returns>The write.</returns>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public async Task Row<TRow>(HttpContext http, Guid tenant, Guid id, string notFound)
+    public async Task Row<TQuery, TAggregate, TRow>(HttpContext http, Guid? id, ReadScope read, bool requiresScope)
+        where TQuery : class
+        where TAggregate : AggregateRoot<TAggregate>, IAggregateRoot<TAggregate>
         where TRow : class, IProjection<TRow>
     {
         ArgumentNullException.ThrowIfNull(http);
+        // a row of an aggregate is judged on the loaded aggregate below, which then reports a sensitive read with its id, once
+        var judged = IsAggregateRow<TRow>();
+        if (await ListAccess<TAggregate>(http, judged ? read with { Sensitive = false } : read).ConfigureAwait(false) is not { } tenant)
+            return;
+        var key = new RowKey(tenant, id ?? tenant);
+        var notFound = typeof(TAggregate).Name + ".NotFound";
         var positions = http.RequestServices.GetRequiredService<IProjectionPositions>();
         var store = http.RequestServices.GetRequiredService<IReadModels>().Store<TRow>();
         if (http.Request.Headers[Positions.ReadAfterHeader].ToString() is { Length: > 0 } readAfter)
@@ -385,9 +399,16 @@ public sealed partial class ChangeEndpoints
             return;
         }
         http.Response.Headers[Positions.PositionHeader] = Positions.Format(checkpoint.Position);
-        if (await store.Find(new RowKey(tenant, id), http.RequestAborted).ConfigureAwait(false) is not { } found)
+        if (await store.Find(key, http.RequestAborted).ConfigureAwait(false) is not { } found
+            || !Within(found, await CallerScope<TQuery>(http, requiresScope).ConfigureAwait(false)))
         {
             await Problem(http, Error.NotFound(notFound)).ConfigureAwait(false);
+            return;
+        }
+        // after the row was read, so the rules see the aggregate at least as new as the row
+        if (judged && await RowRefused<TAggregate>(http, key.Id, read).ConfigureAwait(false) is { } refused)
+        {
+            await Problem(http, refused).ConfigureAwait(false);
             return;
         }
         var etag = "\"" + found.Version.ToString(CultureInfo.InvariantCulture) + "\"";
@@ -405,6 +426,27 @@ public sealed partial class ChangeEndpoints
             JsonSerializer.Serialize(writer, found.Row, Json.GetTypeInfo<TRow>());
         http.Response.ContentLength = buffer.WrittenCount;
         await http.Response.Body.WriteAsync(buffer.WrittenMemory, http.RequestAborted).ConfigureAwait(false);
+    }
+
+    // the scope on the row in hand, not a second query: the row that is judged is the row that is answered
+    private static bool Within<TRow>(Versioned<TRow> row, ListScope scope)
+        where TRow : class, IProjection<TRow>
+    {
+        if (scope.IsAll)
+            return true;
+        var planned = ListQueryPlan<TRow>.Create(new ListQuery(row.Key.Tenant).Within(scope));
+        return planned.TryGetValue(out ListQueryPlan<TRow>? plan) && plan.Matches(row);
+    }
+
+    // null: the aggregate's rules let the caller read the row
+    private async ValueTask<Violation?> RowRefused<TAggregate>(HttpContext http, Guid id, ReadScope read)
+        where TAggregate : AggregateRoot<TAggregate>, IAggregateRoot<TAggregate>
+    {
+        var (context, principal) = (ValueTuple<OperationContext, ClaimsPrincipal>)http.Items[ListCallerKey]!;       // set by ListAccess
+        if (!(await Reader.Load((Id<TAggregate>)id, context, http.RequestAborted).ConfigureAwait(false)).TryGetValue(out TAggregate? aggregate))
+            return Error.NotFound(typeof(TAggregate).Name + ".NotFound");                     // a row its stream no longer backs: nothing to judge
+        var allowed = await _authorization.Check(Read<TAggregate>.Instance, aggregate, new ChangeContext(context, _time.GetUtcNow()), principal, read, http.RequestAborted).ConfigureAwait(false);
+        return allowed.TryGetValue(out Violation? denied) ? denied : null;
     }
 
     private async Task Unavailable(HttpContext http, Error error)

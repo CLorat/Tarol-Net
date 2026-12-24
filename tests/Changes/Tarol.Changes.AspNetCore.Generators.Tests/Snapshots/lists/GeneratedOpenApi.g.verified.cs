@@ -727,7 +727,9 @@ public static class GeneratedOpenApi
         {
             Extension(extensions, "x-tarol-scoped", global::System.Text.Json.Nodes.JsonValue.Create(true));
             operation.Description = (operation.Description is { Length: > 0 } s ? s + "\n\n" : "")
-                + "Scope: the server lists only the rows the caller may see; a caller who may see none gets an empty page.";
+                + (metadata.Kind == "row"
+                    ? "Scope: a row the caller may not see is answered like a missing one (404)."
+                    : "Scope: the server lists only the rows the caller may see; a caller who may see none gets an empty page.");
         }
         RequestIds(operation);
     }
@@ -1087,6 +1089,12 @@ public static class GeneratedOpenApi
         var web = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Tarol.Changes.AspNetCore.ChangeEndpoints>(services);
         if (type == typeof(global::Shop.CustomerOrders))                     // route and file members are not read from the JSON
             foreach (var name in web.Names(("Customer", null)))
+            {
+                schema.Properties?.Remove(name);
+                schema.Required?.Remove(name);
+            }
+        if (type == typeof(global::Shop.OrderRowById))                     // route and file members are not read from the JSON
+            foreach (var name in web.Names(("Order", null)))
             {
                 schema.Properties?.Remove(name);
                 schema.Required?.Remove(name);

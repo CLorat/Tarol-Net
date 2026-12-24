@@ -89,6 +89,10 @@ public sealed partial record BidRow(Guid Id, Guid Auction, string Bidder, decima
     public static BidRow When(Bid.Placed e, RecordedEvent r) => new(r.Event.EntityId, r.StreamId, e.Bidder, e.Amount);
 }
 
+/// <summary>One auction's row: the row rules of its aggregate judge it like a view.</summary>
+[Endpoint("GET /auction-rows/{auction}", Sensitive = true)]
+public sealed record AuctionRowById(Tarol.StronglyTypedId.Id<Auction> Auction) : IRowQuery<AuctionRow>;
+
 /// <summary>The auctions with their bids rolled up: a count (an integer) and the bids' ids (an array of uuid).</summary>
 [Projection("auction-bids")]
 public sealed partial record AuctionBidsRow(Guid Id, string Title, string Seller)

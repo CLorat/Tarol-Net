@@ -269,7 +269,7 @@ public sealed class DiagnosticTests
         Message("""[Endpoint("POST /x")] public sealed record NotAChange(int X);""", "TWEB002").ShouldContain("neither IChange<T>");
         Message("""[Endpoint("GET /orders/{order}")] public sealed partial record C(Id<Order> Order)""" + Close, "TWEB002").ShouldContain("not read with GET");
         Message("""[Endpoint("POST /orders/{order}/x", RequiresScope = true)] public sealed partial record C(Id<Order> Order)""" + Close, "TWEB002")
-            .ShouldContain("RequiresScope applies to list queries");
+            .ShouldContain("RequiresScope applies to list and row queries");
         Message("""
             [Endpoint("POST /orders/{order}")] public sealed record V(Guid Id) : IView<Order, V> { public static V From(Order o) => new(o.Id.Value); }
             """, "TWEB002").ShouldContain("read with GET");
