@@ -163,6 +163,31 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
         return anonymous ? Error.Unauthorized(RequiredCode) : Error.Forbidden(code);
     }
 
+    /// <inheritdoc />
+    public async ValueTask<Result> CheckOperation(object input, ChangeContext context, ClaimsPrincipal principal, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(principal);
+        cancellationToken.ThrowIfCancellationRequested();
+        // no resource, like a list: the role map grants May<TInput>; row rules and conditions judge an aggregate
+        var result = await _authorization.AuthorizeAsync(principal, null, new ChangeRequirement(input, context)).ConfigureAwait(false);
+        if (result.Succeeded)
+            return Result.Success();
+        var anonymous = principal.Identity?.IsAuthenticated != true;
+        var code = anonymous ? RequiredCode : result.Failure?.FailureReasons.FirstOrDefault()?.Message ?? ForbiddenCode;
+        var name = Name(input);
+        var actor = context.Operation.Actor;
+        _denied.Add(1, new KeyValuePair<string, object?>("change", name), new KeyValuePair<string, object?>("reason", code),
+            new KeyValuePair<string, object?>("actor.kind", actor.Kind.ToString()));
+        OperationRefused(_log, name, actor.Kind, actor.Id, code);
+        if (_observers is not null)
+            await _observers.Report(Record(context, name, "", null, null, AccessDecision.Denied, code), cancellationToken).ConfigureAwait(false);
+        return anonymous ? Error.Unauthorized(RequiredCode) : Error.Forbidden(code);
+    }
+
+    [LoggerMessage(EventId = 1007, Level = LogLevel.Warning, Message = "Refused the operation {Operation} for {ActorKind} {ActorId}: {Reason}")]
+    private static partial void OperationRefused(ILogger logger, string operation, ActorKind actorKind, string actorId, string reason);
+
     private static AccessRecord Record(ChangeContext context, string intent, string aggregate, Guid? id, ReadScope? scope, AccessDecision decision, string? code)
         => new(context.Operation.Actor, context.Operation.Tenant, intent, aggregate, id, scope?.View.Name, decision, code, context.Now);
 

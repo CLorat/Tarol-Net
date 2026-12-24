@@ -7,7 +7,7 @@ using Tarol.StronglyTypedId;
 namespace Tarol.Security;
 
 /// <summary>
-/// Sees access decisions (TN-59, VA-4; Tatalu FB-F13.3-4, FB-F02.2-4): every denial of a change, view, list or row query, and
+/// Sees access decisions (TN-59, VA-4; Tatalu FB-F13.3-4, FB-F02.2-4): every denial of a change, view, list, row query or operation, and
 /// every granted read of a <c>Sensitive</c> view (a 304 included). It runs after the decision and never changes it; a failing
 /// observer is logged (1004). Durable storage is the app's (or <c>Tarol.Audit</c>'s). Register it as a singleton:
 /// <c>services.AddSingleton&lt;IAccessObserver, AccessLogWriter&gt;()</c>.
@@ -35,7 +35,7 @@ public enum AccessDecision
 /// <param name="Actor">Who asked.</param>
 /// <param name="Tenant">The caller's tenant.</param>
 /// <param name="Intent">The change type's name, <c>Read&lt;Child&gt;</c> or <c>List&lt;Child&gt;</c>.</param>
-/// <param name="Aggregate">The aggregate type's name.</param>
+/// <param name="Aggregate">The aggregate type's name; empty for an operation, which has none.</param>
 /// <param name="Id">The aggregate's id; <see langword="null"/> for a list.</param>
 /// <param name="View">The view, list or row query record's name of a read; <see langword="null"/> for a change.</param>
 /// <param name="Decision">Allowed or denied.</param>

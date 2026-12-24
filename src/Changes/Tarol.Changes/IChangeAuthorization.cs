@@ -66,6 +66,19 @@ public interface IChangeAuthorization
         => CheckList<T>(context, principal, cancellationToken);
 
     /// <summary>
+    /// Whether the caller may run an operation (Tarol-Language N-47: an HTTP entry that is neither a change nor a read, so there is
+    /// no aggregate): only grants by role apply. The default refuses (fail closed); <c>Tarol.Security</c> asks its role map for
+    /// the input's type (<c>May&lt;TInput&gt;()</c>).
+    /// </summary>
+    /// <param name="input">The operation's input (its type is the action).</param>
+    /// <param name="context">The operation context and the time.</param>
+    /// <param name="principal">The caller's claims.</param>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    /// <returns>Success, or <c>Error.Unauthorized</c> / <c>Error.Forbidden</c>.</returns>
+    ValueTask<Result> CheckOperation(object input, ChangeContext context, ClaimsPrincipal principal, CancellationToken cancellationToken)
+        => ValueTask.FromResult<Result>(principal?.Identity?.IsAuthenticated == true ? Error.Forbidden("Auth.Forbidden") : Error.Unauthorized("Auth.Required"));
+
+    /// <summary>
     /// Whether anything could grant <paramref name="intent"/> (TN-43, VA-3): a role (or "authenticated") of the role map, or a row
     /// rule that may succeed it. Asked once per endpoint at startup; a <see langword="false"/> is an endpoint nobody may call
     /// (an error in Development, warning 1003 otherwise). <see langword="null"/> (the default): this authorization cannot tell.

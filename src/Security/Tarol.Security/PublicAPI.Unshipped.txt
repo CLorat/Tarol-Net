@@ -1,1 +1,2 @@
 #nullable enable
+Tarol.Security.ChangeAuthorization.CheckOperation(object! input, Tarol.Changes.ChangeContext context, System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result>

@@ -27,6 +27,7 @@ description: >-
 | where a file goes: one folder per aggregate, `Name.Role.cs`, safe and unsafe moves | Tarol (this package) | `tarol-application-layout` |
 | storing and loading aggregates, upcasters, `[PersonalData]` sealing | Tarol.Persistence, Tarol.Persistence.Npgsql | `tarol-persistence`, `tarol-persistence-npgsql` |
 | a change (command) and its pipeline; HTTP entries | Tarol.Changes, Tarol.Changes.AspNetCore | `tarol-changes`, `tarol-endpoints` |
+| an HTTP entry that changes and reads nothing stored (an AI call, a PDF, a preview) | Tarol.Changes.AspNetCore | `tarol-operation-endpoints` |
 | projections, lists, the page cache | Tarol.Queries, Tarol.Queries.Npgsql, Tarol.Caching | `tarol-queries`, `tarol-queries-npgsql`, `tarol-caching` |
 | global search over aggregates and entities | Tarol.Search (+ Tarol.Search.Npgsql) | `tarol-search` |
 | reacting to own events, sagas | Tarol.Sagas | `tarol-sagas` |

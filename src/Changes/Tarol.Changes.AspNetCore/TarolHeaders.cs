@@ -33,9 +33,10 @@ public static class TarolHeaders
     public const string CapturedAt = "Tarol-Captured-At";
 
     /// <summary>The response headers a browser must read: <c>ETag</c>, <c>Location</c>, <c>Tarol-Position</c>,
-    /// <c>Tarol-Stale</c>, <c>Idempotent-Replayed</c>, <c>Tarol-Request-Id</c>, <c>Retry-After</c>, <c>WWW-Authenticate</c>.</summary>
+    /// <c>Tarol-Stale</c>, <c>Idempotent-Replayed</c>, <c>Tarol-Request-Id</c>, <c>Retry-After</c>, <c>WWW-Authenticate</c>,
+    /// <c>Content-Disposition</c> (a made file's name).</summary>
     public static IReadOnlyList<string> Exposed { get; } =
-        ["ETag", "Location", Positions.PositionHeader, Positions.StaleHeader, IdempotentReplayed, RequestId, "Retry-After", "WWW-Authenticate"];
+        ["ETag", "Location", Positions.PositionHeader, Positions.StaleHeader, IdempotentReplayed, RequestId, "Retry-After", "WWW-Authenticate", "Content-Disposition"];
 
     /// <summary>The request headers a browser sends: <c>Authorization</c>, <c>Content-Type</c>, <c>Idempotency-Key</c>,
     /// <c>Tarol-Confirm</c>, <c>Tarol-Device</c>, <c>Tarol-Captured-At</c>, <c>If-Match</c>, <c>If-None-Match</c>, <c>Tarol-Read-After</c>, <c>traceparent</c>.</summary>

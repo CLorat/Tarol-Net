@@ -18,7 +18,7 @@ internal static class Diagnostics
         "TWEB002", "Endpoint type is not a change or a view",
         "'{0}' cannot be an HTTP entry: {1}",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
-        description: "[Endpoint] goes on a change record (IChange<T>, ICreation<T>; POST, PUT, PATCH or DELETE) or on a view (IView<TAggregate, TSelf>; GET). The stored state of an aggregate is not an API (R-8).");
+        description: "[Endpoint] goes on a change record (IChange<T>, ICreation<T>; POST, PUT, PATCH or DELETE) or on a view (IView<TAggregate, TSelf>; GET), or on an operation's class (IOperation<TInput, TResult>; any verb). The stored state of an aggregate is not an API (R-8).");
 
     /// <summary>TWEB003: a route value that cannot be bound.</summary>
     public static readonly DiagnosticDescriptor RouteValue = new(

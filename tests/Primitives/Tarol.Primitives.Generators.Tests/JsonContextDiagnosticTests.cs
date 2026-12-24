@@ -62,6 +62,29 @@ public class JsonContextDiagnosticTests
         ]);                                                         // Settings is not registered; CloseMonth has no body
 
     [Fact]
+    public void An_operations_input_and_answer_are_required_but_not_a_file_or_a_query()            // Tarol-Language N-47
+        => GeneratorTestHost.Diagnose(Stubs, """
+            using System; using System.Collections.Generic; using System.Text.Json.Serialization; using Tarol.Changes.AspNetCore;
+            namespace Tarol.Changes.AspNetCore { public interface IOperation<TInput, TResult>; public interface IOperation<TInput>; public sealed record FileAnswer(byte[] Content); }
+            namespace Shop
+            {
+                public sealed record Draft(Guid Order, string Wish); public sealed record Quote(string Text);
+                public sealed record Sheet(Guid Order, bool Prices); public sealed record Ping(string Text); public sealed record Stop(Guid Order);
+                [Endpoint("POST /orders/{order}/draft")] public sealed class DraftOperation : IOperation<Draft, Quote>;
+                [Endpoint("GET /orders/{order}/sheet")] public sealed class SheetOperation : IOperation<Sheet, FileAnswer>;
+                [Endpoint("GET /quotes")] public sealed class QuotesOperation : IOperation<Sheet, List<Quote>>;
+                [Endpoint("POST /ping")] public sealed class PingOperation : IOperation<Ping>;
+                [Endpoint("POST /orders/{order}/stop")] public sealed class StopOperation : IOperation<Stop>;
+                [JsonSerializable(typeof(int))] public sealed partial class ShopJson : JsonSerializerContext;
+            }
+            """).Where(static d => d.Id == "TPRM035").Select(static d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture).Split(", but")[0]).Order(StringComparer.Ordinal).ShouldBe([
+            "'Draft' is serialized by Tarol (an endpoint input)",
+            "'List<Quote>' is serialized by Tarol (the answer of the operation QuotesOperation)",
+            "'Ping' is serialized by Tarol (an endpoint input)",
+            "'Quote' is serialized by Tarol (the answer of the operation DraftOperation)",
+        ]);
+
+    [Fact]
     public void A_complete_context_reports_nothing_and_a_type_reached_through_an_entry_is_not_required()
         => Messages("""
             [JsonSerializable(typeof(Month.Started)), JsonSerializable(typeof(Month.Added)), JsonSerializable(typeof(List<Block>)), JsonSerializable(typeof(AddBlock))]

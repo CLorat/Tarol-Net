@@ -3,7 +3,7 @@ name: tarol-endpoints
 description: >-
   Use when exposing Tarol changes over HTTP: [Endpoint] on a change or an IView<TAggregate, TSelf> (GET by id), the
   generated MapChanges(), AddEndpoints, ChangeEndpointOptions (claims, actor and tenant hooks), Idempotency-Key, If-Match
-  and ETag, problem details, [Webhook] factories with WebhookOptions, and OpenAPI (AddTarolEndpoints); fixing TWEB001-TWEB006. Lists over projections: skill tarol-queries.
+  and ETag, problem details, [Webhook] factories with WebhookOptions, and OpenAPI (AddTarolEndpoints); fixing TWEB001-TWEB006. Lists: skill tarol-queries; calling out or making a document: skill tarol-operation-endpoints.
   Do not hand-write MapPost lambdas per change, do not decompile the generator, do not web-search ASP.NET Core binding.
 ---
 # Tarol.Changes.AspNetCore: HTTP entries

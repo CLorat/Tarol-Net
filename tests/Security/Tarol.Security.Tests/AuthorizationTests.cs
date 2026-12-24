@@ -138,6 +138,29 @@ public sealed class AuthorizationTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_operation_is_granted_by_the_role_map_only()                         // N-47
+    {
+        var authorization = _provider.GetRequiredService<IChangeAuthorization>();
+        var context = new ChangeContext(As("x"), TimeProvider.System.GetUtcNow());
+        var auction = await Seeded("alice");
+        var granted = new CloseAuction(auction.Id);                                          // any input of the role map
+
+        (await authorization.CheckOperation(granted, context, User("sam", "seller"), Ct)).IsSuccess.ShouldBeTrue();
+        (await authorization.CheckOperation(granted, context, User("rita", "reader"), Ct)).ShouldBe(Result.Failure(Error.Forbidden(ChangeAuthorization.ForbiddenCode)));
+        (await authorization.CheckOperation("unmapped", context, User("sam", "seller"), Ct)).ShouldBe(Result.Failure(Error.Forbidden(ChangeAuthorization.ForbiddenCode)));
+        (await authorization.CheckOperation(granted, context, Anonymous, Ct)).ShouldBe(Result.Failure(Error.Unauthorized(ChangeAuthorization.RequiredCode)));
+    }
+
+    [Fact]
+    public async Task An_authorization_without_operations_refuses_them()
+    {
+        IChangeAuthorization legacy = new CheckOnly();
+        var context = new ChangeContext(As("x"), TimeProvider.System.GetUtcNow());
+        (await legacy.CheckOperation("any", context, User("rita", "reader"), Ct)).ShouldBe(Result.Failure(Error.Forbidden("Auth.Forbidden")));
+        (await legacy.CheckOperation("any", context, Anonymous, Ct)).ShouldBe(Result.Failure(Error.Unauthorized("Auth.Required")));
+    }
+
+    [Fact]
     public async Task An_authorization_without_lists_refuses_them()
     {
         IChangeAuthorization legacy = new CheckOnly();

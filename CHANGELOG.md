@@ -6,6 +6,15 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+- Operations (Tarol-Language N-47): `[Endpoint]` on a class that implements `IOperation<TInput, TResult>` or
+  `IOperation<TInput>` is an HTTP entry that neither changes an aggregate nor reads stored data, such as calling another
+  system or making a document (`FileAnswer`). It has the binding, rules, grants (`May<TInput>()`), `[Read]` ids, problem
+  details and OpenAPI metadata (`x-tarol-kind: operation`) of the other entries, and its members are query parameters on `GET`.
+  New: `EndpointAttribute.Raises` and `Produces`, `IChangeAuthorization.CheckOperation` (refuses unless implemented), the skill
+  `tarol-operation-endpoints` ([docs/migration/rest.md](docs/migration/rest.md#21-operations-2026-12-24)).
+
 ### Fixed
 
 - The OpenAPI document of an application with source-generated JSON only no longer answers 500 when one of its own endpoints
@@ -15,6 +24,7 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ### Changed
 
+- `TarolHeaders.Exposed` (and `WithTarolHeaders()`) lists `Content-Disposition` too.
 - Tests: the Typesense integration tests run against Typesense 30.2 (was 28.0), and the contract's snippet tests say what
   the index answered when a hit has no snippet, to find the cause of a failure seen once in CI
   ([docs/migration/search.md](docs/migration/search.md#23-typesense-302-and-snippet-diagnostics-2026-12-19)).

@@ -143,15 +143,29 @@ public sealed class JsonContextAnalyzer : DiagnosticAnalyzer
                 required.Add(new Required(type, "a view", location));
                 return;
             }
+            if (definition is "Tarol.Changes.AspNetCore.IOperation<TInput, TResult>" or "Tarol.Changes.AspNetCore.IOperation<TInput>")
+            {
+                // an operation: its input as a change's (on GET the query string), its answer unless it is a file
+                if (i.TypeArguments.Length == 2 && i.TypeArguments[1].ToDisplayString().TrimEnd('?') != "Tarol.Changes.AspNetCore.FileAnswer")
+                    required.Add(new Required(i.TypeArguments[1], $"the answer of the operation {type.Name}", location));
+                var verb = attribute.ConstructorArguments.Length > 0 ? attribute.ConstructorArguments[0].Value as string ?? "" : "";
+                if (i.TypeArguments[0] is INamedTypeSymbol input && !verb.StartsWith("GET ", System.StringComparison.OrdinalIgnoreCase))
+                    Input(input, verb);
+                return;
+            }
         }
         // a change or creation input: its body members are read through the options (only when it has a body)
-        var route = attribute.ConstructorArguments.Length > 0 ? attribute.ConstructorArguments[0].Value as string ?? "" : "";
-        var placeholders = Placeholders(route);
-        var body = type.GetMembers().OfType<IPropertySymbol>().Any(p => !p.IsStatic && !p.IsIndexer && p.DeclaredAccessibility == Accessibility.Public
+        Input(type, attribute.ConstructorArguments.Length > 0 ? attribute.ConstructorArguments[0].Value as string ?? "" : "");
+
+        void Input(INamedTypeSymbol input, string route)
+        {
+            var placeholders = Placeholders(route);
+            var body = input.GetMembers().OfType<IPropertySymbol>().Any(p => !p.IsStatic && !p.IsIndexer && p.DeclaredAccessibility == Accessibility.Public
                                                                         && p.Name != "EqualityContract" && !p.IsImplicitlyDeclared
                                                                         && !placeholders.Contains(p.Name.ToUpperInvariant()));
-        if (body)
-            required.Add(new Required(type, "an endpoint input", location));
+            if (body)
+                required.Add(new Required(input, "an endpoint input", location));
+        }
     }
 
     private static HashSet<string> Placeholders(string route)

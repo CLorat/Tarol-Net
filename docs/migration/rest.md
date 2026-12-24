@@ -797,3 +797,42 @@ organisation). With the organisation check it failed two checks; its token now u
 * **Test** **[verified]**: `OpenApiProblemTests` maps such an endpoint without a reflection-based resolver and reads both
   schemas from the document; it failed with the exception above before the change.
 * **Suppressions**: none.
+
+## 21. Operations (2026-12-24)
+
+* **Why** (Tarol-Language D-75, N-47; Tarol Workbook's four hand-written endpoints): an entry that calls another system, makes
+  a document or tries something out was a hand-written `MapPost`: outside the role map, the binder, the problem details and the
+  typed client.
+* **Public API**, `Tarol.Changes.AspNetCore`:
+  * `IOperation<TInput, TResult>` and `IOperation<TInput>` (`Run(input, ChangeContext, CancellationToken)`), with `[Endpoint]` on
+    the implementing class; `FileAnswer(Content, Name)` with `ContentType` and `Inline`;
+  * `EndpointAttribute.Raises` (codes that are not constants in the class) and `Produces` (a file's content type); on another
+    entry they are TWEB002;
+  * `TarolEndpointMetadata.Produces`, `QueryParameter.Required` and `Aggregate`; the kind `operation`;
+  * for generated code, hidden: `ChangeEndpoints.Operation`, `Answer`, `AnswerFile`, `RequireServices` and `OperationRequest`.
+* **Public API**, `Tarol.Changes`: `IChangeAuthorization.CheckOperation`, a default member that refuses (fail closed);
+  `Tarol.Security.ChangeAuthorization` asks the role map. Row rules and conditioned grants don't run: there is no aggregate.
+* **Behaviour**:
+  * Order: edge (tenant, principal) → binding (400) → rules (400) → grant (401/403) → `[Read]` aggregates with the caller's read
+    grant (404/403) → `Run`. An `ILogger` warning 1007 and the denial counter and access observer report a refusal, with an empty
+    aggregate name.
+  * The context is `ChangeContext`, not a type of its own as D-75 sketched: it already carries the operation context, the time
+    and the read aggregates.
+  * No idempotency and no `If-Match`: the document names neither header. A `GET` answers an `ETag` by content and 304.
+  * A code the entry does not declare is answered and logged (event 1006), never swallowed.
+  * A required constructor service that is not registered stops the host in `MapChanges`; a nullable or defaulted one may miss.
+  * `TarolHeaders.Exposed` lists `Content-Disposition`, so a browser client on another origin can read a made file's name.
+  * TPRM035 asks for the input (unless `GET`) and the answer in the JSON context; not for `FileAnswer`.
+* **Diagnostics**: no new id. TWEB002 (not an operation's shape), TWEB003 (a member a query string cannot hold).
+* **Suppressions**: none.
+* **Skill evaluation checklist** (`tarol-operation-endpoints`):
+
+| Task | Expected API | Mistakes to avoid |
+|---|---|---|
+| ask an AI service for a draft | `IOperation<Draft, DraftResult>`, the service in the constructor, `Error.Unavailable` | `MapPost`; throwing; a change that stores nothing |
+| the PDF of a stored order | `GET`, `[Read] Id<Order>`, `FileAnswer`, `Produces = "application/pdf"` | loading by hand without the read grant; `IFileView` (stored files) |
+| a flag in the URL | a defaulted `bool` member on `GET` | `HttpContext.Request.Query` |
+| the service is optional on some hosts | a nullable constructor parameter | `IServiceProvider` in the constructor |
+| store the result too | a change through `ChangePipeline` with `context.Operation` | `IAggregateStore.Save` in the operation |
+
+* **Verification**: see the pull request.
