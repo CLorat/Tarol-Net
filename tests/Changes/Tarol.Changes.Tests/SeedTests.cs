@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Tarol.Kernel;
 using Tarol.Persistence;
 using Tarol.Results;
@@ -147,6 +148,7 @@ public sealed class SeedTests
         try
         {
             var services = new ServiceCollection();
+            services.AddSingleton<TimeProvider>(new FakeTimeProvider(Start));   // the seed's endsAt is a fixed date
             services.AddTarol(SeedJson.Default, static codec => codec.Add<Auction>()).UseInMemoryStore();
             await using var provider = services.BuildServiceProvider();
             var tenant = Id<ITenant>.New();

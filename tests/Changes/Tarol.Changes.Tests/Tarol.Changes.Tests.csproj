@@ -22,6 +22,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- N-40: the seed runner's RunIfEmpty takes the host's services -->
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
   <ItemGroup>
