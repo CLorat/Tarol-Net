@@ -324,7 +324,14 @@ public sealed class DataProtectionTests(Postgres postgres)
         await Commit(store, crypto, one);
         await Commit(store, good, two);
         await postgres.Execute($$"""UPDATE {{store.Schema}}.events SET payload = '[]' WHERE stream_id = '{{json.Id.Value}}'""");
-        await postgres.Execute($$"""UPDATE {{store.Schema}}.events SET payload = jsonb_set(payload, '{name}', '"tdp1.x"') WHERE stream_id = '{{crypto.Id.Value}}'""");
+        // one changed character of the sealed value: only a real envelope that does not authenticate is unreadable, other text is text
+        await postgres.Execute($$"""
+            UPDATE {{store.Schema}}.events
+            SET payload = jsonb_set(payload, '{name}', to_jsonb(overlay(payload->>'name' placing
+                CASE substr(payload->>'name', length(payload->>'name') - 5, 1) WHEN 'A' THEN 'B' ELSE 'A' END
+                from length(payload->>'name') - 5 for 1)))
+            WHERE stream_id = '{{crypto.Id.Value}}'
+            """);
 
         var unreadable = new List<UnreadableEvent>();
         var events = new List<PositionedEvent>();
