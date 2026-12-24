@@ -37,6 +37,9 @@ Tarol.Changes.AspNetCore.ChangeEndpointOptions.TenantClaim.set -> void
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.UseProblemDetailsService.get -> bool
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.UseProblemDetailsService.set -> void
 Tarol.Changes.AspNetCore.ChangeEndpoints
+Tarol.Changes.AspNetCore.ChangeEndpoints.Answer(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Results.Result result) -> System.Threading.Tasks.Task!
+Tarol.Changes.AspNetCore.ChangeEndpoints.Answer<TResult>(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Results.Result<TResult> result) -> System.Threading.Tasks.Task!
+Tarol.Changes.AspNetCore.ChangeEndpoints.AnswerFile(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Results.Result<Tarol.Changes.AspNetCore.FileAnswer!> result, string? contentType) -> System.Threading.Tasks.Task!
 Tarol.Changes.AspNetCore.ChangeEndpoints.CapabilityEdge(Microsoft.AspNetCore.Http.HttpContext! http, string! entry, System.Type! input, System.ReadOnlyMemory<byte> body = default(System.ReadOnlyMemory<byte>)) -> System.Threading.Tasks.ValueTask<(Tarol.Kernel.OperationContext! Context, Tarol.Changes.ChangeOptions Options, Tarol.Results.Violation? Refused)>
 Tarol.Changes.AspNetCore.ChangeEndpoints.ChangeEndpoints(Tarol.Changes.AspNetCore.ChangeEndpointOptions! options, Tarol.Changes.ChangePipeline! pipeline, Tarol.Persistence.IAggregateReader! reader, System.TimeProvider! time, Tarol.Changes.IChangeAuthorization? authorization) -> void
 Tarol.Changes.AspNetCore.ChangeEndpoints.Edge(Microsoft.AspNetCore.Http.HttpContext! http, System.ReadOnlySpan<byte> body = default(System.ReadOnlySpan<byte>)) -> (Tarol.Kernel.OperationContext! Context, Tarol.Changes.ChangeOptions Options, Tarol.Results.Violation? Refused)
@@ -56,6 +59,7 @@ Tarol.Changes.AspNetCore.ChangeEndpoints.LoadTenant<T>(Microsoft.AspNetCore.Http
 Tarol.Changes.AspNetCore.ChangeEndpoints.LoadTenant<T>(Microsoft.AspNetCore.Http.HttpContext! http, System.Func<Tarol.StronglyTypedId.Id<T!>, Tarol.Changes.ChangeContext, T!>? start, bool contextual, Tarol.Changes.ReadScope? scope) -> System.Threading.Tasks.ValueTask<T?>
 Tarol.Changes.AspNetCore.ChangeEndpoints.Missing(byte[]! bytes, Tarol.Changes.AspNetCore.RequiredMember![]! members, ref System.Collections.Generic.List<Tarol.Results.FieldError!>? errors) -> void
 Tarol.Changes.AspNetCore.ChangeEndpoints.Names(params (string! Member, string? Json)[]! members) -> string![]!
+Tarol.Changes.AspNetCore.ChangeEndpoints.Operation<TInput>(Microsoft.AspNetCore.Http.HttpContext! http, TInput input) -> System.Threading.Tasks.ValueTask<Tarol.Changes.AspNetCore.OperationRequest?>
 Tarol.Changes.AspNetCore.ChangeEndpoints.Options.get -> Tarol.Changes.AspNetCore.ChangeEndpointOptions!
 Tarol.Changes.AspNetCore.ChangeEndpoints.Paging(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Queries.ListQuery! query, ref System.Collections.Generic.List<Tarol.Results.FieldError!>? errors) -> Tarol.Queries.ListQuery!
 Tarol.Changes.AspNetCore.ChangeEndpoints.Payload<TPayload>(byte[]! data) -> TPayload?
@@ -87,6 +91,10 @@ Tarol.Changes.AspNetCore.EndpointAttribute.Capability.init -> void
 Tarol.Changes.AspNetCore.EndpointAttribute.EndpointAttribute(string! route) -> void
 Tarol.Changes.AspNetCore.EndpointAttribute.Policy.get -> string?
 Tarol.Changes.AspNetCore.EndpointAttribute.Policy.init -> void
+Tarol.Changes.AspNetCore.EndpointAttribute.Produces.get -> string?
+Tarol.Changes.AspNetCore.EndpointAttribute.Produces.init -> void
+Tarol.Changes.AspNetCore.EndpointAttribute.Raises.get -> string![]!
+Tarol.Changes.AspNetCore.EndpointAttribute.Raises.init -> void
 Tarol.Changes.AspNetCore.EndpointAttribute.RequiresScope.get -> bool
 Tarol.Changes.AspNetCore.EndpointAttribute.RequiresScope.init -> void
 Tarol.Changes.AspNetCore.EndpointAttribute.Restricted.get -> bool
@@ -102,6 +110,19 @@ Tarol.Changes.AspNetCore.EndpointModule.Equals(Tarol.Changes.AspNetCore.Endpoint
 Tarol.Changes.AspNetCore.EndpointModule.Map.get -> System.Func<Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!, string?, Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!>!
 Tarol.Changes.AspNetCore.EndpointModule.Map.init -> void
 Tarol.Changes.AspNetCore.EndpointsTarolBuilderExtensions
+Tarol.Changes.AspNetCore.FileAnswer
+Tarol.Changes.AspNetCore.FileAnswer.<Clone>$() -> Tarol.Changes.AspNetCore.FileAnswer!
+Tarol.Changes.AspNetCore.FileAnswer.Content.get -> System.ReadOnlyMemory<byte>
+Tarol.Changes.AspNetCore.FileAnswer.Content.init -> void
+Tarol.Changes.AspNetCore.FileAnswer.ContentType.get -> string?
+Tarol.Changes.AspNetCore.FileAnswer.ContentType.init -> void
+Tarol.Changes.AspNetCore.FileAnswer.Deconstruct(out System.ReadOnlyMemory<byte> Content, out string? Name) -> void
+Tarol.Changes.AspNetCore.FileAnswer.Equals(Tarol.Changes.AspNetCore.FileAnswer? other) -> bool
+Tarol.Changes.AspNetCore.FileAnswer.FileAnswer(System.ReadOnlyMemory<byte> Content, string? Name = null) -> void
+Tarol.Changes.AspNetCore.FileAnswer.Inline.get -> bool
+Tarol.Changes.AspNetCore.FileAnswer.Inline.init -> void
+Tarol.Changes.AspNetCore.FileAnswer.Name.get -> string?
+Tarol.Changes.AspNetCore.FileAnswer.Name.init -> void
 Tarol.Changes.AspNetCore.FileField
 Tarol.Changes.AspNetCore.FileField.<Clone>$() -> Tarol.Changes.AspNetCore.FileField!
 Tarol.Changes.AspNetCore.FileField.Deconstruct(out string! Part, out string! Field, out Tarol.Files.FileRules! Rules, out bool Optional) -> void
@@ -151,6 +172,10 @@ Tarol.Changes.AspNetCore.IFindingScope<TAggregate>
 Tarol.Changes.AspNetCore.IFindingScope<TAggregate>.Scope(Tarol.Changes.ChangeContext context, System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ListScope!>
 Tarol.Changes.AspNetCore.IListScope<TQuery>
 Tarol.Changes.AspNetCore.IListScope<TQuery>.Scope(Tarol.Changes.ChangeContext context, System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ListScope!>
+Tarol.Changes.AspNetCore.IOperation<TInput, TResult>
+Tarol.Changes.AspNetCore.IOperation<TInput, TResult>.Run(TInput input, Tarol.Changes.ChangeContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Tarol.Results.Result<TResult>>!
+Tarol.Changes.AspNetCore.IOperation<TInput>
+Tarol.Changes.AspNetCore.IOperation<TInput>.Run(TInput input, Tarol.Changes.ChangeContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Tarol.Results.Result>!
 Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>
 Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>.From(TAggregate! aggregate) -> TSelf
 Tarol.Changes.AspNetCore.IView<TAggregate, TSelf>.From(TAggregate! aggregate, Tarol.Changes.AspNetCore.ViewContext context) -> TSelf
@@ -170,6 +195,9 @@ Tarol.Changes.AspNetCore.OpenApiModule.Deconstruct(out System.Action<object!>! C
 Tarol.Changes.AspNetCore.OpenApiModule.Equals(Tarol.Changes.AspNetCore.OpenApiModule? other) -> bool
 Tarol.Changes.AspNetCore.OpenApiModule.OpenApiModule(System.Action<object!>! Configure) -> void
 Tarol.Changes.AspNetCore.OpenApiSchemaNames
+Tarol.Changes.AspNetCore.OperationRequest
+Tarol.Changes.AspNetCore.OperationRequest.Context.get -> Tarol.Changes.ChangeContext
+Tarol.Changes.AspNetCore.OperationRequest.Read<T>(string! member, Tarol.StronglyTypedId.Id<T!>? id, bool optional = false) -> System.Threading.Tasks.ValueTask<bool>
 Tarol.Changes.AspNetCore.Positions
 Tarol.Changes.AspNetCore.QueryEndpointOptions
 Tarol.Changes.AspNetCore.QueryEndpointOptions.DefaultLimit.get -> int
@@ -185,6 +213,8 @@ Tarol.Changes.AspNetCore.QueryEndpointOptions.RetryAfter.get -> System.TimeSpan
 Tarol.Changes.AspNetCore.QueryEndpointOptions.RetryAfter.set -> void
 Tarol.Changes.AspNetCore.QueryParameter
 Tarol.Changes.AspNetCore.QueryParameter.<Clone>$() -> Tarol.Changes.AspNetCore.QueryParameter!
+Tarol.Changes.AspNetCore.QueryParameter.Aggregate.get -> string?
+Tarol.Changes.AspNetCore.QueryParameter.Aggregate.init -> void
 Tarol.Changes.AspNetCore.QueryParameter.Deconstruct(out string! Name, out string! Kind, out System.Collections.Generic.IReadOnlyList<string!>! Values, out string! Description) -> void
 Tarol.Changes.AspNetCore.QueryParameter.Description.get -> string!
 Tarol.Changes.AspNetCore.QueryParameter.Description.init -> void
@@ -202,6 +232,8 @@ Tarol.Changes.AspNetCore.QueryParameter.Multiple.init -> void
 Tarol.Changes.AspNetCore.QueryParameter.Name.get -> string!
 Tarol.Changes.AspNetCore.QueryParameter.Name.init -> void
 Tarol.Changes.AspNetCore.QueryParameter.QueryParameter(string! Name, string! Kind, System.Collections.Generic.IReadOnlyList<string!>! Values, string! Description) -> void
+Tarol.Changes.AspNetCore.QueryParameter.Required.get -> bool
+Tarol.Changes.AspNetCore.QueryParameter.Required.init -> void
 Tarol.Changes.AspNetCore.QueryParameter.Values.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Tarol.Changes.AspNetCore.QueryParameter.Values.init -> void
 Tarol.Changes.AspNetCore.RelationScope<TQuery, TRelation>
@@ -263,6 +295,8 @@ Tarol.Changes.AspNetCore.TarolEndpointMetadata.Owner.get -> System.Reflection.As
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Owner.init -> void
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Policy.get -> string?
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Policy.init -> void
+Tarol.Changes.AspNetCore.TarolEndpointMetadata.Produces.get -> string?
+Tarol.Changes.AspNetCore.TarolEndpointMetadata.Produces.init -> void
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Query.get -> System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.QueryParameter!>?
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Query.init -> void
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.RouteValues.get -> System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.RouteValue!>!
@@ -360,6 +394,9 @@ override Tarol.Changes.AspNetCore.CapabilityRequest.ToString() -> string!
 override Tarol.Changes.AspNetCore.EndpointModule.Equals(object? obj) -> bool
 override Tarol.Changes.AspNetCore.EndpointModule.GetHashCode() -> int
 override Tarol.Changes.AspNetCore.EndpointModule.ToString() -> string!
+override Tarol.Changes.AspNetCore.FileAnswer.Equals(object? obj) -> bool
+override Tarol.Changes.AspNetCore.FileAnswer.GetHashCode() -> int
+override Tarol.Changes.AspNetCore.FileAnswer.ToString() -> string!
 override Tarol.Changes.AspNetCore.FileField.Equals(object? obj) -> bool
 override Tarol.Changes.AspNetCore.FileField.GetHashCode() -> int
 override Tarol.Changes.AspNetCore.FileField.ToString() -> string!
@@ -402,6 +439,7 @@ static Tarol.Changes.AspNetCore.ChangeEndpoints.One(Microsoft.AspNetCore.Http.Ht
 static Tarol.Changes.AspNetCore.ChangeEndpoints.RequestId(Microsoft.AspNetCore.Http.HttpContext! http) -> string!
 static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireCapabilityCheck(System.IServiceProvider! services, string! entry) -> void
 static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireFiles(System.IServiceProvider! services, string! entry) -> void
+static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireServices(System.IServiceProvider! services, string! entry, params System.Type![]! needed) -> void
 static Tarol.Changes.AspNetCore.ChangeEndpoints.StampRequestId(Microsoft.AspNetCore.Http.HttpContext! http) -> string!
 static Tarol.Changes.AspNetCore.ChangeEndpoints.TryDate(string! text, out System.DateOnly value) -> bool
 static Tarol.Changes.AspNetCore.ChangeEndpoints.TryEnum<TEnum>(string! text, out TEnum value) -> bool
@@ -413,6 +451,8 @@ static Tarol.Changes.AspNetCore.DeviceGateExtensions.UseDeviceGate(this Microsof
 static Tarol.Changes.AspNetCore.EndpointModule.operator !=(Tarol.Changes.AspNetCore.EndpointModule? left, Tarol.Changes.AspNetCore.EndpointModule? right) -> bool
 static Tarol.Changes.AspNetCore.EndpointModule.operator ==(Tarol.Changes.AspNetCore.EndpointModule? left, Tarol.Changes.AspNetCore.EndpointModule? right) -> bool
 static Tarol.Changes.AspNetCore.EndpointsTarolBuilderExtensions.AddEndpoints(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Changes.AspNetCore.ChangeEndpointOptions!>? configure = null) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Changes.AspNetCore.FileAnswer.operator !=(Tarol.Changes.AspNetCore.FileAnswer? left, Tarol.Changes.AspNetCore.FileAnswer? right) -> bool
+static Tarol.Changes.AspNetCore.FileAnswer.operator ==(Tarol.Changes.AspNetCore.FileAnswer? left, Tarol.Changes.AspNetCore.FileAnswer? right) -> bool
 static Tarol.Changes.AspNetCore.FileField.operator !=(Tarol.Changes.AspNetCore.FileField? left, Tarol.Changes.AspNetCore.FileField? right) -> bool
 static Tarol.Changes.AspNetCore.FileField.operator ==(Tarol.Changes.AspNetCore.FileField? left, Tarol.Changes.AspNetCore.FileField? right) -> bool
 static Tarol.Changes.AspNetCore.FileLink.operator !=(Tarol.Changes.AspNetCore.FileLink? left, Tarol.Changes.AspNetCore.FileLink? right) -> bool

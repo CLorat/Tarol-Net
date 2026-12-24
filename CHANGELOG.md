@@ -6,6 +6,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+## [0.8.0]
+
+Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
+and that the API may still change before 1.0. The first pre-release is `0.8.0-beta.1`, in lockstep with Tarol-Svelte and
+`@clorat/tarol`. Nothing breaks against `0.1.0-preview.36`: upgrading is changing the version.
+
 ### Added
 
 - Operations (Tarol-Language N-47): `[Endpoint]` on a class that implements `IOperation<TInput, TResult>` or
