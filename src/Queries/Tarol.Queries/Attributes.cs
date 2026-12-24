@@ -356,8 +356,8 @@ public interface IQuery<TRow>
 /// the stream has none). The row is the one of the route member (a <see cref="Guid"/> or an <c>Id&lt;T&gt;</c>), or, with no
 /// member, the caller's tenant's row of a <c>[PerTenant]</c> aggregate. The grant, <c>Tarol-Read-After</c> and 503 while building
 /// are a list's; the found row is then judged by the caller's <c>IListScope</c> (404) and by the row rules of its aggregate (403),
-/// which is loaded for it. A row <see cref="ProjectionAttribute.PerEntity"/> or of an SQL projection has no aggregate: only the
-/// scope judges it.
+/// which is loaded for it (for a <see cref="ProjectionAttribute.PerEntity"/> row, the entity's). A row of an SQL projection has no
+/// aggregate: only the scope judges it.
 /// </summary>
 /// <example><code>[Endpoint("GET /caregiver/changes")] public sealed record CaregiverChanges : IRowQuery&lt;CaregiverChangesRow&gt;;</code></example>
 /// <typeparam name="TRow">The projection's row record.</typeparam>

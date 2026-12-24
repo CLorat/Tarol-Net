@@ -165,5 +165,5 @@ it would be an unused abstraction, which is what the old `IAuthorizer` was.
   shows; a caller-specific view is a second view with its own `Read<T>` grant.
 * Lists (step 12, QR-6, [queries.md](queries.md) §5): a list needs the `Read<T>` grant, is tenant-scoped, and narrows rows
   by filters bound to the caller's claims (`[FromClaim]`); row rules authorize one loaded aggregate and do not run on lists. They
-  do run on a row query by id, which loads the row's aggregate; a row without one needs an `IListScope`.
+  do run on a row query by id, which loads the row's aggregate; a row computed in SQL has none and needs an `IListScope`.
 * Sagas and jobs (§3): settled by R-6: the check runs only when a principal is passed; internal entries pass none.

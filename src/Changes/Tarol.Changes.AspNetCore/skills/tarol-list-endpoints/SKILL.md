@@ -54,7 +54,8 @@ public sealed record MyAuctions([FromClaim("sub")] string Seller) : IQuery<Aucti
 * Grant the list or row query with the role map: `roles.Role("bidder").May<Read<Auction>>()`. Row rules do not run on lists.
 * **One row by id is judged like a view**: the endpoint loads the row's aggregate and runs its `ChangeHandler<Read<T>, T>` rules
   and a `ViewHandler<TRowQuery, T>` (403 with the rule's code, never a 304). A rule can only refuse the row; the grant comes from
-  the role map. A row of a `PerEntity` or `Sql` projection has no aggregate: give it an `IListScope<TRowQuery>` with
+  the role map. For a `PerEntity` row, `T` is the aggregate that holds the entity. The rule sees the aggregate as it is now; the row can
+  be older while the projection lags. A row of an `Sql` projection has no aggregate: give it an `IListScope<TRowQuery>` with
   `RequiresScope = true`; a row outside the scope is 404. A scope works on every row query.
 * Rows that depend on domain data ("a parent sees only their children's entries"): implement `IListScope<TQuery>` and
   mark the entry `RequiresScope = true` (startup fails without the registration). When an `IRelation` already answers "the
@@ -98,8 +99,9 @@ public sealed class ChildScope(IChildren children) : IListScope<Logs>
 |---|---|
 | a scope that returns `ListScope.All` when the caller's set is empty | the caller sees every row: return the empty set (or `ListScope.None`) |
 | `RequiresScope = true` without the registration, or on a change | `InvalidOperationException` at `MapChanges`; TWEB002 |
-| a `ViewHandler<TQuery, T>` for a list, or for a row query of a `PerEntity`/`Sql` projection | `MapChanges` throws "has the row rule …, which can never run": use an `IListScope<TQuery>` |
-| a `Read<T>` row rule, and a row query of a `PerEntity`/`Sql` projection without a scope | `MapChanges` throws: register an `IListScope<TQuery>` (`ListScope.All` when the rule does not concern those rows) |
+| a `ViewHandler<TQuery, T>` for a list, or for a row query of an `Sql` projection | `MapChanges` throws "has the row rule …, which can never run": use an `IListScope<TQuery>` |
+| a `ViewHandler<TRowQuery, TOther>` that names another aggregate than the projection's | `MapChanges` throws "judges another aggregate and can never run" |
+| a `Read<T>` row rule, and a row query of an `Sql` projection without a scope | `MapChanges` throws: register an `IListScope<TQuery>` (`ListScope.All` when the rule does not concern those rows) |
 | a non-nullable filter, a member naming no column, a sort naming a non-`[Sort]` member | TQRY005 |
 | `string? Tags` on an array column; `int[]? Tags` on a `string[]` column; `?tags=a,b` | TQRY005 "is an array: filter it with an array member"; TQRY005 "holds string, not int"; one value `a,b` |
 | `[FromClaim]` on a member the route also names | TQRY006 (warning: the claim wins) |

@@ -71,8 +71,10 @@ app.MapChanges();
 * **One row**: `[Endpoint("GET …")]` on a record implementing `IRowQuery<TRow>` answers one projection row by its id (or the
   tenant's row of a `[PerTenant]` aggregate), `ETag` = the row's version. It needs the role map's `Read<TAggregate>` like a list, and
   the row rules of the aggregate judge it like a view: the endpoint loads the aggregate and answers 403 with the rule's code, also
-  instead of a 304. A row of a `PerEntity` or SQL projection has no aggregate to load: restrict it with an `IListScope<TQuery>`
-  (`RequiresScope = true`; a row outside it is 404). `MapChanges` throws when a registered row rule could never run for such a row.
+  instead of a 304. A `PerEntity` row is judged by the aggregate that holds the entity. The rules judge the aggregate as it is now, and
+  the row can be older while the projection lags. A row of an SQL projection has no aggregate to load: restrict it with an
+  `IListScope<TQuery>` (`RequiresScope = true`; a row outside it is 404; it works on every row query). `MapChanges` throws when a
+  registered row rule could never run: for such a row, or a `ViewHandler` that names another aggregate than the view or query reads.
 * **Cache headers** (step 13): list answers (200, 304, problems) and view answers (200, 304) carry
   `Cache-Control: private, no-cache` and `Vary: Authorization` (`CacheHeaders`). No output caching; for fast lists,
   `Tarol.Caching`'s `AddCaching()` caches the pages behind `CheckList` and `Tarol-Read-After`.
