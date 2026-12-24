@@ -2,7 +2,7 @@
 name: tarol-operations
 description: >-
   Use when adding health checks, Kubernetes probes, metrics, dashboards or alerts to a Tarol system, when operators must list,
-  re-drive or discard dead reactions, jobs or messages, drop old projection versions, or keep dead letters for a limited time.
+  re-drive or discard dead reactions, jobs, messages or quarantined projection streams, drop old projection versions, or keep dead letters for a limited time.
   Covers AddOperations, OperationsOptions (PollEvery, Thresholds, DeadRetention), OperationsHost and OperationsSnapshot, the
   gauges of the meter Tarol.Operations, MapTarolHealth (live, ready, tarol), MapTarolAdmin, IDeadLetterAdmin, DeadLetterQuery,
   ReadinessCheck and tarol.purge-dead. Do not write your own health checks or gauges that query the database, do not delete
@@ -25,7 +25,9 @@ description: >-
 5. **Export** with `AddMeter("Tarol.*", "Npgsql")` and `AddSource("Tarol.*", "Npgsql")`; there is no Tarol OpenTelemetry package.
 6. **Dead letters**: `IDeadLetterAdmin.List(kind, new DeadLetterQuery { After = next, Limit = 200 })` page by page,
    `Redrive(kind, id, actor)`, `Redrive(kind, filter, max ≤ 1000, actor)`, `Discard(kind, id, actor)`. Kinds
-   (`DeadLetterKinds`): `reactions`, `jobs`, `messages`. Every act is audited (`operations_audit`) and logged.
+   (`DeadLetterKinds`): `reactions`, `jobs`, `messages`, `projections` (streams
+   a projection cannot apply, gauge `tarol.projections.quarantined`: fix the data or the code, then re-drive; a discard only stops
+   the report). Every act is audited (`operations_audit`) and logged.
 7. **Retention** is off: dead letters wait for a human. `o.DeadRetention = TimeSpan.FromDays(30)` adds `tarol.purge-dead`
    (needs `AddJobs`). Old projection versions are dropped only explicitly (`DropVersion`), after no pod of the old version runs.
 8. **Tests**: `await provider.GetRequiredService<OperationsHost>().PollOnce()` instead of waiting for the poll; read

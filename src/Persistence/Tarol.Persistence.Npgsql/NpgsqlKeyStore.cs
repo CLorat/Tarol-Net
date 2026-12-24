@@ -262,7 +262,15 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
             }
 
             var key = new byte[SubjectKey.KeySize];
-            _master.Unwrap(reader.GetString(0), reader.GetFieldValue<byte[]>(1), KeyBinding.Tenant(tenant), key);
+            var keyId = reader.GetString(0);
+            try
+            {
+                _master.Unwrap(keyId, reader.GetFieldValue<byte[]>(1), KeyBinding.Tenant(tenant), key);
+            }
+            catch (CryptographicException e) when (e is not MasterKeyException)
+            {
+                throw new MasterKeyException($"The key of tenant {tenant} does not open with the master key '{keyId}'.", e);
+            }
             _tenants[tenant] = new Cached<byte[]?>(key, now);
             if (Volatile.Read(ref _evictions) != evictions)
                 _tenants.TryRemove(tenant, out _);                                      // an erasure may have come in meanwhile

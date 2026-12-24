@@ -45,6 +45,9 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 - `RequiresScope` and `IListScope<TQuery>` on row queries: a row outside the caller's scope is 404. It is the way to restrict a row
   that no aggregate backs (an SQL projection's).
 - `IChangeAuthorization.ReadRules(intent, view)`: the registered row rules of a read (default member: none).
+- `IProjectionQuarantine`, `ProjectionHost.Quarantine`, `ProjectionDataException` (Tarol.Queries), `NpgsqlProjectionQuarantine`
+  (Tarol.Queries.Npgsql), `IEventFeed.ReadAll` with `UnreadableEvent`, `DeadLetterKinds.Projections`,
+  `OperationsSignals.ProjectionsQuarantined`, `MasterKeyException` (Tarol.Persistence).
 
 ### Changed
 
@@ -59,6 +62,21 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   rule with a row query of an SQL projection that has no `IListScope`. These rules were silent.
 - `ChangeEndpoints.Row<TRow>` (hidden, for generated code) is replaced by `Row<TQuery, TAggregate, TRow>`, which cannot be called without
   the check.
+- The projection hosts create the additive table `projection_quarantine` next to `projections`; the store's schema version stays.
+- The key stores throw `MasterKeyException`, a `CryptographicException`, when a tenant key does not open with the configured master keys.
+- The text of the health check `tarol-dead-letters` ends with the number of quarantined projection streams.
+- `OpenSearchIndex` and `TypesenseIndex` throw `ProjectionDataException` instead of `HttpRequestException` for documents refused with
+  status 400.
+
+### Fixed
+
+- One event whose data a read table or the search index refuses for good (a sort text too long for its index, a NUL character),
+  or that cannot be decoded, no longer stops a projection or search for every tenant. Only its stream is set aside, recorded in
+  `<schema>.projection_quarantine`, and reported: log 12005, the gauge `tarol.projections.quarantined`, `tarol-dead-letters`
+  Degraded, dead letters of the kind `projections`. A re-drive, a fitting later event or a new projection version brings it back.
+  A process with the fix applies what an older one set aside without a re-drive. Transient errors and a missing master key are
+  retried as before, and an error that hits every stream still stops the projection
+  ([docs/migration/queries.md](docs/migration/queries.md#31-one-stream-whose-data-cannot-be-applied-no-longer-stops-the-projection-2026-12-24)).
 
 ## [0.8.0]
 

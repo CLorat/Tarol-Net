@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
@@ -310,6 +311,36 @@ public sealed class DataProtectionTests(Postgres postgres)
         (await store.Append(refused, 0, context, Option.None, Ct)).TryGetValue(out Violation? violation).ShouldBeTrue();
         violation.ShouldBeOfType<Error>().Code.ShouldBe(DataProtectionErrors.SubjectErasedCode);
         (await Text($"SELECT (wrapped IS NULL)::text FROM {store.Schema}.tenant_keys WHERE tenant = '{TenantOf(context)}'")).ShouldBe("true");
+    }
+
+    [Fact]
+    public async Task The_Feed_Reports_Events_It_Cannot_Decode_And_Reads_The_Others()
+    {
+        var (store, _) = await Sealed();
+        var (one, two) = (NewTenant(), NewTenant());
+        Patron New(string name) => Patron.Register(Id<Patron>.New(_time), name, $"{name}@example.org", "x", "y", "DE");
+        var (json, crypto, good) = (New("json"), New("crypto"), New("good"));
+        await Commit(store, json, one);
+        await Commit(store, crypto, one);
+        await Commit(store, good, two);
+        await postgres.Execute($$"""UPDATE {{store.Schema}}.events SET payload = '[]' WHERE stream_id = '{{json.Id.Value}}'""");
+        await postgres.Execute($$"""UPDATE {{store.Schema}}.events SET payload = jsonb_set(payload, '{name}', '"tdp1.x"') WHERE stream_id = '{{crypto.Id.Value}}'""");
+
+        var unreadable = new List<UnreadableEvent>();
+        var events = new List<PositionedEvent>();
+        var waited = Stopwatch.StartNew();
+        while (events.Count == 0 && waited.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            unreadable.Clear();
+            await foreach (var e in store.ReadAll(GlobalPosition.Start, 100, unreadable, Ct))
+                events.Add(e);
+        }
+
+        events.ShouldHaveSingleItem().Event.StreamId.ShouldBe(good.Id.Value);
+        unreadable.Select(static u => u.Stream).ShouldBe([new StreamRef(TenantOf(one), Patron.StreamType, json.Id.Value), new StreamRef(TenantOf(one), Patron.StreamType, crypto.Id.Value)]);
+        unreadable[0].Error.ShouldBeAssignableTo<JsonException>();
+        unreadable[1].Error.ShouldBeAssignableTo<CryptographicException>();
+        unreadable.ShouldAllBe(u => u.EventId != Guid.Empty && u.Position < events[0].Position);
     }
 
     [Fact]

@@ -43,6 +43,33 @@ public sealed class HostedSearchTests(Postgres postgres)
         logs.Entries.Where(static e => e.Level >= LogLevel.Warning).ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task A_document_the_index_refuses_in_one_tenant_does_not_stop_the_search_of_another()
+    {
+        var schema = postgres.Schema();
+        var builder = Host.CreateApplicationBuilder();
+        builder.Logging.ClearProviders();
+        builder.Services.AddTarol(ContractJson.Default, static codec => codec.Add<Artwork>().Add<Artist>().Add<Note>())
+            .UseNpgsqlStore(postgres.ConnectionString, new NpgsqlStoreOptions { Schema = schema })
+            .AddSearch(static s => s.Add<Artwork>())
+            .UseNpgsqlSearch();
+        using var host = builder.Build();
+        await host.StartAsync(Ct);
+        var (a, b) = (OperationContext.Start(Actor.User("a"), Id<ITenant>.New(), TimeProvider.System), OperationContext.Start(Actor.User("b"), Id<ITenant>.New(), TimeProvider.System));
+        var store = host.Services.GetRequiredService<IAggregateStore>();
+        var words = string.Join(' ', Enumerable.Range(0, 200_000).Select(static i => $"w{i:x8}"));      // above a tsvector's 1 MB
+        _ = await store.Append(Artwork.Create("Before", "boats"), 0, b, Option.None, Ct);
+        _ = await store.Append(Artwork.Create("Refused", words), 0, a, Option.None, Ct);
+        var after = (await store.Append(Artwork.Create("Harbour at dawn", "boats"), 0, b, Option.None, Ct)).GetValueOrThrow();
+
+        var passed = await host.Services.GetRequiredService<SearchHost>().WaitFor(after, TimeSpan.FromSeconds(20), Ct);
+        var found = (await host.Services.GetRequiredService<ISearch>().Search(new SearchQuery("harbour"), b, Ct)).GetValueOrThrow();
+        await host.StopAsync(Ct);
+
+        passed.ShouldBeTrue("the search index stopped at another tenant's document");
+        found.Items.ShouldHaveSingleItem();
+    }
+
     private sealed class Captured : ILoggerProvider, ILogger
     {
         private readonly List<(LogLevel Level, string Message)> _entries = [];

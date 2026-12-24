@@ -68,4 +68,20 @@ public sealed class OpenSearchTests(Engine engine)
         index.Problem.ShouldNotBeNull().ShouldContain("did not answer");
         Index().Problem.ShouldBeNull();
     }
+
+    [Fact]
+    public async Task A_document_the_engine_refuses_is_set_aside_and_the_others_are_found()
+    {
+        var test = SearchTest.Create(s => s.Add<Artwork>(), Index(options: new OpenSearchOptions { WaitForRefresh = true }));
+        var refused = Artwork.Create(new string('x', 40_000), "one term above 32,766 bytes");
+        test.Given(Artwork.Create("Before", "boats"), Tenant).Given(refused, Tenant).Given(Artwork.Create("Harbour", "boats"), Tenant);
+        var quarantine = new InMemoryProjectionQuarantine();
+        var host = new SearchHost(test.Registry, test.Index, test.Store, test.Store, test.Tokens) { Quarantine = quarantine };
+
+        await host.CatchUp(TestContext.Current.CancellationToken);
+
+        host.State.ShouldBe(ProjectionState.Current);
+        (await test.Find("harbour", Tenant)).GetValueOrThrow().Items.ShouldHaveSingleItem();
+        (await quarantine.Load("search", 1, TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Stream.Id.ShouldBe(refused.Id.Value);
+    }
 }

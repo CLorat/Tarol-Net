@@ -17,7 +17,7 @@ app.MapTarolAdmin("/tarol/admin", policy: "tarol-admin");   // the policy is req
 ## The snapshot and its gauges
 
 The packages register `OperationsSignal`s (the store: oldest due reaction, outbox size, dead reactions and jobs, the most
-overdue job; the read models: lag per projection; the bus: backlog per subscription; `messages_dead`: dead messages).
+overdue job; the read models: lag and quarantined streams per projection; the bus: backlog per subscription; `messages_dead`: dead messages).
 `OperationsHost` reads them once every `PollEvery` (15 s) into an `OperationsSnapshot` and publishes each as an observable
 gauge on the meter `Tarol.Operations` (`tarol.reactions.oldest_due` in `s`, `tarol.reactions.dead` in `{row}`, …). A
 scrape reads the snapshot: about a microsecond, never a query on the exporter's thread. A failed poll keeps the last values
@@ -38,7 +38,7 @@ alerts, never readiness: a backlog must not take a healthy API pod out of the lo
 ## The admin entry
 
 `IDeadLetterAdmin` pages (`DeadLetterQuery`: `After`, `Limit` ≤ 200, `Tenant`, `Name`), re-drives (by id, or by filter, at most
-1,000 per call) and discards the dead letters of every registered kind (`reactions`, `jobs`, `messages`), lists projection
+1,000 per call) and discards the dead letters of every registered kind (`reactions`, `jobs`, `messages`, `projections`), lists projection
 versions and drops superseded ones. Every act names its actor (the principal's name), the PostgreSQL sources write an
 `operations_audit` row in the same statement, and every act is logged (15001–15004).
 

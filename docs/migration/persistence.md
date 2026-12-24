@@ -1116,3 +1116,21 @@ None.
 **Security fix.** `Append` answers 400 for U+0000 (`Text.Nul`) and for event text that starts with `tdp1.` (`Text.Reserved`), and the stores
 open only what their `subjects` columns say is sealed. The behaviour changes, the new public API and the tests are in
 [data-protection.md §21](data-protection.md#21-fix-text-that-looks-sealed-and-u0000-2026-12-24).
+
+## 36. The feed reports an event it cannot decode (2026-12-24)
+
+One event whose stored data does not decode failed the whole page of `IEventFeed.ReadAll`, so every projection stopped at it for
+every tenant ([queries.md §31](queries.md#31-one-stream-whose-data-cannot-be-applied-no-longer-stops-the-projection-2026-12-24)).
+
+* New `IEventFeed.ReadAll(after, limit, ICollection<UnreadableEvent> unreadable, ct)`: a `JsonException` or `CryptographicException` of one
+  event goes to `unreadable` with its position, stream and id; the other events are read. A default interface member: a feed of your
+  own compiles unchanged and fails as before. The in-memory and the Npgsql store implement it; the Npgsql store decodes row by row only
+  after a page failed. An unknown event type (`InvalidOperationException`) still fails the page: that is the code.
+* New `MasterKeyException` (a `CryptographicException`): `ConfiguredKeyEncryptionKey.Unwrap` throws it for a key id that is not configured,
+  and `InMemoryKeyStore` and `NpgsqlKeyStore` for every tenant key that does not open with the master key (also one of your own
+  `IKeyEncryptionKey`, whose error is the inner exception). **Behaviour change**: the type and, for a wrong key, the message; a
+  `catch (CryptographicException)` still catches it. It never goes to `unreadable`: the page fails, because the configuration is
+  wrong and not the event.
+* `ReadAll(after, limit, ct)`, loads and the outbox behave as before.
+* New `DeadLetterKinds.Projections` (`projections`) and `OperationsSignals.ProjectionsQuarantined` (`tarol.projections.quarantined`).
+* Tests **[verified]**: `The_Feed_Reports…` in `InMemoryDataProtectionTests` and, on PostgreSQL 17, `DataProtectionTests`.

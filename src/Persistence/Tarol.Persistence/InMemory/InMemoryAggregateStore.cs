@@ -530,6 +530,32 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
         }
     }
 
+    /// <inheritdoc />
+    public async IAsyncEnumerable<PositionedEvent> ReadAll(GlobalPosition after, int limit, ICollection<UnreadableEvent> unreadable,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+        ArgumentNullException.ThrowIfNull(unreadable);
+        Entry[] page;
+        lock (_gate)
+            page = [.. _recorded.Where(e => e.Event.Position > after).Take(limit)];
+        foreach (var e in page)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            PositionedEvent opened;
+            try
+            {
+                opened = await Opened(e).ConfigureAwait(false);
+            }
+            catch (Exception error) when (UnreadableEvent.Is(error))
+            {
+                unreadable.Add(new UnreadableEvent(e.Event.Position, new StreamRef(e.Tenant, e.Event.StreamType, e.Event.Event.StreamId), e.Event.Event.EventId, error));
+                continue;
+            }
+            yield return opened;
+        }
+    }
+
     // ------------------------------------------------------------------------------------------- IDataProtectionStore
 
     /// <summary>The audit rows written through <see cref="Audit"/> (tests).</summary>

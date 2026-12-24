@@ -166,6 +166,20 @@ public sealed class TypesenseIndex : ISearchIndex
 
     private static string Quoted(string value) => "`" + value.Replace("`", "", StringComparison.Ordinal) + "`";
 
+    // one JSON line per document; code 400 is about the document, others (503: not ready) pass
+    internal static bool RefusedForGood(string lines)
+    {
+        foreach (var line in lines.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            using var result = JsonDocument.Parse(line);
+            if (result.RootElement.TryGetProperty("success", out var success) && success.ValueKind == JsonValueKind.True)
+                continue;
+            if (!result.RootElement.TryGetProperty("code", out var code) || !code.TryGetInt32(out var status) || status != 400)
+                return false;
+        }
+        return true;
+    }
+
     private async Task Apply(IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
     {
         if (streams.Count == 0)
@@ -188,7 +202,10 @@ public sealed class TypesenseIndex : ISearchIndex
             using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode || text.Contains("\"success\":false", StringComparison.Ordinal))
-                throw new HttpRequestException("Typesense refused documents: " + text[..Math.Min(500, text.Length)]);
+            {
+                var message = "Typesense refused documents: " + text[..Math.Min(500, text.Length)];
+                throw response.IsSuccessStatusCode && RefusedForGood(text) ? new ProjectionDataException(message) : new HttpRequestException(message);
+            }
         }
         foreach (var tenant in streams.GroupBy(static s => s.Tenant))
         {
