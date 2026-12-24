@@ -8,7 +8,7 @@ namespace Tarol.Operations;
 
 /// <summary>
 /// The admin entry's library API (O-3): the registered <see cref="IDeadLetterSource"/>s (kinds <c>reactions</c>, <c>jobs</c>,
-/// <c>messages</c>) and the read models' versions (<see cref="IReadModelAdmin"/>). Every act names its actor; a database
+/// <c>messages</c>, <c>projections</c>) and the read models' versions (<see cref="IReadModelAdmin"/>). Every act names its actor; a database
 /// source writes the audit row in the same statement, and every act is logged (15001–15004).
 /// </summary>
 public interface IDeadLetterAdmin
@@ -44,7 +44,10 @@ public interface IDeadLetterAdmin
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="max"/> is outside 1 … <see cref="MaxRedrive"/>.</exception>
     Task<int> Redrive(string kind, DeadLetterQuery filter, int max, string actor, CancellationToken cancellationToken);
 
-    /// <summary>Deletes one dead letter for good.</summary>
+    /// <summary>
+    /// Deletes one dead letter for good. A quarantined stream (<see cref="DeadLetterKinds.Projections"/>) is only no longer reported:
+    /// the projection must keep passing it over.
+    /// </summary>
     /// <param name="kind">The kind.</param>
     /// <param name="id">The dead letter.</param>
     /// <param name="actor">Who asked.</param>

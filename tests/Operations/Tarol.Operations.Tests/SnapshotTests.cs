@@ -43,7 +43,7 @@ public sealed class SnapshotTests
         _ = await host.PollOnce(Ct);
         tarol = await Report(provider, TarolHealthTags.Tarol);
         tarol["tarol-reactions"].Status.ShouldBe(HealthStatus.Degraded);
-        tarol["tarol-dead-letters"].ShouldBe((HealthStatus.Degraded, "0 dead reactions, 0 dead jobs, 2 dead messages"));
+        tarol["tarol-dead-letters"].ShouldBe((HealthStatus.Degraded, "0 dead reactions, 0 dead jobs, 2 dead messages, 0 quarantined projection streams"));
         knobs.Values[OperationsSignals.ReactionsOldestDue] = 301;
         _ = await host.PollOnce(Ct);
         (await Report(provider, TarolHealthTags.Tarol))["tarol-reactions"].Status.ShouldBe(HealthStatus.Unhealthy);
