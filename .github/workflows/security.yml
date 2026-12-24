@@ -1,0 +1,134 @@
+name: Security
+
+# The weekly security test (docs/migration/release.md §25). CodeQL runs on its own schedule in codeql.yml, ZAP every
+# night in zap.yml; NuGetAudit and the .NET security rules run in every build. This workflow adds what only time or a running application shows: advisories
+# published since the last build, secrets in the history, workflow weaknesses, and requests that attack the sample.
+# The repository is public and so are these logs: a check that fails on a vulnerability nobody has fixed yet does not belong
+# here, it lands together with its fix.
+on:
+  schedule:
+    - cron: "43 5 * * 1" # Mondays 05:43 UTC, after CodeQL
+  workflow_dispatch:
+  pull_request: # when the security test itself changes
+    paths:
+      - .github/workflows/**
+      - .github/actions/**
+      - eng/security-probe.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+# Every job stands alone: one failure does not hide another.
+jobs:
+  dependencies:
+    name: dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # NuGetAudit (mode all) makes NU1901 … NU1904 an error of the restore; no package cache, so nothing old answers
+      - name: Known vulnerabilities, the solution
+        run: dotnet restore Tarol.slnx
+
+      - name: Known vulnerabilities, the sample
+        if: always()
+        run: dotnet restore samples/Sagas/AppHost
+
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the whole history: a removed secret is still a leaked one
+
+      - name: gitleaks (every commit)
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git . --redact --no-banner --verbose
+
+  workflows:
+    name: workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: actionlint 1.7.12
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo -e SHELLCHECK_OPTS=--severity=error
+          rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+
+      # online: it also compares each pinned commit with the version in its comment
+      - name: zizmor 1.33.1
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo -e GH_TOKEN
+          ghcr.io/zizmorcore/zizmor@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
+          --min-severity high --no-progress .
+
+  security-tests:
+    name: security-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # MinVer reads the version from tags
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The families that hold the access rules, tenants and personal data, with today's container images and packages.
+      # The list comes from the folders, so a new test project cannot be left out.
+      - name: Tests of Security, DataProtection, Audit and Changes
+        run: |
+          failed=0
+          for project in tests/{Security,DataProtection,Audit,Changes}/*Tests; do
+            case "$project" in *.PackageTests) continue ;; esac # they need the packed packages (eng/verify-packages.sh)
+            echo "::group::$project"
+            dotnet test --project "$project" -c Release || { failed=1; echo "::error::$project failed"; }
+            echo "::endgroup::"
+          done
+          exit $failed
+
+  probe:
+    name: probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/start-sample
+
+      - name: Attack it
+        run: >-
+          eng/security-probe.py http://localhost:5080
+          --user-token-file "$RUNNER_TEMP/bob.token" --operator-token-file "$RUNNER_TEMP/alice.token"
+          --guarded "POST /tarol/messages/negotiate?negotiateVersion=1" --admin-prefix /tarol/admin/
