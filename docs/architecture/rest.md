@@ -33,6 +33,7 @@ reasoned, not run. Owner decisions R-1 … R-17 are in [migration/rest.md](../mi
 ```text
 request ─► authentication (the app's scheme, R-3)                       401 + WWW-Authenticate
         ─► endpoint policy: [Endpoint(Policy = …)], else the default policy  403, no body  (fail closed, C-11)
+        ─► entry grant: could a role of the caller or a row rule grant this input type?   401/403, nothing read (§3, WS-26)
         ─► route values → input members (Id<T>, Guid, string)              400 errors.<member>: Format
         ─► body → input: generated member binder (B2, R-7)                  400 Json / Required for every member; 415; 413
         ─► edge context: actor (sub / client_id), tenant (claim = route, R-11), new correlation,

@@ -836,3 +836,46 @@ organisation). With the organisation check it failed two checks; its token now u
 | store the result too | a change through `ChangePipeline` with `context.Operation` | `IAggregateStore.Save` in the operation |
 
 * **Verification**: see the pull request.
+
+## 22. The grant before the input (review findings PROC-9, REST-1, WB-10; 2026-12-24)
+
+Workbook WS-26: a worker who sent a broken body to the admin's preview got 400 with the field errors, a valid one 403. The
+input's rules are in the OpenAPI document too, so no data leaked, but the answer depended on the body for a caller who may
+never run the entry, and the body (up to `MaxBody`) was parsed for them.
+
+* **Behaviour change, operations**: `ChangeEndpoints.Operation` asks `CheckOperation` before `IValidatable.Validate`. The order
+  of §21 becomes: edge → binding (400) → grant (401/403) → rules (400) → `[Read]` → `Run`.
+* **Behaviour change, changes and operations**: the generated delegate first calls `ChangeEndpoints.Enter(http, typeof(TInput))`.
+  It asks `IChangeAuthorization.MayBeGrantedTo(intent, principal)`; on `false` the answer is 403 `Auth.Forbidden` (401
+  `Auth.Required` for an anonymous caller on an `Anonymous` entry) and neither the route values nor the body are read. So for a
+  caller whom nothing could grant the entry to, what was 400 (`Format`, `Json`, `Required`, the rules), 404 (missing, another
+  tenant), 415/413 from the body or 422 (`[Read]`) is now 403. The answer no longer depends on the id, so it says nothing about
+  which aggregates exist. The 10A order of §2 is unchanged for everyone else: `Validate → … → load → permission`.
+* **What "could grant" means** (`ChangeAuthorization.MayBeGrantedTo`): a plain, conditioned (N-5) or relation (N-16) grant of
+  one of the caller's roles (or `Authenticated()`) names the input type, or a `ChangeHandler<TChange, TAggregate>` covers it (a
+  row rule may succeed for anyone; like VA-3 the check cannot see inside it). Those are decided on the loaded aggregate, after
+  the input is read: a seller whose row rule denies still gets 400 for a broken body. It answers `null` (cannot tell, nothing
+  refused early) when built without the role map or when the application registered its own
+  `AuthorizationHandler<ChangeRequirement>` that is not a `ChangeHandler`. A handler that implements `IAuthorizationHandler`
+  directly and grants changes is not seen (VA-3's startup check has the same limit): derive it from `ChangeHandler`.
+* **Not changed**: capability links (no principal: the token is the grant), webhooks, reads and lists (no input; already checked
+  first). The endpoint policy still runs before all of it, so an anonymous caller of an ordinary entry gets 401 as before.
+  The edge's own refusals (tenant claim, a malformed header) can precede the 403.
+* **Public API**, `Tarol.Changes`: `IChangeAuthorization.MayBeGrantedTo(Type, ClaimsPrincipal)` (default `null`) and
+  `CheckEntry(Type, ChangeContext, ClaimsPrincipal, CancellationToken)` (default: refuses when `MayBeGrantedTo` is `false`);
+  `Tarol.Security.ChangeAuthorization` implements both. `Tarol.Changes.AspNetCore`: `ChangeEndpoints.Enter`, hidden, for
+  generated code. An application compiled against the old runtime keeps working without the early check until it is rebuilt.
+* **Reporting**: an early refusal is log event 1008 (warning), counted on `tarol.authorization.denied` (`change` = the input
+  type's name) and reported to the access observers with an empty aggregate name and no id, like an operation's.
+* **Cost**: for a caller who may be granted the entry, one lookup per role of the map that names the input type and one pass
+  over the registered handlers **[verified by reading]**; not measured against §2's numbers **[unverified]**.
+* **Not done**: WS-27 (an absent optional body member is `Required`) is a separate change.
+* **Suppressions**: none.
+* **Tests** **[verified]**: `GrantFirstTests` (5, over HTTP: operation and change refused before binding, the granted caller's
+  400 kept, conditioned / relation / row-rule grants read the input first, an authorization that cannot tell, the endpoint
+  policy's 401), `EntryGrantTests` (4: per-caller grants, `null` cases, the refusal and its access record). With
+  `MayBeGrantedTo` answering `null` and the rules run before `CheckOperation`, 7 of the 9 fail. Five generator snapshots gain
+  the `web.Enter` line.
+* **Skills**: `tarol-operation-endpoints` rule 3 and `tarol-security`'s mistakes table say that the 403 comes first.
+  Evaluation, added to both checklists: task "a caller without the role sends a broken body"; expected: 403 `Auth.Forbidden`,
+  nothing to write; mistake to avoid: a test that expects 400 or 404 for a caller without the grant.
