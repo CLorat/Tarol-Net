@@ -65,6 +65,10 @@ master key   IKeyEncryptionKey: Tarol:DataProtection:MasterKey (a KMS such as In
   1. set the new key as `MasterKey` with a new `MasterKeyId`, and the old one under `Tarol:DataProtection:PreviousKeys:<id>`;
   2. deploy, then call `IKeyStore.Rewrap()`, which re-wraps the tenant keys (no event and no data key is touched);
   3. remove the previous key.
+
+  A process that does not have the new key yet cannot open the keys of tenants created with it: loads fail with a
+  `MasterKeyException`, and its projections wait until it is replaced. To avoid that, first deploy the new key everywhere under
+  `PreviousKeys`, then make it the `MasterKey`.
 * **Backups** hold the wrapped keys. An erasure is complete once the backups older than it have expired. Say so in your
   records of processing, and keep the backup retention short, or keep the key tables in a database of their own with
   shorter backups.

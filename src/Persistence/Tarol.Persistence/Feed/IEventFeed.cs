@@ -23,7 +23,7 @@ public interface IEventFeed
     /// Reads like <see cref="ReadAll(GlobalPosition, int, CancellationToken)"/>, but an event whose stored data cannot be decoded
     /// (a <see cref="System.Text.Json.JsonException"/> or <see cref="System.Security.Cryptography.CryptographicException"/>) is
     /// added to <paramref name="unreadable"/> instead of failing the whole page: one broken event must not stop a reader of every
-    /// tenant's events. The reader decides what happens to it; it counts towards <paramref name="limit"/>. The default (a feed of
+    /// tenant's events. A missing master key (<see cref="MasterKeyException"/>) still fails the page. The reader decides what happens to it; it counts towards <paramref name="limit"/>. The default (a feed of
     /// your own) reports none and fails as before.
     /// </summary>
     /// <param name="after">The last position handled; <see cref="GlobalPosition.Start"/> for the beginning.</param>
@@ -42,8 +42,8 @@ public interface IEventFeed
 /// <param name="Error">Why it cannot be decoded.</param>
 public sealed record UnreadableEvent(GlobalPosition Position, StreamRef Stream, Guid EventId, Exception Error)
 {
-    /// <summary>Whether <paramref name="error"/> is about the event's stored data (not about its type, the code or the key store's reach).</summary>
-    internal static bool Is(Exception error) => error is System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException;
+    /// <summary>Whether <paramref name="error"/> is about the event's stored data (not about its type, the code, the master key or the key store's reach).</summary>
+    internal static bool Is(Exception error) => error is System.Text.Json.JsonException or (System.Security.Cryptography.CryptographicException and not MasterKeyException);
 }
 
 /// <summary>

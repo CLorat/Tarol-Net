@@ -62,6 +62,9 @@ internal static class RecordedEvents
         return events;
     }
 
+    /// <summary>Whether an error is about the event's stored data; a missing master key is about this process.</summary>
+    public static bool IsUnreadable(Exception error) => error is JsonException or (CryptographicException and not MasterKeyException);
+
     /// <summary>Decodes a page row by row after it failed as a whole: the rows that cannot be decoded go to <paramref name="unreadable"/>.</summary>
     public static async ValueTask<IReadOnlyList<PositionedEvent>> Decode(IReadOnlyList<Raw> rows, ICollection<UnreadableEvent> unreadable, EventCodec codec, IKeyStore? keys,
         CancellationToken cancellationToken)
@@ -73,7 +76,7 @@ internal static class RecordedEvents
             {
                 events.AddRange(await Decode([row], codec, keys, cancellationToken).ConfigureAwait(false));
             }
-            catch (Exception e) when (e is JsonException or CryptographicException)
+            catch (Exception e) when (IsUnreadable(e))
             {
                 unreadable.Add(new UnreadableEvent(row.Position, new StreamRef(row.Tenant, row.StreamType, row.StreamId), row.EventId, e));
             }

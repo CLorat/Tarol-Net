@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -591,7 +590,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         {
             events = await RecordedEvents.Decode(page, _codec, _keys, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is JsonException or CryptographicException)
+        catch (Exception e) when (RecordedEvents.IsUnreadable(e))
         {
             events = await RecordedEvents.Decode(page, unreadable, _codec, _keys, cancellationToken).ConfigureAwait(false);
         }
