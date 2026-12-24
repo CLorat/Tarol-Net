@@ -127,4 +127,7 @@ child (`change <Name>`, source `"Tarol.Changes"`). Metrics (step 15): meter `"Ta
 with `AddMeter("Tarol.*")` / `AddSource("Tarol.*")`. Alert on the gauge `tarol.reactions.oldest_due` (`Tarol.Operations`),
 not on `IOutbox.Pending` (a full count). Dead letters: `IOutbox.DeadLetters(new DeadLetterQuery { After, Limit, Tenant,
 Name })` pages by id; `Redrive(id)`, `Discard(id)`. Logs: event ids 9001 (retry), 9002 (dead letter), 9003 (lease
-lost), 9004 (loop failure), 9010/9011 (key purge).
+lost), 9004 (loop failure), 9010/9011 (key purge), 9013/9014 (heartbeat failed, gave up).
+
+A row that runs longer than `ReactionOptions.Lease` keeps its row: the worker extends the lease every third of it. A lost
+lease cancels the handler's `CancellationToken`, so pass it to every call; do not raise `Lease` for a slow reaction.

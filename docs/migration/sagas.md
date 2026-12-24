@@ -804,3 +804,58 @@ it runs (a factory computes it from the event), and ordering by source stream al
 Tests: `PolicyTests.A_first_version_conflict_backs_off_fifty_milliseconds_with_wide_jitter`;
 `WorkerTests.A_first_version_conflict_retries_after_a_short_delay` (a version conflict runs again 80 ms later, a domain
 conflict does not; the first case fails when the worker does not pass the conflict).
+
+## 23. Fix: the worker renews the lease of a running row (review findings PROC-1, ATL-8; 2026-12-24)
+
+**Behaviour change, public API addition.** A claimed row ran on the lease of its batch (1 min) with nothing extending it.
+A reaction or an effect that took longer was claimed again by another worker loop and ran a second time alongside the
+first; the first learned it only afterwards (`Kept == false`, log 9003). The idempotency key stops a second commit, but not
+the second run of an effect's calls to another system. The job worker has had a heartbeat since step 14
+(docs/architecture/jobs.md); the reaction worker had only the rule "the lease must exceed the slowest reaction".
+
+What changed:
+
+* **`IOutbox.Extend(row, lease, ct)`** sets the lease of a claimed row to now + `lease` on the infrastructure's clock and
+  returns `false` when the claim is no longer the caller's. `InMemoryOutbox` and `NpgsqlOutbox` implement it (one `UPDATE …
+  WHERE id AND claim_id`, no schema change). It is a default interface member that returns `true` without doing anything,
+  so another store compiles unchanged and behaves as before: no heartbeat, the lease has to outlast the slowest reaction.
+* **`ReactionWorker`** extends the lease of the row it runs every `Lease`/3, for reactions, publications and effects alike.
+  A row is only started while half the lease is left (§19), so the first beat always comes in time.
+* **A lost lease stops the run.** When `Extend` answers `false`, the `CancellationToken` the handler runs with is cancelled.
+  A handler that honours it ends with `OperationCanceledException`; the worker records **no verdict** (the row is the other
+  worker's), logs 9003 and returns a `ReactionAttempt` with `Verdict.Retry`, `Kept == false` and a reason that starts with
+  `Outbox.LeaseLost`. The activity's `tarol.verdict` is `LeaseLost`; `tarol.reactions.runs` does not count the run. A
+  handler that ignores the token runs to its end and its verdict is refused by the store, as before.
+* **A failing heartbeat** (the store is unreachable) is logged (9013, Warning) and tried again at the next beat while the
+  lease still holds; when the lease would run out by the next beat (less than half an interval after it), the run is
+  cancelled (9014, Error), the job worker's rule with a margin for the beat's round trip. So a store outage that swallows
+  two beats in a row (at most two thirds of the lease) stops running rows instead of letting them run twice.
+* The message of log 9003 now reads "lost its lease" instead of "outlived its lease".
+* `ReactionOptions.Lease` is no longer a bound on a reaction's duration. It is how long the row of a dead worker waits,
+  and how long the rows of a batch wait behind a slow row: only the running row is extended; the rows behind it are claimed
+  by another worker when the batch's lease ends, or handed back (§19).
+
+Not chosen: a lease per effect (`.Effect<E, H>(name, o => o.Lease = …)`). It asks every author to guess a duration and
+still runs twice when the guess is wrong. An attempt number on `EffectContext` and a documented "an effect starts a job"
+pattern (ATL-8's other suggestions) are not part of this fix.
+
+Limits **[verified by reading]**: the heartbeat does not make an effect exactly-once. A worker that dies mid-run is
+replaced after the lease and the effect runs again from its start (pass `context.IdempotencyKey`); a handler that does not
+pass its token on keeps running after a lost lease.
+
+Tests **[verified]** (`Tarol.Sagas.Tests.WorkerTests`, real time with a 600 ms lease):
+
+* `A_reaction_longer_than_the_lease_keeps_its_row_and_runs_once`: a 1.5 s reaction, a second worker polling: one run,
+  never two at once. It fails with the heartbeat switched off (run once on purpose: the first worker's `Kept` was `false`).
+* `Without_a_heartbeat_a_reaction_longer_than_the_lease_runs_twice_at_once`: the same set-up on an outbox with the
+  default `Extend` shows the fault the fix removes.
+* `A_lost_lease_cancels_the_run_and_records_no_verdict`, `A_heartbeat_that_keeps_failing_cancels_the_run_before_the_lease_runs_out`
+  (both ran the full 30 s and failed with the heartbeat switched off), `Shutdown_during_a_slow_reaction_stops_it_and_leaves_the_row_to_its_lease`.
+* `OutboxContract.An_extended_lease_holds_past_the_first_and_a_lost_one_cannot_be_extended`, against the in-memory and the
+  Npgsql outbox.
+
+Skill evaluation checklist (`tarol-sagas`, `tarol-messaging`, added): a task "this effect calls a slow API for several
+minutes" keeps `ReactionOptions.Lease` at its default and passes `cancellationToken` to every call; it does not raise the
+lease, does not swallow `OperationCanceledException`, and still sends `context.IdempotencyKey`.
+
+No suppressions, no analyzer configuration, no new dependency.

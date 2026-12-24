@@ -55,6 +55,12 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>().Add<Pay
 `RunOnce`/`Drain` return what happened to each row (`ReactionAttempt`). Dead letters: `IOutbox.DeadLetters`, `Redrive`.
 A batch shares one lease: once half of it has passed, the rows not started yet are handed back unrun and uncounted
 (`IOutbox.Release`, log 9012), so a slow batch never runs its tail alongside another worker.
+The row that runs keeps its lease: the worker extends it every `Lease`/3 (`IOutbox.Extend`), so a reaction or effect that
+takes longer than the lease is not claimed again and run twice at once. If the lease is lost all the same (the store could
+not be reached for a whole lease; logs 9013, 9014), the handler's `CancellationToken` is cancelled and no verdict is
+recorded (`ReactionAttempt.Kept` is `false`, log 9003): the worker that claimed the row runs it. A handler that ignores its
+token still runs to its end, so pass the token on; a custom `IOutbox` without `Extend` has no heartbeat and needs a lease
+longer than its slowest reaction.
 
 A reading reaction (N-8: a factory with a reader such as `Tarol.Queries.QueryRows`, one change per row; skill
 `tarol-reactions`) gets the row's feed position (`ReactionSet.RunPositioned`), so its reader waits until the projection has
@@ -84,7 +90,7 @@ var dead = await test.DeadLetters();
 * Tracing: `ActivitySource` `"Tarol.Sagas"` (`ReactionWorker.ActivitySourceName`); one Consumer activity per row, linked
   to the request that committed the event; tags `tarol.reaction`, `tarol.stream.type`, `tarol.stream.id`,
   `messaging.message.id`, `tarol.attempt`, `tarol.verdict`.
-* Logs (source-generated): 9001 retry, 9002 dead letter, 9003 lease lost, 9004 loop failure, 9010/9011 key purge.
+* Logs (source-generated): 9001 retry, 9002 dead letter, 9003 lease lost, 9004 loop failure, 9010/9011 key purge, 9012 batch tail handed back, 9013/9014 heartbeat failed / gave up.
 * Hosting: `ReactionHost` is a `BackgroundService`; no dependency on Aspire or ASP.NET Core. The hosting, DI and logging
   abstractions are part of .NET 11's base framework.
 

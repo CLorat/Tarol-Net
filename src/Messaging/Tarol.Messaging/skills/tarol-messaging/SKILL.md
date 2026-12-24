@@ -96,6 +96,8 @@ public sealed partial record RecordPayment(Id<Auction> Auction, string Invoice, 
     `context.Recorded.Context.Tenant`, its entity `context.Recorded.Event.EntityId`. Effects are registered in `AddMessaging`
     even when the application has no bus. Later: `.Effect<TEvent, THandler>("name", e => e.NotBefore)` (a due time decided in
     the change and stored on the event; `null` = at the commit), never a reaction that re-raises an event to defer it.
+    A long effect keeps its row (the worker extends the lease while it runs); pass `cancellationToken` on, it is cancelled
+    when the lease is lost.
 12. **Test systems together with `MessagingTest`**: `.System(app, json, o => …)` (`Publications`, `Consumers`, `Effects`,
     `Trust`, `PublishThrough` for fault injection), `test[app].Given/When`, `Drain()`, `Later(span)`, `OutboxDead()`.
 
