@@ -43,6 +43,9 @@ public sealed class RabbitMq : IAsyncLifetime
         => Exec("set_permissions", "-p", "/", "artflow", @"^(artflow|artflow\..*)$", allowed ? @"^(artflow|artflow\..*|amq\.default)$" : @"^(artflow|artflow\..*)$",
             @"^(artflow\..*|billing)$");
 
+    /// <summary>Breaks every connection of <paramref name="user"/>, as a network failure would.</summary>
+    public Task Disconnect(string user) => Exec("close_all_user_connections", user, "test");
+
     private async Task Exec(params string[] arguments)
     {
         var result = await _container.ExecAsync(["rabbitmqctl", .. arguments]);

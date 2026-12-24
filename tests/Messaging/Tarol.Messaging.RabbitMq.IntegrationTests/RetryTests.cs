@@ -188,16 +188,35 @@ public sealed class RetryTests(RabbitMq rabbit)
         seen.Select(i => (i.Attempt, i.AuthenticatedAs)).ShouldBe([(4, userId), (5, userId)]);
     }
 
-    [Fact]
-    public async Task A_refused_retry_copy_is_delayed_and_counted()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]                                                                         // a consumer that stopped stamping since
+    public async Task A_copy_with_this_applications_user_id_names_its_publisher_whatever_StampUserId_says(bool stamp)
     {
         var (contract, subscription) = Names();
-        await using var billing = As("billing");
-        await billing.Prepare([contract], [], Ct);
+        await using (var before = await Artflow())
+            await before.Prepare([], [subscription], Ct);
+        await Send("artflow", subscription.Name + ".retry.1s", "artflow", Raw(contract), (AttemptHeader, "2"), (PublisherHeader, "billing"));
+        await using var artflow = As("artflow", stamp);
+
+        var seen = await Consume(artflow, subscription, i => Task.FromResult(i.Attempt < 3 ? Again : Done));
+
+        seen.Select(i => (i.Attempt, i.AuthenticatedAs)).ShouldBe([(2, "billing"), (3, "billing")]);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("x-acquired-count")]                                                            // a producer's or a bridge's: RabbitMQ 4.1 and earlier leave it as it is
+    [InlineData("x-delivery-count")]
+    public async Task A_refused_retry_copy_is_delayed_and_counted(string? forged)
+    {
+        var (contract, subscription) = Names();
         var log = new EventLog();
+        await using (var before = await Artflow())
+            await before.Prepare([], [subscription], Ct);
         await using var artflow = As("artflow", log: log);
         await artflow.Prepare([], [subscription], Ct);
-        await billing.Publish(Raw(contract), Ct);
+        await Send("billing", subscription.Name, "billing", Raw(contract), forged is null ? [] : [(forged, 1L)]);
 
         await rabbit.ArtflowMayRetry(false);                                                    // closes artflow's connections; every copy is a 403 now
         try
@@ -213,6 +232,41 @@ public sealed class RetryTests(RabbitMq rabbit)
         {
             await rabbit.ArtflowMayRetry(true);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_retry_after_the_consumer_stopped_or_lost_its_connection_is_not_logged_as_refused(bool disconnected)
+    {
+        var (_, subscription) = Names();
+        var log = new EventLog();
+        await using (var before = await Artflow())
+            await before.Prepare([], [subscription], Ct);
+        await using var artflow = As("artflow", log: log);
+        await Send("billing", subscription.Name, "billing", Raw("billing.x"));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        stop.CancelAfter(TimeSpan.FromSeconds(20));
+        var answered = new TaskCompletionSource();
+
+        var consuming = artflow.Consume(subscription, async (_, _) =>
+        {
+            if (disconnected)
+                await rabbit.Disconnect("artflow");
+            else
+                await stop.CancelAsync();
+            await Task.Delay(500, Ct);                                                          // Consume has ended meanwhile
+            answered.TrySetResult();
+            return Again;
+        }, stop.Token);
+
+        if (disconnected)
+            (await Should.ThrowAsync<InvalidOperationException>(() => consuming)).Message.ShouldContain("closed");
+        else
+            await consuming;
+        await answered.Task;
+        await Task.Delay(500, Ct);
+        log.Events.ShouldNotContain(11303);                                                     // nothing was refused and nothing is held
     }
 
     [Fact]

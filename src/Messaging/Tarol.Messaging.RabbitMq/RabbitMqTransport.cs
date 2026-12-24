@@ -289,10 +289,11 @@ public sealed partial class RabbitMqTransport : IMessageTransport, IAsyncDisposa
         // a redelivery: a consumer died, a connection broke or a copy was refused
         attempt = (int)Math.Min(int.MaxValue - 1L, attempt + (delivery.Redelivered ? Redeliveries(Header) : 0));
 
-        // the publisher: the user the broker checked; on a copy of ours, the one we saw when we made it. Without StampUserId a
-        // copy has no user_id; there the header can only bring the source check back, which a missing user_id skips
+        // the publisher: the user the broker checked; on a copy of ours, the one we saw when we made it (our user_id
+        // counts without StampUserId too: a copy from before the setting changed). Without StampUserId a copy has no user_id; there
+        // the header can only bring the source check back, which a missing user_id skips
         var user = delivery.BasicProperties.UserId;
-        var ours = string.Equals(user, _options.StampUserId ? _options.User : null, StringComparison.Ordinal);
+        var ours = user is null ? !_options.StampUserId : string.Equals(user, _options.User, StringComparison.Ordinal);
         var publisher = (ours ? Header(PublisherHeader) : null) ?? user;
         var topic = delivery.RoutingKey;
         if (topic == queue && Header(MessageHeaders.Type) is { } type)
@@ -327,7 +328,9 @@ public sealed partial class RabbitMqTransport : IMessageTransport, IAsyncDisposa
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
-                await Requeue(delivery, channel, closed, queue, handled.RetryAfter, e, cancellationToken).ConfigureAwait(false);
+                // stopped or disconnected: nothing was refused, and the unacknowledged delivery comes again by itself
+                if (!cancellationToken.IsCancellationRequested && !closed.IsCompleted && channel.IsOpen && retry.Connected)
+                    await Requeue(delivery, channel, closed, queue, handled.RetryAfter, e, cancellationToken).ConfigureAwait(false);
                 return;
             }
         }
@@ -364,19 +367,24 @@ public sealed partial class RabbitMqTransport : IMessageTransport, IAsyncDisposa
     }
 
     /// <summary>
-    /// How often the queue delivered this copy before. RabbitMQ counts every delivery in <c>x-acquired-count</c>; versions without
-    /// it count in <c>x-delivery-count</c>. The broker overwrites the first on a redelivery, so a producer's own value is gone by then.
+    /// How often the queue delivered this copy before: the larger of the broker's counts, at least 1. RabbitMQ counts every delivery
+    /// in <c>x-acquired-count</c>; versions without it (4.1 and earlier) count in <c>x-delivery-count</c> and pass a producer's own
+    /// <c>x-acquired-count</c> on. So neither hides the other: a producer can only raise the count of its own message.
     /// </summary>
-    private static long Redeliveries(Func<string, string?> header)
-        => long.TryParse(header("x-acquired-count") ?? header("x-delivery-count"), NumberStyles.None, CultureInfo.InvariantCulture, out var count)
-            ? Math.Clamp(count, 1, int.MaxValue)
-            : 1;
+    internal static long Redeliveries(Func<string, string?> header)
+    {
+        return Math.Clamp(Math.Max(Count("x-acquired-count"), Count("x-delivery-count")), 1, int.MaxValue);
+
+        long Count(string name) => long.TryParse(header(name), NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count : 0;
+    }
 
     /// <summary>The confirmed channel of a subscription's retry copies; the broker closes it with a refusal, the next copy opens a new one.</summary>
     internal sealed class RetryChannel(IConnection connection) : IAsyncDisposable
     {
         private readonly SemaphoreSlim _gate = new(1, 1);
         private IChannel? _channel;
+
+        internal bool Connected => connection.IsOpen;
 
         internal async Task Publish(string queue, BasicProperties properties, byte[] data)
         {
