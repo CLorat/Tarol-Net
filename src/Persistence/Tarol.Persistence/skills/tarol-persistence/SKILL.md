@@ -6,7 +6,7 @@ description: >-
   expected version and IdempotencyKey, Seen), StoredOutcome, StoreErrors, DefineLookup and StoreLookups, the claims of
   [Unique] keys (IUniqueClaims: RebuildUniqueClaims, DeleteUniqueClaims, UniqueClaimsEraser), RecordedEvent
   recording, stored-state loads, the EventCodec (aliases, IEventUpcaster), StreamType and the IEventFeed (ReadAll,
-  GlobalPosition; TarolStore.IsEmpty and StorePreparation before the host starts), and sealed personal data (IKeyStore, InMemoryKeyStore, KeyRing, EventCodec.Seal/Decode with keys,
+  GlobalPosition; TarolStore.IsEmpty, SeedIfEmpty and StorePreparation before the host starts), and sealed personal data (IKeyStore, InMemoryKeyStore, KeyRing, EventCodec.Seal/Decode with keys,
   DataProtectionErrors.SubjectErased). Do not decompile or web-search, do not encrypt fields by hand, do not write your own in-memory event store, do not retry inside
   Append or call Committed before Append succeeded.
 ---
@@ -188,9 +188,12 @@ var loaded = (await store.Load(customer.Id, context, ct)).GetValueOrThrow();   /
 * A package registers `OperationsSignal` singletons (one number of the snapshot, read once per poll by
   `Tarol.Operations`, never per scrape) and `IDeadLetterSource`s (kinds `reactions`, `jobs`, `messages`); `UseStore`
   registers the store's. Names are `tarol.<area>.<what>` (`OperationsSignals`), tags never the tenant.
-* Before the host starts (a seed): `await TarolStore.IsEmpty(services, ct)` runs every registered `StorePreparation`
-  (`UseNpgsqlStore`'s `EnsureSchema`) and then reads one event of the feed. Reading `IEventFeed.ReadAll` alone there fails on
-  a new PostgreSQL database with `42P01: relation "<schema>.events" does not exist`.
+* Before the host starts (a seed): `await TarolStore.SeedIfEmpty(services, "Shop", ct => …, ct)` runs every registered
+  `StorePreparation` (`UseNpgsqlStore`'s `EnsureSchema`), then fills a store with no event once through its `IStoreSeed`: one
+  instance at a time, and recorded, so a seed that stopped half-way throws `SeedIncompleteException` at the next start
+  (start again on an empty store). `TarolStore.IsEmpty(services, ct)` only asks. Reading `IEventFeed.ReadAll` there instead
+  fails on a new PostgreSQL database (`42P01: relation "<schema>.events" does not exist`) and hides events behind a
+  long-running transaction.
 
 ## AOT
 

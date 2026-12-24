@@ -10,7 +10,7 @@ namespace Tarol.Persistence.Npgsql;
 public static partial class NpgsqlSchema
 {
     /// <summary>The version this package knows; stored in <c>&lt;schema&gt;.schema_version</c> with <c>compatible_from</c>.</summary>
-    public const int Version = 6;
+    public const int Version = 7;
 
     /// <summary>
     /// The version a store that seals personal data requires (step 16): <c>EnsureSchema</c> with a key store raises the
@@ -166,7 +166,8 @@ public static partial class NpgsqlSchema
     /// <c>streams_retention</c> on <c>streams (type, updated_at)</c> built concurrently (the retention's scan). Version 5 (compatible
     /// from 1): the nullable <c>refusal</c> column of <c>idempotency_keys</c> (TN-46, a committing refusal replays as itself) and the nullable
     /// <c>device</c> and <c>captured_at</c> columns of <c>events</c> (TN-60b, the capture of an offline device). Version 6 (compatible
-    /// from 1): the table <c>user_names</c> (S-15, the users directory: a display name per tenant and user id).
+    /// from 1): the table <c>user_names</c> (S-15, the users directory: a display name per tenant and user id). Version 7
+    /// (compatible from 1): the table <c>seeds</c> (DATA-4, the record of a seed: its start, its end, its error).
     /// </summary>
     /// <param name="schema">The PostgreSQL schema name.</param>
     /// <returns>The steps, in order.</returns>
@@ -217,6 +218,14 @@ public static partial class NpgsqlSchema
                     name        text        NOT NULL,
                     updated_at  timestamptz NOT NULL,
                     PRIMARY KEY (tenant, id))
+                """),
+            // version 7 (DATA-4): the record of a seed, so one that stopped half-way is refused instead of taken for data in use; additive
+            new(7, 1, $"""
+                CREATE TABLE IF NOT EXISTS {s}.seeds (
+                    name          text        PRIMARY KEY,   -- the seed's name, e.g. the context
+                    started_at    timestamptz NOT NULL,
+                    completed_at  timestamptz NULL,          -- NULL = it did not finish: the store holds a part of it
+                    error         text        NULL)          -- why it stopped, when it said so
                 """),
         ];
     }
