@@ -34,9 +34,14 @@ public sealed class RabbitMq : IAsyncLifetime
         }
         await Exec("add_user", "artflow", "artflow");
         await Exec("add_user", "billing", "billing");
-        await Exec("set_permissions", "-p", "/", "artflow", @"^(artflow|artflow\..*)$", @"^(artflow|artflow\..*|amq\.default)$", @"^(artflow\..*|billing)$");
+        await ArtflowMayRetry(true);
         await Exec("set_permissions", "-p", "/", "billing", @"^(billing|billing\..*)$", @"^(billing|billing\..*|amq\.default)$", @"^(billing\..*|artflow)$");
     }
+
+    /// <summary>Gives artflow its documented permissions, or the same without the default exchange its retry copies go through.</summary>
+    public Task ArtflowMayRetry(bool allowed)
+        => Exec("set_permissions", "-p", "/", "artflow", @"^(artflow|artflow\..*)$", allowed ? @"^(artflow|artflow\..*|amq\.default)$" : @"^(artflow|artflow\..*)$",
+            @"^(artflow\..*|billing)$");
 
     private async Task Exec(params string[] arguments)
     {
