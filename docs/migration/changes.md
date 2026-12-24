@@ -933,6 +933,23 @@ code (its N-40), so the generic part moves here; the generated class only lists 
 
 None.
 
+### 22.6 A stopped seed is refused, not skipped (review finding DATA-4, 2026-12-24)
+
+**Behaviour change.** `RunIfEmpty` calls `TarolStore.SeedIfEmpty` with the context's name ([persistence.md](persistence.md)
+§34) instead of `TarolStore.IsEmpty` followed by `Run`. The steps still commit one by one. What changes:
+
+* A seed that stopped (a refused step, a stopped process) left a half-filled store that every later start skipped as data in
+  use. The store now records the seed, and the next `RunIfEmpty` throws `SeedIncompleteException`: `The seed 'Auctions'
+  started at … and did not finish (seed step 2 (TagAuction): …): the store holds a part of it. …`. Fix the file and start
+  again on an empty store.
+* Of two instances that start on an empty store one seeds; the other waits and returns `false`.
+* The emptiness is the store's, not the feed's.
+
+No public API change in Tarol.Changes; `Run` is unchanged (it does not record). Test: `SeedTests`
+`RunIfEmpty_refuses_a_store_that_an_earlier_seed_filled_only_in_part` (step 2 of 3 is refused; step 1 stays committed; the
+second call throws with the first refusal as its `Error`). With `RunIfEmpty` as it was the test fails with "should throw
+SeedIncompleteException but did not" **[verified]**.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

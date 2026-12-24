@@ -114,7 +114,9 @@ var result = await pipeline.Run(new SettleAuction(id), OperationContext.Start(Ac
 cancellationToken: t)) { Members = ["number"], Required = ["number"], Title = "number" }, …])` runs a file of steps
 (`{ "steps": [{ "OpenOrder": { … }, "as": "first" }] }`) as `System("Seed")`; `References = [new("order", "Order")]` turns a
 step's name for an earlier item into its id. `RunIfEmpty(services, path, tenant, ct)` seeds a store with no event only
-(`TarolStore.IsEmpty`, also before the host starts). Tarol-Language's `seed` generates the list; refusals name the step.
+(`TarolStore.SeedIfEmpty`, also before the host starts), once and one instance at a time. Steps commit one by one: after a
+seed that stopped at a step the next start throws `SeedIncompleteException` (fix the file, start on an empty store).
+Tarol-Language's `seed` generates the list; refusals name the step.
 
 ## Operations
 

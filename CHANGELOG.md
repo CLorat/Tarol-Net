@@ -8,6 +8,11 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ### Added
 
+- `TarolStore.SeedIfEmpty(services, name, fill, ct)` and `IStoreSeed` (Tarol.Persistence; `NpgsqlStoreSeed`, `store.Seed`
+  in Tarol.Persistence.Npgsql): a seed fills an empty store once, one instance at a time, and is recorded, so one that stopped
+  half-way is refused with a `SeedIncompleteException` at every later start
+  ([docs/migration/persistence.md](docs/migration/persistence.md#34-a-seed-runs-once-is-recorded-and-asks-the-store-itself-review-finding-data-4-2026-12-24)).
+
 - `UseNpgsqlOrInMemoryStore(connectionString, environment, …)` (Tarol.Persistence.Npgsql): the store of an application that
   takes its connection string from configuration. Without a connection string it registers the in-memory store in Development
   only; elsewhere it refuses to start and names the missing setting, unless `allowInMemory: true`.
@@ -18,6 +23,16 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   and the Npgsql outbox; a default interface member, so another store compiles unchanged (and has no heartbeat).
 
 ### Changed
+
+- `SeedRunner.RunIfEmpty` (Tarol.Changes) no longer leaves a half-filled store that every later start skips as "data in use":
+  the seed is recorded under the context's name, and after a seed that stopped (a refused step, a stopped process) the next
+  start throws a `SeedIncompleteException` naming the seed, its start and the refusal. Of two instances that start on an empty
+  database one seeds; the other waits and skips. Start again on an empty store, or remove the row from `<schema>.seeds` to
+  keep the part as it is.
+- `TarolStore.IsEmpty` asks the store itself (PostgreSQL: `events`) instead of the feed, whose horizon a long-running or
+  idle-in-transaction session holds back: a restart in that state no longer sees "empty" and seeds a second time.
+- **Schema version 7** of the PostgreSQL store (compatible from 1, additive): the table `seeds`. `EnsureSchema` adds it; with
+  `SchemaMode.VerifyOnly` run `NpgsqlSchema.UpgradeScript(schema, from: 6)` first.
 
 - The reaction worker (Tarol.Sagas) extends the lease of the row it runs every `ReactionOptions.Lease`/3, so a reaction,
   publication or effect that takes longer than the lease (1 min) is no longer claimed again and run a second time alongside

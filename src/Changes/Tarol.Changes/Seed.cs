@@ -105,7 +105,8 @@ public sealed class SeedCommand<TCommand> : SeedCommand
 /// names one command with its input as the API takes it; a reference to an item is the name of one an earlier step created: its
 /// title, or the name its step gives it with <c>"as"</c> (a name two items share names neither). An absent list is empty, an
 /// absent optional input none. The first step that fails stops the seed with an <see cref="InvalidOperationException"/> naming the
-/// step and the refusal (<c>seed step 4 (ReportDamage): unknown Rental B-9</c>).
+/// step and the refusal (<c>seed step 4 (ReportDamage): unknown Rental B-9</c>); the steps before it stay committed, which
+/// <see cref="RunIfEmpty"/> records and refuses at the next start.
 /// </summary>
 public sealed class SeedRunner
 {
@@ -131,19 +132,22 @@ public sealed class SeedRunner
 
     /// <summary>
     /// Runs the file if the store holds no event yet, never into data in use; also before the host starts, on a new database whose
-    /// schema the store creates first (<see cref="TarolStore.IsEmpty"/>).
+    /// schema the store creates first (<see cref="TarolStore.SeedIfEmpty"/>). The steps commit one by one, so the store records
+    /// the seed under the context's name: of two instances that start together one seeds and the other waits and skips, and a
+    /// seed that stopped half-way (a refused step, a stopped process) is refused at every later start with a
+    /// <see cref="SeedIncompleteException"/> instead of being skipped as data in use.
     /// </summary>
     /// <param name="services">The host's services.</param>
     /// <param name="path">The seed file.</param>
     /// <param name="tenant">The tenant to fill, or none.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
-    /// <returns><see langword="true"/> when the seed ran, <see langword="false"/> when the store held data.</returns>
-    public async Task<bool> RunIfEmpty(IServiceProvider services, string path, Option<Id<ITenant>> tenant, CancellationToken cancellationToken)
+    /// <returns><see langword="true"/> when the seed ran, <see langword="false"/> when the store held data or a finished seed.</returns>
+    /// <exception cref="SeedIncompleteException">An earlier seed started and did not finish: the store holds a part of it.</exception>
+    public Task<bool> RunIfEmpty(IServiceProvider services, string path, Option<Id<ITenant>> tenant, CancellationToken cancellationToken)
     {
-        if (!await TarolStore.IsEmpty(services, cancellationToken).ConfigureAwait(false))
-            return false;
-        await Run(services, path, tenant, cancellationToken).ConfigureAwait(false);
-        return true;
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return TarolStore.SeedIfEmpty(services, _context, token => Run(services, path, tenant, token), cancellationToken);
     }
 
     /// <summary>Runs the file in a scope of the host's services, at the host's time.</summary>

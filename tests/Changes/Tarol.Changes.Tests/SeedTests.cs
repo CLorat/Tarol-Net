@@ -170,6 +170,36 @@ public sealed class SeedTests
     }
 
     [Fact]
+    public async Task RunIfEmpty_refuses_a_store_that_an_earlier_seed_filled_only_in_part()
+    {
+        // DATA-4: step 2 is refused after step 1 committed. The next start must not skip the seed as "the store holds data".
+        var path = Path.Combine(Path.GetTempPath(), $"seed-{Guid.NewGuid():N}.json");
+        await System.IO.File.WriteAllTextAsync(path,
+            $$"""{ "steps": [{{Create("L-1")}}, { "TagAuction": { "auction": "L-1", "tags": ["rare"] } }, {{Create("L-2")}}] }""", Ct);
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton<TimeProvider>(new FakeTimeProvider(Start));
+            services.AddTarol(SeedJson.Default, static codec => codec.Add<Auction>()).UseInMemoryStore();
+            await using var provider = services.BuildServiceProvider();
+            var tenant = Id<ITenant>.New();
+
+            var stopped = await Should.ThrowAsync<InvalidOperationException>(() => Runner.RunIfEmpty(provider, path, tenant, Ct));
+            stopped.Message.ShouldStartWith("seed step 2 (TagAuction): ");
+            (await TarolStore.IsEmpty(provider, Ct)).ShouldBeFalse();   // step 1 stays committed
+
+            var refused = await Should.ThrowAsync<SeedIncompleteException>(() => Runner.RunIfEmpty(provider, path, tenant, Ct));
+            refused.Seed.ShouldBe("Auctions");
+            refused.Error.ShouldBe(stopped.Message);
+            refused.Message.ShouldContain("the store holds a part of it");
+        }
+        finally
+        {
+            System.IO.File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Refuses_two_commands_of_one_name()
         => Should.Throw<ArgumentException>(() => new SeedRunner("Auctions", [Runner.Commands.First(), Runner.Commands.First()]))
             .Message.ShouldStartWith("Two seed commands are named CreateAuction.");
