@@ -1,0 +1,37 @@
+# ZAP's automation plan for the sample's API (.github/workflows/zap.yml). eng/zap/zap.py writes openapi.json and reads
+# zap.json. The token comes from ZAP_AUTH_HEADER_VALUE.
+env:
+  contexts:
+    - name: sample
+      urls: ["http://localhost:5080"]
+      includePaths: ["http://localhost:5080/.*"]
+  parameters:
+    failOnError: true
+    progressToStdout: true
+jobs:
+  - type: passiveScan-config
+    parameters:
+      scanOnlyInScope: true
+  - type: openapi
+    parameters:
+      apiFile: /zap/wrk/openapi.json
+      targetUrl: http://localhost:5080
+      context: sample
+    tests:
+      # a document ZAP cannot read is an error here, not a scan of nothing
+      - name: the operations were imported
+        type: stats
+        statistic: openapi.urls.added
+        operator: ">="
+        value: 10
+        onFail: error
+  - type: passiveScan-wait
+  - type: activeScan
+    parameters:
+      context: sample
+      maxScanDurationInMins: 30
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: zap.json
