@@ -164,6 +164,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         var type = _codec.StreamTypeOf<T>();
         var tenant = TenantOf(context.Tenant);
         byte[]? state = null;
+        Guid[] sealedFor = [];
         var connection = await _db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
@@ -176,14 +177,14 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                     if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                         return Option.None;
                     if (T.StateSchema != 0 && reader.GetInt32(0) == T.StateSchema && !reader.IsDBNull(1))
-                        state = reader.GetFieldValue<byte[]>(1);
+                        (state, sealedFor) = (reader.GetFieldValue<byte[]>(1), RecordedEvents.ReadSubjects(reader, 2));
                 }
             }
 
             if (state is not null)
             {
-                if (_keys is not null && EventCodec.IsSealed(state))
-                    state = await OpenState(tenant, state, cancellationToken).ConfigureAwait(false);
+                if (_keys is not null && sealedFor.Length > 0)
+                    state = await OpenState(_keys, tenant, type, state, sealedFor, cancellationToken).ConfigureAwait(false);
                 if (ReadState(id, state).TryGetValue(out T? stored))
                     return stored;
             }
@@ -226,19 +227,16 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         }
     }
 
-    private async Task<byte[]> OpenState(Guid tenant, byte[] state, CancellationToken cancellationToken)
+    private async Task<byte[]> OpenState(IKeyStore keys, Guid tenant, string type, byte[] state, Guid[] sealedFor, CancellationToken cancellationToken)
     {
-        var subjects = new List<Guid>();
-        EventCodec.SealedSubjects(state, subjects);
-        var keys = await _keys!.Keys(tenant, subjects, create: false, cancellationToken).ConfigureAwait(false);
+        var ring = await keys.Keys(tenant, sealedFor, create: false, cancellationToken).ConfigureAwait(false);
         var opened = new ArrayBufferWriter<byte>(state.Length);
-        EventCodec.OpenState(state, keys, opened);
-        return opened.WrittenSpan.ToArray();
+        return _codec.OpenState(type, state, ring, sealedFor, opened) ? opened.WrittenSpan.ToArray() : state;
     }
 
     private async Task<StreamEvent[]> ReadStream(NpgsqlConnection connection, Guid tenant, string type, Guid id, CancellationToken cancellationToken)
     {
-        var rows = new List<(long Version, Guid Entity, Guid Parent, EventType Type, byte[] Payload)>();
+        var rows = new List<(long Version, Guid Entity, Guid Parent, EventType Type, byte[] Payload, Guid[] Subjects)>();
         await using (var command = new NpgsqlCommand(_sql.LoadEvents, connection))
         {
             Add(command, tenant, type, id);
@@ -248,21 +246,18 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
                     rows.Add((reader.GetInt64(0), reader.GetGuid(1), reader.IsDBNull(2) ? Guid.Empty : reader.GetGuid(2),
-                        new EventType(reader.GetString(3), reader.GetInt32(4)), reader.GetFieldValue<byte[]>(5)));
+                        new EventType(reader.GetString(3), reader.GetInt32(4)), reader.GetFieldValue<byte[]>(5), RecordedEvents.ReadSubjects(reader, 6)));
                 }
             }
         }
 
-        var rings = await RecordedEvents.Rings(rows.Select(r => (tenant, r.Payload)), _keys, cancellationToken).ConfigureAwait(false);
+        var rings = await RecordedEvents.Rings(rows.Select(r => (tenant, r.Subjects)), _keys, cancellationToken).ConfigureAwait(false);
         rings.TryGetValue(tenant, out var ring);
         var events = new StreamEvent[rows.Count];
         for (var i = 0; i < rows.Count; i++)
         {
             var row = rows[i];
-            var domainEvent = ring is not null && EventCodec.IsSealed(row.Payload)
-                ? _codec.Decode(type, row.Type, row.Payload, ring)
-                : _codec.Decode(type, row.Type, row.Payload);
-            events[i] = new StreamEvent(row.Version, row.Entity, row.Parent, domainEvent);
+            events[i] = new StreamEvent(row.Version, row.Entity, row.Parent, _codec.Decode(type, row.Type, row.Payload, ring, row.Subjects));
         }
 
         return events;
@@ -287,6 +282,8 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         }
 
         (lookup, key) = StoreLookups.Stored<T>(lookup, key);
+        if (key.Contains('\0', StringComparison.Ordinal))
+            return Option.None;                                                      // no text column holds it, asking would throw
         await using var command = _db.CreateCommand(_sql.Find);
         Add(command, TenantOf(context.Tenant), _codec.StreamTypeOf<T>(), lookup, key);
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is Guid id ? (Id<T>)id : Option.None;
@@ -365,6 +362,8 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         {
             buffer.ResetWrittenCount();
             var stored = _codec.Encode<T>(changes[i].Event, buffer);
+            if (StoreErrors.InvalidText(buffer.WrittenSpan) is { } invalid)
+                return invalid;                                                      // before sealing: afterwards it would be hidden
             versions[i] = changes[i].Version;
             eventIds[i] = Guid.CreateVersion7(at);
             aliases[i] = stored.Alias;
@@ -376,6 +375,9 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
             else
                 payloads[i] = Encoding.UTF8.GetString(buffer.WrittenSpan);
         }
+
+        if (stateBytes is not null && StoreErrors.InvalidText(stateBytes, state: true) is { } invalidState)
+            return invalidState;
 
         if (plain is not null)
         {
@@ -649,18 +651,13 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         await using var command = _db.CreateCommand(_sql.LoadState);
         Add(command, stream.Tenant, stream.StreamType, stream.Id);
         byte[]? state = null;
+        Guid[] sealedFor = [];
         var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
             if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false) && !reader.IsDBNull(1))
-                state = reader.GetFieldValue<byte[]>(1);
-        if (state is null || !EventCodec.IsSealed(state) || _keys is null)
-            return state;
-        var subjects = new List<Guid>();
-        EventCodec.SealedSubjects(state, subjects);
-        var ring = await new OnlySubject(_keys, subject).Keys(stream.Tenant, subjects, create: false, cancellationToken).ConfigureAwait(false);
-        var opened = new ArrayBufferWriter<byte>(state.Length);
-        EventCodec.OpenState(state, ring, opened);
-        return opened.WrittenSpan.ToArray();
+                (state, sealedFor) = (reader.GetFieldValue<byte[]>(1), RecordedEvents.ReadSubjects(reader, 2));
+        return state is null || sealedFor.Length == 0 || _keys is null ? state
+            : await OpenState(new OnlySubject(_keys, subject), stream.Tenant, stream.StreamType, state, sealedFor, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Deletes the personal lookups (<see cref="StoreLookups.DefinePersonal{T}"/>) of the given streams (an erasure, DP-5).</summary>
@@ -751,7 +748,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                 var payloads = new List<string>();
                 var subjects = new List<string?>();
                 var buffer = new ArrayBufferWriter<byte>(512);
-                foreach (var group in page.Where(static r => !EventCodec.IsSealed(r.Payload)).GroupBy(static r => r.Tenant))
+                foreach (var group in page.GroupBy(static r => r.Tenant))
                 {
                     var perEvent = group.Select(r =>
                     {
@@ -806,8 +803,6 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                 var subjects = new List<string>();
                 foreach (var (tenant, id, version, state) in page)
                 {
-                    if (EventCodec.IsSealed(state))
-                        continue;
                     var list = new List<Guid>();
                     _codec.StateSubjectsOf<T>(state, id, list);
                     if (list.Count == 0)
@@ -1133,7 +1128,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
     }
 
     /// <summary>Every statement, built once per schema name (on first use; the store keeps one instance).</summary>
-    /// <remarks>Only a sealing store writes the <c>subjects</c> columns (version 3): a store without keys runs, as before, on older schemas.</remarks>
+    /// <remarks>Only a sealing store writes the <c>subjects</c> columns (version 3): a store without keys writes, as before, on older schemas; every load reads them.</remarks>
     private sealed class Sql(string schema, bool sealing)
     {
         public string Schema => schema;
@@ -1225,10 +1220,10 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
             FROM {schema}.streams s WHERE s.tenant = $1 AND s.type = $2 AND s.id = $3
             """;
 
-        public string LoadState => field ??= $"SELECT schema, state FROM {schema}.streams WHERE tenant = $1 AND type = $2 AND id = $3";
+        public string LoadState => field ??= $"SELECT schema, state, subjects FROM {schema}.streams WHERE tenant = $1 AND type = $2 AND id = $3";
 
         public string LoadEvents => field ??= $"""
-            SELECT version, entity_id, parent_id, alias, alias_version, payload FROM {schema}.events
+            SELECT version, entity_id, parent_id, alias, alias_version, payload, subjects FROM {schema}.events
             WHERE tenant = $1 AND type = $2 AND stream_id = $3 ORDER BY version
             """;
 

@@ -13,13 +13,11 @@ internal static class RecordedEvents
     public static string Columns(string alias) =>
         $"{alias}.tx_id::text AS tx_text, {alias}.position, {alias}.type, {alias}.stream_id, {alias}.version, {alias}.entity_id, {alias}.parent_id, "
         + $"{alias}.alias, {alias}.alias_version, {alias}.payload, {alias}.event_id, {alias}.recorded_at, {alias}.actor_kind, {alias}.actor_id, "
-        + $"{alias}.on_behalf_of, {alias}.correlation_id, {alias}.causation_id, {alias}.tenant, {alias}.device, {alias}.captured_at";
+        + $"{alias}.on_behalf_of, {alias}.correlation_id, {alias}.causation_id, {alias}.tenant, {alias}.device, {alias}.captured_at, {alias}.subjects";
 
-    public const int Count = 20;
-
-    /// <summary>A recorded event as read, its payload still stored (sealed fields sealed).</summary>
+    /// <summary>A recorded event as read, its payload still stored (sealed fields sealed); <c>Subjects</c>: for whom, empty when nothing is sealed.</summary>
     public sealed record Raw(GlobalPosition Position, string StreamType, Guid Tenant, Guid StreamId, long Version, Guid EntityId, Guid ParentId,
-        EventType Type, byte[] Payload, Guid EventId, DateTimeOffset RecordedAt, OperationContext Context);
+        EventType Type, byte[] Payload, Guid EventId, DateTimeOffset RecordedAt, OperationContext Context, Guid[] Subjects);
 
     public static Raw ReadRaw(NpgsqlDataReader reader, int offset)
     {
@@ -39,20 +37,24 @@ internal static class RecordedEvents
             reader.GetString(offset + 2), tenant, reader.GetGuid(offset + 3), reader.GetInt64(offset + 4), reader.GetGuid(offset + 5),
             reader.IsDBNull(offset + 6) ? Guid.Empty : reader.GetGuid(offset + 6),
             new EventType(reader.GetString(offset + 7), reader.GetInt32(offset + 8)), reader.GetFieldValue<byte[]>(offset + 9),
-            reader.GetGuid(offset + 10), reader.GetFieldValue<DateTimeOffset>(offset + 11), context);
+            reader.GetGuid(offset + 10), reader.GetFieldValue<DateTimeOffset>(offset + 11), context, ReadSubjects(reader, offset + 20));
     }
+
+    /// <summary>
+    /// A <c>subjects</c> column: for whom the store sealed fields of the row. It, not the text of the JSON, says whether the
+    /// row holds sealed fields: a user can write text that looks sealed.
+    /// </summary>
+    public static Guid[] ReadSubjects(NpgsqlDataReader reader, int column) => reader.IsDBNull(column) ? [] : reader.GetFieldValue<Guid[]>(column);
 
     /// <summary>Decodes a page: the keys of its sealed fields are fetched once per tenant (cache first).</summary>
     public static async ValueTask<PositionedEvent[]> Decode(IReadOnlyList<Raw> rows, EventCodec codec, IKeyStore? keys, CancellationToken cancellationToken)
     {
-        var rings = await Rings(rows.Select(static r => (r.Tenant, r.Payload)), keys, cancellationToken).ConfigureAwait(false);
+        var rings = await Rings(rows.Select(static r => (r.Tenant, r.Subjects)), keys, cancellationToken).ConfigureAwait(false);
         var events = new PositionedEvent[rows.Count];
         for (var i = 0; i < rows.Count; i++)
         {
             var row = rows[i];
-            var domainEvent = rings.TryGetValue(row.Tenant, out var ring) && EventCodec.IsSealed(row.Payload)
-                ? codec.Decode(row.StreamType, row.Type, row.Payload, ring)
-                : codec.Decode(row.StreamType, row.Type, row.Payload);
+            var domainEvent = codec.Decode(row.StreamType, row.Type, row.Payload, rings.GetValueOrDefault(row.Tenant), row.Subjects);
             events[i] = new PositionedEvent(row.Position, row.StreamType,
                 new RecordedEvent(row.StreamId, new StreamEvent(row.Version, row.EntityId, row.ParentId, domainEvent), row.EventId, row.RecordedAt, row.Context));
         }
@@ -60,24 +62,24 @@ internal static class RecordedEvents
         return events;
     }
 
-    /// <summary>One key ring per tenant for the sealed subjects of <paramref name="payloads"/>; empty without a key store.</summary>
-    public static async ValueTask<Dictionary<Guid, KeyRing>> Rings(IEnumerable<(Guid Tenant, byte[] Payload)> payloads, IKeyStore? keys, CancellationToken cancellationToken)
+    /// <summary>One key ring per tenant for the <paramref name="sealedRows"/>; empty without a key store.</summary>
+    public static async ValueTask<Dictionary<Guid, KeyRing>> Rings(IEnumerable<(Guid Tenant, Guid[] Subjects)> sealedRows, IKeyStore? keys, CancellationToken cancellationToken)
     {
         var rings = new Dictionary<Guid, KeyRing>();
         if (keys is null)
             return rings;
-        var subjects = new Dictionary<Guid, List<Guid>>();
-        foreach (var (tenant, payload) in payloads)
+        var subjects = new Dictionary<Guid, HashSet<Guid>>();
+        foreach (var (tenant, row) in sealedRows)
         {
-            if (!EventCodec.IsSealed(payload))
+            if (row.Length == 0)
                 continue;
-            if (!subjects.TryGetValue(tenant, out var list))
-                subjects[tenant] = list = [];
-            EventCodec.SealedSubjects(payload, list);
+            if (!subjects.TryGetValue(tenant, out var set))
+                subjects[tenant] = set = [];
+            set.UnionWith(row);
         }
 
-        foreach (var (tenant, list) in subjects)
-            rings[tenant] = await keys.Keys(tenant, list, create: false, cancellationToken).ConfigureAwait(false);
+        foreach (var (tenant, set) in subjects)
+            rings[tenant] = await keys.Keys(tenant, set, create: false, cancellationToken).ConfigureAwait(false);
         return rings;
     }
 }

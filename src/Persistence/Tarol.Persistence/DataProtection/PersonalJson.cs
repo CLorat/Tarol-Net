@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Tarol.Primitives;
@@ -49,7 +50,7 @@ internal static class PersonalJson
 {
     private const int MaxDepth = 64;
 
-    /// <summary>Whether a payload holds an envelope (a quoted string starting with <c>tdp1.</c>); cheap, no parse.</summary>
+    /// <summary>Whether a payload may hold an envelope (a quoted string starting with <c>tdp1.</c>); cheap, no parse.</summary>
     public static bool HasEnvelope(ReadOnlySpan<byte> json) => json.IndexOf("\"tdp1."u8) >= 0;
 
     /// <summary>The subjects whose keys sealing <paramref name="json"/> by <paramref name="shape"/> needs (non-null personal values only).</summary>
@@ -94,43 +95,91 @@ internal static class PersonalJson
         return fields.Count > 0;
     }
 
-    private static List<(int Start, int End, Guid Subject)> Fields(ResolvedShape shape, ReadOnlySpan<byte> json, Guid stream)
+    private static List<(int Start, int End, Guid Subject)> Fields(ResolvedShape shape, ReadOnlySpan<byte> json, Guid stream, bool anySubject = false)
     {
         var fields = new List<(int, int, Guid)>();
         var reader = new Utf8JsonReader(json);
         if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
             throw new JsonException("A payload with personal data must be a JSON object.");
-        Walk(ref reader, shape, stream, fields, 0);
+        Walk(ref reader, shape, stream, fields, 0, anySubject);
         return fields;
     }
 
-    /// <summary>Writes <paramref name="json"/> with every envelope opened (anywhere in it), <c>null</c> for erased subjects.</summary>
+    /// <summary>
+    /// Writes <paramref name="json"/> with every envelope opened (anywhere in it), <c>null</c> for erased subjects. The prefix
+    /// alone proves nothing, a user can type it: a string stays text when it is malformed, when it names a subject the store
+    /// did not record, or when it does not authenticate and <paramref name="shape"/> does not mark the member.
+    /// </summary>
     /// <param name="json">The stored JSON.</param>
     /// <param name="keys">The keys; <see langword="null"/> = every envelope reads as <c>null</c>.</param>
     /// <param name="output">The opened JSON.</param>
-    /// <returns>How many envelopes read as <c>null</c>.</returns>
-    public static int Open(ReadOnlySpan<byte> json, KeyRing? keys, IBufferWriter<byte> output)
+    /// <param name="sealedSubjects">The subjects the store recorded when it sealed the row; <see langword="null"/> = not known.</param>
+    /// <param name="shape">The personal members, when the codec knows them: there a failing envelope was tampered with.</param>
+    /// <exception cref="CryptographicException">An envelope in a member of <paramref name="shape"/> does not authenticate.</exception>
+    public static void Open(ReadOnlySpan<byte> json, KeyRing? keys, IBufferWriter<byte> output, IReadOnlyCollection<Guid>? sealedSubjects = null, ResolvedShape? shape = null)
     {
         var reader = new Utf8JsonReader(json);
         var copied = 0;
-        var erased = 0;
+        ArrayBufferWriter<byte>? plain = null;
         while (reader.Read())
         {
-            if (reader.TokenType != JsonTokenType.String || reader.ValueIsEscaped || !Envelope.IsEnvelope(reader.ValueSpan))
+            if (reader.TokenType != JsonTokenType.String || reader.ValueIsEscaped || !Envelope.IsWellFormed(reader.ValueSpan, out var subject)
+                || sealedSubjects?.Contains(subject) == false)
                 continue;
             var start = (int)reader.TokenStartIndex;
-            Write(output, json[copied..start]);
-            if (keys is null || !Envelope.TryOpen(keys, reader.ValueSpan, output))
+            var opened = false;
+            plain ??= new ArrayBufferWriter<byte>(256);
+            plain.ResetWrittenCount();
+            try
             {
-                Write(output, "null"u8);
-                erased++;
+                opened = keys is not null && Envelope.TryOpen(keys, reader.ValueSpan, plain);
+            }
+            catch (CryptographicException) when (shape is null || !IsMarked(shape, json, start))
+            {
+                continue;
             }
 
+            Write(output, json[copied..start]);
+            if (opened)
+                WriteOpened(output, plain.WrittenSpan);
+            else
+                Write(output, "null"u8);
             copied = (int)reader.BytesConsumed;
         }
 
         Write(output, json[copied..]);
-        return erased;
+    }
+
+    /// <summary>Whether the value at <paramref name="start"/> is a personal member of <paramref name="shape"/>.</summary>
+    private static bool IsMarked(ResolvedShape shape, ReadOnlySpan<byte> json, int start)
+    {
+        foreach (var field in Fields(shape, json, Guid.Empty, anySubject: true))
+        {
+            if (field.Start == start)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Writes an opened value; U+0000, which versions before the check on append sealed, becomes U+FFFD. PostgreSQL refuses
+    /// the character, so a projection that copies the value would fail for ever.
+    /// </summary>
+    private static void WriteOpened(IBufferWriter<byte> output, ReadOnlySpan<byte> value)
+    {
+        var span = output.GetSpan(value.Length)[..value.Length];
+        value.CopyTo(span);
+        for (var i = span.IndexOf((byte)'\\'); i >= 0 && i < span.Length;)
+        {
+            if (span[i..].StartsWith("\\u0000"u8))
+                "\\uFFFD"u8.CopyTo(span[i..]);                       // the same length
+            i += 2;                                                 // past the escape: "\\\\u0000" is a backslash and text
+            var next = i < span.Length ? span[i..].IndexOf((byte)'\\') : -1;
+            i = next < 0 ? -1 : i + next;
+        }
+
+        output.Advance(value.Length);
     }
 
     /// <summary>The subjects of every envelope in <paramref name="json"/> (what opening it needs).</summary>
@@ -146,9 +195,10 @@ internal static class PersonalJson
 
     /// <summary>
     /// Walks the object the reader is on (its start) and adds the span and subject of each non-null personal member to
-    /// <paramref name="fields"/>, in document order; descends into children.
+    /// <paramref name="fields"/>, in document order; descends into children. A missing subject throws unless
+    /// <paramref name="anySubject"/> (the caller wants the places only).
     /// </summary>
-    private static void Walk(ref Utf8JsonReader reader, ResolvedShape shape, Guid stream, List<(int, int, Guid)> fields, int depth)
+    private static void Walk(ref Utf8JsonReader reader, ResolvedShape shape, Guid stream, List<(int, int, Guid)> fields, int depth, bool anySubject)
     {
         if (depth > MaxDepth)
             throw new JsonException("The payload nests deeper than the personal-data transform reads.");
@@ -163,7 +213,7 @@ internal static class PersonalJson
                 var start = (int)reader.TokenStartIndex;
                 reader.Skip();
                 var subject = found is null || shape.Subjects[member] is null ? stream : found[member];
-                if (subject == Guid.Empty)
+                if (subject == Guid.Empty && !anySubject)
                     throw new JsonException(shape.Subjects[member] is { } name
                         ? $"The subject member '{Encoding.UTF8.GetString(name)}' of a personal field is missing or empty."
                         : "A personal field needs a stream id as its subject.");
@@ -171,14 +221,14 @@ internal static class PersonalJson
             }
             else if (child is not null && reader.TokenType == JsonTokenType.StartObject)
             {
-                Walk(ref reader, child, stream, fields, depth + 1);
+                Walk(ref reader, child, stream, fields, depth + 1, anySubject);
             }
             else if (child is not null && reader.TokenType == JsonTokenType.StartArray)
             {
                 while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
                 {
                     if (reader.TokenType == JsonTokenType.StartObject)
-                        Walk(ref reader, child, stream, fields, depth + 1);
+                        Walk(ref reader, child, stream, fields, depth + 1, anySubject);
                     else
                         reader.Skip();
                 }
