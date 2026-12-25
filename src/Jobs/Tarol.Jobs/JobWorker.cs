@@ -150,13 +150,13 @@ internal sealed partial class JobWorker(IJobRows rows, JobRegistry registry, ISe
                 else if (verdict == Verdict.Retry)
                 {
                     var at = _infrastructure.GetUtcNow() + job.Options.Policy.Backoff(HashCode.Combine(job.Name, row.Tenant), attempt);
-                    kept = await rows.Retry(row, at, reason ?? "", CancellationToken.None).ConfigureAwait(false);
+                    kept = await Record(job.Name, why => rows.Retry(row, at, why, CancellationToken.None), reason ?? "").ConfigureAwait(false);
                     if (kept)
                         Retrying(log, job.Name, occurrence, attempt, at, reason);
                 }
                 else
                 {
-                    kept = await rows.Bury(row with { Occurrence = occurrence }, following, reason ?? "", CancellationToken.None).ConfigureAwait(false);
+                    kept = await Record(job.Name, why => rows.Bury(row with { Occurrence = occurrence }, following, why, CancellationToken.None), reason ?? "").ConfigureAwait(false);
                     if (kept)
                         Buried(log, job.Name, occurrence, attempt, reason);
                 }
@@ -174,6 +174,23 @@ internal sealed partial class JobWorker(IJobRows rows, JobRegistry registry, ISe
         {
             await lease.CancelAsync().ConfigureAwait(false);
             await heartbeat.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Records a retry or a dead job; when the store cannot keep the reason, with a fixed one, so the occurrence does not run for
+    /// ever (as the reaction worker). A second failure is the store's and goes to the loop.
+    /// </summary>
+    private async Task<bool> Record(string job, Func<string, Task<bool>> write, string reason)
+    {
+        try
+        {
+            return await write(reason).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            VerdictFailed(log, job, reason, e);
+            return await write($"The reason could not be stored ({e.GetType().Name}); the worker's log has it").ConfigureAwait(false);
         }
     }
 
@@ -278,6 +295,9 @@ internal sealed partial class JobWorker(IJobRows rows, JobRegistry registry, ISe
 
     [LoggerMessage(EventId = 14005, Level = LogLevel.Information, Message = "Job {Job} skipped missed occurrences from {From:O}; it runs {Next:O} ({Policy})")]
     private static partial void MissedSkipped(ILogger logger, string job, DateTimeOffset from, DateTimeOffset next, Missed policy);
+
+    [LoggerMessage(EventId = 14013, Level = LogLevel.Error, Message = "The failure of job {Job} could not be recorded with its reason; it is recorded without: {Reason}")]
+    private static partial void VerdictFailed(ILogger logger, string job, string reason, Exception exception);
 
     [LoggerMessage(EventId = 14007, Level = LogLevel.Error, Message = "The job loop failed; it waits and claims again")]
     private static partial void LoopFailed(ILogger logger, Exception exception);

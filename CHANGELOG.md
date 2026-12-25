@@ -17,6 +17,15 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 - Presence (Tarol.Messaging.SignalR): a client that stops reading no longer blocks the subscribes of every other user of the node for 10 s
   and more. `SubscribeKey` no longer waits until the first list is sent, and a slow client skips lists, never the last one
   ([docs/migration/messaging.md](docs/migration/messaging.md#37-fix-a-client-that-does-not-read-no-longer-holds-up-presence-messaging-6-2026-12-25)).
+- A failure whose message has the character U+0000 (or half a surrogate pair) is retried and dead-lettered as any other
+  (Tarol.Persistence, Tarol.Persistence.Npgsql, Tarol.Sagas, Tarol.Jobs, Tarol.Messaging, Tarol.Messaging.Npgsql). PostgreSQL refused the reason, so the
+  reaction or job ran again without end and held up the rows claimed with it, also of other tenants. A stored reason has no control
+  characters and at most 4000 characters
+  ([docs/migration/persistence.md](docs/migration/persistence.md#37-fix-a-failure-is-recorded-whatever-its-reason-says-gapcode-2-2026-12-25)).
+
+### Added
+
+- `FailureReason.Storable` and `FailureReason.MaxLength` (Tarol.Persistence): what an `IOutbox`, `IJobRows` or `IMessageDeadLetters` of your own needs for the same.
 
 ## [0.8.0]
 

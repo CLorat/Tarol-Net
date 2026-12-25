@@ -131,7 +131,7 @@ internal sealed class InMemoryOutbox(TimeProvider time, TimeProvider infrastruct
                 return Task.FromResult(false);
             // due again from now on business time, held back until retryAt on the infrastructure's clock (as the Npgsql outbox)
             var now = time.GetUtcNow();
-            (owned.DueAt, owned.Claim, owned.LeaseUntil, owned.LastError) = (owned.DueAt > now ? owned.DueAt : now, null, retryAt, reason);
+            (owned.DueAt, owned.Claim, owned.LeaseUntil, owned.LastError) = (owned.DueAt > now ? owned.DueAt : now, null, retryAt, FailureReason.Storable(reason));
             return Task.FromResult(true);
         }
     }
@@ -172,7 +172,7 @@ internal sealed class InMemoryOutbox(TimeProvider time, TimeProvider infrastruct
                 return Task.FromResult(false);
             _ = _rows.Remove(owned);
             _dead.Add(new DeadLetter(owned.Id, owned.Reaction, owned.Event.Event.Context.Tenant, owned.Event.StreamType, owned.Event.Event.StreamId,
-                owned.Event.Event.EventId, owned.Attempts, reason, time.GetUtcNow()));
+                owned.Event.Event.EventId, owned.Attempts, FailureReason.Storable(reason), time.GetUtcNow()));
             _buried[owned.Id] = owned;                                        // keeps the event for a re-drive
             return Task.FromResult(true);
         }

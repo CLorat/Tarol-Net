@@ -1599,6 +1599,11 @@ client that stops polling; 15.4 s before, below its limit of 5 s now), `A_client
 | forward all contracts of a system to the UI | `o.Forward("a.x", "a.y")`, every contract | `o.Forward("a.*")`: `ArgumentException` |
 | show who is in a session | show the last `UiPresence` | counting messages, or expecting one per join: a slow client skips lists |
 
+## 38. Fix: a dead letter keeps a reason PostgreSQL would refuse (2026-12-25)
+
+The reason of a dead message is cleaned before it is stored, as all reasons:
+[persistence.md §37](persistence.md#37-fix-a-failure-is-recorded-whatever-its-reason-says-gapcode-2-2026-12-25).
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

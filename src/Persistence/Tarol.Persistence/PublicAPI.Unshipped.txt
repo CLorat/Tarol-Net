@@ -1,1 +1,4 @@
 #nullable enable
+Tarol.Persistence.FailureReason
+const Tarol.Persistence.FailureReason.MaxLength = 4000 -> int
+static Tarol.Persistence.FailureReason.Storable(string! reason) -> string!
