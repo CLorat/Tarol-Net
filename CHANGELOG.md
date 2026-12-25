@@ -6,6 +6,38 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+**Upgrade every application**, and read this first: an application without tenants must say so (`ChangeEndpointOptions.RequireTenant`,
+with Zitadel also `ZitadelOptions.RequireOrganisation`, with a message hub `UiPushOptions.RequireTenant`, all `= false`); an
+`ICapabilityCheck` must be changed to compile; empty or short webhook secrets stop the start.
+
+#### Security
+
+- A signed-in caller whose token names no tenant is refused with 403 `Auth.Tenant` instead of running in no tenant
+  (Tarol.Changes.AspNetCore), and the message hub refuses it too (Tarol.Messaging.SignalR). With Zitadel (Tarol.Security.Zitadel) a client that
+  left out the scope `urn:zitadel:iam:user:resourceowner` got such a token with the project roles of every organisation; it now has
+  no role and no tenant. **Upgrade**: applications without tenants set the options above
+  ([docs/migration/rest.md](docs/migration/rest.md#26-a-signed-in-caller-without-a-tenant-or-a-subject-is-refused-2026-12-25),
+  [docs/migration/messaging.md](docs/migration/messaging.md#36-the-hub-refuses-a-caller-without-a-tenant-2026-12-25)).
+- With a plain `AddJwtBearer()` every user was recorded as the same anonymous actor, because ASP.NET Core renames `sub`, and one
+  user's `Idempotency-Key` could replay another's answer. The renamed claim is read now, and a signed-in caller with neither a subject
+  nor a client id is 403 `Auth.Subject`, unless the application has its own `ChangeEndpointOptions.Actor`
+  ([docs/migration/rest.md](docs/migration/rest.md#26-a-signed-in-caller-without-a-tenant-or-a-subject-is-refused-2026-12-25)).
+- **Breaking:** a capability link opens only the aggregate its token was made for (Tarol.Changes.AspNetCore). The holder of one link could
+  name any other object of the tenant in the request. `ICapabilityCheck.Check` returns a `CapabilityGrant`: `For(actor, id)`, or
+  `ForAny(actor)` for a creation; another aggregate is 404
+  ([docs/migration/rest.md](docs/migration/rest.md#28-a-capability-link-opens-one-aggregate-2026-12-25)).
+- A webhook secret that is empty or shorter than 32 bytes, in a rotation slot too, stops the start: anyone could sign with an empty one.
+  `WebhookSender.MinSecretLength` lowers the minimum for a sender that dictates a shorter secret. An entry for one tenant must set its
+  `Tenant` ([docs/migration/rest.md](docs/migration/rest.md#27-webhook-secrets-are-checked-at-the-start-2026-12-25)).
+- A `ChangeHandler<Read<T>, T>` that grants no longer opens a `Restricted` view (Tarol.Security): that needs `MayRead<T, TView>()`, or a
+  `ViewHandler<TView, T>` that succeeds. Its refusals still count
+  ([docs/migration/rest.md](docs/migration/rest.md#25-a-readt-rule-does-not-grant-a-restricted-view-2026-12-25)).
+
+#### Added
+
+- `CapabilityGrant`, `WebhookSender.MinSecretLength`, `ChangeEndpoints.TenantCode` and `SubjectCode` (Tarol.Changes.AspNetCore),
+  `ChangeOptions.OnlyTarget` (Tarol.Changes).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

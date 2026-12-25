@@ -1539,6 +1539,19 @@ before and 1, 2, 3, 4 now (all of `RetryTests` also ran green on 4.1; the suite 
 | find out who published a retried message | `Incoming.AuthenticatedAs` | reading `user_id` or `x-tarol-publisher` from the broker message |
 | restrict a consumer's broker user | write on its own prefix and `amq.default` | removing `amq.default`: every retry is refused (11303) |
 
+## 36. The hub refuses a caller without a tenant (2026-12-25)
+
+A connection whose token has no tenant claim was put into the groups without a tenant, silently: a client that got a token without the
+claim heard what is published without a tenant.
+
+* **New API** (`Tarol.Messaging.SignalR`): `UiPushOptions.RequireTenant` (default `true`).
+* **Behaviour change**: without the claim, subscribe and publish answer `HubException("Auth.Tenant: …")`, and warning 11406 names the claim and
+  the option.
+* **Upgrade**: an application without tenants sets `RequireTenant = false` (`PushToUi(o => …)`, or `e.Hub` in `AddUiEvents`), or
+  `TenantClaim = null`. The HTTP entries have the same setting ([rest.md](rest.md) §26).
+* **Suppressions**: none.
+* **Tests** **[verified]**: `PushTests.A_caller_without_a_tenant_is_refused`; `UiEventsTests` run the opt-out.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).
