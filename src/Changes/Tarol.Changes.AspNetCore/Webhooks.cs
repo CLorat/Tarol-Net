@@ -16,10 +16,22 @@ namespace Tarol.Changes.AspNetCore;
 /// <summary>One sender's configuration: its secrets (two during a rotation) and the tenant it delivers for, if any.</summary>
 public sealed class WebhookSender
 {
-    /// <summary>The HMAC secrets; a signature by any of them is accepted (the new one and the old one during a rotation).</summary>
+    /// <summary>The default of <see cref="MinSecretLength"/>: 32 bytes (an HMAC-SHA256 key of 256 bits).</summary>
+    public const int DefaultMinSecretLength = 32;
+
+    /// <summary>The HMAC secrets; a signature by any of them is accepted (the new one and the old one during a rotation). An
+    /// empty one, or one shorter than <see cref="MinSecretLength"/>, stops the start: whoever guesses one entry signs every delivery.</summary>
     public IList<string> Secrets { get; } = [];
 
-    /// <summary>The tenant this sender entry delivers for (a per-tenant URL <c>/webhooks/{sender}/{tenant}</c>); absent: none.</summary>
+    /// <summary>
+    /// The shortest secret accepted, in UTF-8 bytes (default <see cref="DefaultMinSecretLength"/>). Lower it only for a sender that
+    /// dictates a shorter secret; an empty secret is never accepted.
+    /// </summary>
+    public int MinSecretLength { get; set; } = DefaultMinSecretLength;
+
+    /// <summary>The tenant this sender entry delivers for (a per-tenant URL <c>/webhooks/{sender}/{tenant}</c>); absent: none
+    /// (the empty id stops the start).
+    /// Required for an entry keyed by sender and tenant.</summary>
     public Guid? Tenant { get; set; }
 }
 
@@ -35,6 +47,40 @@ public sealed class WebhookOptions
     /// <summary>The answer to a known type with a contract version no factory reads (R-10): 422 (default; the sender gives
     /// up, a human sees the contract change) or 202 (acknowledged and dropped).</summary>
     public int UnknownVersionStatus { get; set; } = StatusCodes.Status422UnprocessableEntity;
+}
+
+/// <summary>
+/// Refuses webhook secrets that anyone could sign with (at the start, and again when the configuration is reloaded). A message
+/// names the entry, never the secret.
+/// </summary>
+internal sealed class WebhookOptionsValidator : IValidateOptions<WebhookOptions>
+{
+    public ValidateOptionsResult Validate(string? name, WebhookOptions options)
+    {
+        List<string>? failures = null;
+        foreach (var (key, sender) in options.Senders)
+        {
+            for (var i = 0; i < sender.Secrets.Count; i++)
+            {
+                if (string.IsNullOrWhiteSpace(sender.Secrets[i]))
+                    (failures ??= []).Add($"Webhooks:Senders:{key}:Secrets:{i} is empty, so anyone could sign a delivery. Set the secret, or remove the entry (an empty rotation slot too).");
+                else if (Encoding.UTF8.GetByteCount(sender.Secrets[i]) < sender.MinSecretLength)
+                    (failures ??= []).Add($"Webhooks:Senders:{key}:Secrets:{i} is shorter than {sender.MinSecretLength} bytes. Use a longer random secret; when the sender dictates a shorter one, set MinSecretLength of the entry.");
+            }
+            if (sender.Tenant == Guid.Empty)
+            {
+                (failures ??= []).Add($"Webhooks:Senders:{key}:Tenant is the empty id, which is no tenant. Set the tenant, or remove it from the entry of a sender without one.");
+                continue;
+            }
+            if (key.Split('/', 2) is not [_, var routed])
+                continue;
+            if (sender.Tenant is not { } tenant)
+                (failures ??= []).Add($"Webhooks:Senders:{key} is the entry of one tenant: set its Tenant, or its changes would run without a tenant.");
+            else if (Guid.TryParse(routed, out var named) && named != tenant)
+                (failures ??= []).Add($"Webhooks:Senders:{key} has the Tenant {tenant}, which is not the tenant of its key.");
+        }
+        return failures is null ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+    }
 }
 
 /// <summary>A verified delivery: its id, type, version, the raw <c>data</c>, and the operation context of the sender.</summary>

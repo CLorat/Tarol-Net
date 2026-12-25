@@ -40,7 +40,8 @@ public sealed class CloseAuctionRule : ChangeHandler<CloseAuction, Auction>
 * **Order**: after the load, before the expected version (`If-Match`) and before `Execute`, so a refused caller never learns
   the aggregate's version.
 * **Reads**: `Read<TAggregate>` is the intent of a GET; grant it in the map or with an ownership rule
-  (`ChangeHandler<Read<Auction>, Auction>` + `context.Succeed(requirement)`).
+  (`ChangeHandler<Read<Auction>, Auction>` + `context.Succeed(requirement)`). A `Restricted` view is not granted by either: it
+  needs `MayRead<Auction, TView>()` or a `ViewHandler<TView, Auction>` that succeeds; the ownership rule's `Deny` still counts.
 * **Context**: `requirement.Context` holds the operation, the time and the change's `[Read]` aggregates.
 * **Audit**: every denial is a warning log (event 1001: change, aggregate, id, actor kind and id, reason) and the counter
   `tarol.authorization.denied` (unit `{request}`, tags `change`, `reason`, `actor.kind`) on the meter `Tarol.Security`, created

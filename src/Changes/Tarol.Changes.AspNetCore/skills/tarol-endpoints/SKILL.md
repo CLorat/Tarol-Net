@@ -19,11 +19,17 @@ description: >-
 3. **Two checks**: the endpoint `Policy` (or the default policy: authenticated) and the change's authorization (skill
    `tarol-security`: role map + row rules). `Anonymous = true` skips only the first. A link without sign-in (invitation,
    confirmation): `[Endpoint("POST /invitations/{tenant}/{token}/accept", Capability = true)]` on a change; the registered
-   `ICapabilityCheck.Check(CapabilityRequest, ct)` finds what the token opens (by its hash) and returns the `Actor` to run as,
-   or the refusal (`Error.NotFound` for unknown or used); no principal, no role map. It runs before the body is bound, which
-   may still be 400: never use the token up in `Check`, the change does that. Rate-limit it.
-4. **Authentication is the app's** (JwtBearer, …). The edge reads `sub`, `client_id`, `tenant`; an identity provider with
-   other shapes sets `ChangeEndpointOptions.Actor` / `.Tenant` (or maps claims in an `IClaimsTransformation`).
+   `ICapabilityCheck.Check(CapabilityRequest, ct)` finds what the token opens (by its hash) and returns
+   `CapabilityGrant.For(actor, id)`, the actor to run as and the id **stored with the token**, or the refusal (`Error.NotFound`
+   for unknown or used); no principal, no role map. The caller writes the ids in the request: another aggregate than the
+   granted one is 404. `CapabilityGrant.ForAny(actor)` only for a creation, or a change that finds its aggregate by the token.
+   `[Read]` members are not compared: the change does it. `Check` runs before the body is bound, which may still be 400: never
+   use the token up in it, the change does that. Rate-limit it.
+4. **Authentication is the app's** (JwtBearer, …; set `MapInboundClaims = false`, or `sub` and other claims arrive renamed). The
+   edge reads `sub`, `client_id`, `tenant`; an identity provider with other shapes sets `ChangeEndpointOptions.Actor` / `.Tenant`
+   (or maps claims in an `IClaimsTransformation`). A signed-in caller without a tenant is 403 `Auth.Tenant` (the empty id is
+   none); one without `sub` and `client_id`, or a user without your own `SubjectClaim`, 403 `Auth.Subject`. An app that has
+   no tenants says so: `.AddEndpoints(o => o.RequireTenant = false)`.
 5. **Retries**: clients send `Idempotency-Key` (the same key with another body → 422) and `If-Match: "<version>"` from the
    `ETag` (stale → 409). Creations without a key are not deduplicated.
 6. **GET by id is a view**, never the aggregate: `[Endpoint("GET /auctions/{auction}")]` on a record implementing
@@ -40,7 +46,8 @@ description: >-
    never `AddOutputCache()`/`.CacheOutput()` (it skips `Authorization`, leaks across tenants without a vary rule, and
    ignores `Tarol-Read-After`).
 8. **Webhooks**: `[Webhook(sender, type, Version = "2")]` on `public static TChange From(TPayload)`; configure
-   `WebhookOptions.Senders[sender].Secrets`; a duplicate *business* event must be a success in the domain.
+   `WebhookOptions.Senders[sender].Secrets` (random, at least 32 bytes each; an empty or shorter one stops the start, an unused
+   rotation slot too; `MinSecretLength` for a sender that dictates less); a duplicate *business* event must be a success in the domain.
 
 ## Example
 
@@ -54,7 +61,7 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>())
         roles.Role("bidder").May<PlaceBid>().May<Read<Auction>>();
     })
     .AddEndpoints();
-builder.Services.AddAuthentication().AddJwtBearer();       // authentication stays the app's
+builder.Services.AddAuthentication().AddJwtBearer(o => o.MapInboundClaims = false);   // authentication stays the app's; claims as issued
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("auctions:write", p => p.RequireAuthenticatedUser())
     .AddPolicy("auctions:bid", p => p.RequireAuthenticatedUser())
@@ -89,6 +96,9 @@ version is current, a weak `ETag` answers 304. A hit's `snippet` is plain text; 
 | a `{value}` with no member of that name | TWEB003 |
 | `Capability = true` without `{tenant}` and `{token}`, with a `Policy`, or on a read | TWEB003, TWEB002 |
 | a capability entry and no `ICapabilityCheck` registered | the host does not start |
+| `CapabilityGrant.ForAny` on a link that changes an existing object | the holder of one link changes every object of the tenant; return `For(actor, id)` |
+| a token without a `tenant` claim | 403 `Auth.Tenant`, warning 1009 names the remedy: issue the claim, or `RequireTenant = false` in an app without tenants |
+| an empty or short webhook secret | `OptionsValidationException` at startup |
 | `MapChanges()` without `AddSecurity` | `InvalidOperationException` at startup (fail closed) |
 | a second `MapChanges()` without `names:` | "Duplicate endpoint name" at the first request |
 | the input not in the JSON context | `NotSupportedException` for its member types at the first request |

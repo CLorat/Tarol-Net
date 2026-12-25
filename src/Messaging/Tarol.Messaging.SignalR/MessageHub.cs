@@ -89,7 +89,7 @@ public sealed partial class MessageHub : Hub
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         _connections.Remove(Context);
-        await _connections.Presence.LeaveAll(Context.ConnectionId, ToGroup).ConfigureAwait(false);
+        _connections.Presence.LeaveAll(Context.ConnectionId, PresenceMessage);
         await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
     }
 
@@ -126,9 +126,14 @@ public sealed partial class MessageHub : Hub
         var group = await Authorized(TopicOperation.Subscribe, topic, key ?? "").ConfigureAwait(false);
         await Groups.AddToGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted).ConfigureAwait(false);
         if (_options.PresenceFor(topic) is { } presence && User() is { } user)
-            await _connections.Presence.Join(Context.ConnectionId, new(Tenant(), presence.Topic, key!), user.Id, user.Name, ToGroup).ConfigureAwait(false);
+            _connections.Presence.Join(Context.ConnectionId, new(Tenant(), presence.Topic, key!), user.Id, user.Name, PresenceMessage);
         if (_options.EventOf(topic) is { PresenceOf: not null })
-            await _connections.Presence.Current(new(Tenant(), topic, key!), ToCaller).ConfigureAwait(false);
+        {
+            var caller = Clients.Caller;                                                          // outlives this call and the hub instance
+            _connections.Presence.Watch(Context.ConnectionId, new(Tenant(), topic, key!), PresenceMessage, message => caller.SendAsync(MessageMethod, message, CancellationToken.None));
+        }
+        if (Context.ConnectionAborted.IsCancellationRequested)                                    // closed meanwhile: OnDisconnectedAsync may be past already
+            _connections.Presence.LeaveAll(Context.ConnectionId, PresenceMessage);
     }
 
     /// <summary>Stops receiving <paramref name="key"/> of <paramref name="topic"/> (no authorization: it only narrows).</summary>
@@ -143,7 +148,9 @@ public sealed partial class MessageHub : Hub
         var tenant = Tenant();
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, Group(tenant, topic, key), Context.ConnectionAborted).ConfigureAwait(false);
         if (_options.PresenceFor(topic) is { } presence)
-            await _connections.Presence.Leave(Context.ConnectionId, new(tenant, presence.Topic, key), ToGroup).ConfigureAwait(false);
+            _connections.Presence.Leave(Context.ConnectionId, new(tenant, presence.Topic, key), PresenceMessage);
+        if (_options.EventOf(topic) is { PresenceOf: not null })
+            _connections.Presence.Unwatch(Context.ConnectionId, new(tenant, topic, key));
     }
 
     /// <summary>Sends <paramref name="data"/> to the subscribers of <paramref name="topic"/> in the caller's tenant, the caller included.</summary>
@@ -199,12 +206,6 @@ public sealed partial class MessageHub : Hub
         return string.IsNullOrEmpty(id) ? null : new UiPresenceUser(id, Context.User?.Identity?.Name);
     }
 
-    private Task ToGroup(PresencePlace place, UiPresence presence, long revision)
-        => Clients.Group(Group(place.Tenant, place.Topic, place.Key)).SendAsync(MessageMethod, PresenceMessage(place, presence, revision), CancellationToken.None);
-
-    private Task ToCaller(PresencePlace place, UiPresence presence, long revision)
-        => Clients.Caller.SendAsync(MessageMethod, PresenceMessage(place, presence, revision), Context.ConnectionAborted);
-
     private PushedMessage PresenceMessage(PresencePlace place, UiPresence presence, long revision)
     {
         var now = _time.GetUtcNow();
@@ -214,11 +215,20 @@ public sealed partial class MessageHub : Hub
 
     private Option<Id<ITenant>> Tenant()
     {
-        if (_options.TenantClaim is not { } claim || Context.User?.FindFirst(claim)?.Value is not { Length: > 0 } claimed)
+        if (_options.TenantClaim is not { } claim)
             return Option.None;
-        if (_options.Tenant is { } map)
-            return map(claimed).TryGetValue(out Id<ITenant> mapped) ? mapped : throw HubErrors.Exception(HubErrors.Tenant, "the tenant claim is not known");
-        return Guid.TryParse(claimed, out var id) ? (Id<ITenant>)id : throw HubErrors.Exception(HubErrors.Tenant, "the tenant claim is not a tenant id");
+        if (Context.User?.FindFirst(claim)?.Value is { Length: > 0 } claimed)
+        {
+            var tenant = _options.Tenant is { } map
+                ? map(claimed).TryGetValue(out Id<ITenant> mapped) ? mapped : throw HubErrors.Exception(HubErrors.Tenant, "the tenant claim is not known")
+                : Guid.TryParse(claimed, out var id) ? (Id<ITenant>)id : throw HubErrors.Exception(HubErrors.Tenant, "the tenant claim is not a tenant id");
+            if (tenant != default)                                                                 // the empty id is no tenant, as on the HTTP entries
+                return tenant;
+        }
+        if (!_options.RequireTenant)
+            return Option.None;
+        NoTenant(_log, claim);
+        throw HubErrors.Exception(HubErrors.Tenant, "the sign-in names no tenant");
     }
 
     private static void Valid(string topic)
@@ -232,6 +242,9 @@ public sealed partial class MessageHub : Hub
         if (!UiKeys.Valid(key))
             throw HubErrors.Exception(HubErrors.Key, "a key is 1 to 200 characters without control characters");
     }
+
+    [LoggerMessage(EventId = 11406, Level = LogLevel.Warning, Message = "The message hub refused a caller whose token has no claim '{Claim}', or the empty id in it. Let the identity provider issue it, or set UiPushOptions.RequireTenant = false in an application without tenants")]
+    private static partial void NoTenant(ILogger logger, string claim);
 
     [LoggerMessage(EventId = 11401, Level = LogLevel.Warning, Message = "The message hub refused {Subject}: {Operation} {Topic}")]
     private static partial void Refused(ILogger logger, string subject, TopicOperation operation, string topic);
@@ -266,11 +279,7 @@ public sealed class HubConnections : IDisposable
     internal UiPresenceTracker Presence { get; } = new();
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-        _stopping.Dispose();
-        Presence.Dispose();
-    }
+    public void Dispose() => _stopping.Dispose();
 
     internal void Add(HubCallerContext context)
     {
@@ -306,7 +315,7 @@ public static class HubErrors
     /// <summary>The topic is not <c>&lt;system&gt;.&lt;name&gt;</c> of at most 200 characters.</summary>
     public const string Topic = "Hub.Topic";
 
-    /// <summary>The caller's tenant claim is not a tenant (as the HTTP entries' <c>Auth.Tenant</c>).</summary>
+    /// <summary>The caller has no tenant claim, or one that is not a tenant (as the HTTP entries' <c>Auth.Tenant</c>).</summary>
     public const string Tenant = "Auth.Tenant";
 
     /// <summary>A keyed topic without a key, a key for a topic that is not keyed, or a key that is not 1 to 200 characters

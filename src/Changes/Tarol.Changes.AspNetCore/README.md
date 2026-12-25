@@ -26,6 +26,7 @@ app.MapChanges();
 | invalid input (binder or value rules) | 400 problem details, `errors` keyed by JSON paths (codes), every field at once, at most 100 errors (`ChangeEndpoints.MaxErrors`); `errorDetails` the same paths with `{code, detail}` (the rule's detail, e.g. `3..60`) |
 | `If-Match` stale | 409 `Stream.VersionConflict` |
 | not authenticated / endpoint policy | 401 / 403 |
+| a signed-in caller without a tenant / without `sub` and `client_id` | 403 `Auth.Tenant` / `Auth.Subject` |
 | refused by the change's authorization (Tarol.Security) | 403 with the rule's `code` |
 | missing, or another tenant's | 404 |
 | a guard or lifecycle step | 409 with the guard's `code` |
@@ -35,9 +36,15 @@ app.MapChanges();
   read one by one through the app's JSON context (value objects included), `[JsonPropertyName]` and defaults honoured.
 * **Context**: actor from `sub` / `client_id` (or the app's `ChangeEndpointOptions.Actor`), tenant from the `tenant` claim
   (or `ChangeEndpointOptions.Tenant`; a `{tenant}` route value must equal it), a new correlation, the principal for the
-  authorization. Authentication itself is the app's.
+  authorization. Authentication itself is the app's; with JwtBearer set `MapInboundClaims = false` (a
+  `SubjectClaim` other than `sub` needs it, and a token without that claim is 403). The empty id is no tenant. An application without
+  tenants sets `ChangeEndpointOptions.RequireTenant = false`.
+* **Webhook secrets**: at least 32 bytes each (`WebhookSender.MinSecretLength`); an empty or shorter one, in a rotation slot too,
+  stops the start. An entry for one tenant (`payments/<tenant>`) must set its `Tenant`; the empty id is none.
+* **Capability links** (`Capability = true`): `ICapabilityCheck` answers with `CapabilityGrant.For(actor, id)`, the aggregate the
+  token was made for; a request for another one is 404.
 * **Views**: `[Endpoint("GET /auctions/{auction}")]` on a record implementing `IView<Auction, TSelf>` (`static TSelf
-  From(Auction)`): load, `Read<Auction>` authorization, `ETag`, 304 on `If-None-Match`
+  From(Auction)`): load, `Read<Auction>` authorization, `ETag`, 304 on `If-None-Match` (never once a value of it was erased)
   (RFC 9110 weak comparison, a list of tags or `*`: the same matcher for views, lists and search).
 * **Files** (step FI-B, with `Tarol.Files`): a change member `[File(Types = [FileTypes.Jpeg], MaxBytes = …)] FileRef Photo`
   (or `FileRef?`) makes the body `multipart/form-data`: the part `input` (the other members' JSON) and one part per file. Each
@@ -125,6 +132,6 @@ app.MapChanges();
   app.UseAuthorization();
   ```
 * Fails closed: an entry without `Policy` needs an authenticated caller, the change is always authorized, `MapChanges`
-  refuses to start without `AddSecurity`. Diagnostics TWEB001–TWEB008.
+  refuses to start without `AddSecurity`. Diagnostics TWEB001–TWEB009.
 
 Guide: [docs/changes/README.md](../../../docs/changes/README.md) (HTTP entries). Design: `docs/architecture/rest.md`.

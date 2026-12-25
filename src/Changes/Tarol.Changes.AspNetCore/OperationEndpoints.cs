@@ -20,6 +20,7 @@ namespace Tarol.Changes.AspNetCore;
 /// made per request, its constructor's parameters are the request's services.
 /// </summary>
 /// <remarks>
+/// The input's value rules run only when it is a <c>partial record … : IValidatable</c>; an input with rules that is not is TWEB009.
 /// It changes nothing by itself: to change an aggregate, run a change through the <see cref="ChangePipeline"/> with
 /// <see cref="ChangeContext.Operation"/>. It has no idempotency of its own: the same request twice runs twice.
 /// </remarks>
@@ -29,7 +30,7 @@ public interface IOperation<TInput, TResult>
     where TResult : notnull
 {
     /// <summary>Runs the operation.</summary>
-    /// <param name="input">The bound and valid input.</param>
+    /// <param name="input">The bound input; valid when it is <see cref="IValidatable"/> (TWEB009 reports one with rules that is not).</param>
     /// <param name="context">Who asks and when; <c>context.Read&lt;T&gt;()</c> is the loaded aggregate of a <c>[Read]</c> member.</param>
     /// <param name="cancellationToken">The request's abort.</param>
     /// <returns>The answer, or the refusal (problem details with its code).</returns>
@@ -41,7 +42,7 @@ public interface IOperation<TInput, TResult>
 public interface IOperation<TInput>
 {
     /// <summary>Runs the operation.</summary>
-    /// <param name="input">The bound and valid input.</param>
+    /// <param name="input">The bound input; valid when it is <see cref="IValidatable"/> (TWEB009 reports one with rules that is not).</param>
     /// <param name="context">Who asks and when; <c>context.Read&lt;T&gt;()</c> is the loaded aggregate of a <c>[Read]</c> member.</param>
     /// <param name="cancellationToken">The request's abort.</param>
     /// <returns>Success, or the refusal (problem details with its code).</returns>

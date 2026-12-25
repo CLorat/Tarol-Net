@@ -33,14 +33,14 @@ internal sealed class TestApp : IAsyncDisposable
     public static async Task<TestApp> Start(bool problemDetailsService = true, Action<ChangeEndpointOptions>? endpoints = null,
         Action<TarolBuilder>? store = null, bool projections = true, bool search = false, Tarol.Search.ISearchIndex? searchIndex = null,
         string? corsOrigin = null, bool scopes = true, Action<DeviceGateOptions>? devices = null, bool findings = false,
-        Action<UserNameOptions>? users = null, Action<IServiceCollection>? services = null)
+        Action<UserNameOptions>? users = null, Action<IServiceCollection>? services = null, Action<ChangeRoles>? more = null, params System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver[] json)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
         if (searchIndex is not null)
             builder.Services.AddSingleton(searchIndex);
-        var tarol = builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>().Add<Payout>().Add<Memo>().Add<House>().Add<Shelf>())
+        var tarol = builder.Services.AddTarol([AppJson.Default, .. json], codec => codec.Add<Auction>().Add<Payout>().Add<Memo>().Add<House>().Add<Shelf>())
             .WithReactions(GeneratedReactions.Set)
             .Store(store)
             .AddSecurity(roles =>
@@ -58,6 +58,7 @@ internal sealed class TestApp : IAsyncDisposable
                 // N-5: a curator renames only the auctions they sell
                 roles.Role("curator").May<RenameAuction, Auction>(static (_, auction, user) => auction.Seller == user.FindFirst("sub")?.Value, "Auction.NotCurator");
                 // N-16: an assistant renames only the auctions assigned to them
+                more?.Invoke(roles);
                 roles.Role("assistant").MayRelated<RenameAuction, Auction, Assignments>(static (_, auction) => auction.Id.Value, "Auction.NotAssigned");
             })
             .AddEndpoints(endpoints)
@@ -90,8 +91,8 @@ internal sealed class TestApp : IAsyncDisposable
             builder.Services.AddProblemDetails();
         builder.Services.Configure<WebhookOptions>(o =>
         {
-            o.Senders["payments"] = new WebhookSender { Secrets = { "whsec_new", "whsec_old" } };
-            o.Senders[$"payments/{TenantB}"] = new WebhookSender { Secrets = { "whsec_b" }, Tenant = TenantB };
+            o.Senders["payments"] = new WebhookSender { Secrets = { "whsec_new_0123456789_0123456789_0123", "whsec_old_0123456789_0123456789_0123" } };
+            o.Senders[$"payments/{TenantB}"] = new WebhookSender { Secrets = { "whsec_b_0123456789_0123456789_0123" }, Tenant = TenantB };
         });
         builder.Services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, HeaderScheme>("test", null);
         builder.Services.AddAuthorizationBuilder()
@@ -179,7 +180,7 @@ internal sealed class TestApp : IAsyncDisposable
     }
 
     /// <summary>Signs a webhook body like the provider: HMAC-SHA256(secret, timestamp + "." + body).</summary>
-    public static Action<HttpRequestHeaders> Sign(string body, string secret = "whsec_new", long? at = null) => h =>
+    public static Action<HttpRequestHeaders> Sign(string body, string secret = "whsec_new_0123456789_0123456789_0123", long? at = null) => h =>
     {
         var ts = (at ?? TimeProvider.System.GetUtcNow().ToUnixTimeSeconds()).ToString(System.Globalization.CultureInfo.InvariantCulture);
         h.Add("Webhook-Timestamp", ts);

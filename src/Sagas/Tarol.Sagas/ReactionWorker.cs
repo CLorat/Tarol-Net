@@ -250,13 +250,9 @@ public sealed partial class ReactionWorker
             activity?.SetStatus(ActivityStatusCode.Error, reason);
 
         // the reaction has run: record its verdict even while shutting down, so a finished row is not redelivered
-        var kept = verdict switch
-        {
-            Verdict.Done => await _outbox.Complete(row, CancellationToken.None).ConfigureAwait(false),
-            Verdict.Retry => await _outbox.Retry(row, _infrastructure.GetUtcNow() + _options.Policy.Backoff(row.Id, row.Attempts, versionConflict), reason ?? "", CancellationToken.None)
-                .ConfigureAwait(false),
-            _ => await _outbox.Bury(row, reason ?? "", CancellationToken.None).ConfigureAwait(false),
-        };
+        var kept = verdict == Verdict.Done
+            ? await _outbox.Complete(row, CancellationToken.None).ConfigureAwait(false)
+            : await Record(row, verdict, versionConflict, reason ?? "").ConfigureAwait(false);
         var tags = new TagList
         {
             { "tarol.reaction", row.Reaction },
@@ -271,6 +267,28 @@ public sealed partial class ReactionWorker
         else if (verdict == Verdict.Bury)
             Buried(_log, row.Reaction, row.Id, row.Attempts, reason);
         return new ReactionAttempt(row, verdict, reason is null ? Option.None : reason, kept);
+    }
+
+    /// <summary>
+    /// Records a retry or a dead letter. The reason is the only part that came from outside, so when the outbox cannot store it
+    /// the verdict is recorded with a fixed one: the row must neither end the batch nor run for ever. When that fails too the
+    /// store is down, and the exception ends the batch: the rows behind it would lose their verdicts as well.
+    /// </summary>
+    private async Task<bool> Record(OutboxRow row, Verdict verdict, bool versionConflict, string reason)
+    {
+        try
+        {
+            return await Write(reason).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            VerdictFailed(_log, row.Reaction, row.Id, reason, e);
+            return await Write($"The reason could not be stored ({e.GetType().Name}); the worker's log has it").ConfigureAwait(false);
+        }
+
+        Task<bool> Write(string why) => verdict == Verdict.Retry
+            ? _outbox.Retry(row, _infrastructure.GetUtcNow() + _options.Policy.Backoff(row.Id, row.Attempts, versionConflict), why, CancellationToken.None)
+            : _outbox.Bury(row, why, CancellationToken.None);
     }
 
     /// <summary>The <see cref="ReactionAttempt.Reason"/> of a run the heartbeat stopped.</summary>
@@ -351,6 +369,9 @@ public sealed partial class ReactionWorker
 
     [LoggerMessage(EventId = 9014, Level = LogLevel.Error, Message = "The heartbeat of reaction {Reaction} (row {RowId}) failed and its lease runs out at {Held}; the run is cancelled")]
     private static partial void HeartbeatGaveUp(ILogger logger, string reaction, long rowId, DateTimeOffset held, Exception exception);
+
+    [LoggerMessage(EventId = 9015, Level = LogLevel.Error, Message = "The failure of reaction {Reaction} (row {RowId}) could not be recorded with its reason; it is recorded without: {Reason}")]
+    private static partial void VerdictFailed(ILogger logger, string reaction, long rowId, string reason, Exception exception);
 
     [LoggerMessage(EventId = 9004, Level = LogLevel.Error, Message = "The reaction worker loop failed; it waits and claims again")]
     private static partial void LoopFailed(ILogger logger, Exception exception);

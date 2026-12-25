@@ -27,6 +27,7 @@ reference column holds `A`'s id. A column like any other: filter, `[Sort]`, rang
    `int`, `long`, `decimal`, `DateOnly`, `DateTimeOffset`, `string`. Filter and range it; it cannot be `[Sort]` (nullable).
    `Within = nameof(Parent)` (a `Guid`/`Guid?` column of **this** row) also reads the rows referencing every row below it, to
    any depth; `WithinWhere = nameof(IsActive)` (a `bool` column of this row) enters only such rows. A loop ends. Max/min only.
+   Limit the depth of a hierarchy users build in the aggregate: a change over 10,000 levels deep is quarantined.
 6. `On = nameof(Type)` (a `Guid`/`Guid?` column of **this** row) matches the reference to that column instead of the row's
    id; `AndReference = nameof(TFrom.Sites)` with `AndOn = nameof(Site)` adds a second match (the list holds this row's site).
    Combines with `Within` (each row below is matched by its own columns). `Reference = "Id"` with `On` reads the referencing

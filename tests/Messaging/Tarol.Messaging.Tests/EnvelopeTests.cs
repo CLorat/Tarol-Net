@@ -157,9 +157,35 @@ public sealed class EnvelopeTests
     [InlineData("Service:psp", "psp")]
     [InlineData("System:Jobs.Nightly:", "Jobs.Nightly")]
     [InlineData("nonsense", null)]
+    [InlineData("User: :", null)]                                                               // blank: Actor.System refuses it as OnBehalfOf
+    [InlineData("User:alice: ", "alice")]
     [InlineData(null, null)]
     public void The_actor_subject_is_the_original_identity(string? actor, string? subject)
         => (Sample() with { Actor = actor }).ActorSubject.ShouldBe(subject);
+
+    [Theory]
+    [InlineData("ce-type")]
+    [InlineData("ce-source")]
+    public void A_control_character_in_the_contract_or_the_source_is_a_malformed_envelope(string name)
+    {
+        var headers = Sample().Headers().ToDictionary();
+        headers[name] += "\0";
+
+        Message.From(h => headers.TryGetValue(h, out var v) ? v : null, default).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_NUL_in_a_text_header_reads_as_the_replacement_character()
+    {
+        var headers = Sample().Headers().ToDictionary();
+        headers["ce-subject"] = "a\0b";
+        headers["ce-actor"] = "User:ali\0ce";
+
+        var read = Message.From(h => headers.TryGetValue(h, out var v) ? v : null, default);
+
+        read.ShouldNotBeNull();                                                                 // still delivered; no database can store U+0000
+        (read.Subject, read.ActorSubject).ShouldBe(("a\uFFFDb", "ali\uFFFDce"));
+    }
 
     [Theory]
     [InlineData("billing.invoice-paid", "billing")]

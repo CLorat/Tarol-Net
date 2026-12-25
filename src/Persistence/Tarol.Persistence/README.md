@@ -97,7 +97,8 @@ one outbox row per (event, reaction), and `store.Outbox` (`IOutbox`) serves them
 | `DeadLetters(max, ct)`, `Redrive(id, ct)` | read them; re-drive one behind the rows that waited |
 | `Pending(ct)`, `WaitForRows(timeout, ct)` | live rows; wait for a commit or the poll interval |
 
-Each returns `false` after a lost lease. The in-memory outbox follows the same rules, so tests see event → reaction →
+Each returns `false` after a lost lease. A reason is stored as `FailureReason.Storable(reason)` gives it: no U+0000, which
+PostgreSQL refuses, and at most 4000 characters; an outbox of your own does the same. The in-memory outbox follows the same rules, so tests see event → reaction →
 change → its reactions with a fake clock; the worker is `Tarol.Sagas`.
 
 ## Users directory

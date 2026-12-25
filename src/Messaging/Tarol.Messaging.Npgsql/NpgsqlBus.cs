@@ -117,7 +117,10 @@ public sealed partial class NpgsqlBus : IMessageTransport, IAsyncDisposable
 
     /// <inheritdoc />
     /// <remarks>Runs the schema script once (unless <see cref="NpgsqlBusOptions.EnsureSchema"/> is off), then adds the
-    /// subscriptions' rows; topics need nothing on the bus (a message without a subscription is stored, not delivered).</remarks>
+    /// subscriptions' rows; topics need nothing on the bus (a message without a subscription is stored, not delivered). With
+    /// <see cref="NpgsqlBusOptions.Roles"/> it warns (event 11104) when the policies of this version are missing.</remarks>
+    /// <exception cref="InvalidOperationException">The role may not subscribe: the application is not named like it (row-level
+    /// security), or it has no grants. The inner exception has SQLSTATE 42501.</exception>
     public async Task Prepare(IReadOnlyList<string> topics, IReadOnlyList<Subscription> subscriptions, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(topics);
@@ -139,7 +142,28 @@ public sealed partial class NpgsqlBus : IMessageTransport, IAsyncDisposable
                     batch.BatchCommands.Add(add);
                 }
             if (batch.BatchCommands.Count > 0)
-                await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            {
+                try
+                {
+                    await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+                {
+                    throw new InvalidOperationException($"The role {connection.UserName} may not subscribe {string.Join(", ", subscriptions.Select(static s => s.Name))} on the bus schema {Schema}: "
+                        + "an application must be named like the login role it connects as (AddMessaging(\"<role>\", …)), and the role needs NpgsqlBusSchema.GrantScript.", e);
+                }
+            }
+            if (_options.Roles is null)
+                return;
+            await using var secured = new NpgsqlCommand("""
+                SELECT EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+                               WHERE n.nspname = $1 AND c.relname = 'messages' AND t.tgname = 'fan_out')
+                   AND EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                               WHERE n.nspname = $1 AND c.relname = 'deliveries' AND c.relrowsecurity)
+                """, connection);
+            secured.Parameters.Add(new() { Value = Schema });
+            if (await secured.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not true)
+                Unsecured(_log, Schema);
         }
     }
 
@@ -403,6 +427,9 @@ public sealed partial class NpgsqlBus : IMessageTransport, IAsyncDisposable
             }
         }
     }
+
+    [LoggerMessage(EventId = 11104, Level = LogLevel.Warning, Message = "NpgsqlBusOptions.Roles is set, but the bus schema {Schema} does not have the policies of this version: a role can name another publisher (with a grant of an earlier version), or read, delete and replay the deliveries of other systems. Run NpgsqlBusSchema.RowLevelSecurityScript, and GrantScript for every role, as the schema's owner")]
+    private static partial void Unsecured(ILogger logger, string schema);
 
     private sealed record Claimed(long Id, int Attempts, string Headers, byte[] Data, string Publisher, string Type);
 

@@ -8,7 +8,7 @@ public sealed record NpgsqlBusOptions
 
     /// <summary>
     /// Whether <see cref="NpgsqlBus.Prepare"/> runs the schema script (default <see langword="true"/>). Turn it off when the
-    /// systems connect with restricted roles and the schema's owner runs <see cref="NpgsqlBusSchema.Script"/> once.
+    /// systems connect with restricted roles and the schema's owner runs <see cref="NpgsqlBusSchema.Script"/>.
     /// </summary>
     public bool EnsureSchema { get; init; } = true;
 
@@ -45,7 +45,8 @@ public sealed record NpgsqlBusOptions
     /// The database roles of the publishing systems: role → source (M-13). The bus stamps the publishing role
     /// (<c>session_user</c>) on every message; with this map a consumer sees the role's source as
     /// <see cref="Incoming.AuthenticatedAs"/> and buries a message whose contract prefix differs (an unknown role becomes
-    /// <c>role:&lt;name&gt;</c>, never a source). <see langword="null"/> (default): every system connects as the same role, the
+    /// <c>role:&lt;name&gt;</c>, never a source). The stamp holds only with the grants and policies of
+    /// <see cref="NpgsqlBusSchema.GrantScript"/> and <see cref="NpgsqlBusSchema.RowLevelSecurityScript(string)"/>. <see langword="null"/> (default): every system connects as the same role, the
     /// stamp proves nothing and <see cref="Incoming.AuthenticatedAs"/> stays <see langword="null"/>.
     /// </summary>
     public IReadOnlyDictionary<string, string>? Roles { get; init; }

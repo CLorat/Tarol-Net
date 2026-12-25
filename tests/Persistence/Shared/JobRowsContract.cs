@@ -382,4 +382,19 @@ public abstract class JobRowsContract
         infrastructure.Advance(TimeSpan.FromSeconds(5));
         (await rows.Claim(Lease, Ct)).GetValueOrThrow().Attempts.ShouldBe(2);
     }
+
+    [Fact]
+    public async Task A_reason_no_database_keeps_is_stored_cleaned_with_a_retry_and_with_a_dead_job()
+    {
+        const string Reason = "FormatException: The input string 'a\0b\uD800' was not in a correct format.";
+        const string Kept = "FormatException: The input string 'a\uFFFDb\uFFFD' was not in a correct format.";
+        var rows = await WithNightly(Start);
+
+        (await rows.Retry(await Claimed(rows), Start, Reason, Ct)).ShouldBeTrue();
+        var again = await Claimed(rows);
+        again.LastError.ShouldBe(Option.Some(Kept));
+        (await rows.Bury(again, Start.AddDays(1), Reason, Ct)).ShouldBeTrue();
+
+        (await rows.DeadJobs(10, Ct)).ShouldHaveSingleItem().LastError.ShouldBe(Option.Some(Kept));
+    }
 }

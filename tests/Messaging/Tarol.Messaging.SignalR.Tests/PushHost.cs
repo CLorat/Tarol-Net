@@ -39,6 +39,9 @@ public sealed class PushHost : IAsyncDisposable
 
     public IMessageTransport Transport => _app!.Services.GetRequiredService<IMessageTransport>();
 
+    /// <summary>The hosted forwarder, to hand it a delivery as a broker would (the in-memory transport's topic is always the type).</summary>
+    public UiPushForwarder Forwarder => _app!.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<UiPushForwarder>().Single();
+
     public int Connections => _app!.Services.GetRequiredService<HubConnections>().Count;
 
     public static async Task<PushHost> Start()
@@ -178,9 +181,13 @@ public sealed class HeaderAuthentication(IOptionsMonitor<AuthenticationSchemeOpt
             : Request.Query["access_token"].ToString();
         if ((Request.Headers["X-User"].ToString() is { Length: > 0 } named ? named : bearer) is not { Length: > 0 } user)
             return Task.FromResult(AuthenticateResult.NoResult());
+        var parts = user.Split('@', 2);                                                              // a token "alice@<tenant>" names its tenant
+        user = parts[0];
         var claims = new List<Claim> { new("sub", user), new(ClaimTypes.NameIdentifier, user) };
         if (Request.Headers["X-Tenant"].ToString() is { Length: > 0 } tenant)
             claims.Add(new("tenant", tenant));
+        else if (parts.Length > 1)
+            claims.Add(new("tenant", parts[1]));
         foreach (var role in Request.Headers["X-Roles"].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries))
             claims.Add(new(ClaimTypes.Role, role));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, "Test")), "Test")));

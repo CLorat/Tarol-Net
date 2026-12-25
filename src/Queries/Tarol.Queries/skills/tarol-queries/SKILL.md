@@ -68,7 +68,7 @@ public sealed partial record ComponentRow(Guid Id, [Sort] string Name, Guid Syst
   the referenced projection, so **host both** (`p.Add<SystemRow>().Add<ComponentRow>()`); a row whose referenced projection is
   hosted nowhere stays at the start. `ProjectionTest<ComponentRow>` hosts `SystemRow` itself.
 * Chains work (a link copying `ComponentRow.SystemName`). A cycle throws at `Add<TRow>()`.
-* An erasure or retention of a referenced stream clears the copy. Adding a `[From]` member needs a new `Version`.
+* An erasure or retention of a referenced stream clears the copy, and copies of that copy. Adding a `[From]` member needs a new `Version`.
 * The reverse (how many components a system has, which components need this one, the highest rating) is a rollup:
   `[Count<TRow>]`, `[Collect<TRow>]`, `[Max<TRow>]`, `[Min<TRow>]`, skill `tarol-queries-rollups`. A copy of a rollup is TQRY007.
 
@@ -116,6 +116,8 @@ Lists, one-row reads, filters, `IListScope`, paging and `Tarol-Read-After` over 
   only the subject's streams.
 * A personal row member stays nullable. It cannot be `[Sort]`: sort columns are non-nullable (TQRY004).
 * An `ISqlProjection` (your own SQL tables) has no automatic participant: register your own `ErasureParticipant`.
+* An erasure deletes the subject's rows in the projection's other stored versions; a process that runs one builds them again. A
+  projection removed from the code is cleaned by nobody: `DropVersion` it.
 
 ## A host of your own (step 18)
 A package that feeds something other than a read table (search) derives from `ProjectionHost` and implements `Prepare`,

@@ -22,7 +22,7 @@ public sealed class SkillExampleTests
                 roles.Role("bidder").May<PlaceBid>().May<Read<Auction>>();
             })
             .AddEndpoints();
-        builder.Services.AddAuthentication().AddJwtBearer();       // authentication stays the app's
+        builder.Services.AddAuthentication().AddJwtBearer(o => o.MapInboundClaims = false);   // authentication stays the app's; claims as issued
         builder.Services.AddAuthorizationBuilder()
             .AddPolicy("auctions:write", p => p.RequireAuthenticatedUser())
             .AddPolicy("auctions:bid", p => p.RequireAuthenticatedUser())

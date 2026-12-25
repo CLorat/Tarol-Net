@@ -400,6 +400,29 @@ public sealed class QuarantineTests
     }
 
     [Fact]
+    public async Task A_search_for_a_stream_that_works_reads_again_when_another_runner_moved_the_checkpoint()
+    {
+        var store = Store(6, out var auctions);
+        var table = new Table { Refuses = Poison(static () => new SqlError("54000"), auctions[0].Id.Value) };   // the first stream: only a probe tells that others work
+        var quarantine = new InMemoryProjectionQuarantine();
+        var (one, two) = (TableHost.With(store, table, quarantine), TableHost.With(store, table, quarantine));
+        var writes = 0;
+        one.OnWrite = () =>
+        {
+            if (++writes == 2)                                                         // the batch failed; before the next write the other runner does all of it
+                two.CatchUp(Ct).GetAwaiter().GetResult();
+        };
+
+        await one.CatchUp(Ct);
+
+        one.Position.ShouldBe(await Head(store));
+        one.Conflicts.ShouldBeGreaterThan(0);
+        (await quarantine.Load("table", 1, Ct)).ShouldHaveSingleItem().Stream.Id.ShouldBe(auctions[0].Id.Value);
+        foreach (var auction in auctions.Skip(1))
+            table.Rows[auction.Id.Value].ShouldBe(Versions(auction));
+    }
+
+    [Fact]
     public async Task Without_a_quarantine_the_projection_waits_as_before()
     {
         var store = Store(6, out var auctions);

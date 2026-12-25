@@ -8,6 +8,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Tarol.Kernel;
 using Tarol.Options;
 using Tarol.Persistence;
@@ -27,10 +28,11 @@ namespace Tarol.Changes.AspNetCore;
 public sealed partial class ChangeEndpoints
 {
     /// <summary>
-    /// The most field errors a 400 lists (100). The binder stops reading the input once it has collected that many, and
+    /// The most field errors a 400 lists (100). The binder stops reading the input once it has collected that many, the value
+    /// rules stop at the same number (<see cref="ValidationErrors.MaxErrors"/>), and
     /// <see cref="Problem"/> writes only the first ones of a longer <c>Invalid</c>: a small body can hold thousands of mistakes.
     /// </summary>
-    public const int MaxErrors = 100;
+    public const int MaxErrors = ValidationErrors.MaxErrors;
 
     private static readonly ClaimsPrincipal NoOne = new(new ClaimsIdentity());
     private readonly TimeProvider _time;
@@ -118,18 +120,19 @@ public sealed partial class ChangeEndpoints
     /// </summary>
     /// <param name="http">The request.</param>
     /// <param name="body">The request body read so far (part of the key's fingerprint).</param>
-    /// <returns>The context and options, or the refusal (401 tenant, 404 tenant mismatch, 400 malformed header).</returns>
+    /// <returns>The context and options, or the refusal (401 a tenant claim that is no tenant, 403 <see cref="TenantCode"/> or
+    /// <see cref="SubjectCode"/> without one, 404 tenant mismatch, 400 malformed header).</returns>
     public (OperationContext Context, ChangeOptions Options, Violation? Refused) Edge(HttpContext http, ReadOnlySpan<byte> body = default)
     {
         ArgumentNullException.ThrowIfNull(http);
         var user = http.User ?? NoOne;
-        var actor = ActorOf(user);
-        Option<Id<ITenant>> tenant = Option.None;
-        if (user.Identity?.IsAuthenticated == true && user.FindFirst(Options.TenantClaim)?.Value is { } claimed)
+        if (Caller(user, out var actor, out var tenant) is { } unknown)
         {
-            if (!TenantOf(claimed).TryGetValue(out Id<ITenant> parsed))
-                return (null!, default, Error.Unauthorized("Auth.Tenant", "the tenant claim is not a tenant"));
-            tenant = parsed;
+            if (unknown.Type == ErrorType.Forbidden && http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("Tarol.Security.Caller") is { } log)
+                LogCaller(log, unknown.Code, unknown.Code == TenantCode
+                    ? $"its claim '{Options.TenantClaim}' is missing or the empty id. Let the identity provider issue it (ChangeEndpointOptions.TenantClaim, .Tenant), or set ChangeEndpointOptions.RequireTenant = false in an application without tenants"
+                    : $"it has no claim '{Options.SubjectClaim}' and is not a service's own ('{Options.ClientClaim}'). Set JwtBearerOptions.MapInboundClaims = false if the claim arrives renamed, or ChangeEndpointOptions.SubjectClaim or .Actor to say who the caller is");
+            return (null!, default, unknown);
         }
         if (http.Request.RouteValues["tenant"] is string routed
             && !(tenant.TryGetValue(out Id<ITenant> own) && TenantOf(routed).TryGetValue(out Id<ITenant> asked) && own == asked))
@@ -215,32 +218,52 @@ public sealed partial class ChangeEndpoints
         return new Capture(device.Length == 0 ? null : device, captured);
     }
 
-    /// <summary>The actor and tenant of an authenticated caller by the edge's rules (S-15); <see langword="false"/> when the tenant claim is not a tenant.</summary>
-    internal bool TryCaller(ClaimsPrincipal user, out Actor actor, out Option<Id<ITenant>> tenant)
+    /// <summary>The code of an authenticated caller without a tenant (403) or with a tenant claim that is none (401): <c>Auth.Tenant</c>.</summary>
+    public const string TenantCode = "Auth.Tenant";
+
+    /// <summary>The code of an authenticated caller without a subject and without a client id (403): <c>Auth.Subject</c>.</summary>
+    public const string SubjectCode = "Auth.Subject";
+
+    /// <summary>The actor and tenant of a caller by the edge's rules (S-15); <see langword="false"/> when the edge refuses them.</summary>
+    internal bool TryCaller(ClaimsPrincipal user, out Actor actor, out Option<Id<ITenant>> tenant) => Caller(user, out actor, out tenant) is null;
+
+    // 403, not 401, for a token that says too little: signing in again would bring the same token
+    private Error? Caller(ClaimsPrincipal user, out Actor actor, out Option<Id<ITenant>> tenant)
     {
-        actor = ActorOf(user);
+        actor = Actor.Anonymous;
         tenant = Option.None;
-        if (user.Identity?.IsAuthenticated == true && user.FindFirst(Options.TenantClaim)?.Value is { } claimed)
+        if (user.Identity?.IsAuthenticated != true)
+            return null;
+        if (user.FindFirst(Options.TenantClaim)?.Value is { } claimed)
         {
             if (!TenantOf(claimed).TryGetValue(out Id<ITenant> parsed))
-                return false;
-            tenant = parsed;
+                return Error.Unauthorized(TenantCode, "the tenant claim is not a tenant");
+            if (parsed.Value != Guid.Empty)                                                   // the stores keep the data without a tenant under the empty id
+                tenant = parsed;
         }
-        return true;
+        if (Options.RequireTenant && !tenant.IsSome)
+            return Error.Forbidden(TenantCode, "the sign-in names no tenant");
+        if (Options.Actor is { } rule)
+        {
+            actor = rule(user);
+            return null;
+        }
+        var client = user.FindFirst(Options.ClientClaim)?.Value;
+        var subject = SubjectOf(user);
+        if (string.IsNullOrEmpty(subject) && string.IsNullOrEmpty(client))
+            return Error.Forbidden(SubjectCode, "the sign-in names no user");            // never one shared 'anonymous' for every user
+        if (string.IsNullOrEmpty(subject) && user.Claims.Any(c => c.Type is "sub" or ClaimTypes.NameIdentifier && c.Value.Length > 0 && c.Value != client))
+            return Error.Forbidden(SubjectCode, "the sign-in is a user's without the claim that names them");   // never the service of their client
+        actor = !string.IsNullOrEmpty(subject) && subject != client ? Actor.User(subject) : Actor.Service(client!);
+        return null;
     }
 
-    private Actor ActorOf(ClaimsPrincipal user)
-    {
-        if (user.Identity?.IsAuthenticated != true)
-            return Actor.Anonymous;
-        if (Options.Actor is { } rule)
-            return rule(user);
-        var client = user.FindFirst(Options.ClientClaim)?.Value;
-        var subject = user.FindFirst(Options.SubjectClaim)?.Value;
-        return subject is not null && subject != client ? Actor.User(subject)
-             : client is not null ? Actor.Service(client)
-             : Actor.Anonymous;
-    }
+    /// <summary>The caller's subject: the claim of the options, or what ASP.NET Core's JwtBearer makes of <c>sub</c> by default.</summary>
+    internal string? SubjectOf(ClaimsPrincipal user)
+        => user.FindFirst(Options.SubjectClaim)?.Value ?? (Options.SubjectClaim == "sub" ? user.FindFirst(ClaimTypes.NameIdentifier)?.Value : null);
+
+    [LoggerMessage(EventId = 1009, Level = LogLevel.Warning, Message = "Refused an authenticated caller with 403 {Code}: the token does not say enough, {Remedy}")]
+    private static partial void LogCaller(ILogger logger, string code, string remedy);
 
     private Option<Id<ITenant>> TenantOf(string value)
         => Options.Tenant is { } map ? map(value)
@@ -497,7 +520,7 @@ public sealed partial class ChangeEndpoints
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(violation);
         if (violation is Invalid { Errors.Count: > MaxErrors } many)
-            violation = new Invalid([.. many.Errors.Take(MaxErrors)]);          // the value rules may refuse every item of a list
+            violation = new Invalid([.. many.Errors.Take(MaxErrors)]);          // a behaviour may answer an Invalid of any length
         var status = violation.ToHttpStatusCode();
         var requestId = StampRequestId(http);
         http.Response.StatusCode = status;
@@ -714,7 +737,8 @@ public sealed partial class ChangeEndpoints
         }
         var etag = $"\"{aggregate.Version - aggregate.UncommittedChanges.Length}\"";      // "0" for a started, unstored one
         http.Response.Headers.ETag = etag;
-        if (EntityTags.Matches(http.Request.Headers.IfNoneMatch, etag))
+        // an erasure changes the view without a version: the copy the caller holds may show the erased values
+        if (!ErasedValues.In(aggregate) && EntityTags.Matches(http.Request.Headers.IfNoneMatch, etag))
         {
             http.Response.StatusCode = StatusCodes.Status304NotModified;
             return null;

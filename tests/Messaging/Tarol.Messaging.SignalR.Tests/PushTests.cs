@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
+using Tarol.Kernel;
 using Tarol.Options;
+using Tarol.StronglyTypedId;
 
 namespace Tarol.Messaging.SignalR.Tests;
 
@@ -148,6 +150,7 @@ public sealed class PushTests
             {
                 o.Headers["X-User"] = "alice";
                 o.Headers["X-Roles"] = "member";
+                o.Headers["X-Tenant"] = PushHost.TenantA.Value.ToString("D");
             })
             .AddJsonProtocol(static o => o.PayloadSerializerOptions.TypeInfoResolverChain.Insert(0, SignalRJson.Default))
             .Build();
@@ -177,6 +180,7 @@ public sealed class PushTests
             {
                 o.Headers["X-User"] = "alice";
                 o.Headers["X-Roles"] = "member";
+                o.Headers["X-Tenant"] = PushHost.TenantA.Value.ToString("D");
             })
             .AddJsonProtocol(static o => o.PayloadSerializerOptions.TypeInfoResolverChain.Insert(0, SignalRJson.Default))
             .Build();
@@ -208,6 +212,7 @@ public sealed class PushTests
             {
                 o.Headers["X-User"] = "alice";
                 o.Headers["X-Roles"] = "member";
+                o.Headers["X-Tenant"] = PushHost.TenantA.Value.ToString("D");
                 o.HttpMessageHandlerFactory = inner => new FailingNegotiate(negotiate) { InnerHandler = inner };   // one per connection attempt
             })
             .AddJsonProtocol(static o => o.PayloadSerializerOptions.TypeInfoResolverChain.Insert(0, SignalRJson.Default))
@@ -360,6 +365,23 @@ public sealed class PushTests
             SignalRJson.Default.PushedMessage)!.Revision.ShouldBeNull();                         // an older server's message still reads
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_caller_without_a_tenant_is_refused(bool emptyId)
+    {
+        await using var host = await PushHost.Start();
+        await using var client = host.Client("alice", tenant: emptyId ? default(Id<ITenant>) : null, "member");
+        await client.Start(Ct);
+
+        foreach (var attempt in new Func<Task>[]
+                 {
+                     () => client.Subscribe("artflow.chat", (_, _) => ValueTask.CompletedTask, Ct),
+                     () => client.Publish("artflow.chat", Json.Of("{}"), Ct),
+                 })
+            HubErrors.CodeOf((await Should.ThrowAsync<HubException>(attempt)).Message).ShouldBe(HubErrors.Tenant);
+    }
+
     [Fact]
     public async Task Untrusted_tenants_sources_and_non_JSON_data_are_not_forwarded()
     {
@@ -370,6 +392,39 @@ public sealed class PushTests
         await host.Transport.Publish(PushHost.Envelope("billing.invoice-paid", PushHost.TenantB), Ct);           // billing may name tenant A only
         await host.Transport.Publish(PushHost.Envelope("billing.invoice-paid", PushHost.TenantB, source: "artflow"), Ct);
         await host.Transport.Publish(PushHost.Envelope("billing.invoice-paid", PushHost.TenantB, data: "not json"), Ct);
+
+        await inbox.Quiet(0, 800);
+    }
+
+    /// <summary>
+    /// billing may publish on its own topic only, so the broker's topic is the truth and <c>ce-type</c> is billing's word: the
+    /// envelope named this application's contract, for a tenant billing is not trusted for.
+    /// </summary>
+    [Fact]
+    public async Task A_message_whose_type_is_not_the_topic_it_arrived_on_is_not_forwarded()
+    {
+        await using var host = await PushHost.Start();
+        var (client, inbox, _) = await Subscribed(host, "artflow.auction-settled", tenant: PushHost.TenantB);
+        await using var _client = client;
+        var forged = PushHost.Envelope("artflow.auction-settled", PushHost.TenantB);
+
+        (await host.Forwarder.Forward(new Incoming(forged, 1, null, forged.Data, "billing.invoice-paid"), Ct)).Ack.ShouldBe(Ack.Ack);
+
+        await inbox.Quiet(0, 800);
+        await host.Forwarder.Forward(new Incoming(forged, 1, null, forged.Data, "artflow.auction-settled"), Ct);
+        await inbox.Until(m => m.Count == 1, "the same message on its own topic");
+    }
+
+    /// <summary>Put straight into the queue, a RabbitMQ message has no topic but its type: only forwarded contracts pass.</summary>
+    [Fact]
+    public async Task A_type_that_is_not_forwarded_does_not_reach_the_hub()
+    {
+        await using var host = await PushHost.Start();
+        var (client, inbox, _) = await Subscribed(host, "artflow.chat");
+        await using var _client = client;
+        var forged = PushHost.Envelope("artflow.chat", PushHost.TenantA);
+
+        (await host.Forwarder.Forward(new Incoming(forged, 1, null, forged.Data, "artflow.chat"), Ct)).Ack.ShouldBe(Ack.Ack);
 
         await inbox.Quiet(0, 800);
     }
@@ -452,6 +507,7 @@ public sealed class PushTests
         (await rules.Authorize(member, TopicOperation.Publish, "artflow.chat", Ct)).ShouldBeTrue();
         (await rules.Authorize(anonymous, TopicOperation.Subscribe, "artflow.chat", Ct)).ShouldBeFalse();
         Should.Throw<ArgumentException>(() => new UiPushOptions().Forward("nosystem"));
+        Should.Throw<ArgumentException>(() => new UiPushOptions().Forward("artflow.*")).Message.ShouldContain("list every contract");
     }
 
     [Fact]

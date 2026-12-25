@@ -337,4 +337,24 @@ public abstract class OutboxContract
         (await outbox.OldestDue(Ct)).ShouldBe(Option.Some(Start.AddHours(1)));
         (await Claim(outbox, "Remind")).ShouldHaveSingleItem().DueAt.ShouldBe(Start.AddHours(1));
     }
+
+    /// <summary>What a failed handler says may quote text no database keeps: U+0000, half a surrogate pair, megabytes.</summary>
+    [Fact]
+    public async Task A_reason_no_database_keeps_is_stored_cleaned_with_a_retry_and_with_a_dead_letter()
+    {
+        const string Reason = "FormatException: The input string 'a\0b\uD800' was not in a correct format.";
+        const string Kept = "FormatException: The input string 'a\uFFFDb\uFFFD' was not in a correct format.";
+        var (store, outbox) = await Create();
+        _ = await Joined(store, 1);
+        var row = (await Claim(outbox, "Notify")).Single();
+
+        (await outbox.Retry(row, Start, Reason, Ct)).ShouldBeTrue();
+        row = (await Claim(outbox, "Notify")).Single();
+        row.LastError.ShouldBe(Option.Some(Kept));
+        (await outbox.Bury(row, Reason + new string('x', 1_000_000), Ct)).ShouldBeTrue();
+
+        var kept = (await outbox.DeadLetters(10, Ct)).ShouldHaveSingleItem().LastError.GetValueOrThrow();
+        kept.ShouldStartWith(Kept);
+        kept.Length.ShouldBe(FailureReason.MaxLength);
+    }
 }

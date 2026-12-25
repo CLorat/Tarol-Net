@@ -115,7 +115,7 @@ public static class SearchEndpoints
             await entries.Problem(http, Error.Forbidden("Auth.Forbidden")).ConfigureAwait(false);
             return;
         }
-        query = query with { Types = query.Types ?? readable, Audience = AudienceOf(principal, entries.Options.SubjectClaim) };
+        query = query with { Types = query.Types ?? readable, Audience = AudienceOf(principal, entries.SubjectOf(principal)) };
 
         if (http.Request.Headers[Positions.ReadAfterHeader].ToString() is { Length: > 0 } readAfter)
         {
@@ -223,11 +223,11 @@ public static class SearchEndpoints
     }
 
     /// <summary>The caller's audience keys: its subject and its roles.</summary>
-    private static HashSet<string> AudienceOf(ClaimsPrincipal principal, string subjectClaim)
+    private static HashSet<string> AudienceOf(ClaimsPrincipal principal, string? subject)
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);
-        if (principal.FindFirst(subjectClaim)?.Value is { Length: > 0 } sub)
-            keys.Add(sub);
+        if (!string.IsNullOrEmpty(subject))
+            keys.Add(subject);
         foreach (var identity in principal.Identities)
             foreach (var role in identity.FindAll(identity.RoleClaimType))
                 keys.Add(role.Value);

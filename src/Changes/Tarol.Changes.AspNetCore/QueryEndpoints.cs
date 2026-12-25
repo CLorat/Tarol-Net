@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -322,14 +323,6 @@ public sealed partial class ChangeEndpoints
             return;
         }
         http.Response.Headers[Positions.PositionHeader] = Positions.Format(page.Position);
-        http.Response.Headers.ETag = page.ETag;
-        if (EntityTags.Matches(http.Request.Headers.IfNoneMatch, page.ETag))
-        {
-            http.Response.StatusCode = StatusCodes.Status304NotModified;
-            return;
-        }
-        http.Response.StatusCode = StatusCodes.Status200OK;
-        http.Response.ContentType = "application/json";
         var item = Json.GetTypeInfo<TRow>();
         var buffer = new System.Buffers.ArrayBufferWriter<byte>(4096);
         using (var writer = new Utf8JsonWriter(buffer))                 // in memory: serializing a row flushes, the response allows no sync writes
@@ -348,13 +341,23 @@ public sealed partial class ChangeEndpoints
             WriteFacets(writer, facets, page.Facets);
             writer.WriteEndObject();
         }
+        // of the content, not of the rows' versions (page.ETag): an erasure changes a row without a version
+        var etag = "W/\"" + Convert.ToHexStringLower(SHA256.HashData(buffer.WrittenSpan).AsSpan(0, 16)) + "\"";
+        http.Response.Headers.ETag = etag;
+        if (EntityTags.Matches(http.Request.Headers.IfNoneMatch, etag))
+        {
+            http.Response.StatusCode = StatusCodes.Status304NotModified;
+            return;
+        }
+        http.Response.StatusCode = StatusCodes.Status200OK;
+        http.Response.ContentType = "application/json";
         http.Response.ContentLength = buffer.WrittenCount;
         await http.Response.Body.WriteAsync(buffer.WrittenMemory, http.RequestAborted).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Answers a row request (TN-54): the role map's grant as for a list, <c>Tarol-Read-After</c>, 503 while the projection builds,
-    /// then the row of the caller's tenant with its <c>ETag</c> (the row's version; 304 for a match) and <c>Tarol-Position</c>. The
+    /// then the row of the caller's tenant with its <c>ETag</c> (the row's version; 304 for a match when nothing but the aggregate's events can change the row) and <c>Tarol-Position</c>. The
     /// found row is judged before anything of it is answered, a 304 included: a row outside the caller's
     /// <see cref="IListScope{TQuery}"/> is 404 like a missing one, and a row not computed in SQL is refused (403) when its aggregate's
     /// <c>Read&lt;T&gt;</c> rules or a <c>ViewHandler</c> for <typeparamref name="TQuery"/> refuse it, as a view is.
@@ -413,8 +416,10 @@ public sealed partial class ChangeEndpoints
         }
         var etag = "\"" + found.Version.ToString(CultureInfo.InvariantCulture) + "\"";
         http.Response.Headers.ETag = etag;
-        // the tag is the stream's version; copied and rolled-up columns (queries.md §21, §23) change without one: never 304 then
-        if (!ProjectionCopies<TRow>.Any && !ProjectionRollups<TRow>.Any && EntityTags.Matches(http.Request.Headers.IfNoneMatch, etag))
+        // the tag is the stream's version; copied and rolled-up columns (queries.md §21, §23), erased values and your own SQL change
+        // without one: never 304 then
+        if (!TRow.Sql && !ProjectionCopies<TRow>.Any && !ProjectionRollups<TRow>.Any
+            && http.RequestServices.GetService<EventCodec>() is { } codec && !codec.HasPersonalData(TAggregate.StreamType) && EntityTags.Matches(http.Request.Headers.IfNoneMatch, etag))
         {
             http.Response.StatusCode = StatusCodes.Status304NotModified;
             return;

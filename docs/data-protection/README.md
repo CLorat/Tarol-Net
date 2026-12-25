@@ -59,8 +59,14 @@ master key   IKeyEncryptionKey: Tarol:DataProtection:MasterKey (a KMS such as In
        └─ data key   tarol.subject_keys (one row per tenant and subject; a tombstone after erasure)
 ```
 
-* Unwrapped keys are cached per process (`NpgsqlKeyStoreOptions.MaxCachedKeys`, `IdleTime`). A load with a cached key costs
-  nothing measurable, and a cold key costs one round trip.
+* Unwrapped keys are cached per process (`NpgsqlKeyStoreOptions.MaxCachedKeys`, `IdleTime`, `MaxAge`). A load with a cached key
+  costs nothing measurable, and a cold key costs one round trip. However often it is used, a key is read again after `MaxAge`
+  (5 minutes): the longest time a process that missed an erasure can still open the subject's data.
+* **The key store needs a direct database session.** Every process hears erasures through `LISTEN`; a pooler in transaction mode
+  (PgBouncer) loses it, and then only `MaxAge` bounds a cached key. The listener asks every 30 seconds (`ListenerCheck`) whether its
+  session still listens; when the connection died silently it reconnects, clears its keys, reports the erasures it missed to the
+  page caches and logs 8009. If a process was cut off while you erased somebody, run the erasure again afterwards: in that window
+  its projection hosts may have written rows with the old key, and the forgetting is idempotent.
 * **Rotation** of the master key:
   1. set the new key as `MasterKey` with a new `MasterKeyId`, and the old one under `Tarol:DataProtection:PreviousKeys:<id>`;
   2. deploy, then call `IKeyStore.Rewrap()`, which re-wraps the tenant keys (no event and no data key is touched);
@@ -77,7 +83,8 @@ master key   IKeyEncryptionKey: Tarol:DataProtection:MasterKey (a KMS such as In
 
 `IDataSubjects.EraseSubject(tenant, subject, actor)`, or `POST /tarol/admin/subjects/{id}/erase?tenant=<id>`, does:
 1. writes the tombstone and a `NOTIFY`; every process evicts the key, and new personal data for the subject is refused
-   (`DataProtection.SubjectErased`, 409) — a returning person is a new subject;
+   (`DataProtection.SubjectErased`, 409; the commit itself looks at the tombstone, whatever the process has cached) — a returning
+   person is a new subject;
 2. finds the subject's streams through `events.subjects`;
 3. runs the participants:
    * every projection re-folds those streams;
@@ -107,6 +114,8 @@ the same events read as `null`. The export is audited.
 * The system job `tarol.retention` (hourly, with a job host) deletes whole streams that many days after their last event:
   events, state and lookups, 500 streams per statement. Streams with pending reactions are skipped until they are done.
   Projections drop the rows of deleted streams, and each batch is audited.
+* If a participant fails, the others still run, the job fails with its name (log 16009) and deletes nothing more. The table
+  `deleted_streams` keeps the streams, and the next run gives them to every participant again, so `Deleted` must be repeatable.
 * The bus: the PostgreSQL bus purges after 7 days, NATS streams keep messages 7 days (`NatsTransportOptions.MaxAge`), and
   dead letters go when `OperationsOptions.DeadRetention` is set. Set `DeadRetention` when error texts or messages may hold
   personal data.
@@ -120,6 +129,10 @@ the same events read as `null`. The export is audited.
 * **A rolling deploy into sealing**: a store with keys raises the schema's `compatible_from` to 3, so pods from before
   step 16 refuse to start instead of reading envelopes as values. Roll out the new version everywhere, then turn keys on.
 * **Backups** older than the erasure, until they expire.
+* **A projection you removed from the code.** An erasure cleans every stored version of a projection and of the search index, also those
+  the process does not run: old rows are deleted, and a process that still runs that version builds them again. A rollup or a copy of
+  a copy that only the other version has is not known to the process that erases. A name no code
+  registers any more has nobody who cleans it: `DropVersion` its versions. Drop superseded versions too, once nobody reads them.
 * **Logs.** Tarol's logs carry ids and counts, never field values. Yours must do the same: log the change and the stream
   id, never the payload or a personal value.
 * **Other services.** Contracts are the public language of a service and stay in the bus and in the receivers' stores.
@@ -129,8 +142,9 @@ the same events read as `null`. The export is audited.
 ## Logs and metrics
 
 * Logs:
-  * 8006–8008 (`NpgsqlKeyStore`, Debug): keys created, a key erased, keys evicted;
-  * 16001–16008 (`Tarol.DataProtection`): erased, tenant erased, exported, retention deleted, a participant failed
-    (Error), evicted, erased again, retention skipped.
+  * 8006–8008 (`NpgsqlKeyStore`, Debug): keys created, a key erased, keys evicted; 8009 (Warning): the connection that hears
+    erasures was lost (it reconnects by itself);
+  * 16001–16009 (`Tarol.DataProtection`): erased, tenant erased, exported, retention deleted, a participant failed
+    (Error), evicted, erased again, retention skipped, a participant failed in a retention (Error).
 * Meter `Tarol.DataProtection`: `tarol.subjects.erased`, `tarol.subjects.exported`, `tarol.retention.streams`. There is no
   tenant or subject tag.

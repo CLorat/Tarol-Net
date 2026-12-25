@@ -58,9 +58,21 @@ public abstract class ProjectionCopy<TRow>
     // the stream types whose events may change a referenced row: the referenced projection's own and, through a chain, those it copies from
     internal abstract void StreamTypes(HashSet<string> types, HashSet<(string, int)> seen);
 
+    // the stream types whose values reach the referenced row only through its own copies
+    internal abstract void Chained(HashSet<string> types);
+
     // the referenced rows the touched streams (by stream type) may have changed: their own streams, and through a chain the
     // referenced rows whose own copies reference a changed row
     internal abstract ValueTask<HashSet<RowKey>> Changed(IReadModels models, IReadOnlyDictionary<string, HashSet<RowKey>> touched, CancellationToken cancellationToken);
+
+    // an erasure (§21.2): the referenced rows that hold a copy of an erased stream's row, erased streams excluded, and their values
+    // without what they copied from it, whether their own copies were cleared already or not
+    internal abstract ValueTask<(IReadOnlyCollection<RowKey> Referenced, CopyValues Values)> Erased(IReadModels models, IReadOnlyDictionary<string, HashSet<RowKey>> erased,
+        CancellationToken cancellationToken);
+
+    // the rows with this copy as it reads once the erased streams' copies are cleared all along the chain
+    internal abstract ValueTask<IReadOnlyList<Versioned<TRow>>> Erase(IReadModels models, IReadOnlyList<Versioned<TRow>> rows, IReadOnlyDictionary<string, HashSet<RowKey>> erased,
+        CancellationToken cancellationToken);
 
     // ProjectionTest: the referenced projection's host, and the hosts it needs in turn
     internal abstract IEnumerable<ProjectionHost> Hosts(Persistence.IEventFeed feed, IReadModels models, ProjectionOptions? options, HashSet<(string, int)> seen);
@@ -171,6 +183,8 @@ public sealed class ProjectionCopy<TRow, TFrom, TValue> : ProjectionCopy<TRow>
             copy.StreamTypes(types, seen);
     }
 
+    internal override void Chained(HashSet<string> types) => types.UnionWith(ProjectionCopies<TFrom>.StreamTypes);
+
     internal override async ValueTask<HashSet<RowKey>> Changed(IReadModels models, IReadOnlyDictionary<string, HashSet<RowKey>> touched, CancellationToken cancellationToken)
     {
         var changed = touched.TryGetValue(TFrom.StreamType, out var own) ? new HashSet<RowKey>(own) : [];
@@ -181,6 +195,42 @@ public sealed class ProjectionCopy<TRow, TFrom, TValue> : ProjectionCopy<TRow>
                 changed.UnionWith(await models.Store<TFrom>().Referencing(copy.ReferenceColumn, reached, cancellationToken).ConfigureAwait(false));
         }
         return changed;
+    }
+
+    internal override async ValueTask<(IReadOnlyCollection<RowKey> Referenced, CopyValues Values)> Erased(IReadModels models,
+        IReadOnlyDictionary<string, HashSet<RowKey>> erased, CancellationToken cancellationToken)
+    {
+        var referenced = await Changed(models, erased, cancellationToken).ConfigureAwait(false);
+        if (erased.TryGetValue(TFrom.StreamType, out var own))
+            referenced.ExceptWith(own);
+        return (referenced, await LoadErased(models, referenced, erased, cancellationToken).ConfigureAwait(false));
+    }
+
+    // a referenced row that is not stored says nothing: the copy stays as it is
+    private async ValueTask<Values> LoadErased(IReadModels models, HashSet<RowKey> referenced, IReadOnlyDictionary<string, HashSet<RowKey>> erased, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<Versioned<TFrom>> rows = referenced.Count == 0 ? [] : [.. (await models.Store<TFrom>().Load(referenced, cancellationToken).ConfigureAwait(false)).Values];
+        if (rows.Count > 0)
+            foreach (var copy in TFrom.Copies)
+                rows = await copy.Erase(models, rows, erased, cancellationToken).ConfigureAwait(false);
+        return new Values(this, rows.ToDictionary(static r => r.Key, r => _value(r.Row)));
+    }
+
+    internal override async ValueTask<IReadOnlyList<Versioned<TRow>>> Erase(IReadModels models, IReadOnlyList<Versioned<TRow>> rows,
+        IReadOnlyDictionary<string, HashSet<RowKey>> erased, CancellationToken cancellationToken)
+    {
+        var own = erased.GetValueOrDefault(TFrom.StreamType);
+        var others = new HashSet<RowKey>();
+        foreach (var row in rows)
+            if (ReferenceOf(row.Row) is { } id && new RowKey(row.Key.Tenant, id) is var key && own?.Contains(key) != true)
+                others.Add(key);
+        var values = TFrom.Copies.Count == 0 ? null : await LoadErased(models, others, erased, cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(row =>
+        {
+            var next = ReferenceOf(row.Row) is { } id && own?.Contains(new RowKey(row.Key.Tenant, id)) == true ? Clear(row.Row)
+                : values?.Apply(row.Key.Tenant, row.Row) ?? row.Row;
+            return ReferenceEquals(next, row.Row) ? row : row with { Row = next };
+        })];
     }
 
     internal override IEnumerable<ProjectionHost> Hosts(Persistence.IEventFeed feed, IReadModels models, ProjectionOptions? options, HashSet<(string, int)> seen)
@@ -253,6 +303,25 @@ public sealed class ProjectionCopies<TRow>
         foreach (var copy in TRow.Copies)
             referenced.UnionWith(await copy.Changed(models, touched, cancellationToken).ConfigureAwait(false));
         return referenced;
+    }
+
+    /// <summary>
+    /// What an erasure or a retention of <paramref name="erased"/> (per stream type) leaves of the copies that reached this row through a
+    /// chain: the referenced rows that copied from an erased stream, and the values they have without it. The erased streams themselves
+    /// are not among them (<see cref="Clear"/>). Empty for a row whose copies are no copies of copies.
+    /// </summary>
+    internal static async ValueTask<(IReadOnlyCollection<RowKey> Referenced, ProjectionCopies<TRow> Copies)> Erased(IReadModels models,
+        IReadOnlyDictionary<string, HashSet<RowKey>> erased, CancellationToken cancellationToken)
+    {
+        var copies = TRow.Copies;
+        var values = new ProjectionCopy<TRow>.CopyValues[copies.Count];
+        var all = new HashSet<RowKey>();
+        for (var i = 0; i < copies.Count; i++)
+        {
+            (var referenced, values[i]) = await copies[i].Erased(models, erased, cancellationToken).ConfigureAwait(false);
+            all.UnionWith(referenced);
+        }
+        return (all, new ProjectionCopies<TRow>(values, all));
     }
 
     /// <summary>

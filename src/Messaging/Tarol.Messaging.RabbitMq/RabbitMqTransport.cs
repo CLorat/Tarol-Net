@@ -23,7 +23,9 @@ public sealed record RabbitMqTransportOptions
     /// <summary>
     /// Stamp <c>user_id</c> = the connection's user on every publish (default <see langword="true"/>): the broker refuses a
     /// different one, so a consumer sees the publishing user as <see cref="Incoming.AuthenticatedAs"/>. Name each system's
-    /// user like its contract prefix.
+    /// user like its contract prefix. The broker checks a <c>user_id</c> only when there is one, so a message without it arrives as
+    /// <c>user:(none)</c>, which is never a source, and is refused. <see langword="false"/> = this application neither stamps nor
+    /// requires it: only where every user of the broker is trusted.
     /// </summary>
     public bool StampUserId { get; init; } = true;
 
@@ -62,6 +64,9 @@ public sealed partial class RabbitMqTransport : IMessageTransport, IAsyncDisposa
 {
     private const string AttemptHeader = "x-tarol-attempt";
     private const string PublisherHeader = "x-tarol-publisher";
+
+    /// <summary>The publisher of a message without a <c>user_id</c>: not a contract prefix, so the source check refuses it.</summary>
+    private const string Unauthenticated = "user:(none)";
 
     /// <summary>
     /// Headers a retry copy leaves behind: CC and BCC are more routing keys, so a producer could send a copy that carries this
@@ -291,17 +296,19 @@ public sealed partial class RabbitMqTransport : IMessageTransport, IAsyncDisposa
 
         // the publisher: the user the broker checked; on a copy of ours, the one we saw when we made it (our user_id
         // counts without StampUserId too: a copy from before the setting changed). Without StampUserId a copy has no user_id; there
-        // the header can only bring the source check back, which a missing user_id skips
+        // the header can only bring the source check back, which a missing user_id skips there. With StampUserId a missing one is
+        // refused: every consumer may write the default exchange, so any system can put a message without it into any queue
         var user = delivery.BasicProperties.UserId;
         var ours = user is null ? !_options.StampUserId : string.Equals(user, _options.User, StringComparison.Ordinal);
         var publisher = (ours ? Header(PublisherHeader) : null) ?? user;
+        var authenticated = publisher ?? (_options.StampUserId ? Unauthenticated : null);
         var topic = delivery.RoutingKey;
         if (topic == queue && Header(MessageHeaders.Type) is { } type)
             topic = type;                                                                      // back from the retry queue
         Handled handled;
         try
         {
-            handled = await handler(new Incoming(message, attempt, publisher, data, topic), cancellationToken).ConfigureAwait(false);
+            handled = await handler(new Incoming(message, attempt, authenticated, data, topic), cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

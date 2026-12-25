@@ -213,8 +213,8 @@ internal static class Sources
 
         public enum Size { Small, Large }
 
-        public sealed record Suggest(int Count, Quantity Pieces, [property: JsonPropertyName("the_size")] Size Size = Size.Large, DateOnly? Day = null,
-            TimeOnly? At = null, DateTimeOffset? Since = null, Id<Order>? Than = null, Option<string> Text = default, decimal Price = 1.5m);
+        public sealed partial record Suggest(int Count, Quantity Pieces, [property: JsonPropertyName("the_size")] Size Size = Size.Large, DateOnly? Day = null,
+            TimeOnly? At = null, DateTimeOffset? Since = null, Id<Order>? Than = null, Option<string> Text = default, decimal Price = 1.5m) : IValidatable;
 
         [Endpoint("GET /suggestions")]
         public sealed class SuggestOperation : IOperation<Suggest, string[]>

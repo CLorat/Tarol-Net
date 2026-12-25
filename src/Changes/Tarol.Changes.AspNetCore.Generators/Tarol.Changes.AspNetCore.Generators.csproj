@@ -1,4 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Generator for Tarol.Changes.AspNetCore ([Endpoint] changes and views, [Webhook] factories, OpenAPI metadata; TWEB001-TWEB006).
+  <!-- Generator for Tarol.Changes.AspNetCore ([Endpoint] changes and views, [Webhook] factories, OpenAPI metadata; TWEB001-TWEB009).
        Settings inherited from src/Directory.Build.props (TarolIsGenerator): netstandard2.0, packed into Tarol.Changes.AspNetCore. -->
+
+  <ItemGroup>
+    <!-- What System.Text.Json sets on a nested record, shared with the validation generator's TVAL012. -->
+    <Compile Include="../../Validations/Tarol.Validations.Generators/JsonMembers.cs" Link="JsonMembers.cs" />
+    <!-- What carries a rule (a value object, an IValidatable), for TWEB009. -->
+    <Compile Include="../../Validations/Tarol.Validations.Generators/Symbols.cs" Link="Symbols.cs" />
+  </ItemGroup>
 </Project>

@@ -16,10 +16,18 @@ public sealed class CapabilityTests : IAsyncLifetime
 
     private LinkCheck Check => (LinkCheck)_app.App.Services.GetRequiredService<ICapabilityCheck>();
 
+    // an auction of Alice's, and the link "open-sesame" made for it
+    private async Task<string> Invited()
+    {
+        var auction = await _app.Created(Alice);
+        Check.Opens = (Tarol.StronglyTypedId.Id<Auction>)Guid.Parse(auction);
+        return auction;
+    }
+
     [Fact]
     public async Task An_open_link_runs_the_change_anonymously_in_the_routes_tenant_as_the_checks_actor()
     {
-        var auction = await _app.Created(Alice);
+        var auction = await Invited();
 
         var closed = await _app.Post($"/links/{TenantA}/open-sesame/close", $$"""{"auction":"{{auction}}"}""", Nobody);
 
@@ -34,7 +42,7 @@ public sealed class CapabilityTests : IAsyncLifetime
     [Fact]
     public async Task The_checks_refusal_is_the_answer_and_nothing_runs()
     {
-        var auction = await _app.Created(Alice);
+        var auction = await Invited();
         var body = $$"""{"auction":"{{auction}}"}""";
 
         var unknown = await _app.Post($"/links/{TenantA}/used/close", body, Nobody);
@@ -53,6 +61,7 @@ public sealed class CapabilityTests : IAsyncLifetime
     public async Task The_token_is_checked_before_the_body_is_bound()
     {
         // http-02: a stranger without a valid token made the server bind and check a body
+        _ = await Invited();
         var stranger = await _app.Post($"/links/{TenantA}/used/close", "{}", Nobody);
 
         stranger.Status.ShouldBe(HttpStatusCode.NotFound, stranger.Body);
@@ -66,9 +75,25 @@ public sealed class CapabilityTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_link_opens_only_the_auction_its_token_was_made_for()
+    {
+        var invited = await Invited();
+        var other = await _app.Created(Bob);
+
+        var foreign = await _app.Post($"/links/{TenantA}/open-sesame/close", $$"""{"auction":"{{other}}"}""", Nobody);
+        var unknown = await _app.Post($"/links/{TenantA}/open-sesame/close", $$"""{"auction":"{{Guid.CreateVersion7()}}"}""", Nobody);
+
+        foreign.Status.ShouldBe(HttpStatusCode.NotFound, foreign.Body);
+        foreign.Body.ShouldContain("Auction.NotFound");                                  // as an auction that does not exist
+        unknown.Status.ShouldBe(HttpStatusCode.NotFound, unknown.Body);
+        _app.Store.Recorded.ShouldNotContain(e => e.Event.Event is Auction.Closed);
+        (await _app.Post($"/links/{TenantA}/open-sesame/close", $$"""{"auction":"{{invited}}"}""", Nobody)).Status.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
     public async Task A_link_of_another_tenant_finds_nothing_and_a_signed_in_caller_changes_nothing()
     {
-        var auction = await _app.Created(Alice);
+        var auction = await Invited();
         var body = $$"""{"auction":"{{auction}}"}""";
 
         (await _app.Post($"/links/{TenantB}/open-sesame/close", body, Nobody)).Status.ShouldBe(HttpStatusCode.NotFound);   // tenant A's auction
@@ -81,7 +106,7 @@ public sealed class CapabilityTests : IAsyncLifetime
     [Fact]
     public async Task The_link_is_in_the_document_without_a_policy_and_an_idempotent_retry_replays()
     {
-        var auction = await _app.Created(Alice);
+        var auction = await Invited();
         var body = $$"""{"auction":"{{auction}}"}""";
         void Key(System.Net.Http.Headers.HttpRequestHeaders h) => h.Add(TarolHeaders.IdempotencyKey, "k-1");
 
@@ -92,5 +117,17 @@ public sealed class CapabilityTests : IAsyncLifetime
         again.Response.Headers.GetValues(TarolHeaders.IdempotentReplayed).Single().ShouldBe("true");
         var document = await _app.Get("/openapi/v1.json", Nobody);
         document.Body.ShouldContain("/links/{tenant}/{token}/close");
+    }
+
+    [Fact]
+    public async Task In_an_application_without_tenants_the_routes_tenant_is_the_empty_id()
+    {
+        await using var app = await Start(endpoints: o => o.RequireTenant = false);
+        var auction = await app.Created(new Caller("sam", null, "seller"));
+        ((LinkCheck)app.App.Services.GetRequiredService<ICapabilityCheck>()).Opens = (Tarol.StronglyTypedId.Id<Auction>)Guid.Parse(auction);
+
+        var closed = await app.Post($"/links/{Guid.Empty}/open-sesame/close", $$"""{"auction":"{{auction}}"}""", Nobody);
+
+        closed.Status.ShouldBe(HttpStatusCode.NoContent, closed.Body);
     }
 }

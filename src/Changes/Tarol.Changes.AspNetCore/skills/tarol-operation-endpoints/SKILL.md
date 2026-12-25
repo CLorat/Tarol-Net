@@ -3,7 +3,7 @@ name: tarol-operation-endpoints
 description: >-
   Use when an HTTP entry neither changes an aggregate nor reads stored data: calling another system (an AI service, a price
   service), making a document (PDF, export), a preview or trial calculation. Covers IOperation<TInput, TResult>,
-  IOperation<TInput>, FileAnswer, [Read] ids, query parameters on GET, Raises and Produces, fixing TWEB002/TWEB003 on an
+  IOperation<TInput>, FileAnswer, [Read] ids, query parameters on GET, Raises and Produces, fixing TWEB002/TWEB003/TWEB009 on an
   operation. Do not hand-write MapGet/MapPost lambdas for these, do not put a change or a list into an operation.
 ---
 # Tarol.Changes.AspNetCore: operations
@@ -22,7 +22,8 @@ description: >-
 1. **`[Endpoint("POST …")]` goes on the class** that implements `IOperation<TInput, TResult>` (answer: 200 with JSON),
    `IOperation<TInput, FileAnswer>` (a file made on the fly) or `IOperation<TInput>` (204). The input is its own public
    record; one operation per input. `app.MapChanges()` maps it with the other entries.
-2. **The input binds like a change's**: route members, the JSON body, `IValidatable` rules, every problem at once (400). On
+2. **The input binds like a change's**: route members, the JSON body, `IValidatable` rules, every problem at once (400). Rules run
+   only when the input is a `partial record … : IValidatable`; without it `Run` gets unchecked values (TWEB009 warns). On
    `GET` the members outside the route are query parameters: an id, a text, a number, a `bool`, a date or time, an enum by its
    name, a value object of one of these; no lists or records (TWEB003: use `POST`).
 3. **Grant the input**: `roles.Role("admin").May<DraftQuote>()`. Without a grant every call is 403 (the startup check warns).
@@ -83,6 +84,7 @@ has an `ETag` by content and answers 304, after the operation has run.
 | `[Endpoint]` on the input record | TWEB002: it implements neither `IChange<T>` … nor `IOperation<TInput, TResult>` |
 | a change as the input | TWEB002: put `[Endpoint]` on the change |
 | `Anonymous`, `Capability`, `Restricted`, `Sensitive` | TWEB002: an operation is granted by role |
+| an input with value objects that is not `IValidatable` | TWEB009 (warning): `Run` gets values nothing checked |
 | a list or a record on `GET` | TWEB003: use `POST` |
 | a `[File]` member | TWEB002: a file is stored with the change that refers to it |
 | the service is not registered | `InvalidOperationException` from `MapChanges` naming operation and service |

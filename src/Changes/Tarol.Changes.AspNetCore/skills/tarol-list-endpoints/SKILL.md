@@ -107,7 +107,7 @@ public sealed class ChildScope(IChildren children) : IListScope<Logs>
 | `[FromClaim]` on a member the route also names | TQRY006 (warning: the claim wins) |
 | `IQuery<TRow>` with POST | TWEB002 |
 | a list answer 403 for a caller who may read single auctions by a row rule | lists need the role map's `Read<T>` |
-| a list of one row and `items[0]` in the client | `IRowQuery<TRow>`: one row, 404 when missing, `ETag` = the row's version |
+| a list of one row and `items[0]` in the client | `IRowQuery<TRow>`: one row, 404 when missing, `ETag` = the row's version (304 only when nothing but events can change the row: no copies, rollups, SQL or `[PersonalData]`) |
 
 ## AOT
 

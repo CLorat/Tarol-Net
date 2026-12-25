@@ -100,6 +100,18 @@ public sealed class ZitadelHubTests(Zitadel zitadel) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_token_without_the_organisation_scope_may_not_subscribe()
+    {
+        var alice = await zitadel.Token("alice", organisation: false);
+        using var socket = new ClientWebSocket();
+
+        await socket.ConnectAsync(Ws($"/tarol/messages?access_token={Uri.EscapeDataString(alice)}"), Ct);
+
+        await Handshake(socket);
+        (await Invoke(socket, "1", "Subscribe", "artflow.bids")).ShouldNotBeNull().ShouldContain(Tarol.Messaging.SignalR.HubErrors.Tenant + ": ");
+    }
+
+    [Fact]
     public async Task Without_a_token_or_with_a_tampered_one_the_upgrade_is_401()
     {
         using var anonymous = new ClientWebSocket();

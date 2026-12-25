@@ -75,7 +75,8 @@ a short lifetime (5–10 minutes); token introspection is not part.
 by operations without a tenant **and** a platform grant (`roles.Platform("tatalu-admin").May<PublishCatalog>()`); a tenant-scoped caller
 writing a global aggregate is 403 `Tenant.Global`. Telling tenants about a change: a reaction on the global event with
 `ForEachTenant` (fan-out through `ITenantDirectory`, one occurrence per tenant). Because an authenticated caller without a tenant claim
-runs with `None` today, TM-5 also closes that: tenant-less HTTP calls are refused unless the entry is marked global.
+runs with `None` today, TM-5 also closes that: tenant-less HTTP calls are refused unless the entry is marked global. The refusal is built
+(`ChangeEndpointOptions.RequireTenant`, [migration/rest.md](../migration/rest.md) §26); `[Global]` is not.
 
 ### 3.5 Tenants from the store (TM-6)
 

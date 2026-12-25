@@ -184,13 +184,26 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>, IInMem
     private static readonly SemaphoreSlim FallbackGate = new(1, 1);
 
     /// <inheritdoc />
-    public async ValueTask<int> ClearCopies(IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
+    public ValueTask<int> ClearCopies(IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(referenced);
+        var set = referenced as IReadOnlySet<RowKey> ?? referenced.ToHashSet();
+        return Recopy(referenced, r => ProjectionCopies<TRow>.Clear(r, set), cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> RefreshCopies(IReadOnlyCollection<RowKey> referenced, ProjectionCopies<TRow> copies, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(referenced);
+        ArgumentNullException.ThrowIfNull(copies);
+        return Recopy(referenced, r => copies.References(r) ? copies.Apply(r) : r, cancellationToken);
+    }
+
+    private async ValueTask<int> Recopy(IReadOnlyCollection<RowKey> referenced, Func<Versioned<TRow>, Versioned<TRow>> copy, CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         if (!ProjectionCopies<TRow>.Any || referenced.Count == 0)
             return 0;
-        var set = referenced as IReadOnlySet<RowKey> ?? referenced.ToHashSet();
         var gate = RollupGate();
         if (gate is not null)
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -199,10 +212,10 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>, IInMem
             var changes = new List<(Guid, TRow?, TRow?)>();
             lock (_gate)
                 foreach (var row in _rows.Values.ToList())
-                    if (ProjectionCopies<TRow>.Clear(row, set) is var cleared && !ReferenceEquals(cleared, row))
+                    if (copy(row) is var next && !ReferenceEquals(next, row))
                     {
-                        _rows[row.Key] = cleared;
-                        changes.Add((row.Key.Tenant, row.Row, cleared.Row));
+                        _rows[row.Key] = next;
+                        changes.Add((row.Key.Tenant, row.Row, next.Row));
                     }
             Recompute(changes, false);
             return changes.Count;

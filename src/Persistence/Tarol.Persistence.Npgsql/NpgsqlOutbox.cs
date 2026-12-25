@@ -122,7 +122,7 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
     private async Task Release(long id, Guid claimId, DateTimeOffset retryAt, string reason)
     {
         await using var command = _db.CreateCommand(_sql.Release);
-        Add(command, id, claimId, retryAt, reason);
+        Add(command, id, claimId, retryAt, FailureReason.Storable(reason));
         _ = await command.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -139,7 +139,7 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(reason);
         await using var command = _db.CreateCommand(_sql.Retry);
-        Add(command, row.Id, row.ClaimId, retryAt, reason, _time.GetUtcNow());
+        Add(command, row.Id, row.ClaimId, retryAt, FailureReason.Storable(reason), _time.GetUtcNow());
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
     }
 
@@ -168,7 +168,7 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(reason);
-        return Locked(_sql.LockForRow, _sql.Bury, cancellationToken, row.Id, row.ClaimId, _time.GetUtcNow(), reason);
+        return Locked(_sql.LockForRow, _sql.Bury, cancellationToken, row.Id, row.ClaimId, _time.GetUtcNow(), FailureReason.Storable(reason));
     }
 
     /// <inheritdoc />

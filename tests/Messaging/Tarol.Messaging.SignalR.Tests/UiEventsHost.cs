@@ -119,6 +119,7 @@ public sealed class UiEventsHost : IAsyncDisposable
                 .Event<LandscapeReloaded>("landscape-reloaded")
                 .Presence("session-presence", of: "session-changed");
             e.Rules.Subscribe("atlas.*", "viewer", "editor");
+            e.Hub.RequireTenant = false;                                                               // an application without tenants
             _events?.Invoke(e);
         });
         builder.Services.AddScoped<ITopicKeyAuthorizer, SessionAccess>();

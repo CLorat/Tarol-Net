@@ -41,6 +41,7 @@ public sealed class SearchHost : ProjectionHost
         ArgumentNullException.ThrowIfNull(index);
         ArgumentNullException.ThrowIfNull(reader);
         _index = index;
+        (index as ISearchIndexVersions)?.Use(registry.Version);          // a host behind a closed gate never prepares it
         _collector = new SearchCollector(registry, reader, tokens ?? new SearchTokens(), time ?? TimeProvider.System);
         var meter = meters?.Create(MeterName) ?? SharedMeter;
         _documents = meter.CreateCounter<long>("tarol.search.documents", "{document}", "Search documents written by the host.");
@@ -107,7 +108,10 @@ public sealed class SearchHost : ProjectionHost
 
     /// <summary>
     /// Re-indexes streams now, without moving the checkpoint (erasure, and an operator's repair). A quarantined stream
-    /// (<see cref="ProjectionHost.Quarantine"/>) loses its outdated documents instead, and the host tries it again.
+    /// (<see cref="ProjectionHost.Quarantine"/>) loses its outdated documents instead, and the host tries it again. The other stored
+    /// versions follow (<see cref="ISearchIndexVersions"/>): an older one gets the same documents, and
+    /// its runner is asked for those this version does not have; from a newer one, which other code writes, the documents are removed and its
+    /// runner is asked for them.
     /// </summary>
     /// <param name="streams">The streams (others than searchable types are skipped).</param>
     /// <param name="cancellationToken">Cancels the call.</param>
@@ -115,11 +119,11 @@ public sealed class SearchHost : ProjectionHost
     public async Task<int> Reindex(IReadOnlyList<StreamRef> streams, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(streams);
-        var mine = streams.Where(s => _collector.Covers(s.StreamType)).Select(static s => (s.Tenant, s.StreamType, s.Id)).ToList();
-        if (mine.Count == 0)
+        if (streams.Count == 0)
             return 0;
         await Prepared(cancellationToken).ConfigureAwait(false);
-        if (Quarantine is { } quarantine)
+        var mine = streams.Where(s => _collector.Covers(s.StreamType)).Select(static s => (s.Tenant, s.StreamType, s.Id)).ToList();
+        if (mine.Count > 0 && Quarantine is { } quarantine)
         {
             var quarantined = (await quarantine.Load(Name, Version, cancellationToken).ConfigureAwait(false)).Select(static q => q.Stream).Intersect(streams).ToArray();
             if (quarantined.Length > 0)
@@ -129,11 +133,61 @@ public sealed class SearchHost : ProjectionHost
                 mine.RemoveAll(s => requested.Contains(new StreamRef(s.Tenant, s.StreamType, s.Id)));
             }
         }
-        if (mine.Count == 0)
-            return 0;
-        var collected = await _collector.Collect(mine, cancellationToken).ConfigureAwait(false);
-        await _index.Replace(collected, cancellationToken).ConfigureAwait(false);
+        var collected = mine.Count == 0 ? [] : await _collector.Collect(mine, cancellationToken).ConfigureAwait(false);
+        if (collected.Count > 0)
+            await _index.Replace(collected, cancellationToken).ConfigureAwait(false);
+        await ReplaceOthers(streams, collected, cancellationToken).ConfigureAwait(false);
         return mine.Count;
+    }
+
+    private async Task ReplaceOthers(IReadOnlyList<StreamRef> streams, IReadOnlyList<StreamDocuments> collected, CancellationToken cancellationToken)
+    {
+        if (_index is not ISearchIndexVersions stored)
+            return;
+        var written = collected.Select(static s => (s.Tenant, s.Aggregate)).ToHashSet();
+        var gone = streams.Where(s => !written.Contains((s.Tenant, s.Id))).Select(static s => new StreamDocuments(s.Tenant, s.Id, 0, [])).ToArray();
+        foreach (var version in await stored.Versions(cancellationToken).ConfigureAwait(false))
+        {
+            if (version < Version)
+            {
+                await stored.Replace(version, [.. collected, .. gone], cancellationToken).ConfigureAwait(false);
+                // this process has no documents for them (quarantined here, a type it no longer searches); a runner of the older version has
+                if (Quarantine is not null)
+                    await Ask(version, streams.Where(s => !written.Contains((s.Tenant, s.Id))), cancellationToken).ConfigureAwait(false);
+            }
+            if (version <= Version)
+                continue;
+            // newer code may restrict a document more: write none there
+            await stored.Replace(version, [.. streams.Select(static s => new StreamDocuments(s.Tenant, s.Id, 0, []))], cancellationToken).ConfigureAwait(false);
+            await Ask(version, streams.Where(s => _collector.Covers(s.StreamType)), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    // attempts 0: nothing failed, it is no dead letter
+    private async Task Ask(int version, IEnumerable<StreamRef> streams, CancellationToken cancellationToken)
+    {
+        if (Quarantine is not { } quarantine)
+            throw new InvalidOperationException($"The documents of the erased streams were removed from the search index v{version}, which is newer than this process's v{Version}, and without an "
+                + "IProjectionQuarantine its runner cannot be asked to index them again: run the erasure again in a process that runs the newest version.");
+        foreach (var stream in streams)
+            await quarantine.Save(new QuarantineEntry(Name, version, stream, GlobalPosition.Start, Guid.Empty, 0, "documents removed by an erasure", TimeProvider.System.GetUtcNow()) { RetryRequested = true },
+                cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Forgets a tenant (its key is gone): re-indexes its streams, and removes what a stored version holds of types that are no longer searchable.</summary>
+    /// <param name="store">Lists the tenant's streams.</param>
+    /// <param name="tenant">The tenant.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task.</returns>
+    internal async Task ForgetTenant(IDataProtectionStore store, Guid tenant, CancellationToken cancellationToken)
+    {
+        await Prepared(cancellationToken).ConfigureAwait(false);
+        if (_index is ISearchIndexVersions stored)
+            foreach (var version in await stored.Versions(cancellationToken).ConfigureAwait(false))
+                if (version != Version)
+                    await stored.RemoveTenant(version, tenant, cancellationToken).ConfigureAwait(false);
+        foreach (var type in _collector.Registry.Sources.Keys)
+            await Reindex(await store.Streams(tenant, type, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Removes the documents of streams (retention deleted them).</summary>
@@ -143,13 +197,16 @@ public sealed class SearchHost : ProjectionHost
     public async Task Remove(IReadOnlyList<StreamRef> streams, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(streams);
-        var gone = streams.Where(s => _collector.Covers(s.StreamType)).Select(static s => new StreamDocuments(s.Tenant, s.Id, 0, [])).ToList();
-        if (gone.Count > 0)
-        {
-            await Prepared(cancellationToken).ConfigureAwait(false);
-            await _index.Replace(gone, cancellationToken).ConfigureAwait(false);
-            if (Quarantine is { } quarantine)
-                await quarantine.RequestRetry(Name, Version, streams, cancellationToken).ConfigureAwait(false);   // without events they are released
-        }
+        if (streams.Count == 0)
+            return;
+        await Prepared(cancellationToken).ConfigureAwait(false);
+        StreamDocuments[] gone = [.. streams.Select(static s => new StreamDocuments(s.Tenant, s.Id, 0, []))];
+        await _index.Replace(gone, cancellationToken).ConfigureAwait(false);
+        if (_index is ISearchIndexVersions stored)
+            foreach (var version in await stored.Versions(cancellationToken).ConfigureAwait(false))
+                if (version != Version)
+                    await stored.Replace(version, gone, cancellationToken).ConfigureAwait(false);
+        if (Quarantine is { } quarantine)
+            await quarantine.RequestRetry(Name, Version, streams, cancellationToken).ConfigureAwait(false);   // without events they are released
     }
 }

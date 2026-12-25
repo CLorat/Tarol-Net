@@ -27,7 +27,7 @@ public sealed record OpenSearchOptions
 /// stemming. Queries come from Tarol's parser (phrases, exclusions, OR, a prefix), ranked by BM25 with the weights as boosts. The
 /// documents are written first, the checkpoint moves after (<see cref="ISearchCheckpoints"/>): at least once, harmless to repeat.
 /// </summary>
-public sealed class OpenSearchIndex : ISearchIndex
+public sealed class OpenSearchIndex : ISearchIndex, ISearchIndexVersions
 {
     private static readonly (string Field, double Boost)[] Weights = [("a", 10), ("b", 4), ("c", 2), ("d", 1)];
     private readonly HttpClient _http;
@@ -61,6 +61,9 @@ public sealed class OpenSearchIndex : ISearchIndex
     private string Refresh => _options.WaitForRefresh ? "?refresh=wait_for" : "";
 
     /// <inheritdoc />
+    public void Use(int version) => _version = version;
+
+    /// <inheritdoc />
     public async ValueTask Prepare(SearchIndexDefinition definition, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -87,7 +90,7 @@ public sealed class OpenSearchIndex : ISearchIndex
             }
         }
         await _checkpoints.Prepare(definition.Version, cancellationToken).ConfigureAwait(false);
-        _version = definition.Version;
+        Use(definition.Version);
     }
 
     private void Definition(Utf8JsonWriter w, SearchIndexDefinition definition)
@@ -176,7 +179,7 @@ public sealed class OpenSearchIndex : ISearchIndex
         ArgumentNullException.ThrowIfNull(batch);
         if ((await _checkpoints.Checkpoint(_version, cancellationToken).ConfigureAwait(false)).Position != batch.From)
             return false;                                                                         // another runner moved it: write nothing
-        await Apply(batch.Streams, cancellationToken).ConfigureAwait(false);
+        await Apply(IndexOf(_version), batch.Streams, cancellationToken).ConfigureAwait(false);
         return await _checkpoints.Move(_version, batch.From, batch.To, batch.State, cancellationToken).ConfigureAwait(false);
     }
 
@@ -184,8 +187,43 @@ public sealed class OpenSearchIndex : ISearchIndex
     public async ValueTask Replace(IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(streams);
-        await Apply(streams, cancellationToken).ConfigureAwait(false);
-        using var _ = await EngineJson.Send(_http, HttpMethod.Post, "/" + IndexOf(_version) + "/_refresh", null, cancellationToken).ConfigureAwait(false);   // erasure is visible at once
+        await ReplaceIn(IndexOf(_version), streams, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task ReplaceIn(string index, IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
+    {
+        await Apply(index, streams, cancellationToken).ConfigureAwait(false);
+        using var _ = await EngineJson.Send(_http, HttpMethod.Post, "/" + index + "/_refresh", null, cancellationToken).ConfigureAwait(false);   // erasure is visible at once
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<int>> Versions(CancellationToken cancellationToken) => _checkpoints.Versions(cancellationToken);
+
+    /// <inheritdoc />
+    public async ValueTask Replace(int version, IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(streams);
+        var index = IndexOf(version);
+        // an old index is deleted by hand, its checkpoint may stay; a write would create it anew without its mapping
+        using (var existing = await EngineJson.Send(_http, HttpMethod.Get, "/" + index + "/_mapping", null, cancellationToken, allowNotFound: true).ConfigureAwait(false))
+            if (!existing.RootElement.TryGetProperty(index, out _))
+                return;
+        await ReplaceIn(index, streams, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask RemoveTenant(int version, Guid tenant, CancellationToken cancellationToken)
+    {
+        var index = IndexOf(version);
+        using (var _ = await EngineJson.Send(_http, HttpMethod.Post, "/" + index + "/_refresh", null, cancellationToken, allowNotFound: true).ConfigureAwait(false))
+        { }
+        using var deleted = await EngineJson.Send(_http, HttpMethod.Post, "/" + index + "/_delete_by_query?conflicts=proceed&refresh=true", EngineJson.Body(w =>
+        {
+            w.WriteStartObject();
+            w.WritePropertyName("query");
+            Term(w, "tenant", tenant.ToString("N"));
+            w.WriteEndObject();
+        }), cancellationToken, allowNotFound: true).ConfigureAwait(false);
     }
 
     private static string Key(Guid tenant, SearchDocument d) => tenant.ToString("N") + ":" + d.Type + ":" + d.Id.ToString("N");
@@ -196,11 +234,10 @@ public sealed class OpenSearchIndex : ISearchIndex
             .Where(static i => i.TryGetProperty("error", out _)).All(static i => i.TryGetProperty("status", out var status) && status.TryGetInt32(out var code) && code == 400);
 
     /// <summary>Indexes the new documents, then deletes the streams' documents that are not among them (a removed entity, a gone stream).</summary>
-    private async Task Apply(IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
+    private async Task Apply(string index, IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
     {
         if (streams.Count == 0)
             return;
-        var index = IndexOf(_version);
         if (streams.Any(static s => s.Documents.Count > 0))
         {
             using var bulk = await EngineJson.Send(_http, HttpMethod.Post, "/_bulk" + Refresh, EngineJson.Lines(next =>

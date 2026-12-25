@@ -195,7 +195,8 @@ public sealed partial class MessageConsumers
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            // a dead-letter store that is down, or a bug outside the change: the delivery comes back
+            // the dead-letter store is down (every other failure is a verdict of HandleInner, which counts attempts): the
+            // delivery comes back until the store takes it, also after MaxAttempts, so an outage loses nothing
             var reason = "Messaging.HostFailed: " + e.GetType().Name + ": " + e.Message;
             Retrying(_log, consumer, incoming.Message?.Id, incoming.Attempt, reason);
             return new Handled(Ack.Retry, _options.Policy.Backoff(JitterKey(incoming), incoming.Attempt));
@@ -235,30 +236,11 @@ public sealed partial class MessageConsumers
         activity?.SetTag("tarol.consumer", consumer);
         activity?.SetTag("tarol.attempt", incoming.Attempt);
 
-        // M-13: the contract's prefix is the source; the envelope and the transport must agree with it
-        var source = Message.SystemOf(message.Type);
-        if (source.Length == 0 || !string.Equals(message.Source, source, StringComparison.Ordinal)
-            || (incoming.AuthenticatedAs is { } who && !string.Equals(who, source, StringComparison.Ordinal)))
-            return await Bury(consumer, subscription, incoming,
-                $"{SourceMismatch}: contract {message.Type}, ce-source {message.Source}, authenticated {incoming.AuthenticatedAs ?? "-"}", activity, cancellationToken)
-                .ConfigureAwait(false);
-        if (!_options.Sources.TryGetValue(source, out var trust))
-            return await Bury(consumer, subscription, incoming, "Messaging.UnknownSource: " + source, activity, cancellationToken).ConfigureAwait(false);
-        if (!trust.Allows(message.Tenant))
-            return await Bury(consumer, subscription, incoming,
-                $"Messaging.TenantNotAllowed: {source} may not act for tenant {(message.Tenant.TryGetValue(out Id<ITenant> t) ? t.Value : Guid.Empty)}", activity, cancellationToken)
-                .ConfigureAwait(false);
-
-        // M-6: the system consuming on behalf of the other system's actor; M-12: the key is the consumer's
-        var actor = Actor.System("Consumers." + consumer, message.ActorSubject is { } subject ? subject : Option.None);
-        var operation = new OperationContext(actor, message.Tenant, message.Correlation, (Id<ICausation>)message.Id);
-        var key = new IdempotencyKey(message.Tenant, "consumer:" + consumer, message.Id.ToString("N", CultureInfo.InvariantCulture));
-        var scope = new MessageScope(operation, new ChangeOptions(key), _json);
-
-        ConsumerRun run;
+        // whatever fails here is a retry that counts, so the attempt limit holds for every step; only the dead letter itself is outside
+        Decision decision;
         try
         {
-            run = await _set.Run(consumer, _pipeline, message, scope, cancellationToken).ConfigureAwait(false);
+            decision = await Decide(consumer, incoming, message, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -266,32 +248,60 @@ public sealed partial class MessageConsumers
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            return await Retry(consumer, subscription, incoming, e.GetType().Name + ": " + e.Message, activity, cancellationToken).ConfigureAwait(false);
+            decision = new(Verdict.Retry, e.GetType().Name + ": " + e.Message);
         }
 
+        switch (decision.Verdict)
+        {
+            case Verdict.Retry:
+                return await Retry(consumer, subscription, incoming, decision.Reason!, activity, cancellationToken).ConfigureAwait(false);
+            case Verdict.Bury:
+                return await Bury(consumer, subscription, incoming, decision.Reason!, activity, cancellationToken).ConfigureAwait(false);
+        }
+        if (decision.Reason is not null)
+            Dropped(_log, consumer, message.Type, message.Id);
+        activity?.SetTag("tarol.verdict", decision.Reason is null ? Verdict.Done.ToString() : "Dropped");
+        return Done(consumer, incoming, decision.Reason, decision.Outcome);
+    }
+
+    /// <summary>What to do with a delivery; a reason with <see cref="Verdict.Done"/> = dropped.</summary>
+    private readonly record struct Decision(Verdict Verdict, string? Reason, ChangeOutcome? Outcome = null);
+
+    private async ValueTask<Decision> Decide(string consumer, Incoming incoming, Message message, CancellationToken cancellationToken)
+    {
+        // M-13: the contract's prefix is the source; the envelope and the transport must agree with it
+        var source = Message.SystemOf(message.Type);
+        if (source.Length == 0 || !string.Equals(message.Source, source, StringComparison.Ordinal)
+            || (incoming.AuthenticatedAs is { } who && !string.Equals(who, source, StringComparison.Ordinal)))
+            return new(Verdict.Bury, $"{SourceMismatch}: contract {message.Type}, ce-source {message.Source}, authenticated {incoming.AuthenticatedAs ?? "-"}");
+        // the transport's permissions are per topic (a prefix a role or user may publish), so the envelope must not name another contract
+        if (!string.Equals(incoming.Topic, message.Type, StringComparison.Ordinal))
+            return new(Verdict.Bury, $"{SourceMismatch}: contract {message.Type} arrived on topic {incoming.Topic}");
+        if (!_options.Sources.TryGetValue(source, out var trust))
+            return new(Verdict.Bury, "Messaging.UnknownSource: " + source);
+        if (!trust.Allows(message.Tenant))
+            return new(Verdict.Bury, $"Messaging.TenantNotAllowed: {source} may not act for tenant {(message.Tenant.TryGetValue(out Id<ITenant> t) ? t.Value : Guid.Empty)}");
+
+        // M-6: the system consuming on behalf of the other system's actor; M-12: the key is the consumer's
+        var actor = Actor.System("Consumers." + consumer, message.ActorSubject is { } subject ? subject : Option.None);
+        var operation = new OperationContext(actor, message.Tenant, message.Correlation, (Id<ICausation>)message.Id);
+        var key = new IdempotencyKey(message.Tenant, "consumer:" + consumer, message.Id.ToString("N", CultureInfo.InvariantCulture));
+        var scope = new MessageScope(operation, new ChangeOptions(key), _json);
+
+        var run = await _set.Run(consumer, _pipeline, message, scope, cancellationToken).ConfigureAwait(false);
         switch (run.Mapped)
         {
             case Mapped.Malformed:
-                return await Bury(consumer, subscription, incoming, "Messaging.Malformed: the data does not match the contract", activity, cancellationToken).ConfigureAwait(false);
+                return new(Verdict.Bury, "Messaging.Malformed: the data does not match the contract");
             case Mapped.UnknownVersion:
-                return await Bury(consumer, subscription, incoming, $"Messaging.UnknownVersion: {message.Type} v{message.Version}", activity, cancellationToken)
-                    .ConfigureAwait(false);
+                return new(Verdict.Bury, $"Messaging.UnknownVersion: {message.Type} v{message.Version}");
             case Mapped.UnknownContract:
-                Dropped(_log, consumer, message.Type, message.Id);
-                activity?.SetTag("tarol.verdict", "Dropped");
-                return Done(consumer, incoming, "Messaging.UnknownContract", null);
+                return new(Verdict.Done, "Messaging.UnknownContract");
         }
-
         var verdict = Delivery.Classify(run.Result);
-        if (verdict == Verdict.Done)
-        {
-            activity?.SetTag("tarol.verdict", Verdict.Done.ToString());
-            return Done(consumer, incoming, null, run.Result.GetValueOrThrow());
-        }
-        var reason = run.Result.TryGetValue(out Violation? violation) ? Describe(violation) : "unknown";
-        return verdict == Verdict.Retry
-            ? await Retry(consumer, subscription, incoming, reason, activity, cancellationToken).ConfigureAwait(false)
-            : await Bury(consumer, subscription, incoming, reason, activity, cancellationToken).ConfigureAwait(false);
+        return verdict == Verdict.Done
+            ? new(verdict, null, run.Result.GetValueOrThrow())
+            : new(verdict, run.Result.TryGetValue(out Violation? violation) ? Describe(violation) : "unknown");
     }
 
     private (Handled, ConsumerAttempt) Done(string consumer, Incoming incoming, string? reason, ChangeOutcome? outcome)

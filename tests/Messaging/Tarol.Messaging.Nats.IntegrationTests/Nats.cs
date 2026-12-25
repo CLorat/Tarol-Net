@@ -8,8 +8,9 @@ using Tarol.Messaging.Contract;
 namespace Tarol.Messaging.Nats.IntegrationTests;
 
 /// <summary>
-/// Two NATS 2.11 servers with JetStream per test run: an open one for the transport contract (a prefix per test), and one
-/// with two users whose subject permissions bind each to its own contract prefix (docs/migration/probes/messaging/Brokers/nats.conf).
+/// Two NATS servers with JetStream per test run: an open one for the transport contract (a prefix per test), and one with the
+/// least-privilege users of the package's README: an administrator declares the topology, each system publishes its own subjects
+/// and pulls and acknowledges its own durable consumers. <c>evil</c> is a peer system that also consumes one contract of billing.
 /// </summary>
 public sealed class Nats : IAsyncLifetime
 {
@@ -19,8 +20,19 @@ public sealed class Nats : IAsyncLifetime
           APP: {
             jetstream: enabled
             users: [
-              { user: artflow, password: artflow, permissions: { publish: { allow: ["artflow.>", "$JS.API.>", "$JS.ACK.>", "_INBOX.>"] }, subscribe: { allow: [">"] } } }
-              { user: billing, password: billing, permissions: { publish: { allow: ["billing.>", "$JS.API.>", "$JS.ACK.>", "_INBOX.>"] }, subscribe: { allow: [">"] } } }
+              { user: admin, password: admin }
+              { user: artflow, password: artflow, permissions: {
+                  publish: { allow: ["artflow.>",
+                    "$JS.API.CONSUMER.INFO.BILLING.artflow_RecordPayment", "$JS.API.CONSUMER.MSG.NEXT.BILLING.artflow_RecordPayment", "$JS.ACK.BILLING.artflow_RecordPayment.>"] }
+                  subscribe: { allow: ["_INBOX_artflow.>"] } } }
+              { user: billing, password: billing, permissions: {
+                  publish: { allow: ["billing.>",
+                    "$JS.API.CONSUMER.INFO.ARTFLOW.billing_IssueInvoice", "$JS.API.CONSUMER.MSG.NEXT.ARTFLOW.billing_IssueInvoice", "$JS.ACK.ARTFLOW.billing_IssueInvoice.>"] }
+                  subscribe: { allow: ["_INBOX_billing.>"] } } }
+              { user: evil, password: evil, permissions: {
+                  publish: { allow: ["evil.>",
+                    "$JS.API.CONSUMER.INFO.BILLING.evil_Listen", "$JS.API.CONSUMER.MSG.NEXT.BILLING.evil_Listen", "$JS.ACK.BILLING.evil_Listen.>"] }
+                  subscribe: { allow: ["_INBOX_evil.>"] } } }
             ]
           }
         }
@@ -32,7 +44,7 @@ public sealed class Nats : IAsyncLifetime
         .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Server is ready"))
         .Build();
 
-    private readonly IContainer _secured = new ContainerBuilder("nats:2.11")
+    private readonly IContainer _secured = new ContainerBuilder("nats:2.14")              // 2.11 lets a reply subject reach the JetStream API
         .WithResourceMapping(Encoding.UTF8.GetBytes(SecuredConfig), FilePath.Of("/etc/nats/secured.conf"))
         .WithCommand("-c", "/etc/nats/secured.conf")
         .WithPortBinding(4222, true)
@@ -43,7 +55,36 @@ public sealed class Nats : IAsyncLifetime
 
     public string SecuredUrl => $"nats://{_secured.Hostname}:{_secured.GetMappedPublicPort(4222)}";
 
-    public async ValueTask InitializeAsync() => await Task.WhenAll(_open.StartAsync(), _secured.StartAsync());
+    public async ValueTask InitializeAsync()
+    {
+        await Task.WhenAll(_open.StartAsync(), _secured.StartAsync());
+        // the deployment step: the topology of every system, declared by the administrator
+        await using var admin = new NatsTransport(new NatsTransportOptions { Url = SecuredUrl, Username = "admin", Password = "admin" });
+        await admin.Prepare(["artflow.auction-settled", "billing.invoice-paid", "evil.x"], [.. SkillExample, RecordPayment, Listen], CancellationToken.None);
+    }
+
+    /// <summary>
+    /// What the skill example's administrator declares, IssueInvoice among it. It is here before the tests start, because that test runs
+    /// beside the one that compares the consumers of the stream BILLING before and after the attacks.
+    /// </summary>
+    private static IEnumerable<Subscription> SkillExample => GeneratedConsumers.Set.Consumers.Select(static c => new Subscription("billing." + c.Name, c.Topics));
+
+    public static Subscription IssueInvoice => new("billing.IssueInvoice", ["artflow.auction-settled"]);
+
+    public static Subscription RecordPayment => new("artflow.RecordPayment", ["billing.invoice-paid"]);
+
+    public static Subscription Listen => new("evil.Listen", ["billing.invoice-paid"]);
+
+    /// <summary>A system with the least-privilege user of its name.</summary>
+    public NatsTransport As(string user, Microsoft.Extensions.Logging.ILogger? log = null) => new(new NatsTransportOptions
+    {
+        Url = SecuredUrl,
+        Username = user,
+        Password = user,
+        InboxPrefix = "_INBOX_" + user,
+        EnsureTopology = false,
+        PublishTimeout = TimeSpan.FromSeconds(2),
+    }, log);
 
     public async ValueTask DisposeAsync()
     {

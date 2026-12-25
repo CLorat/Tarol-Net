@@ -13,23 +13,37 @@ public sealed class ChangeEndpointOptions
     /// <c>ValueObjectJson.Resolver</c> first (set by <c>AddEndpoints</c> from <c>AddTarol</c>).</summary>
     public JsonSerializerOptions Json { get; set; } = new(JsonSerializerDefaults.Web);
 
-    /// <summary>The claim of a user's subject (default <c>sub</c>).</summary>
+    /// <summary>
+    /// The claim of a user's subject (default <c>sub</c>). With the default, <see cref="ClaimTypes.NameIdentifier"/> is read too:
+    /// ASP.NET Core's JwtBearer renames <c>sub</c> to it unless <c>MapInboundClaims</c> is <see langword="false"/>.
+    /// Any other claim needs <c>MapInboundClaims = false</c>, or it may arrive renamed (<c>email</c> does). A user whose token does not
+    /// have it is refused with 403 <c>Auth.Subject</c>, never recorded as the service of its client.
+    /// </summary>
     public string SubjectClaim { get; set; } = "sub";
 
     /// <summary>The claim of a service's client id (default <c>client_id</c>).</summary>
     public string ClientClaim { get; set; } = "client_id";
 
     /// <summary>The claim of the tenant (default <c>tenant</c>); its value must be an <c>Id&lt;ITenant&gt;</c> unless
-    /// <see cref="Tenant"/> maps it.</summary>
+    /// <see cref="Tenant"/> maps it. The empty id is no tenant, as a missing claim (<see cref="RequireTenant"/>).</summary>
     public string TenantClaim { get; set; } = "tenant";
 
+    /// <summary>
+    /// Whether an authenticated caller must have a tenant (default <see langword="true"/>): one whose token has no
+    /// <see cref="TenantClaim"/> is refused with 403 <c>Auth.Tenant</c>. Set it to <see langword="false"/> in an application without
+    /// tenants, or where some callers have none on purpose: they then run in no tenant and see the data without a tenant.
+    /// Anonymous callers never have a tenant. A message hub has its own setting (<c>UiPushOptions.RequireTenant</c>).
+    /// </summary>
+    public bool RequireTenant { get; set; } = true;
+
     /// <summary>The application's actor rule, replacing the default (<c>sub</c> → <c>Actor.User</c>; <c>client_id</c> alone or
-    /// equal to <c>sub</c> → <c>Actor.Service</c>). An identity provider whose machine users have their own <c>sub</c> needs
-    /// one (R-16).</summary>
+    /// equal to <c>sub</c> → <c>Actor.Service</c>; a token with neither, or
+    /// without a <see cref="SubjectClaim"/> of the application's own, is refused with 403 <c>Auth.Subject</c>). An identity provider whose
+    /// machine users have their own <c>sub</c> needs one (R-16).</summary>
     public Func<ClaimsPrincipal, Actor>? Actor { get; set; }
 
     /// <summary>Maps the tenant claim's value to the tenant (R-16), e.g. an identity provider's numeric organisation id;
-    /// <c>None</c> refuses the request (401 <c>Auth.Tenant</c>). Absent: the value must parse as an <c>Id&lt;ITenant&gt;</c>.</summary>
+    /// <c>None</c> refuses the request (401 <c>Auth.Tenant</c>); the empty id is no tenant (<see cref="RequireTenant"/>). Absent: the value must parse as an <c>Id&lt;ITenant&gt;</c>.</summary>
     public Func<string, Option<Id<ITenant>>>? Tenant { get; set; }
 
     /// <summary>The largest body read (bytes); larger requests get 413. Default 64 KiB.</summary>

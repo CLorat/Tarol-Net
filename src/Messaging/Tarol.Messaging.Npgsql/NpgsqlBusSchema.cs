@@ -5,8 +5,8 @@ namespace Tarol.Messaging.Npgsql;
 
 /// <summary>
 /// The SQL of the in-database bus (docs/architecture/messaging.md §6): the versioned scripts of the bus schema every system
-/// reaches and of the consumer's <c>messages_dead</c> table, and the row-level-security policy that binds a publisher's role
-/// to its contract prefix. <see cref="NpgsqlBus.EnsureSchema(CancellationToken)"/> and
+/// reaches and of the consumer's <c>messages_dead</c> table, and the row-level-security policies that bind a role to its
+/// contract prefix and its own subscriptions. <see cref="NpgsqlBus.EnsureSchema(CancellationToken)"/> and
 /// <see cref="NpgsqlMessageDeadLetters.EnsureSchema(CancellationToken)"/> apply them under an advisory lock
 /// (<see cref="NpgsqlSchemaUpgrader"/>, operations.md §4); a migration tool runs <see cref="UpgradeScript"/> and
 /// <see cref="DeadLettersUpgradeScript"/>.
@@ -155,27 +155,104 @@ public static partial class NpgsqlBusSchema
     }
 
     /// <summary>
-    /// Row-level security for the bus (docs/migration/messaging.md §3.2): every role may read and acknowledge, but a role
-    /// inserts only messages whose contract prefix is its own name (policy <c>publish_own_prefix</c>), so <c>billing</c>
-    /// cannot publish <c>artflow.*</c> (SQLSTATE 42501). Run it as the schema's owner, once; give each system a login role
-    /// named like its prefix and the grants of <see cref="GrantScript"/>.
+    /// Row-level security for the bus (docs/migration/messaging.md §3.2, §38). A role inserts only messages whose contract prefix,
+    /// source and publisher are its own name (policy <c>publish_own_prefix</c>), so <c>billing</c> cannot publish <c>artflow.*</c>
+    /// (SQLSTATE 42501), and sees and changes only the subscriptions and deliveries of <c>&lt;role&gt;.*</c> (policies
+    /// <c>own_subscriptions</c>, <c>own_deliveries</c>); the trigger <c>fan_out</c> delivers a message to every other subscription
+    /// with the owner's rights. Every role may read every message. Run it as the schema's owner, again after an upgrade of this
+    /// package (it is idempotent, one statement, and waits for a moment without traffic); give each system a login role named like
+    /// its prefix and its application, and the grants of <see cref="GrantScript"/>.
     /// </summary>
+    /// <remarks>
+    /// An application that is not named like the role it connects as would receive nothing afterwards, without an error, so the script
+    /// raises an exception and changes nothing when the bus has subscriptions of an application no login role is named like. It cannot
+    /// see that an application connects as another role than the one with its name.
+    /// </remarks>
     /// <param name="schema">The bus schema.</param>
     /// <returns>The SQL.</returns>
     /// <exception cref="ArgumentException"><paramref name="schema"/> is not a plain identifier.</exception>
-    public static string RowLevelSecurityScript(string schema = DefaultSchema)
+    public static string RowLevelSecurityScript(string schema = DefaultSchema) => RowLevelSecurityScript(schema, []);
+
+    /// <summary>
+    /// <see cref="RowLevelSecurityScript(string)"/> for a bus some applications reach as the schema's owner (or a superuser), whom the
+    /// policies do not limit: they need no login role of their name.
+    /// </summary>
+    /// <param name="schema">The bus schema.</param>
+    /// <param name="ownerApplications">The names of the applications that connect as the owner (<c>AddMessaging("&lt;name&gt;", …)</c>).</param>
+    /// <returns>The SQL.</returns>
+    /// <exception cref="ArgumentException"><paramref name="schema"/> is not a plain identifier, or a name has other characters than letters, digits, <c>-</c>, <c>_</c> and <c>.</c>.</exception>
+    public static string RowLevelSecurityScript(string schema, IReadOnlyCollection<string> ownerApplications)
     {
         Validate(schema);
+        ArgumentNullException.ThrowIfNull(ownerApplications);
+        foreach (var name in ownerApplications)
+            if (string.IsNullOrEmpty(name) || name.Any(static c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')))
+                throw new ArgumentException($"The application name '{name}' is letters, digits, '-', '_' and '.'.", nameof(ownerApplications));
+        var asOwner = string.Concat(ownerApplications.Select(static name => $" AND NOT starts_with(name, '{name}.')"));
         return $"""
-            ALTER TABLE {schema}.messages ENABLE ROW LEVEL SECURITY;
-            DROP POLICY IF EXISTS publish_own_prefix ON {schema}.messages;
-            CREATE POLICY publish_own_prefix ON {schema}.messages FOR INSERT WITH CHECK (split_part(type, '.', 1) = session_user);
-            DROP POLICY IF EXISTS read_all ON {schema}.messages;
-            CREATE POLICY read_all ON {schema}.messages FOR SELECT USING (true);
+            DO $tarol_bus$
+            DECLARE
+              give_up timestamptz := clock_timestamp() + interval '20 seconds';
+              lock_timeout_before text := current_setting('lock_timeout');
+              strangers text;
+            BEGIN
+              -- a publish locks messages before deliveries, a claim deliveries before messages: no order of the three locks is free of a
+              -- deadlock. So a wait ends long before deadlock_timeout (1 s) picks a victim among them, lets them pass, and starts again
+              LOOP
+                BEGIN
+                  PERFORM set_config('lock_timeout', '200ms', true);
+                  LOCK TABLE {schema}.messages, {schema}.deliveries, {schema}.subscriptions IN ACCESS EXCLUSIVE MODE;
+                  EXIT;
+                EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+                  IF clock_timestamp() > give_up THEN
+                    RAISE EXCEPTION 'the tables of the bus schema {schema} were in use for 20 s; nothing was changed. Run the script again, with less traffic or without the long transaction that holds them (pg_stat_activity)';
+                  END IF;
+                END;
+                PERFORM pg_sleep(0.02);
+              END LOOP;
+              PERFORM set_config('lock_timeout', lock_timeout_before, true);
+
+              -- a role sees only <role>.* from now on: an application with another name than its role would silently receive nothing
+              SELECT string_agg(DISTINCT split_part(name, '.', 1), ', ') INTO strangers FROM {schema}.subscriptions
+              WHERE NOT EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolcanlogin AND starts_with(name, r.rolname || '.')){asOwner};
+              IF strangers IS NOT NULL THEN
+                RAISE EXCEPTION '% has subscriptions in {schema}.subscriptions, but no login role has that name, so it would receive nothing any more; nothing was changed. For each: let the application connect as a role of its name (NpgsqlBusSchema.GrantScript); or, if it connects as the owner of the schema, name it in RowLevelSecurityScript(schema, ownerApplications); or, if it is retired, delete its rows in {schema}.subscriptions and {schema}.deliveries (README of Tarol.Messaging.Npgsql)', strangers;
+              END IF;
+
+              -- a publisher sees only its own subscriptions, so the deliveries of the others are the owner's work; the publish statement
+              -- adds those of its own as before, whichever version it is, hence ON CONFLICT
+              CREATE OR REPLACE FUNCTION {schema}.fan_out() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fan_out$
+              BEGIN
+                INSERT INTO {schema}.deliveries (subscription, message_id, type, version, due_at)
+                SELECT sub.name, NEW.id, NEW.type, NEW.version, NEW.published_at FROM {schema}.subscriptions sub WHERE sub.topic = NEW.type
+                ORDER BY sub.name
+                ON CONFLICT (subscription, message_id, type, version) DO NOTHING;
+                RETURN NULL;
+              END $fan_out$;
+              REVOKE ALL ON FUNCTION {schema}.fan_out() FROM PUBLIC;
+              CREATE OR REPLACE TRIGGER fan_out AFTER INSERT ON {schema}.messages FOR EACH ROW EXECUTE FUNCTION {schema}.fan_out();
+              ALTER TABLE {schema}.messages ENABLE ROW LEVEL SECURITY;
+              DROP POLICY IF EXISTS publish_own_prefix ON {schema}.messages;
+              CREATE POLICY publish_own_prefix ON {schema}.messages FOR INSERT
+                WITH CHECK (split_part(type, '.', 1) = session_user AND source = session_user AND publisher = session_user);
+              DROP POLICY IF EXISTS read_all ON {schema}.messages;
+              CREATE POLICY read_all ON {schema}.messages FOR SELECT USING (true);
+              ALTER TABLE {schema}.subscriptions ENABLE ROW LEVEL SECURITY;
+              DROP POLICY IF EXISTS own_subscriptions ON {schema}.subscriptions;
+              CREATE POLICY own_subscriptions ON {schema}.subscriptions USING (starts_with(name, session_user || '.'));
+              ALTER TABLE {schema}.deliveries ENABLE ROW LEVEL SECURITY;
+              DROP POLICY IF EXISTS own_deliveries ON {schema}.deliveries;
+              CREATE POLICY own_deliveries ON {schema}.deliveries USING (starts_with(subscription, session_user || '.'));
+            END $tarol_bus$;
+
             """;
     }
 
-    /// <summary>The grants a system's role needs on the bus (publish, subscribe, consume).</summary>
+    /// <summary>
+    /// The grants a system's role needs on the bus (publish, subscribe, consume). It may not write <c>messages.publisher</c>, which
+    /// the database stamps; the script takes back the grant on the whole table that earlier versions gave. Only
+    /// <see cref="RowLevelSecurityScript(string)"/> limits a role to its own prefix and its own deliveries.
+    /// </summary>
     /// <param name="role">The system's login role, named like its contract prefix (e.g. <c>billing</c>).</param>
     /// <param name="schema">The bus schema.</param>
     /// <returns>The SQL.</returns>
@@ -186,9 +263,13 @@ public static partial class NpgsqlBusSchema
         Validate(role);
         return $"""
             GRANT USAGE ON SCHEMA {schema} TO {role};
-            GRANT SELECT, INSERT ON {schema}.messages, {schema}.subscriptions TO {role};
+            REVOKE INSERT ON {schema}.messages FROM {role};
+            GRANT INSERT (id, type, version, source, headers, data, published_at) ON {schema}.messages TO {role};
+            GRANT SELECT ON {schema}.messages TO {role};
+            GRANT SELECT, INSERT ON {schema}.subscriptions TO {role};
             GRANT SELECT, INSERT, UPDATE, DELETE ON {schema}.deliveries TO {role};
             GRANT SELECT ON {schema}.schema_version TO {role};
+
             """;
     }
 

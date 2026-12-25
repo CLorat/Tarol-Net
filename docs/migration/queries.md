@@ -909,7 +909,9 @@ the generator refuses a self-reference (TQRY007) and `ProjectionsBuilder.Add<TRo
 delete changes the referenced rows **without** a feed event. The referencing projection's erasure participant therefore clears
 the copies whose reference is an erased or deleted stream of the referenced aggregate (`IReadModelStore.ClearCopies`), whatever
 order the participants run in; a later event of the row or of the referenced stream copies the value again from the referenced
-row as it is then (after erasure, with its erased fields). A re-fold of the referencing rows themselves fills their copies from
+row as it is then (after erasure, with its erased fields). A copy of a copy names the row between, not the erased stream: the participant
+follows the chain and computes it again without the erased row (`IReadModelStore.RefreshCopies`,
+[data-protection.md §23](data-protection.md#23-fix-an-erasure-reaches-every-stored-version-of-a-projection-and-of-the-search-index-2026-12-25)). A re-fold of the referencing rows themselves fills their copies from
 the referenced rows before it replaces them.
 
 **What was chosen against.** (a) Folding the referenced aggregate inside the referencing projection: deterministic at exactly
@@ -1560,8 +1562,8 @@ so a write of either side serializes on it.
 * The ancestors: `WITH RECURSIVE a(tenant, id) AS (SELECT * FROM unnest($1, $2) UNION SELECT t.tenant, t.parent FROM a JOIN
   <table> t ON t.tenant = a.tenant AND t.id = a.id WHERE t.parent IS NOT NULL [AND t.is_active]) SELECT tenant, id FROM a`.
 * An index `rm_<name>_v<n>_within_<parent>` on `(tenant, parent)` of the row's own table, created with the table.
-* **Cost.** One recursive query per rollup per recompute; its depth is the tree's (Atlas's trees are a few levels deep). A
-  write deep in a tree recomputes its chain (depth rows), a write high up computes its subtree.
+* **Cost.** One recursive query per rollup per recompute. The walk above starts at every row of the chain at once, so its cost is
+  the sum of the subtrees: quadratic in the depth. §32 replaced it.
 
 **What was chosen against.** (a) A closure table (every ancestor–descendant pair as rows): a second table to keep in step on
 every move, for trees of a few levels. (b) Computing at query time: no stored column to filter by, and the in-memory store would
@@ -2132,6 +2134,12 @@ transaction that applies the events, so two runners never apply them twice.
   before): the master key rotation with an old worker that lacks the new key or has a wrong one (5 streams were set aside); a new
   process heals an undecodable event once it decodes; a search record without a checkpoint in the schema counts.
 
+* **Fix (2026-12-25): two runners.** While one runner searched for another stream that works, the other could move the checkpoint. The
+  search is then refused because the place is lost, which was read as "no other stream works": the data error was thrown, logged as
+  a failure of the projection, and the runner waited for its backoff. Nothing was applied twice or lost. The runner now compares the
+  checkpoint first and reads again. The PostgreSQL test with two runners failed about once in a few full runs for this reason;
+  `A_search_for_a_stream_that_works_reads_again_when_another_runner_moved_the_checkpoint` forces it (failed before).
+
 ### 31.5 Skill evaluation checklist (`tarol-queries`, `tarol-queries-npgsql`)
 
 | Task | Expected API | Mistakes to avoid |
@@ -2167,6 +2175,54 @@ None.
   Search 55, DataProtection 11, Files 37, Operations 23; integration: Persistence 279, Queries 117, Files 34, Search on PostgreSQL 28,
   DataProtection 5, Operations 3; 0 failed. The other suites and the smoke apps above ran before them only.
 * Not run: `dotnet pack`, `eng/verify-packages.sh`, the messaging, sagas, files and security integration suites.
+
+## 32. A hierarchy rollup costs its tree once, and its depth is limited (2026-12-25)
+
+`Within` (§27) walked down from every row above a change, one walk each. In a chain of N rows an event at the end cost about N²/2
+rows in the recursive query (N² on a loop). The projection, its checkpoint and its retries are shared by all tenants, so one user
+who nests folders could hold up every tenant.
+
+### 32.1 Design
+
+* A row has one parent, so every row below is given to the **nearest** wanted row above it: the walk starts at the wanted rows and
+  ends at the next wanted row. Each row is read once, by one index lookup. `UNION ALL` is safe now: the only way back to a row is a
+  loop, and a loop that is reached contains the wanted row it started from.
+* `RollupValues.Lift` then carries the best value from the innermost wanted row to the outermost, each once. What is left are loops:
+  their rows lie inside each other and all get the loop's best value, as before.
+* The in-memory store does the same. Its order of text is now that of PostgreSQL's `COLLATE "C"`.
+* A batch of the feed whose change lies more than 10,000 levels deep (`ProjectionRollups<TRow>.MaxDepth`) is refused with a
+  `ProjectionDataException`: its stream is quarantined (§31), the projection goes on. An erasure, a removal and the first
+  recompute after a rebuild are not limited. The in-memory store (tests) has no limit.
+
+### 32.2 Public API and behaviour changes
+
+* New: `RollupValues.Lift`, `ProjectionRollups<TRow>.MaxDepth` and `CheckDepth`, for authors of a store.
+* The values of every hierarchy are the same. The refusal above 10,000 levels is new.
+* `ColumnValues.Compare` orders text by code point: a character above U+FFFF comes after U+E000 to U+FFFF, as in PostgreSQL. It
+  changes the order of such texts in the in-memory store.
+* No new version of a projection and no schema change.
+
+### 32.3 Tests
+
+* `WithinTests.Random_forests_give_the_values_of_a_walk_per_row` (both stores): random forests with loops, moves, filters and
+  removals, compared with a walk per row; it passes on the code before this change too, so the results are the same.
+* `WithinTests.A_long_chain_costs_its_length_not_its_square` (PostgreSQL): one post below 2,500
+  nested decks took 65 s before. Now a chain of 1,250, 2,500 and 5,000 takes 4.9, 5.7 and 6.0 s, of which about 4.5 s are the
+  test's own waiting (Debug build, busy machine).
+
+### 32.4 Limits
+
+A write high in a tree still reads the whole tree below it once, so a tenant with a very large tree makes that write as expensive
+as its size. An application that lets users build a hierarchy should limit its depth and size where a row gets its parent.
+
+### 32.5 Suppressions and analyzer configuration
+
+None.
+
+### 32.6 Skill evaluation checklist (`tarol-queries-rollups`)
+
+* Task: "users nest folders; show the highest rating within each folder". Expected: `Within`, and a rule in the aggregate that limits
+  the depth. Mistake to avoid: relying on the 10,000 levels of the framework, which quarantine the stream.
 
 ## Tatalu round 3
 

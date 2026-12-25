@@ -44,11 +44,19 @@ public sealed class UiPushOptions
     public bool CloseOnAuthenticationExpiration { get; set; } = true;
 
     /// <summary>
-    /// The claim of the caller's tenant (default <c>tenant</c>, as the HTTP entries). A caller without it is in no tenant
-    /// (groups <c>-/&lt;topic&gt;</c>). <see langword="null"/> ignores tenants altogether (a single-tenant application whose identity
+    /// The claim of the caller's tenant (default <c>tenant</c>, as the HTTP entries). A caller without it is refused
+    /// (<see cref="RequireTenant"/>). <see langword="null"/> ignores tenants altogether (a single-tenant application whose identity
     /// provider may send a <c>tenant</c> claim of its own meaning).
     /// </summary>
     public string? TenantClaim { get; set; } = "tenant";
+
+    /// <summary>
+    /// Whether a caller must have the <see cref="TenantClaim"/> (default <see langword="true"/>); without it, or with the empty id in it, every subscribe and
+    /// publish is refused with <c>Auth.Tenant</c>. <see langword="false"/>: a caller without the claim is in no tenant (groups
+    /// <c>-/&lt;topic&gt;</c>), for an application without tenants or with callers that have none on purpose. The HTTP entries have
+    /// the same setting (<c>ChangeEndpointOptions.RequireTenant</c>).
+    /// </summary>
+    public bool RequireTenant { get; set; } = true;
 
     /// <summary>Maps the tenant claim's value to the tenant (e.g. an identity provider's organisation id); absent: it must parse as an <c>Id&lt;ITenant&gt;</c>.</summary>
     public Func<string, Option<Id<ITenant>>>? Tenant { get; set; }
@@ -94,8 +102,9 @@ public sealed class UiPushOptions
     }
 
     /// <summary>Forwards <paramref name="topics"/> to UI clients.</summary>
-    /// <param name="topics">Contracts, e.g. <c>artflow.auction-settled</c>.</param>
+    /// <param name="topics">Contracts, e.g. <c>artflow.auction-settled</c>; no patterns: only a listed contract reaches the hub.</param>
     /// <returns>This.</returns>
+    /// <exception cref="ArgumentException">A topic is not <c>&lt;system&gt;.&lt;name&gt;</c>, or it is a pattern (<c>artflow.*</c>).</exception>
     public UiPushOptions Forward(params string[] topics)
     {
         ArgumentNullException.ThrowIfNull(topics);
@@ -103,6 +112,8 @@ public sealed class UiPushOptions
         {
             if (Message.SystemOf(topic).Length == 0)
                 throw new ArgumentException($"The topic '{topic}' is not <system>.<name>.", nameof(topics));
+            if (topic.AsSpan().ContainsAny('*', '#', '>'))
+                throw new ArgumentException($"'{topic}' is a pattern: list every contract to forward (only UiPushOptions.Rules take patterns).", nameof(topics));
             if (!_topics.Contains(topic, StringComparer.Ordinal))
                 _topics.Add(topic);
         }
@@ -165,9 +176,10 @@ public sealed class UiPushOptions
 
 /// <summary>
 /// The consumer subscription of the UI push: every message of <see cref="UiPushOptions.Topics"/> goes to the SignalR group
-/// <c>&lt;tenant&gt;/&lt;topic&gt;</c> of its envelope's tenant. Only messages of this application or of a trusted source, for a
-/// tenant that source may name (M-13), are forwarded; the rest is dropped and logged. A UI client that is not connected
-/// misses the message: the push is a notification, the store is the truth.
+/// <c>&lt;tenant&gt;/&lt;topic&gt;</c> of its envelope's tenant. Only messages that arrived on the topic of their type
+/// (<see cref="Incoming.Topic"/>), of this application or of a trusted source, for a tenant that source may name (M-13), are
+/// forwarded; the rest is dropped and logged. A UI client that is not connected misses the message: the push is a
+/// notification, the store is the truth.
 /// </summary>
 public sealed partial class UiPushForwarder : BackgroundService
 {
@@ -214,6 +226,12 @@ public sealed partial class UiPushForwarder : BackgroundService
         ArgumentNullException.ThrowIfNull(incoming);
         if (incoming.Message is not { } message)
             return Drop(incoming.Topic, null, "no CloudEvents headers");
+        // the type is the publisher's word, the topic is where the broker let it publish: they are the same, or somebody writes in
+        // another system's name. Only forwarded contracts reach the hub, also when the transport knows no topic but the type
+        if (!string.Equals(incoming.Topic, message.Type, StringComparison.Ordinal))
+            return Drop(message.Type, message.Id, $"it arrived on {incoming.Topic}, not on the topic of its type");
+        if (!_options.Topics.Contains(message.Type, StringComparer.Ordinal))
+            return Drop(message.Type, message.Id, "the topic is not forwarded (UiPushOptions.Forward)");
         var source = Message.SystemOf(message.Type);
         if (source != message.Source || (incoming.AuthenticatedAs is { } who && who != source))
             return Drop(message.Type, message.Id, "the source does not match the contract's prefix");

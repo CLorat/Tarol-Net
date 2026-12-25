@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Tarol.Queries;
@@ -18,15 +20,19 @@ public sealed record TypesenseOptions
 /// filter fields, the text per weight stemmed English (and German in <c>*_de</c> fields). Queries come from Tarol's parser:
 /// a positive clause with alternatives (<c>OR</c>) and the exact token run as one <c>multi_search</c>, merged by score. Imports
 /// are synchronous: a written document is searchable at once. The checkpoint moves after the documents (<see cref="ISearchCheckpoints"/>).
+/// Typesense compares a filter value without case and punctuation, so audiences and exact tokens are stored and asked for as their
+/// SHA-256; a collection an older version of this package created keeps the values, and its hits are compared here again.
 /// </summary>
-public sealed class TypesenseIndex : ISearchIndex
+public sealed class TypesenseIndex : ISearchIndex, ISearchIndexVersions
 {
     private const int PerPage = 250;
     private const int MaxCombinations = 8;
+    private const int HashedKeys = 2;                                        // the format of a collection whose filter keys are hashes; none = 1
     private static readonly string[] Weights = ["a", "b", "c", "d"];
     private readonly HttpClient _http;
     private readonly ISearchCheckpoints _checkpoints;
     private readonly TypesenseOptions _options;
+    private readonly ConcurrentDictionary<int, bool> _hashed = new();        // the versions known to have HashedKeys
     private int _version = 1;
 
     /// <summary>Creates the index.</summary>
@@ -52,13 +58,16 @@ public sealed class TypesenseIndex : ISearchIndex
     /// <summary>A readiness problem: the server did not answer the last request (<see langword="null"/> while it answers).</summary>
     public string? Problem => EngineJson.Unreachable(_http) is { } at ? $"Typesense did not answer since {at:O}" : null;
 
-    private string Versions => _options.CollectionPrefix + "_versions";
+    private string VersionsCollection => _options.CollectionPrefix + "_versions";
+
+    /// <inheritdoc />
+    public void Use(int version) => _version = version;
 
     /// <inheritdoc />
     public async ValueTask Prepare(SearchIndexDefinition definition, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        await Ensure(Versions, w =>
+        await Ensure(VersionsCollection, w =>
         {
             w.WriteStartObject();
             w.WriteString("name", "fingerprint");
@@ -68,15 +77,16 @@ public sealed class TypesenseIndex : ISearchIndex
             w.WriteEndObject();
         }, cancellationToken).ConfigureAwait(false);
         var key = definition.Version.ToString(CultureInfo.InvariantCulture);
-        using (var import = await EngineJson.Send(_http, HttpMethod.Post, $"/collections/{Versions}/documents?action=create", EngineJson.Body(w =>
+        using (var import = await EngineJson.Send(_http, HttpMethod.Post, $"/collections/{VersionsCollection}/documents?action=create", EngineJson.Body(w =>
         {
             w.WriteStartObject();
             w.WriteString("id", key);
             w.WriteString("fingerprint", definition.Fingerprint);
+            w.WriteNumber("format", HashedKeys);
             w.WriteEndObject();
         }), cancellationToken, allowNotFound: false, allowConflict: true).ConfigureAwait(false))
         { }
-        using (var stored = await EngineJson.Send(_http, HttpMethod.Get, $"/collections/{Versions}/documents/{key}", null, cancellationToken).ConfigureAwait(false))
+        using (var stored = await EngineJson.Send(_http, HttpMethod.Get, $"/collections/{VersionsCollection}/documents/{key}", null, cancellationToken).ConfigureAwait(false))
         {
             var fingerprint = stored.RootElement.TryGetProperty("fingerprint", out var f) ? f.GetString() : null;
             if (fingerprint != definition.Fingerprint)
@@ -85,8 +95,25 @@ public sealed class TypesenseIndex : ISearchIndex
         }
         await Ensure(CollectionOf(definition.Version), Fields, cancellationToken).ConfigureAwait(false);
         await _checkpoints.Prepare(definition.Version, cancellationToken).ConfigureAwait(false);
-        _version = definition.Version;
+        Use(definition.Version);
     }
+
+    // A record without a format was written before there were two. Only a hashed version is remembered: "no" is also the answer before
+    // the version is first prepared, and a process that kept it would compare, and write, the values themselves.
+    private async ValueTask<bool> Hashed(int version, CancellationToken cancellationToken)
+    {
+        if (_hashed.ContainsKey(version))
+            return true;
+        using (var stored = await EngineJson.Send(_http, HttpMethod.Get, $"/collections/{VersionsCollection}/documents/{version.ToString(CultureInfo.InvariantCulture)}", null, cancellationToken,
+            allowNotFound: true).ConfigureAwait(false))
+            if (!stored.RootElement.TryGetProperty("format", out var format) || format.GetInt32() < HashedKeys)
+                return false;
+        _hashed.TryAdd(version, true);
+        return true;
+    }
+
+    // equal only for equal values, and nothing for Typesense to fold: lowercase hex
+    private static string FilterKey(string value, bool hashed) => hashed ? Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value))) : value;
 
     private async Task Ensure(string name, Action<Utf8JsonWriter> fields, CancellationToken cancellationToken)
     {
@@ -151,7 +178,7 @@ public sealed class TypesenseIndex : ISearchIndex
         ArgumentNullException.ThrowIfNull(batch);
         if ((await _checkpoints.Checkpoint(_version, cancellationToken).ConfigureAwait(false)).Position != batch.From)
             return false;
-        await Apply(batch.Streams, cancellationToken).ConfigureAwait(false);
+        await Apply(_version, batch.Streams, cancellationToken).ConfigureAwait(false);
         return await _checkpoints.Move(_version, batch.From, batch.To, batch.State, cancellationToken).ConfigureAwait(false);
     }
 
@@ -159,11 +186,37 @@ public sealed class TypesenseIndex : ISearchIndex
     public async ValueTask Replace(IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(streams);
-        await Apply(streams, cancellationToken).ConfigureAwait(false);
+        await Apply(_version, streams, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<int>> Versions(CancellationToken cancellationToken) => _checkpoints.Versions(cancellationToken);
+
+    /// <inheritdoc />
+    public async ValueTask Replace(int version, IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(streams);
+        if (await Exists(version, cancellationToken).ConfigureAwait(false))
+            await Apply(version, streams, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask RemoveTenant(int version, Guid tenant, CancellationToken cancellationToken)
+    {
+        using var _ = await EngineJson.Send(_http, HttpMethod.Delete, $"/collections/{CollectionOf(version)}/documents?filter_by={Uri.EscapeDataString($"tenant:={Quoted(tenant.ToString("N"))}")}", null,
+            cancellationToken, allowNotFound: true).ConfigureAwait(false);
+    }
+
+    // an old collection is deleted by hand, its checkpoint may stay
+    private async Task<bool> Exists(int version, CancellationToken cancellationToken)
+    {
+        using var existing = await EngineJson.Send(_http, HttpMethod.Get, "/collections/" + CollectionOf(version), null, cancellationToken, allowNotFound: true).ConfigureAwait(false);
+        return existing.RootElement.TryGetProperty("name", out _);
     }
 
     private static string Key(Guid tenant, SearchDocument d) => tenant.ToString("N") + "-" + d.Type.Replace('.', '_') + "-" + d.Id.ToString("N");
 
+    // Typesense has no escape for a backtick: only a value of an old collection can hold one, and its hits are compared again
     private static string Quoted(string value) => "`" + value.Replace("`", "", StringComparison.Ordinal) + "`";
 
     // one JSON line per document; code 400 is about the document, others (503: not ready) pass
@@ -180,11 +233,12 @@ public sealed class TypesenseIndex : ISearchIndex
         return true;
     }
 
-    private async Task Apply(IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
+    private async Task Apply(int version, IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
     {
         if (streams.Count == 0)
             return;
-        var collection = CollectionOf(_version);
+        var collection = CollectionOf(version);
+        var hashed = await Hashed(version, cancellationToken).ConfigureAwait(false);
         if (streams.Any(static s => s.Documents.Count > 0))
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"/collections/{collection}/documents/import?action=upsert")
@@ -195,7 +249,7 @@ public sealed class TypesenseIndex : ISearchIndex
                         foreach (var d in stream.Documents)
                         {
                             using var w = next();
-                            Document(w, stream, d);
+                            Document(w, stream, d, hashed);
                         }
                 }),
             };
@@ -217,7 +271,7 @@ public sealed class TypesenseIndex : ISearchIndex
         }
     }
 
-    private static void Document(Utf8JsonWriter w, StreamDocuments stream, SearchDocument d)
+    private static void Document(Utf8JsonWriter w, StreamDocuments stream, SearchDocument d, bool hashed)
     {
         w.WriteStartObject();
         w.WriteString("id", Key(stream.Tenant, d));
@@ -238,11 +292,11 @@ public sealed class TypesenseIndex : ISearchIndex
         }
         w.WriteStartArray("exact");
         foreach (var e in d.Exact)
-            w.WriteStringValue(e);
+            w.WriteStringValue(FilterKey(e, hashed));
         w.WriteEndArray();
         w.WriteStartArray("audience");
         foreach (var a in d.Audience)
-            w.WriteStringValue(a);
+            w.WriteStringValue(FilterKey(a, hashed));
         w.WriteEndArray();
         w.WriteBoolean("open", d.Audience.Count == 0);
         w.WriteEndObject();
@@ -267,15 +321,18 @@ public sealed class TypesenseIndex : ISearchIndex
         Dictionary<string, long>? counts = request.Counts ? [] : null;
         var capped = false;
         var collection = CollectionOf(version);
+        var hashed = await Hashed(version, cancellationToken).ConfigureAwait(false);
+        // an old collection: Typesense finds at least the caller's documents, the exact comparison is made on them here
+        Func<JsonElement, bool>? readable = hashed || request.Audience is not { } audience ? null : d => Holds(d, "audience", audience);
         var queries = new List<string>();
         if (positives.Count > 0)
             foreach (var group in Groups(request))           // Typesense tokenizes a query by its first field's locale: one search per locale
-                queries.AddRange(Combinations(clauses).Select(q => Search(request, q, typo: false, fields: group)));
+                queries.AddRange(Combinations(clauses).Select(q => Search(request, hashed, q, typo: false, fields: group)));
         if (request.ExactToken is { } token)
-            queries.Add(Search(request, "*", typo: false, extraFilter: $"exact:={Quoted(token)}"));
+            queries.Add(Search(request, hashed, "*", typo: false, extraFilter: $"exact:={Quoted(FilterKey(token, hashed))}"));
         if (queries.Count > 0)
         {
-            var found = await Run(collection, queries, wanted, cancellationToken).ConfigureAwait(false);
+            var found = await Run(collection, queries, wanted, readable, cancellationToken).ConfigureAwait(false);
             var exactIndex = request.ExactToken is null ? -1 : queries.Count - 1;
             for (var i = 0; i < found.Count; i++)
                 foreach (var (hit, raw, _) in found[i].Hits)
@@ -286,7 +343,7 @@ public sealed class TypesenseIndex : ISearchIndex
                 }
             if (counts is not null)
             {
-                if (found.Count == 1)
+                if (found.Count == 1 && readable is null)
                     foreach (var (type, n) in found[0].Counts)
                         counts[type] = n;
                 else
@@ -298,7 +355,7 @@ public sealed class TypesenseIndex : ISearchIndex
             }
             if (merged.Count == 0 && offset == 0 && positives.Count > 0)
             {
-                var fuzzy = await Run(collection, [.. Combinations(clauses).Select(q => Search(request, q, typo: true))], PerPage, cancellationToken).ConfigureAwait(false);
+                var fuzzy = await Run(collection, [.. Combinations(clauses).Select(q => Search(request, hashed, q, typo: true))], PerPage, readable, cancellationToken).ConfigureAwait(false);
                 foreach (var (hit, raw, a) in fuzzy.SelectMany(static f => f.Hits))
                     if (positives.All(c => c.Alternatives.Any(alt => SearchText.TypoMatch(alt, SearchText.Words(a)))))
                         merged.TryAdd(hit.Type + hit.Id, (hit with { Snippet = null, Highlights = [], Score = raw }, raw));
@@ -342,7 +399,7 @@ public sealed class TypesenseIndex : ISearchIndex
             yield return [.. Weights.Select(static w => w + "_de")];
     }
 
-    private static string Search(SearchRequest request, string q, bool typo, string? extraFilter = null, string[]? fields = null)
+    private static string Search(SearchRequest request, bool hashed, string q, bool typo, string? extraFilter = null, string[]? fields = null)
     {
         fields = typo ? ["a"] : fields ?? Weights;
         var weights = string.Join(',', fields.Select(static f => f[0] switch { 'a' => "15", 'b' => "6", 'c' => "3", _ => "1" }));
@@ -350,7 +407,7 @@ public sealed class TypesenseIndex : ISearchIndex
         if (request.Types is { } types)
             filters.Add($"type:=[{string.Join(',', types.Select(Quoted))}]");
         if (request.Audience is { } audience)
-            filters.Add(audience.Count == 0 ? "open:=true" : $"(open:=true || audience:=[{string.Join(',', audience.Select(Quoted))}])");
+            filters.Add(audience.Count == 0 ? "open:=true" : $"(open:=true || audience:=[{string.Join(',', audience.Select(a => Quoted(FilterKey(a, hashed))))}])");
         if (extraFilter is not null)
             filters.Add(extraFilter);
         var sb = new StringBuilder();
@@ -371,7 +428,7 @@ public sealed class TypesenseIndex : ISearchIndex
             w.WriteString("prefix", !typo && request.Prefix ? "true" : "false");
             w.WriteString("facet_by", "type");
             w.WriteNumber("max_facet_values", 200);
-            w.WriteString("include_fields", "type,doc,aggregate,title,a,a_de");
+            w.WriteString("include_fields", "type,doc,aggregate,title,a,a_de" + (hashed ? "" : ",audience"));
             w.WriteString("highlight_fields", typo ? "none" : "b,b_de,a,a_de");
             w.WriteString("highlight_start_tag", SearchSnippets.Open);
             w.WriteString("highlight_end_tag", SearchSnippets.Close);
@@ -383,12 +440,18 @@ public sealed class TypesenseIndex : ISearchIndex
         return sb.ToString();
     }
 
+    // open to everyone, or one of the values is stored exactly
+    private static bool Holds(JsonElement document, string field, IReadOnlyCollection<string> values)
+        => !document.TryGetProperty(field, out var stored) || stored.GetArrayLength() == 0 || stored.EnumerateArray().Any(v => values.Contains(v.GetString()!, StringComparer.Ordinal));
+
     private sealed record Result(List<(SearchHit Hit, double Score, string? A)> Hits, long Found, Dictionary<string, long> Counts);
 
-    private async Task<List<Result>> Run(string collection, IReadOnlyList<string> searches, int wanted, CancellationToken cancellationToken)
+    private async Task<List<Result>> Run(string collection, List<string> searches, int wanted, Func<JsonElement, bool>? readable, CancellationToken cancellationToken)
     {
         var results = searches.Select(static _ => new Result([], 0, [])).ToList();
-        var pages = Math.Max(1, (wanted + PerPage - 1) / PerPage);
+        // documents that are compared again may drop out of a page: read on until enough are left
+        var pages = readable is null ? Math.Max(1, (wanted + PerPage - 1) / PerPage) : SearchLimits.MaxDepth / PerPage;
+        var dropped = new int[searches.Count];
         for (var page = 1; page <= pages; page++)
         {
             var body = "{\"searches\":[" + string.Join(',', searches.Select(s => s.Replace("\"{collection}\"", "\"" + collection + "\"", StringComparison.Ordinal)
@@ -403,10 +466,15 @@ public sealed class TypesenseIndex : ISearchIndex
                 if (result.TryGetProperty("error", out var error))
                     throw new HttpRequestException("Typesense search failed: " + error.GetString());
                 var found = results[i];
-                results[i] = found with { Found = result.GetProperty("found").GetInt64() };
+                var total = result.GetProperty("found").GetInt64();
                 foreach (var h in result.GetProperty("hits").EnumerateArray())
                 {
                     var d = h.GetProperty("document");
+                    if (readable?.Invoke(d) == false)
+                    {
+                        dropped[i]++;
+                        continue;
+                    }
                     string? snippet = null;
                     if (h.TryGetProperty("highlights", out var highlights) && highlights.GetArrayLength() > 0 && highlights[0].TryGetProperty("snippet", out var s))
                         snippet = s.GetString();
@@ -415,10 +483,11 @@ public sealed class TypesenseIndex : ISearchIndex
                         Guid.ParseExact(d.GetProperty("aggregate").GetString()!, "N"), d.GetProperty("title").GetString()!, 0, snippet),
                         h.TryGetProperty("text_match", out var tm) ? tm.GetDouble() : 0, a));
                 }
+                results[i] = found with { Found = total - dropped[i] };
                 if (page == 1 && result.TryGetProperty("facet_counts", out var facets) && facets.GetArrayLength() > 0)
                     foreach (var c in facets[0].GetProperty("counts").EnumerateArray())
                         found.Counts[c.GetProperty("value").GetString()!] = c.GetProperty("count").GetInt64();
-                more |= results[i].Found > page * PerPage;
+                more |= total > page * PerPage && (readable is null || found.Hits.Count < wanted);
                 i++;
             }
             if (!more)
@@ -432,8 +501,8 @@ public sealed class TypesenseIndex : ISearchIndex
     {
         ArgumentNullException.ThrowIfNull(aggregates);
         var request = new SearchRequest(tenant, "*");
-        var search = Search(request, "*", typo: false, extraFilter: $"aggregate:=[{string.Join(',', aggregates.Select(static a => Quoted(a.ToString("N"))))}]");
-        var found = await Run(CollectionOf(_version), [search], SearchLimits.MaxDepth, cancellationToken).ConfigureAwait(false);
+        var search = Search(request, hashed: true, "*", typo: false, extraFilter: $"aggregate:=[{string.Join(',', aggregates.Select(static a => Quoted(a.ToString("N"))))}]");
+        var found = await Run(CollectionOf(_version), [search], SearchLimits.MaxDepth, null, cancellationToken).ConfigureAwait(false);
         return [.. found[0].Hits.Select(static h => h.Hit with { Snippet = null, Highlights = [] })];
     }
 }

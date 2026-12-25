@@ -1,7 +1,7 @@
 namespace Tarol.Validations;
 
 /// <summary>The collection has between <see cref="Min" /> and <see cref="Max" /> elements (inclusive). Code <see cref="ValidationCodes.Count" />.</summary>
-/// <remarks>On an array or <c>IReadOnlyList&lt;T&gt;</c> parameter of an <see cref="IValidatable" /> record or a value object. One-sided: <c>[Count(Min = 1)]</c>.</remarks>
+/// <remarks>On an array or <c>IReadOnlyList&lt;T&gt;</c> parameter of an <see cref="IValidatable" /> record or a value object. One-sided: <c>[Count(Min = 1)]</c>. The elements of a collection that fails it are not validated.</remarks>
 [AttributeUsage(AttributeTargets.Parameter, AllowMultiple = false, Inherited = false)]
 public sealed class CountAttribute : Attribute
 {

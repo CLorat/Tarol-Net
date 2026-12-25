@@ -56,6 +56,9 @@ arrive as one JSON-object claim, rest.md §11).
 | anonymous | `Error.Unauthorized("Auth.Required")` | 401 |
 | principal, but no `AddSecurity` | `Error.Forbidden("Auth.NotConfigured")` | 403 |
 | another tenant | `Error.NotFound` (the load) | 404 |
+| signed in, but the token names no tenant | the HTTP edge: `Auth.Tenant` (`ChangeEndpointOptions.RequireTenant = false` in an application without tenants) | 403 |
+| signed in, but the token has no `sub` and no `client_id` (and the app no `Actor` rule) | the HTTP edge: `Auth.Subject` | 403 |
+| a `Restricted` view that only a `Read<T>` rule granted | `Error.Forbidden("Auth.Forbidden")`: it needs `MayRead` or its own `ViewHandler` | 403 |
 
 ## Audit
 

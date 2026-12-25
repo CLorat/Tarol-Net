@@ -72,7 +72,7 @@ public sealed partial record IssueInvoice(Guid Auction, string Buyer, Amount Amo
   `OnBehalfOf` only on a System actor **[verified]** (`Actor.cs:36` refused `Service(artflow) for alice`). The actor is
   recorded, never authorized: consumers pass no principal (R-6).
 * **Trust** (M-13): the contract's prefix is the source (`billing.invoice-paid` → `billing`). The consumer buries
-  `Messaging.SourceMismatch` (a `ce-source` or an authenticated publisher that disagrees), `Messaging.UnknownSource`
+  `Messaging.SourceMismatch` (a `ce-type` that is not the topic it arrived on, a `ce-source` or an authenticated publisher that disagrees), `Messaging.UnknownSource`
   and `Messaging.TenantNotAllowed` (a tenant outside the source's allow-list; default none, `AnyTenant` per source)
   **[verified]**. A forged `ce-actor` is only ever recorded as the "for" of the consumer **[verified]**; trusting it as
   the actor (what not to do) recorded `User:admin` **[verified]**.
@@ -160,7 +160,7 @@ public interface IMessageTransport : IAsyncDisposable
 | durable publish | — | the insert's commit | stream ack | publisher confirm |
 | retry after a delay | timer | `due_at` | `Nak(delay)` | ack + copy into the nearest of six delay queues `<queue>.retry.<1s…1h>` (queue TTL) that dead-letter back; the copy has the consumer's `user_id`, the publisher in `x-tarol-publisher` |
 | broker dedup | — | `(id, type, version)` | `Nats-Msg-Id` window | none (consumer key) |
-| who may publish under a prefix | — | role + row-level security; `session_user` stamped | subject permissions per user | exchange write permission; `user_id` validated |
+| who may publish under a prefix | — | role + row-level security (messages, subscriptions, deliveries); `session_user` stamped | subject permissions per user, an administrator declares the topology | exchange write permission; `user_id` validated and required (`StampUserId`) |
 | forbidden publish | — | `42501` at once | **a timeout** (no ack) | `ACCESS_REFUSED` at once |
 | unroutable publish | dropped | stored, no delivery | stored | returned (`mandatory`) → retried by the publisher |
 | native size (one transport) | — | 5.8 MB | 10.9 MB | 7.1 MB |
@@ -220,7 +220,8 @@ publishes them. With `PushToUi` in the same app both share one `UiPushOptions`: 
 Nothing in the hub needs Tarol's tenant or actor setup: the identity is `HttpContext.User` of any scheme, the tenant claim is
 optional. **Presence**: `e.Presence(name, of: keyedTopic)` makes the hub list who is subscribed to each key of the keyed topic
 on a presence topic of its own (the whole list, `UiPresence`, on join and leave and to a new watcher; authorized as any keyed
-topic; per node).
+topic; per node). One lock orders the changes and is never held while a list is sent; each watching connection has a queue of its
+own that keeps the newest list per key, so a client that does not read delays only itself (migration §42).
 
 ### 10.2 Findings changed (Tarol-Language N-10, [migration/messaging.md](../migration/messaging.md) §34)
 

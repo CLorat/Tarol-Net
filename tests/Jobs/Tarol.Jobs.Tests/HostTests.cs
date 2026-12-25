@@ -172,12 +172,44 @@ public sealed class HostTests
         job.Runs.ShouldBe(1);
     }
 
+    /// <summary>A job that fails with text no database keeps in the message.</summary>
+    private sealed class QuotingJob : IJob
+    {
+        public ValueTask<Result> Run(JobRun run, CancellationToken cancellationToken) => throw new FormatException("The input string 'a\0b' was not in a correct format.");
+    }
+
+    [Fact]
+    public async Task A_reason_the_rows_cannot_keep_still_retries_the_occurrence_and_gives_it_up()
+    {
+        var time = new FakeTimeProvider(Start);
+        var (store, _, _) = Worker(time, new QuotingJob());
+        var pipeline = new ChangePipeline(store, time);
+        var registry = new JobsBuilder(null).Add(new QuotingJob(), Cron.Parse("0 * * * *"), o => (o.Name, o.Policy) = ("Quoting", new DeliveryPolicy { MaxAttempts = 2 }), pipeline, time)
+            .Build(pipeline, time, null, null, [], null);
+        var worker = new JobWorker(new FlakyRows(store.Jobs) { RefusesNul = true }, registry, EmptyProvider.Instance, time, new JobHostOptions(), NullLogger.Instance);
+        _ = await JobHost.Sync(registry, store.Jobs, null, time, NullLogger.Instance, Ct);
+        time.Advance(TimeSpan.FromMinutes(1));
+
+        (await worker.RunOnce(Ct)).GetValueOrThrow().ShouldHaveSingleItem().Verdict.ShouldBe(Verdict.Retry);
+        time.Advance(TimeSpan.FromMinutes(1));
+        (await worker.RunOnce(Ct)).GetValueOrThrow().ShouldHaveSingleItem().Verdict.ShouldBe(Verdict.Bury);
+
+        (await store.Jobs.DeadJobs(10, Ct)).ShouldHaveSingleItem().LastError.GetValueOrThrow()
+            .ShouldBe("The reason could not be stored (InvalidOperationException); the worker's log has it");
+    }
+
     /// <summary>The in-memory rows with <see cref="IJobRows.Extend"/> failing the first <see cref="Failures"/> times.</summary>
     private sealed class FlakyRows(IJobRows inner) : IJobRows
     {
         public int Failures { get; set; }
 
         public int Extends { get; private set; }
+
+        /// <summary>Whether it refuses a reason with U+0000, as a database does.</summary>
+        public bool RefusesNul { get; init; }
+
+        private string Check(string reason)
+            => RefusesNul && reason.Contains('\0', StringComparison.Ordinal) ? throw new InvalidOperationException("22021: invalid byte sequence") : reason;
 
         public Task<bool> Extend(JobRow row, TimeSpan lease, CancellationToken cancellationToken)
         {
@@ -194,8 +226,8 @@ public sealed class HostTests
         public Task<Option<JobRow>> Claim(TimeSpan lease, CancellationToken cancellationToken) => inner.Claim(lease, cancellationToken);
         public Task<bool> Move(JobRow row, DateTimeOffset cursor, CancellationToken cancellationToken) => inner.Move(row, cursor, cancellationToken);
         public Task<bool> Advance(JobRow row, DateTimeOffset cursor, CancellationToken cancellationToken) => inner.Advance(row, cursor, cancellationToken);
-        public Task<bool> Retry(JobRow row, DateTimeOffset retryAt, string reason, CancellationToken cancellationToken) => inner.Retry(row, retryAt, reason, cancellationToken);
-        public Task<bool> Bury(JobRow row, DateTimeOffset cursor, string reason, CancellationToken cancellationToken) => inner.Bury(row, cursor, reason, cancellationToken);
+        public Task<bool> Retry(JobRow row, DateTimeOffset retryAt, string reason, CancellationToken cancellationToken) => inner.Retry(row, retryAt, Check(reason), cancellationToken);
+        public Task<bool> Bury(JobRow row, DateTimeOffset cursor, string reason, CancellationToken cancellationToken) => inner.Bury(row, cursor, Check(reason), cancellationToken);
         public Task<IReadOnlyList<DeadJob>> DeadJobs(int max, CancellationToken cancellationToken) => inner.DeadJobs(max, cancellationToken);
         public Task<IReadOnlyList<DeadJob>> DeadJobs(DeadLetterQuery query, CancellationToken cancellationToken) => inner.DeadJobs(query, cancellationToken);
         public Task<bool> Discard(long id, CancellationToken cancellationToken) => inner.Discard(id, cancellationToken);

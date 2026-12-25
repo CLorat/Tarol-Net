@@ -14,7 +14,11 @@ Tarol.Messaging.Nats.NatsTransportOptions.ClientName.get -> string!
 Tarol.Messaging.Nats.NatsTransportOptions.ClientName.init -> void
 Tarol.Messaging.Nats.NatsTransportOptions.DuplicateWindow.get -> System.TimeSpan
 Tarol.Messaging.Nats.NatsTransportOptions.DuplicateWindow.init -> void
+Tarol.Messaging.Nats.NatsTransportOptions.EnsureTopology.get -> bool
+Tarol.Messaging.Nats.NatsTransportOptions.EnsureTopology.init -> void
 Tarol.Messaging.Nats.NatsTransportOptions.Equals(Tarol.Messaging.Nats.NatsTransportOptions? other) -> bool
+Tarol.Messaging.Nats.NatsTransportOptions.InboxPrefix.get -> string?
+Tarol.Messaging.Nats.NatsTransportOptions.InboxPrefix.init -> void
 Tarol.Messaging.Nats.NatsTransportOptions.MaxAge.get -> System.TimeSpan
 Tarol.Messaging.Nats.NatsTransportOptions.MaxAge.init -> void
 Tarol.Messaging.Nats.NatsTransportOptions.NatsTransportOptions() -> void

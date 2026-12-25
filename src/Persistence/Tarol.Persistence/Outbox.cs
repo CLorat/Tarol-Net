@@ -172,7 +172,7 @@ public interface IOutbox
     /// <param name="retryAt">
     /// When it may be claimed again, on the infrastructure's clock (N-24): a paused business clock does not hold a retry back.
     /// </param>
-    /// <param name="reason">What went wrong (the next claim's <see cref="OutboxRow.LastError"/>).</param>
+    /// <param name="reason">What went wrong (the next claim's <see cref="OutboxRow.LastError"/>), kept as <see cref="FailureReason.Storable"/> says.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns><see langword="false"/> when the lease was lost.</returns>
     Task<bool> Retry(OutboxRow row, DateTimeOffset retryAt, string reason, CancellationToken cancellationToken);
@@ -205,7 +205,7 @@ public interface IOutbox
 
     /// <summary>Moves a row to the dead letters; the next row of its stream and reaction becomes the head.</summary>
     /// <param name="row">The claimed row.</param>
-    /// <param name="reason">Why it is given up.</param>
+    /// <param name="reason">Why it is given up, kept as <see cref="FailureReason.Storable"/> says.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns><see langword="false"/> when the lease was lost.</returns>
     Task<bool> Bury(OutboxRow row, string reason, CancellationToken cancellationToken);

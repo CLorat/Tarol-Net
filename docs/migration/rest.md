@@ -425,7 +425,7 @@ review can go commit by commit.
 | GET by id | `IView<Auction, TSelf>` + `[Endpoint("GET …")]` | exposing the aggregate (stored state) |
 | a provider webhook | `[Webhook(sender, type, Version)]` on `From(Payload)`, secrets in configuration | throwing on a duplicate payment (503 forever) |
 | versioned API | `app.MapGroup("/v1").MapChanges(names: "V1")` | mapping twice without names |
-| accept an invitation by link, once | `Capability = true`; `ICapabilityCheck.Check` looks the token's hash up, the change marks it used | marking it used in `Check` (a broken body then loses the link) |
+| accept an invitation by link, once | `Capability = true`; `ICapabilityCheck.Check` looks the token's hash up and returns `CapabilityGrant.For(actor, id)`, the change marks it used | marking it used in `Check` (a broken body then loses the link) |
 
 ## 12. Verification of this PR (SDK 11.0.100, 2026-11-15) **[verified]**
 
@@ -981,3 +981,154 @@ lists too.
 | only the bidder reads the row of a bid (`PerEntity`) | `IListScope<BidRowById>` with `RequiresScope = true`; or a `ViewHandler<BidRowById, Auction>` when the auction decides | `ViewHandler<BidRowById, Bid>`: the entity is no aggregate (does not compile) |
 | who reads one row of an SQL projection | `IListScope<TRowQuery>` with `RequiresScope = true` | a `ViewHandler` (stops the start) |
 | a row rule for a list | `IListScope<TQuery>` | a `ViewHandler` for the list (stops the start) |
+
+## 25. A `Read<T>` rule does not grant a restricted view (2026-12-25)
+
+A `ChangeHandler<Read<T>, T>` that calls `Succeed` ("the owner reads their own") also opened every `Restricted` view of the
+aggregate, without `MayRead`. The documentation said that such a rule narrows and never widens.
+
+* **Behaviour change** (`Tarol.Security`): on a restricted view, only the refusal of a `ChangeHandler<Read<T>, T>` counts. A
+  `ViewHandler<TView, T>` names the view and may grant it. `IChangeAuthorization.MayBeGranted` says the same, so the early 403 and the
+  Development startup check no longer count such a rule as a grant of a restricted view.
+* **Upgrade**: where the owner is meant to read a restricted view, add a `ViewHandler<TView, T>` that succeeds, or `MayRead<T, TView>()`.
+* **Not covered**: a handler of the application's own (`AuthorizationHandler<ChangeRequirement, T>`) decides for itself, as in
+  ASP.NET Core. It sees `requirement.View.Restricted`.
+* **Public API, suppressions**: none.
+* **Tests** **[verified]**: `ViewAccessTests` (+3; the two about the `Read<T>` rule fail without the change).
+
+## 26. A signed-in caller without a tenant or a subject is refused (2026-12-25)
+
+**Tenant.** A token without the `tenant` claim ran as a caller of no tenant: it created and read the data without one, and every check that
+compares tenants had nothing to compare. With Zitadel the *client* decides that, by leaving out the scope
+`urn:zitadel:iam:user:resourceowner`; the same token then carried the project roles of every organisation.
+
+* **New API**: `ChangeEndpointOptions.RequireTenant` (default `true`), `ChangeEndpoints.TenantCode`, `ChangeEndpoints.SubjectCode`;
+  `ZitadelOptions.RequireOrganisation` (default `true`), a constructor of `ZitadelClaimsTransformation` with a logger;
+  `UiPushOptions.RequireTenant` (default `true`, [messaging.md](messaging.md) §40).
+* **Behaviour change**: an authenticated caller without the tenant claim gets 403 `Auth.Tenant` on every generated entry, list, search,
+  findings, audit, `/me` and `/users`, and warning 1009 names the claim and the option. 403, not 401: signing in again brings the
+  same token. A tenant claim that is not a tenant stays 401. The empty id (`00000000-0000-0000-0000-000000000000`, in the claim or
+  from `ChangeEndpointOptions.Tenant`) is no tenant, as a missing claim: the stores keep the data without a tenant under it. Anonymous callers, webhooks, capability links and signed file links are not
+  concerned.
+* **Behaviour change, Zitadel**: a token that does not name the user's organisation gets no project role and loses any `tenant`
+  claim; warning 1010 names the scope. The hub and the application's own endpoints see the same principal.
+* **OpenAPI document**: `/me` and `/users` list the 403 and `Auth.Subject`. `x-tarol-errors` of the generated entries does not list the two codes.
+* **Entra ID**: no change, its issuer check already requires the directory (`tid`).
+* **Upgrade**: an application **without tenants** says so: `.AddEndpoints(o => o.RequireTenant = false)`, with Zitadel also
+  `RequireOrganisation = false`. An application with tenants makes sure that every client requests the scope or gets the claim.
+
+**Subject.** ASP.NET Core's `AddJwtBearer()` renames `sub` to `ClaimTypes.NameIdentifier` by default. The edge looked for `sub` only, so with the
+setup of our own skill every user was recorded as `Actor.Anonymous`, and one user's `Idempotency-Key` replayed another's answer.
+
+* **Behaviour change**: with the default `SubjectClaim` the edge reads `ClaimTypes.NameIdentifier` too (actor, `/me`, search audience). An
+  authenticated caller with neither a subject nor a client id gets 403 `Auth.Subject` instead of the shared `Anonymous`. An application
+  with its own `ChangeEndpointOptions.Actor` is not concerned: its rule decides.
+* **Behaviour change**: with a `SubjectClaim` of the application's own (`email`), a token that lacks it but has a `sub` (or
+  `NameIdentifier`) other than its client id gets 403 `Auth.Subject`. Before, every such user of one client was the same
+  `Actor.Service(client_id)`. JwtBearer renames `email` too, so such an application needs `MapInboundClaims = false`. An identity provider
+  whose services have a `sub` of their own needs `ChangeEndpointOptions.Actor` with it.
+* **Upgrade, stored owners**: an application that ran with a plain `AddJwtBearer()` stored `Actor.Id` = `anonymous` as the owner of what
+  its users created. The actor is the real subject now, so an ownership rule that compares the two refuses every user on those objects.
+  Assign each of those objects to its user with a change of your own. Nothing in the events says who the user was: take it from the
+  application's other data. Users recorded as the service of their client are the same case.
+* **Old data**: events recorded as anonymous stay so. A key sent before the upgrade and repeated after it runs again, because the
+  actor is part of the key's scope.
+* The skill and the READMEs set `MapInboundClaims = false`, so the other claims arrive as issued as well.
+
+* **Suppressions**: none.
+* **Tests** **[verified]**: `CallerTests` (a tenantless caller on every kind of entry, real HS256 tokens with both claim mappings, no
+  subject, a missing `SubjectClaim` of the application's own, the empty id as the tenant, a rule of the application's own,
+  `RequireTenant = false`), `ZitadelClaimsTests` (+2), and `ZitadelOidcTests` against a real Zitadel with the scope left out.
+
+## 27. Webhook secrets are checked at the start (2026-12-25)
+
+An empty secret (an unset variable, an unused rotation slot) was a valid HMAC key: anyone could sign a delivery.
+
+* **New API**: `WebhookSender.MinSecretLength` (UTF-8 bytes, default `WebhookSender.DefaultMinSecretLength` = 32).
+* **Behaviour change**: the host does not start (`OptionsValidationException`) when a secret of any sender, in any slot, is empty or
+  shorter than the minimum. The message names the setting, never the secret. `MinSecretLength` lowers the minimum for one
+  sender whose provider dictates a shorter secret; an empty secret is always refused. The options are checked again when the
+  configuration is reloaded: with a broken one, deliveries answer 500 and the sender retries them.
+* **Behaviour change**: an entry for one tenant (`payments/<tenant>`) must set `Tenant`, and the one its key names. Without it the
+  delivery ran in no tenant.
+* **Behaviour change**: `Tenant` = the empty id stops the start as well, on every entry: it is where the data without a tenant is kept.
+  Leave `Tenant` unset on a sender without a tenant.
+* **Upgrade**: remove empty slots; use random secrets of at least 32 bytes, or set `MinSecretLength` of that sender. A sender with no secrets
+  at all still answers 404.
+* **Suppressions**: none.
+* **Tests** **[verified]**: `WebhookTests` (+4 methods: empty, blank and short in the second slot; the lowered minimum; the tenant; the empty id as the tenant).
+
+## 28. A capability link opens one aggregate (2026-12-25)
+
+The token of a link was checked, and then the change ran on the id in the request. The check never learned that id, so the holder of
+one valid link could change every object of that type in the tenant.
+
+* **Breaking change** (`Tarol.Changes.AspNetCore`): `ICapabilityCheck.Check` returns `Result<CapabilityGrant>` instead of `Result<Actor>`. An
+  existing check no longer compiles, on purpose: only its author knows what a token was made for.
+* **New API**: `CapabilityGrant.For(actor, id)` with the id stored with the token, and `CapabilityGrant.ForAny(actor)` for an entry that
+  creates an aggregate, or whose change finds or compares its aggregate by the token itself. `Tarol.Changes`: `ChangeOptions.OnlyTarget`.
+* **Behaviour**: the pipeline compares the aggregate that was really loaded (also by the change's own `Load`) or created, before
+  permission, version and `Execute`. Another one is 404 `X.NotFound`, the same answer as for an unknown id, and warning 7007.
+* **Why not in the check**: it runs before the body is bound (§23), and the id is usually in the body.
+* **Applications without tenants**: the `{tenant}` of a link is then the empty id, as before.
+* **Not compared**: `[Read]` members. A change that reads another aggregate named in the body checks the relation itself.
+* **Upgrade**: return `CapabilityGrant.For(actor, id)`. Generated code did not change, but an assembly with a check compiled against the
+  old interface does not load (`TypeLoadException`): rebuild it.
+* **Suppressions**: none.
+* **Tests** **[verified]**: `CapabilityTests.A_link_opens_only_the_auction_its_token_was_made_for` (fails without the comparison),
+  `In_an_application_without_tenants_the_routes_tenant_is_the_empty_id`,
+  `PipelineTests.A_run_for_one_target_changes_no_other_aggregate_whoever_finds_it`, the AOT smoke app.
+
+Evaluation for the skills `tarol-endpoints`, `tarol-security`, `tarol-zitadel` and `tarol-messaging-signalr`, sections 25 to 28:
+
+| Task | Expected API | Mistakes to avoid |
+|---|---|---|
+| the owner reads a restricted view of their own object | `ViewHandler<TView, T>` that succeeds | `ChangeHandler<Read<T>, T>`: its grant does not count there |
+| an application without tenants | `RequireTenant = false`, with Zitadel also `RequireOrganisation = false` | inventing a tenant claim |
+| plain JwtBearer | `AddJwtBearer(o => o.MapInboundClaims = false)` | reading `ClaimTypes.NameIdentifier` in every rule |
+| accept an invitation by link | `CapabilityGrant.For(actor, invitation.Id)` | `ForAny`, or `For` with an id of the request |
+| a provider with a 16-byte secret | `MinSecretLength = 16` on that sender | padding the secret |
+
+## 29. No 304 for an answer that held erased values (2026-12-25)
+
+An erasure changes what an aggregate and its rows say without a new version, and the `ETag` of a view, a row and a list came from
+versions. A browser or client that had cached the answer asked with `If-None-Match`, got 304 and went on showing the erased name. A file
+answered 304 without looking whether its content still existed.
+
+* **View**: the `ETag` stays `"<version>"`. An aggregate that was loaded with an erased key is never answered with 304, but with 200 and the
+  view as it is now. The stores say so (`Tarol.Persistence.ErasedValues`), also after `RebuildStates` rewrote the stored state.
+* **List**: the `ETag` is a hash of the answer's JSON instead of the rows' ids and versions. `Page<T>.ETag` is unchanged; the endpoint no
+  longer uses it. A retention removes rows, so the hash changes too.
+* **Row by id**: never 304 when the aggregate has `[PersonalData]` (a row may hold a value the aggregate does not) and for an SQL
+  projection, whose rows your own participant cleans. As before, never with copies or rollups.
+* **File and file link**: the file is opened first: a deleted or erased one is 404 `File.NotFound`, not 304.
+* Contextual views, search, findings and operations already hash their answer.
+* **Behaviour changes**: the above, and the value of every list `ETag`: each client fetches a list once more after the upgrade. No change
+  to clients or generated code.
+* **Public API**: `+ ErasedValues` (`Mark`, `In`), for authors of a store. A store of your own that does not call `Mark` keeps the old
+  answers for views.
+* **Cost**: a list that answers 304 now serializes its page; a file that answers 304 is read from the blob store.
+* **Limits**: a file link tells the browser not to ask until the link expires; until then it shows the file it has.
+  In a rolling deploy the old processes still answer 304 until they stop.
+* **Suppressions**: none.
+* **Tests** **[verified]**: `ErasedAnswerTests` (view, row and list, in memory and on PostgreSQL 17),
+  `FileLinkTests.A_deleted_or_erased_file_Should_be_404_and_not_304`; both failed before.
+  `MissedErasureTests.A_rebuilt_state_still_says_that_values_were_erased`.
+
+## 30. TWEB009: an operation's input with rules must be `IValidatable` (2026-12-25)
+
+* **Finding** (CWE-20): the endpoint validates an operation's input only when it is `IValidatable`. `record OpIn(Zip Zip)` without it reached `Run`
+  with any text as `Zip`, from the body and from the query string, and nothing said so; for a change TCHG005 does.
+* **Change** (generator, no runtime change): **TWEB009** (warning, as TCHG005) for an input that is not `IValidatable` and has a member with a rule
+  attribute, or one that holds a value object or an `IValidatable` record at any depth (`Option<T>`, `T?`, lists, plain records), or a custom rule of its
+  own. The XML docs of `IOperation.Run` promised a valid input in every case; they now name the condition.
+* **Upgrade**: declare the input `partial record … : IValidatable`. A request with a wrong value is then 400 instead of reaching the operation.
+  Tarol-Language generates its inputs that way already.
+* **Suppressions**: none.
+* **Tests**: `GeneratorTests.TWEB009_an_operations_input_with_rules_is_IValidatable` (8 shapes; fail without the check **[verified]**),
+  `TWEB009_is_silent_when_nothing_is_missed`.
+* **Skill**: `tarol-operation-endpoints` rule 2. Evaluation:
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| an operation that takes a postcode | `sealed partial record QuoteFor(Zip Zip) : IValidatable` | a plain `record`; a check of `input.Zip` in `Run` |

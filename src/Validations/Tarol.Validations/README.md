@@ -41,7 +41,7 @@ What the generator writes for a value object: `Create(…) : Result<T>`, `Check(
 ## Rules
 
 * **Rules**: `[Range]` (numbers; decimal bounds as strings, `Min =`/`Max =` for one side), `[Length]` (strings),
-  `[Pattern]` (regex with a 100 ms timeout; a timeout is a field error), `[Email]`, `[NotEmpty]` (blank text, `Guid.Empty`,
+  `[Pattern]` (regex with a 100 ms timeout, run after the value's other rules; a timeout is a field error), `[Email]`, `[NotEmpty]` (blank text, `Guid.Empty`,
   `Id.Empty`), `[Count]` (arrays, `IReadOnlyList<T>`). Codes in `ValidationCodes`; limits in the error's detail.
 * **Custom rule**: `static void Validate(T value, ref ValidationErrors errors)` in the value object; it runs after the
   attribute rules when they passed.
@@ -49,6 +49,12 @@ What the generator writes for a value object: `Create(…) : Result<T>`, `Check(
   every other member is required (`null`, `Id<T>.Empty`, a missing string value object → `Required`).
 * **Paths are input paths** in C# member names: `Lines[1].Quantity`, `Total.Amount`. One error per value (the first
   failing rule).
+* **One run is bounded**: the elements of a list that fails its `[Count]` are not looked at, a run keeps 100 errors
+  (`ValidationErrors.MaxErrors`), and all patterns of one input share 500 ms (`ValidationErrors.PatternBudget`; 1 ms more
+  per match while nothing is refused), after which a further value is a `Pattern` error unmatched. The detail `Budget` marks an error without a verdict: the time ran out. In a rule of your own call `errors.Matches(regex, value)`, and end a loop
+  over the input when `errors.Stopped`. Without a `[Count]` a list is still as long as the request allows.
+* **Every member JSON can set is a constructor parameter.** An init-only property in the body of an input would be read without
+  its rules, so it does not compile when it would need one (TVAL012).
 * **Constructors trust, factories validate.** `new Quantity(500)` and JSON reading do not validate, so old events and
   snapshots always load under stricter rules; live code calls `Create` or `Validated()` (TVAL006 warns on `new`).
 * **Name by concept, scoped by namespace**: `Bidders.Name` (3–60) and `Experts.Name` (3–120) are two types with plain
@@ -79,7 +85,7 @@ member with the context's own options as `{"value":40}`, and the event cannot be
 | Id | Severity | Meaning |
 |---|---|---|
 | TVAL001 | Error | value object or input (or a containing type) not `partial` |
-| TVAL002 | Error | generic or file-local type, or an input inheriting `IValidatable` |
+| TVAL002 | Error | generic or file-local type, or an input inheriting `IValidatable` that adds a member: name `IValidatable` again and declare `new Validate`, or `[JsonIgnore]` the member |
 | TVAL003 | Error | rule attribute outside a record's primary constructor |
 | TVAL004 | Error | rule does not fit the type (or is on a value-object / input member) |
 | TVAL005 | Error | invalid rule arguments (`Min > Max`, a bound the type cannot hold, a pattern that does not parse) |
@@ -89,6 +95,7 @@ member with the context's own options as `{"value":40}`, and the event cannot be
 | TVAL009 | Warning | same-assembly source-generated context used directly: use `ValueObjectJson.Options` |
 | TVAL010 | Warning | a `[Pattern]` a JavaScript `RegExp` reads differently (`\A`, `\z`, `(?>…)`, `(?i)`, …): browser clients check the same rule from OpenAPI's `x-tarol-rules` |
 | TVAL011 | Warning | same-assembly context with value objects not metadata-only: its fast path writes `{"value":…}`; the code fix sets `GenerationMode = JsonSourceGenerationMode.Metadata` |
+| TVAL012 | Error | a member of an input (or of a value object with several fields) that JSON sets outside the primary constructor (`{ get; init; }` in the body, inherited, `[JsonInclude]`) and that would need a check: declare it as a parameter, or `[JsonIgnore]` it (without `required`). A parameter needs its own default: `string Country = "DE"` |
 
 ## Not here
 

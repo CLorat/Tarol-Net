@@ -19,6 +19,44 @@ namespace Tarol.Changes.AspNetCore;
 public sealed record CapabilityRequest(string Entry, Type Input, Id<ITenant> Tenant, string Token);
 
 /// <summary>
+/// What the token of a capability link opens: who acts, and on which aggregate. The caller names the aggregate in the request, so
+/// the check says which one the token was made for, and the pipeline refuses every other one (404, as an unknown id).
+/// </summary>
+public sealed class CapabilityGrant
+{
+    private CapabilityGrant(Actor actor, Guid? target) => (Actor, Target) = (actor, target);
+
+    /// <summary>The actor the change runs as.</summary>
+    public Actor Actor { get; }
+
+    /// <summary>The id of the one aggregate the token opens; <see langword="null"/> for <see cref="ForAny"/>.</summary>
+    public Guid? Target { get; }
+
+    /// <summary>The token opens one aggregate, the one it was made for.</summary>
+    /// <typeparam name="T">The aggregate the entry changes.</typeparam>
+    /// <param name="actor">The actor the change runs as, e.g. <c>Actor.System("Invitations")</c>.</param>
+    /// <param name="target">The id stored with the token, never one of the request.</param>
+    /// <returns>The grant.</returns>
+    public static CapabilityGrant For<T>(Actor actor, Id<T> target)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return new(actor, target.Value);
+    }
+
+    /// <summary>
+    /// The token opens <b>every</b> aggregate the request may name in the tenant. Only for an entry that creates an aggregate, or
+    /// whose change finds or compares its aggregate by the token itself; anywhere else the holder of one link changes every object.
+    /// </summary>
+    /// <param name="actor">The actor the change runs as.</param>
+    /// <returns>The grant.</returns>
+    public static CapabilityGrant ForAny(Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return new(actor, null);
+    }
+}
+
+/// <summary>
 /// Checks the token of a capability link (<see cref="EndpointAttribute.Capability"/>, TN-50, S-1) before its change runs: find
 /// what the token opens (by a hash of it, never the token itself), whether it is still open, and who acts. Register it as a
 /// singleton; the host does not start with a capability entry and no check. Rate-limit the entries (they are anonymous).
@@ -30,10 +68,11 @@ public interface ICapabilityCheck
     /// <param name="request">The entry, tenant and token.</param>
     /// <param name="cancellationToken">The request's token.</param>
     /// <returns>
-    /// The actor the change runs as (e.g. <c>Actor.System("Invitations")</c>), or the refusal to answer (a
+    /// The actor the change runs as and the aggregate the token was made for (<see cref="CapabilityGrant.For{T}"/>; the ids in the
+    /// request are the caller's word and are compared with it, <c>[Read]</c> members are not), or the refusal to answer (a
     /// <c>Error.NotFound</c> for an unknown or used token, which tells a stranger nothing; <c>Error.Gone</c> for an expired one).
     /// </returns>
-    ValueTask<Result<Actor>> Check(CapabilityRequest request, CancellationToken cancellationToken);
+    ValueTask<Result<CapabilityGrant>> Check(CapabilityRequest request, CancellationToken cancellationToken);
 }
 
 public sealed partial class ChangeEndpoints
@@ -43,7 +82,8 @@ public sealed partial class ChangeEndpoints
 
     /// <summary>
     /// The operation context and options of a capability link (TN-50, S-1): the tenant from the route, the actor from
-    /// <see cref="ICapabilityCheck"/>, no principal (the token is the authorization; the change is not asked of the role map),
+    /// <see cref="ICapabilityCheck"/>, only the aggregate the token was made for (<see cref="ChangeOptions.OnlyTarget"/>), no principal
+    /// (the token is the authorization; the change is not asked of the role map),
     /// <c>Idempotency-Key</c> scoped to (tenant, <c>capability:&lt;entry&gt;</c>, method and path), <c>If-Match</c>, <c>Tarol-Confirm</c>.
     /// </summary>
     /// <param name="http">The request.</param>
@@ -62,11 +102,13 @@ public sealed partial class ChangeEndpoints
             || http.Request.RouteValues["token"] is not string { Length: > 0 and <= 512 } token)
             return (null!, default, Error.NotFound(CapabilityInvalidCode));
         var check = http.RequestServices.GetService<ICapabilityCheck>() ?? throw MissingCheck(entry);
-        var checkedActor = await check.Check(new CapabilityRequest(entry, input, tenant, token), http.RequestAborted).ConfigureAwait(false);
-        if (checkedActor.TryGetValue(out Violation? refused))
+        var checkedToken = await check.Check(new CapabilityRequest(entry, input, tenant, token), http.RequestAborted).ConfigureAwait(false);
+        if (checkedToken.TryGetValue(out Violation? refused))
             return (null!, default, refused);
-        var context = OperationContext.Start(checkedActor.GetValueOrThrow(), Option.Some(tenant), _time);
-        return Headers(http, context, $"capability:{entry}:{http.Request.Method} {http.Request.Path}", body.Span, principal: null);
+        var grant = checkedToken.GetValueOrThrow();
+        var context = OperationContext.Start(grant.Actor, Option.Some(tenant), _time);
+        var edge = Headers(http, context, $"capability:{entry}:{http.Request.Method} {http.Request.Path}", body.Span, principal: null);
+        return edge with { Options = edge.Options with { OnlyTarget = grant.Target } };
     }
 
     /// <summary>Fails the start of a host that maps a capability entry without an <see cref="ICapabilityCheck"/> (TN-50).</summary>

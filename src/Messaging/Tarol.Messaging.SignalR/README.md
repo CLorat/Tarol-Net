@@ -13,7 +13,7 @@ dotnet add package Tarol.Messaging.SignalR      # brings Tarol.Messaging and the
 ## 30 seconds
 
 ```csharp
-builder.Services.AddAuthentication().AddJwtBearer();             // or AddZitadel (Tarol.Security.Zitadel)
+builder.Services.AddAuthentication().AddJwtBearer(o => o.MapInboundClaims = false);   // or AddZitadel (Tarol.Security.Zitadel)
 builder.Services.AddAuthorization();
 builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>())
     .UseNpgsqlStore(connectionString)
@@ -43,11 +43,13 @@ event. Both are `null` for a client's publish and for a message of a publisher w
 
 * **Forwarding**: a consumer subscription (`<app>.UiPush`) receives `Forward(…)`'s contracts on the configured transport
   and sends each to the SignalR group `<tenant>/<topic>` of its envelope's tenant. Only this application's messages and
-  those of a trusted source for a tenant it may name are forwarded (as for consumers, M-13). A client that is not connected
+  those of a trusted source for a tenant it may name are forwarded (as for consumers, M-13), and only when they arrived on the
+  topic of their type. `Forward` takes contracts, no patterns. A client that is not connected
   misses the message: the push is a notification, the store is the truth.
 * **The hub** (`MessageHub`, a plain `Hub` with `[Authorize]`): `Subscribe(topic)`, `Unsubscribe(topic)`,
   `Publish(topic, data)`. The tenant comes from the caller's `tenant` claim (or `UiPushOptions.Tenant` maps it), never from
-  the client; `ITopicAuthorizer` decides every subscribe and publish (`UiPushOptions.Rules`, or register your own); a
+  the client; a caller without the claim, or with the empty id in it, is refused with `Auth.Tenant` unless `UiPushOptions.RequireTenant = false` (an
+  application without tenants); `ITopicAuthorizer` decides every subscribe and publish (`UiPushOptions.Rules`, or register your own); a
   client's publish is stamped with the caller's `sub` as `Sender`. Refusals are `HubException`s whose message is
   `<code>: <detail>` with the codes of `HubErrors`: `Hub.Forbidden`, `Hub.Topic`, `Auth.Tenant` (a contract like a problem's
   `code`; `HubErrors.CodeOf(message)` reads it).
@@ -68,13 +70,14 @@ An application that keeps its state elsewhere (a git repository, another service
 no `AddTarol`, store, outbox or transport. A record per event, a topic `<app>.<name>`, the app's source-generated JSON.
 
 ```csharp
-builder.Services.AddAuthentication().AddJwtBearer();             // any scheme (Zitadel, Entra ID, …); the tenant claim is optional
+builder.Services.AddAuthentication().AddJwtBearer(o => o.MapInboundClaims = false);   // any scheme (Zitadel, Entra ID, …)
 builder.Services.AddAuthorization();
 builder.Services.AddUiEvents("atlas", AtlasJson.Default, e =>
 {
     e.Keyed<SessionChanged>("session-changed")                  // clients subscribe per key (an edit session's id)
      .Event<LandscapeReloaded>("landscape-reloaded");            // every subscriber
     e.Rules.Subscribe("atlas.*", "viewer", "editor");
+    e.Hub.RequireTenant = false;                                // an application without tenants says so
 });
 builder.Services.AddScoped<ITopicKeyAuthorizer, SessionAccess>(); // "may this user see session X?" (async, fail closed)
 …
@@ -89,13 +92,13 @@ await events.Publish(new SessionChanged(sessionId, revision, author, changed), k
   or a key on any other topic, is refused with `Hub.Key`. The topic's rules decide first, then every registered
   `ITopicKeyAuthorizer` must allow (none registered: refused, and `MapMessageHub` throws).
 * **The server owns its events**: a client's `Publish` to an event topic is `Hub.Forbidden`, whatever the rules say.
-* **Tenants**: `Publish(…, tenant: id)` reaches `<tenant>/…`; without a tenant (a single-tenant app) the callers without a
-  `tenant` claim. `o.TenantClaim = null` (`e.Hub.TenantClaim`) ignores a `tenant` claim that is not a Tarol tenant.
+* **Tenants**: `Publish(…, tenant: id)` reaches `<tenant>/…`; without a tenant (an app without tenants) the callers without a
+  `tenant` claim, who are let in with `RequireTenant = false`. `o.TenantClaim = null` (`e.Hub.TenantClaim`) ignores a `tenant` claim that is not a Tarol tenant.
 * **With `PushToUi`** in the same app (any order): one hub, one `UiPushOptions`, one set of rules, one `x-tarol-topics`.
 * **Presence** (who is in a session): `e.Presence("session-presence", of: "session-changed")`. A user is in a key while
   subscribed to the keyed topic for it; a subscriber of the presence topic gets the current list (`UiPresence { users: [{ id,
   name }] }`, id from `sub`, name from `Identity.Name`), then the whole list again when a user's first connection joins or its
-  last leaves. Authorized as any keyed topic; published by the hub only; per process.
+  last leaves. Show the last list: a client that reads slowly skips the ones in between. Authorized as any keyed topic; published by the hub only; per process.
 * **Not here**: durable delivery or replay of missed events (re-read over HTTP after a
   reconnect), a backplane for several processes.
 

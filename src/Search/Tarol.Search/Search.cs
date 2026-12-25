@@ -69,6 +69,7 @@ public sealed class SearchService : ISearch
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(index);
         _index = index;
+        (index as ISearchIndexVersions)?.Use(registry.Version);
         _tokens = tokens ?? new SearchTokens();
         Types = registry.Types;
         _types = [.. Types.Select(static t => t.Type)];

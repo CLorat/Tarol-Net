@@ -183,14 +183,20 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
 
             if (state is not null)
             {
+                KeyRing? opened = null;
                 if (_keys is not null && sealedFor.Length > 0)
-                    state = await OpenState(_keys, tenant, type, state, sealedFor, cancellationToken).ConfigureAwait(false);
+                    (state, opened) = await OpenState(_keys, tenant, type, state, sealedFor, cancellationToken).ConfigureAwait(false);
                 if (ReadState(id, state).TryGetValue(out T? stored))
+                {
+                    ErasedValues.Mark(stored, opened);
                     return stored;
+                }
             }
 
-            var history = await ReadStream(connection, tenant, type, id.Value, cancellationToken).ConfigureAwait(false);
-            return Replay(id, history);
+            var (history, ring) = await ReadStream(connection, tenant, type, id.Value, cancellationToken).ConfigureAwait(false);
+            var replayed = Replay(id, history);
+            ErasedValues.Mark(replayed, ring);
+            return replayed;
         }
     }
 
@@ -208,7 +214,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         var connection = await _db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
-            var history = await ReadStream(connection, TenantOf(context.Tenant), _codec.StreamTypeOf<T>(), id.Value, cancellationToken).ConfigureAwait(false);
+            var (history, _) = await ReadStream(connection, TenantOf(context.Tenant), _codec.StreamTypeOf<T>(), id.Value, cancellationToken).ConfigureAwait(false);
             return T.Rehydrate(id, history.AsSpan(0, (int)Math.Min(version, history.Length)));
         }
     }
@@ -227,14 +233,14 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         }
     }
 
-    private async Task<byte[]> OpenState(IKeyStore keys, Guid tenant, string type, byte[] state, Guid[] sealedFor, CancellationToken cancellationToken)
+    private async Task<(byte[] State, KeyRing Keys)> OpenState(IKeyStore keys, Guid tenant, string type, byte[] state, Guid[] sealedFor, CancellationToken cancellationToken)
     {
         var ring = await keys.Keys(tenant, sealedFor, create: false, cancellationToken).ConfigureAwait(false);
         var opened = new ArrayBufferWriter<byte>(state.Length);
-        return _codec.OpenState(type, state, ring, sealedFor, opened) ? opened.WrittenSpan.ToArray() : state;
+        return (_codec.OpenState(type, state, ring, sealedFor, opened) ? opened.WrittenSpan.ToArray() : state, ring);
     }
 
-    private async Task<StreamEvent[]> ReadStream(NpgsqlConnection connection, Guid tenant, string type, Guid id, CancellationToken cancellationToken)
+    private async Task<(StreamEvent[] Events, KeyRing? Keys)> ReadStream(NpgsqlConnection connection, Guid tenant, string type, Guid id, CancellationToken cancellationToken)
     {
         var rows = new List<(long Version, Guid Entity, Guid Parent, EventType Type, byte[] Payload, Guid[] Subjects)>();
         await using (var command = new NpgsqlCommand(_sql.LoadEvents, connection))
@@ -260,7 +266,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
             events[i] = new StreamEvent(row.Version, row.Entity, row.Parent, _codec.Decode(type, row.Type, row.Payload, ring, row.Subjects));
         }
 
-        return events;
+        return (events, ring);
     }
 
     /// <inheritdoc />
@@ -379,6 +385,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         if (stateBytes is not null && StoreErrors.InvalidText(stateBytes, state: true) is { } invalidState)
             return invalidState;
 
+        Guid[] sealedFor = [];
         if (plain is not null)
         {
             // DP-2: seal after the serializer, with the keys of every subject (created when new: before the commit, so a
@@ -395,7 +402,8 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
             if (stateBytes is not null)
                 _codec.StateSubjectsOf<T>(stateBytes, id, stateList);
             all.AddRange(stateList);
-            var ring = await _keys!.Keys(tenant, [.. all.Distinct()], create: true, cancellationToken).ConfigureAwait(false);
+            sealedFor = [.. all.Distinct()];
+            var ring = await _keys!.Keys(tenant, sealedFor, create: true, cancellationToken).ConfigureAwait(false);
             try
             {
                 for (var i = 0; i < changes.Length; i++)
@@ -475,6 +483,12 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
             if (_notifyFeed)
                 _ = Command(batch, _sql.NotifyOutbox, FeedChannel, eventIds[0]);
 
+            // a cached key may be older than an erasure this process has not heard of: the tombstones decide (the key tables of a
+            // key store elsewhere cannot be asked here; its maximum age bounds it)
+            var tombstones = sealedFor.Length > 0 && _keys is NpgsqlKeyStore stored && stored.IsOn(_db) ? stored : null;
+            if (tombstones is not null)
+                _ = Command(batch, _sql.ErasedSubjects(tombstones.Schema), tenant, sealedFor);
+
             // 3. the version after these statements (ours, or the winner's after a lost race: read committed), and this
             //    commit's position: its transaction and the position of its last event (read-your-writes, QR-5)
             _ = Command(batch, _sql.CommitPosition, tenant, type, id, expectedVersion);
@@ -489,6 +503,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                     batch.Transaction = transaction;
                     long actual = 0;
                     var position = GlobalPosition.Start;
+                    Guid? erased = null;
                     try
                     {
                         var reader = await batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -498,6 +513,11 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                             {
                                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                                 {
+                                    if (reader.FieldCount == 2)
+                                    {
+                                        erased = reader.GetGuid(1);
+                                        continue;
+                                    }
                                     actual = reader.GetInt64(0);
                                     if (reader.FieldCount == 3 && !reader.IsDBNull(2))
                                         position = new GlobalPosition(ulong.Parse(reader.GetString(1), CultureInfo.InvariantCulture), reader.GetInt64(2));
@@ -512,7 +532,10 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                         return await UniqueViolation(e, expectedVersion, key, tenant, type, id, cancellationToken).ConfigureAwait(false);
                     }
 
-                    Violation? refused = events.RecordsAffected != changes.Length ? StoreErrors.VersionConflict(expectedVersion, actual)
+                    if (erased is { } subject)
+                        tombstones!.Forget(tenant, subject);
+                    Violation? refused = erased is { } gone ? DataProtectionErrors.SubjectErased(gone)
+                        : events.RecordsAffected != changes.Length ? StoreErrors.VersionConflict(expectedVersion, actual)
                         : keyCommand is { RecordsAffected: not 1 } ? StoreErrors.DuplicateKey(idempotency)
                         : lookupCommands.FirstOrDefault(static l => l.Command.RecordsAffected != 1) is { Command: not null } taken
                             ? StoreLookups.Taken<T>(taken.Lookup, taken.Key)
@@ -678,7 +701,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
             if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false) && !reader.IsDBNull(1))
                 (state, sealedFor) = (reader.GetFieldValue<byte[]>(1), RecordedEvents.ReadSubjects(reader, 2));
         return state is null || sealedFor.Length == 0 || _keys is null ? state
-            : await OpenState(new OnlySubject(_keys, subject), stream.Tenant, stream.StreamType, state, sealedFor, cancellationToken).ConfigureAwait(false);
+            : (await OpenState(new OnlySubject(_keys, subject), stream.Tenant, stream.StreamType, state, sealedFor, cancellationToken).ConfigureAwait(false)).State;
     }
 
     /// <summary>Deletes the personal lookups (<see cref="StoreLookups.DefinePersonal{T}"/>) of the given streams (an erasure, DP-5).</summary>
@@ -723,6 +746,32 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 deleted.Add(new StreamRef(reader.GetGuid(0), streamType, reader.GetGuid(1)));
         return deleted;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>The table <c>deleted_streams</c> (schema version 8).</remarks>
+    public async Task<IReadOnlyList<StreamRef>> UnfinishedDeletions(int batch, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batch);
+        await using var command = _db.CreateCommand(_sql.UnfinishedDeletions);
+        Add(command, batch);
+        var streams = new List<StreamRef>();
+        var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                streams.Add(new StreamRef(reader.GetGuid(0), reader.GetString(1), reader.GetGuid(2)));
+        return streams;
+    }
+
+    /// <inheritdoc />
+    public async Task FinishDeletions(IReadOnlyCollection<StreamRef> streams, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(streams);
+        if (streams.Count == 0)
+            return;
+        await using var command = _db.CreateCommand(_sql.FinishDeletions);
+        Add(command, streams.Select(static s => s.Tenant).ToArray(), streams.Select(static s => s.StreamType).ToArray(), streams.Select(static s => s.Id).ToArray());
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -974,9 +1023,12 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                     return rebuilt;
                 foreach (var (tenant, id, version) in stale)
                 {
-                    var history = await ReadStream(connection, tenant, type, id, cancellationToken).ConfigureAwait(false);
+                    var (history, ring) = await ReadStream(connection, tenant, type, id, cancellationToken).ConfigureAwait(false);
                     var aggregate = Replay((Id<T>)id, history);
                     var (rewritten, subjects) = await SealedState(aggregate, tenant, cancellationToken).ConfigureAwait(false);
+                    // the version stays, so a load must still see that values were erased (ErasedValues)
+                    if (ring is not null && ErasedValues.In(ring).ToArray() is { Length: > 0 } erased)
+                        subjects = [.. (subjects ?? []).Union(erased)];
                     await using var update = new NpgsqlCommand(_sql.RewriteState, connection);
                     Add(update, tenant, type, id, T.StateSchema, Jsonb(Encoding.UTF8.GetString(rewritten), NpgsqlDbType.Jsonb), version);
                     if (_keys is not null)
@@ -1197,6 +1249,15 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
             {Events(capture)}
             """;
 
+        private string? _erasedSubjects;
+
+        // two columns, so the reader loop tells it from the statements that end with a version
+        public string ErasedSubjects(string keySchema) => _erasedSubjects ??= $"""
+            SELECT 0::bigint, s FROM unnest($2::uuid[]) AS s
+            WHERE EXISTS (SELECT 1 FROM {keySchema}.subject_keys k WHERE k.tenant = $1 AND k.subject = s AND k.erased_at IS NOT NULL)
+               OR EXISTS (SELECT 1 FROM {keySchema}.tenant_keys t WHERE t.tenant = $1 AND t.erased_at IS NOT NULL)
+            """;
+
         public string StoreKey => field ??= $"""
             INSERT INTO {schema}.idempotency_keys (tenant, scope, key, stream_id, version, events, stored_at, fingerprint, refusal)
             SELECT $1, $2, $3, $4, $5, $6, $7, $9, $10::jsonb WHERE {Ours("$8")}
@@ -1330,9 +1391,25 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                        ORDER BY s.updated_at LIMIT $3
                        FOR UPDATE SKIP LOCKED),
                  e AS (DELETE FROM {schema}.events x USING d WHERE x.tenant = d.tenant AND x.type = $1 AND x.stream_id = d.id),
-                 l AS (DELETE FROM {schema}.lookups x USING d WHERE x.tenant = d.tenant AND x.type = $1 AND x.stream_id = d.id)
-            DELETE FROM {schema}.streams x USING d WHERE x.tenant = d.tenant AND x.type = $1 AND x.id = d.id
-            RETURNING x.tenant, x.id
+                 l AS (DELETE FROM {schema}.lookups x USING d WHERE x.tenant = d.tenant AND x.type = $1 AND x.stream_id = d.id),
+                 g AS (DELETE FROM {schema}.streams x USING d WHERE x.tenant = d.tenant AND x.type = $1 AND x.id = d.id RETURNING x.tenant, x.id),
+                 r AS (INSERT INTO {schema}.deleted_streams (tenant, type, id, deleted_at) SELECT tenant, $1, id, now() FROM g
+                       ON CONFLICT (tenant, type, id) DO UPDATE SET deleted_at = excluded.deleted_at)
+            SELECT tenant, id FROM g
+            """;
+
+        // one that was created again is forgotten: its derived data belongs to the new stream
+        public string UnfinishedDeletions => field ??= $"""
+            WITH again AS (DELETE FROM {schema}.deleted_streams d USING {schema}.streams s WHERE s.tenant = d.tenant AND s.type = d.type AND s.id = d.id
+                           RETURNING d.tenant, d.type, d.id)
+            SELECT d.tenant, d.type, d.id FROM {schema}.deleted_streams d
+            WHERE NOT EXISTS (SELECT 1 FROM again a WHERE a.tenant = d.tenant AND a.type = d.type AND a.id = d.id)
+            ORDER BY d.deleted_at, d.tenant, d.type, d.id LIMIT $1
+            """;
+
+        public string FinishDeletions => field ??= $"""
+            DELETE FROM {schema}.deleted_streams d USING unnest($1::uuid[], $2::text[], $3::uuid[]) AS f(tenant, type, id)
+            WHERE d.tenant = f.tenant AND d.type = f.type AND d.id = f.id
             """;
 
         public string UnsealedEvents => field ??= $"""

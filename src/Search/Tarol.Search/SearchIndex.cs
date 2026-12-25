@@ -78,6 +78,16 @@ public static class SearchLimits
 
     /// <summary>The longest query text.</summary>
     public const int MaxText = 256;
+
+    /// <summary>The longest title a document is stored and shown with; the rest is cut (an engine refuses very long keywords).</summary>
+    public const int MaxTitle = 1024;
+
+    /// <summary>
+    /// How much text of one document is indexed (characters over all weights, A first); what follows is cut and not found. More could
+    /// exceed the 1 MB of a PostgreSQL <c>tsvector</c>, and the document would be missing from the search altogether: a character takes
+    /// up to 8 bytes there (up to 4 when folded, in a hyphenated word and in its part).
+    /// </summary>
+    public const int MaxDocumentText = 100_000;
 }
 
 /// <summary>A hit: the document's type and id, the aggregate it is shown through, its title, score and snippet.</summary>
@@ -213,4 +223,38 @@ public interface ISearchIndex
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The documents as hits (score 0).</returns>
     ValueTask<IReadOnlyList<SearchHit>> Documents(Guid tenant, IReadOnlyCollection<Guid> aggregates, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// An index that keeps several versions side by side (PostgreSQL and the engines do; the in-memory index keeps one). An erasure and a
+/// retention use it to reach the versions this process does not write: old ones nobody dropped, and one another process runs.
+/// </summary>
+public interface ISearchIndexVersions
+{
+    /// <summary>
+    /// Tells the index which version this process runs, without storage: a search answers from the newest current version up to it.
+    /// <see cref="SearchHost"/> and <see cref="SearchService"/> call it when they are created, because only the runner of the version
+    /// reaches <see cref="ISearchIndex.Prepare"/>. Never fails and writes nothing.
+    /// </summary>
+    /// <param name="version">The version of the registry.</param>
+    void Use(int version);
+
+    /// <summary>Every stored version, this process's included.</summary>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The versions, ascending.</returns>
+    ValueTask<IReadOnlyList<int>> Versions(CancellationToken cancellationToken);
+
+    /// <summary>As <see cref="ISearchIndex.Replace"/>, in one stored version; nothing when its table, index or collection is gone.</summary>
+    /// <param name="version">The version.</param>
+    /// <param name="streams">The streams with their documents now (none = remove them).</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>A task.</returns>
+    ValueTask Replace(int version, IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken);
+
+    /// <summary>Removes every document of a tenant from one stored version.</summary>
+    /// <param name="version">The version.</param>
+    /// <param name="tenant">The tenant.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>A task.</returns>
+    ValueTask RemoveTenant(int version, Guid tenant, CancellationToken cancellationToken);
 }

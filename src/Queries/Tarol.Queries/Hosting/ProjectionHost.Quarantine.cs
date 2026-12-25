@@ -205,14 +205,15 @@ public abstract partial class ProjectionHost
 
     private async ValueTask<bool> SetAside(Item item, Exception error, CancellationToken cancellationToken)
     {
-        if (!await OthersWork(item, cancellationToken).ConfigureAwait(false))
-            ExceptionDispatchInfo.Throw(error);                                        // nothing else works either: the loop retries, as for every other error
+        var others = await OthersWork(item, cancellationToken).ConfigureAwait(false);
         var at = Position;
         if ((await LoadCheckpoint(cancellationToken).ConfigureAwait(false)).Position != at)
         {
-            Conflict(at);                                                              // the word of a runner that lost its place does not count
+            Conflict(at);                                                              // the word of a runner that lost its place does not count, whatever it is
             return false;
         }
+        if (!others)
+            ExceptionDispatchInfo.Throw(error);                                        // nothing else works either: the loop retries, as for every other error
         var entry = new QuarantineEntry(Name, Version, item.Stream, item.Position, item.EventId, 1, ProjectionDataErrors.Describe(error), _time.GetUtcNow());
         await Quarantine!.Save(entry, cancellationToken).ConfigureAwait(false);        // before the checkpoint passes the event: a crash in between loses nothing
         _quarantined[item.Stream] = entry;

@@ -95,6 +95,219 @@ public sealed class NpgsqlBusTests(Postgres postgres)
             .Single().AuthenticatedAs.ShouldBe("role:billing");
     }
 
+    /// <summary>The scripts of 0.8.0-beta.5 and earlier: the publisher only a default, and nothing on deliveries and subscriptions.</summary>
+    private static string Beta4(string s, params string[] roles) => $"""
+        ALTER TABLE {s}.messages ENABLE ROW LEVEL SECURITY;
+        CREATE POLICY publish_own_prefix ON {s}.messages FOR INSERT WITH CHECK (split_part(type, '.', 1) = session_user);
+        CREATE POLICY read_all ON {s}.messages FOR SELECT USING (true);
+        """ + string.Concat(roles.Select(r => $"""
+        GRANT USAGE ON SCHEMA {s} TO {r};
+        GRANT SELECT, INSERT ON {s}.messages, {s}.subscriptions TO {r};
+        GRANT SELECT, INSERT, UPDATE, DELETE ON {s}.deliveries TO {r};
+        GRANT SELECT ON {s}.schema_version TO {r};
+        """));
+
+    private async Task<NpgsqlDataSource> Role(string name)
+    {
+        await postgres.Execute($"""
+            SELECT pg_advisory_lock(hashtext('tarol.test.roles'));
+            DO $$ BEGIN
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{name}') THEN CREATE ROLE {name} LOGIN PASSWORD '{name}'; END IF;
+            END $$;
+            SELECT pg_advisory_unlock(hashtext('tarol.test.roles'));
+            """);
+        return new NpgsqlSlimDataSourceBuilder(new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Username = name, Password = name }.ConnectionString).Build();
+    }
+
+    private static async Task<int> As(NpgsqlDataSource role, string sql)
+    {
+        await using var command = role.CreateCommand(sql);
+        return await command.ExecuteNonQueryAsync(Ct);
+    }
+
+    private static string Forge(string schema, string columns, string values)
+        => $"INSERT INTO {schema}.messages (id, type, version, headers, data, published_at, {columns}) VALUES (gen_random_uuid(), 'evil.x', 1, jsonb_build_object(), '', now(), {values})";
+
+    [Theory]
+    [InlineData(true)]                                                                          // the scripts of an earlier version ran before
+    [InlineData(false)]
+    public async Task A_role_can_neither_name_another_publisher_nor_touch_another_systems_deliveries(bool upgraded)
+    {
+        var schema = Postgres.NewSchema();
+        await Bus(schema).EnsureSchema(Ct);
+        await using var artflowDb = await Role("artflow");
+        await using var billingDb = await Role("billing");
+        await using var evilDb = await Role("evil");
+        var options = new NpgsqlBusOptions
+        {
+            Schema = schema,
+            EnsureSchema = false,
+            PollInterval = TimeSpan.FromMilliseconds(20),
+            Roles = new Dictionary<string, string> { ["artflow"] = "artflow", ["billing"] = "billing" },
+        };
+        var artflow = new NpgsqlBus(artflowDb, TimeProvider.System, options);
+        var billing = new NpgsqlBus(billingDb, TimeProvider.System, options);
+        var subscription = new Subscription("artflow.RecordPayment", ["billing.invoice-paid"]);
+        var waiting = Raw("billing.invoice-paid");
+        if (upgraded)
+        {
+            await postgres.Execute(Beta4(schema, "artflow", "billing", "evil"));
+            await artflow.Prepare([], [subscription], Ct);
+            await billing.Publish(waiting, Ct);                                                 // in flight during the upgrade
+        }
+        await postgres.Execute(NpgsqlBusSchema.RowLevelSecurityScript(schema) + NpgsqlBusSchema.GrantScript("artflow", schema)
+            + NpgsqlBusSchema.GrantScript("billing", schema) + NpgsqlBusSchema.GrantScript("evil", schema));
+        await artflow.Prepare([], [subscription], Ct);
+        await billing.Prepare([], [new Subscription("billing.Own", ["billing.invoice-paid"])], Ct);
+        var sent = Raw("billing.invoice-paid");
+        await billing.Publish(sent, Ct);                                                        // the statement is that of earlier versions
+        await billing.Publish(sent, Ct);                                                        // a republish is still dropped
+
+        async Task Refused(string sql) => (await Should.ThrowAsync<PostgresException>(() => As(evilDb, sql))).SqlState.ShouldBe("42501");
+        await Refused(Forge(schema, "source, publisher", "'evil', 'billing'"));
+        await Refused($"INSERT INTO {schema}.deliveries (subscription, message_id, type, version, due_at) VALUES ('artflow.RecordPayment', gen_random_uuid(), 'evil.x', 1, now())");
+        await Refused($"INSERT INTO {schema}.subscriptions (topic, name) VALUES ('evil.x', 'artflow.RecordPayment')");
+        await postgres.Execute($"GRANT INSERT ON {schema}.messages TO evil");                   // a grant of an earlier version that stayed
+        await Refused(Forge(schema, "source, publisher", "'evil', 'billing'"));                 // the policy holds alone
+        await Refused(Forge(schema, "source", "'billing'"));
+        (await As(evilDb, Forge(schema, "source", "'evil'"))).ShouldBe(1);                      // its own
+        (await As(evilDb, $"DELETE FROM {schema}.deliveries")).ShouldBe(0);
+        (await As(evilDb, $"UPDATE {schema}.deliveries SET due_at = 'infinity'")).ShouldBe(0);
+        (await new NpgsqlBus(evilDb, TimeProvider.System, options).Pending("artflow.RecordPayment", Ct)).ShouldBe(0);
+
+        // and the system itself consumes as its role: the fan-out reached both subscriptions once
+        (await billing.Pending("billing.Own", Ct)).ShouldBe(1);
+        Guid[] expected = upgraded ? [waiting.Id, sent.Id] : [sent.Id];
+        (await artflow.Pending(subscription.Name, Ct)).ShouldBe(expected.Length);
+        var seen = await Collect(artflow, subscription, expected.Length + 1, i => Task.FromResult(
+            i.Attempt == 1 && i.Message!.Id == sent.Id ? new Handled(Ack.Retry, TimeSpan.FromMilliseconds(100)) : new Handled(Ack.Ack)));
+        seen.Select(i => i.Message!.Id).ShouldBe([.. expected, sent.Id]);
+        seen.ShouldAllBe(i => i.AuthenticatedAs == "billing");
+        (await artflow.Pending(subscription.Name, Ct)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task The_script_refuses_to_cut_off_an_application_no_login_role_is_named_like()
+    {
+        var schema = Postgres.NewSchema();
+        await Bus(schema).EnsureSchema(Ct);
+        await using var artflowDb = await Role("artflow");
+        await postgres.Execute(Beta4(schema, "artflow"));
+        var options = new NpgsqlBusOptions { Schema = schema, EnsureSchema = false, PollInterval = TimeSpan.FromMilliseconds(20) };
+        var shop = new NpgsqlBus(artflowDb, TimeProvider.System, options);                        // AddMessaging("shop", …) connected as artflow
+        var subscription = new Subscription("shop.Rec", ["artflow.auction-settled"]);
+        await shop.Prepare([], [subscription, new Subscription("artflow.Rec", ["artflow.auction-settled"])], Ct);
+        await shop.Publish(Raw("artflow.auction-settled"), Ct);
+
+        var refused = await Should.ThrowAsync<PostgresException>(() => postgres.Execute(NpgsqlBusSchema.RowLevelSecurityScript(schema)));
+
+        refused.MessageText.ShouldContain("shop has subscriptions");
+        refused.MessageText.ShouldNotContain("artflow,");
+        (await postgres.Scalar($"SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE c.relnamespace = '{schema}'::regnamespace AND t.tgname = 'fan_out'")).ShouldBe(0L);
+        (await Collect(shop, subscription, 1)).Count.ShouldBe(1);                                  // nothing changed: it still runs
+
+        await postgres.Execute(NpgsqlBusSchema.RowLevelSecurityScript(schema, ["shop"]));          // it connects as the owner from now on
+        await shop.Publish(Raw("artflow.auction-settled"), Ct);
+        (await Collect(new NpgsqlBus(postgres.DataSource, TimeProvider.System, options), subscription, 1)).Count.ShouldBe(1);
+        var wrong = await Should.ThrowAsync<InvalidOperationException>(() => shop.Prepare([], [new Subscription("shop.New", ["artflow.auction-settled"])], Ct));
+        wrong.Message.ShouldContain("shop.New");
+        wrong.Message.ShouldContain("role artflow");
+        wrong.InnerException.ShouldBeOfType<PostgresException>().SqlState.ShouldBe("42501");
+        Should.Throw<ArgumentException>(() => NpgsqlBusSchema.RowLevelSecurityScript(schema, ["shop'"]));
+    }
+
+    [Fact]
+    public async Task The_script_runs_beside_publishers_and_consumers_without_a_deadlock()
+    {
+        var schema = Postgres.NewSchema();
+        await Bus(schema).EnsureSchema(Ct);
+        await using var artflowDb = await Role("artflow");
+        await using var billingDb = await Role("billing");
+        await postgres.Execute(Beta4(schema, "artflow", "billing"));
+        var options = new NpgsqlBusOptions { Schema = schema, EnsureSchema = false, PollInterval = TimeSpan.FromMilliseconds(1) };
+        var artflow = new NpgsqlBus(artflowDb, TimeProvider.System, options);
+        var billing = new NpgsqlBus(billingDb, TimeProvider.System, options);
+        var subscription = new Subscription("artflow.RecordPayment", ["billing.invoice-paid"]) { Concurrency = 3 };
+        await artflow.Prepare([], [subscription], Ct);
+        using var publishing = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        using var consuming = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var sent = new ConcurrentQueue<Guid>();
+        var seen = new ConcurrentQueue<Guid>();
+        var consumer = artflow.Consume(subscription, (incoming, _) =>
+        {
+            seen.Enqueue(incoming.Message!.Id);
+            return new ValueTask<Handled>(new Handled(Ack.Ack));
+        }, consuming.Token);
+        var publishers = Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+        {
+            while (!publishing.IsCancellationRequested)
+            {
+                var message = Raw("billing.invoice-paid");
+                await billing.Publish(message, Ct);
+                sent.Enqueue(message.Id);
+            }
+        }, Ct)).ToArray();
+
+        for (var i = 0; i < 20; i++)
+        {
+            await Task.Delay(50, Ct);
+            await postgres.Execute(NpgsqlBusSchema.RowLevelSecurityScript(schema) + NpgsqlBusSchema.GrantScript("artflow", schema) + NpgsqlBusSchema.GrantScript("billing", schema));
+        }
+
+        await publishing.CancelAsync();
+        await Task.WhenAll(publishers);                                                            // no publisher was the victim of a deadlock
+        var clock = Stopwatch.StartNew();
+        while (seen.Count < sent.Count && !consumer.IsCompleted && clock.Elapsed < TimeSpan.FromSeconds(30))
+            await Task.Delay(20, Ct);
+        await consuming.CancelAsync();
+        await consumer;                                                                            // nor a consumer
+        seen.Order().ShouldBe(sent.Order());
+    }
+
+    [Fact]
+    public async Task GrantScript_alone_takes_the_publisher_column_back()
+    {
+        var schema = Postgres.NewSchema();
+        await Bus(schema).EnsureSchema(Ct);
+        await using var evil = await Role("evil");
+        await postgres.Execute($"GRANT USAGE ON SCHEMA {schema} TO evil; GRANT SELECT, INSERT ON {schema}.messages TO evil");
+        (await As(evil, Forge(schema, "source, publisher", "'evil', 'billing'"))).ShouldBe(1);           // what earlier versions granted
+
+        await postgres.Execute(NpgsqlBusSchema.GrantScript("evil", schema));
+
+        (await Should.ThrowAsync<PostgresException>(() => As(evil, Forge(schema, "source, publisher", "'evil', 'billing'")))).SqlState.ShouldBe("42501");
+        (await As(evil, Forge(schema, "source", "'evil'"))).ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Mapped_roles_without_the_current_policies_are_a_warning(bool secured)
+    {
+        var schema = Postgres.NewSchema();
+        await Bus(schema).EnsureSchema(Ct);
+        await postgres.Execute(secured ? NpgsqlBusSchema.RowLevelSecurityScript(schema) : Beta4(schema));
+        var log = new EventLog();
+
+        await new NpgsqlBus(postgres.DataSource, TimeProvider.System, new NpgsqlBusOptions { Schema = schema, Roles = new Dictionary<string, string>() }, log)
+            .Prepare([], [new Subscription("artflow.One", ["t.one"])], Ct);
+
+        log.Events.Count(e => e == 11104).ShouldBe(secured ? 0 : 1);
+    }
+
+    private sealed class EventLog : Microsoft.Extensions.Logging.ILogger
+    {
+        public ConcurrentQueue<int> Events { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Events.Enqueue(eventId.Id);
+    }
+
     [Fact]
     public async Task A_delivery_that_outlives_its_lease_is_claimed_again_and_the_late_answer_changes_nothing()
     {
@@ -320,6 +533,48 @@ public sealed class NpgsqlBusTests(Postgres postgres)
         (await dead.Take(listed[0].Id, Ct))!.Reason.ShouldBe("Error NotFound");
         (await dead.Take(listed[0].Id, Ct)).ShouldBeNull();
         (await dead.List(10, Ct)).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task A_reason_with_a_character_PostgreSQL_refuses_is_kept_cleaned()
+    {
+        var dead = new NpgsqlMessageDeadLetters(postgres.DataSource, TimeProvider.System, Postgres.NewSchema());
+        await dead.EnsureSchema(Ct);
+        var message = Raw("billing.invoice-paid", "{}");
+
+        await dead.Add("artflow.RecordPayment", new Incoming(message, 3, "billing", message.Data, message.Type), "FormatException: 'a\0b'", Ct);
+
+        (await dead.List(10, Ct)).ShouldHaveSingleItem().Reason.ShouldBe("FormatException: 'a\uFFFDb'");
+    }
+
+    [Fact]
+    public async Task A_dead_letter_with_text_the_database_cannot_store_is_kept_with_its_bytes()
+    {
+        var schema = Postgres.NewSchema();
+        var dead = new NpgsqlMessageDeadLetters(postgres.DataSource, TimeProvider.System, schema);
+        await dead.EnsureSchema(Ct);
+        var message = Raw("billing.invoice-paid", "{\"x\":1}") with { Subject = "a\0b", Actor = "User:\ud800" };
+
+        await dead.Add("artflow.RecordPayment", new Incoming(message, 3, "billing", message.Data, "billing.\0"), "Error \0 \ud800", Ct);
+
+        var kept = (await dead.List(10, Ct)).ShouldHaveSingleItem();
+        (kept.Headers["ce-subject"], kept.Topic, kept.Reason).ShouldBe(("a\uFFFDb", "billing.\uFFFD", "Error \uFFFD \uFFFD"));
+        System.Text.Encoding.UTF8.GetString(kept.Data.Span).ShouldBe("{\"x\":1}");
+    }
+
+    [Fact]
+    public async Task A_dead_letter_with_characters_outside_the_databases_encoding_is_kept()
+    {
+        await postgres.Execute("CREATE DATABASE latin ENCODING 'LATIN1' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0");
+        await using var latin = new NpgsqlSlimDataSourceBuilder(new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = "latin" }.ConnectionString).Build();
+        var dead = new NpgsqlMessageDeadLetters(latin, TimeProvider.System);
+        await dead.EnsureSchema(Ct);
+        var message = Raw("billing.invoice-paid") with { Actor = "User:\u674e" };
+
+        await dead.Add("artflow.RecordPayment", new Incoming(message, 3, "billing", message.Data, message.Type), "Messaging.SourceMismatch: \u674e", Ct);
+
+        var kept = (await dead.List(10, Ct)).ShouldHaveSingleItem();
+        (kept.MessageId, kept.Headers["ce-actor"], kept.Reason).ShouldBe((message.Id, "User:?", "Messaging.SourceMismatch: ?"));
     }
 
     [Fact]

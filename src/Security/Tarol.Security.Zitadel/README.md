@@ -24,9 +24,12 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>())
 | no `scope` claim | scope-based endpoint policies do not apply: let the role map decide |
 
 * Clients request the scopes `openid urn:zitadel:iam:org:projects:roles urn:zitadel:iam:user:resourceowner
-  urn:zitadel:iam:org:project:id:<project>:aud`.
+  urn:zitadel:iam:org:project:id:<project>:aud`. The client chooses them, so a token without the user's organisation (the
+  scope `urn:zitadel:iam:user:resourceowner` left out) gets no role and no tenant: 403 `Auth.Tenant`, warning 1010.
+* An application **without tenants** sets `ZitadelOptions.RequireOrganisation = false` together with
+  `AddEndpoints(o => o.RequireTenant = false)`: tokens without the organisation then have the project roles of any organisation.
 * `ZitadelOptions`: `Authority`, `ProjectId`, `RequireHttpsMetadata` (default true; false for a local container),
-  `ServiceRole` (default `service`), `HubPath` (default `/tarol/messages`: under it the token may come from the query string
+  `ServiceRole` (default `service`), `RequireOrganisation` (default true), `HubPath` (default `/tarol/messages`: under it the token may come from the query string
   `access_token`, because a browser cannot set headers on a WebSocket; everywhere else a query token is ignored; `null` turns
   it off), `ClockSkew` (default `null`: JwtBearer's 5 minutes, during which an expired token is still accepted).
 * `AddZitadel` comes after `AddEndpoints` (it sets the actor rule unless the app set one).

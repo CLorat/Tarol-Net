@@ -17,7 +17,7 @@ public static class MeEndpoint
     /// <summary>
     /// Maps <c>GET {pattern}</c> for authenticated callers: <c>{ "subject", "actor": { "kind", "id" }, "tenant", "roles" }</c>,
     /// read by the same rules as the change entries (the actor rule, the tenant claim and its mapping, the identity's role
-    /// claims). <c>tenant</c> is <see langword="null"/> without one; 401 anonymously. The roles are what the principal carries
+    /// claims). <c>tenant</c> is <see langword="null"/> without one (only with <c>RequireTenant = false</c>, else 403); 401 anonymously. The roles are what the principal carries
     /// (an identity provider's claims transformation included), not the role map's grants.
     /// </summary>
     /// <param name="endpoints">The route builder.</param>
@@ -30,7 +30,7 @@ public static class MeEndpoint
         var builder = endpoints.MapGet(pattern, Me).WithName("TarolMe").WithMetadata(
             ((RequestDelegate)Me).Method,                                       // OpenAPI describes endpoints that carry a MethodInfo
             new ProducesResponseTypeMetadata(StatusCodes.Status200OK),
-            new TarolEndpointMetadata("me", typeof(MeEndpoint), [], [], null) { Errors = ["Auth.Tenant", "Auth.Required"] });
+            new TarolEndpointMetadata("me", typeof(MeEndpoint), [], [], null) { Errors = [ChangeEndpoints.TenantCode, ChangeEndpoints.SubjectCode, "Auth.Required"] });
         builder.RequireAuthorization();
         return builder;
     }
@@ -55,7 +55,7 @@ public static class MeEndpoint
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
-            if (user.FindFirst(entries.Options.SubjectClaim)?.Value is { } subject)
+            if (entries.SubjectOf(user) is { } subject)
                 writer.WriteString("subject", subject);
             else
                 writer.WriteNull("subject");

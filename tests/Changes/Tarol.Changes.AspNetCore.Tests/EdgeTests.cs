@@ -52,6 +52,7 @@ public sealed class EdgeTests
         var mapped = Id<ITenant>.New();
         await using var app = await Start(endpoints: o =>
         {
+            o.RequireTenant = false;                                                       // machine-7 has none
             o.Actor = user => user.IsInRole("service") ? Actor.Service(user.FindFirst("sub")!.Value) : Actor.User(user.FindFirst("sub")!.Value);
             o.Tenant = value => value == "org-42" ? mapped : Option.None;
         });

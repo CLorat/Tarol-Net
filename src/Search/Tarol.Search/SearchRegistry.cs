@@ -166,6 +166,7 @@ internal sealed class SearchCollector(SearchRegistry registry, IAggregateReader 
                 var (version, documents) = await registry.Sources[type].Load(reader, tenant, id, time, ct).ConfigureAwait(false);
                 for (var d = 0; d < documents.Count; d++)
                 {
+                    documents[d] = Bounded(documents[d]);
                     if (documents[d].Exact.Count == 0)
                         continue;
                     var blinded = new List<string>(documents[d].Exact.Count);
@@ -177,5 +178,26 @@ internal sealed class SearchCollector(SearchRegistry registry, IAggregateReader 
                 result[i] = new StreamDocuments(tenant, id, version, documents);
             }).ConfigureAwait(false);
         return result;
+    }
+
+    // a document an engine refuses would be missing from the search: cut it to what every index takes (SearchLimits)
+    private static SearchDocument Bounded(SearchDocument d)
+    {
+        if (d.Title.Length <= SearchLimits.MaxTitle && (d.A?.Length ?? 0) + (long)(d.B?.Length ?? 0) + (d.C?.Length ?? 0) + (d.D?.Length ?? 0) <= SearchLimits.MaxDocumentText)
+            return d;
+        var left = SearchLimits.MaxDocumentText;
+        return d with { Title = Cut(d.Title, SearchLimits.MaxTitle), A = Take(d.A), B = Take(d.B), C = Take(d.C), D = Take(d.D) };
+
+        string? Take(string? text)
+        {
+            if (text is null)
+                return null;
+            text = Cut(text, left);
+            left -= text.Length;
+            return text;
+        }
+
+        static string Cut(string text, int length)
+            => text.Length <= length ? text : text[..(length > 0 && char.IsHighSurrogate(text[length - 1]) ? length - 1 : length)];
     }
 }

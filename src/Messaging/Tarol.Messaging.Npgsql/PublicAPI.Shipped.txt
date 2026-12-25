@@ -69,6 +69,7 @@ static Tarol.Messaging.Npgsql.NpgsqlBusSchema.DeadLettersUpgradeScript(string! s
 static Tarol.Messaging.Npgsql.NpgsqlBusSchema.Definition(string! schema = "bus") -> Tarol.Persistence.Npgsql.NpgsqlSchemaDefinition!
 static Tarol.Messaging.Npgsql.NpgsqlBusSchema.GrantScript(string! role, string! schema = "bus") -> string!
 static Tarol.Messaging.Npgsql.NpgsqlBusSchema.RowLevelSecurityScript(string! schema = "bus") -> string!
+static Tarol.Messaging.Npgsql.NpgsqlBusSchema.RowLevelSecurityScript(string! schema, System.Collections.Generic.IReadOnlyCollection<string!>! ownerApplications) -> string!
 static Tarol.Messaging.Npgsql.NpgsqlBusSchema.Script(string! schema = "bus") -> string!
 static Tarol.Messaging.Npgsql.NpgsqlBusSchema.Steps(string! schema = "bus") -> System.Collections.Generic.IReadOnlyList<Tarol.Persistence.Npgsql.UpgradeStep!>!
 static Tarol.Messaging.Npgsql.NpgsqlBusSchema.UpgradeScript(string! schema, int from) -> string!

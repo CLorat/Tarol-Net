@@ -73,7 +73,8 @@ public static class Rules
     /// <summary>
     ///     Whether <paramref name="value" /> matches <paramref name="regex" />. A match that exceeds the regex's timeout is
     ///     <see langword="false" />, never a <see cref="RegexMatchTimeoutException" />: a crafted input becomes a field
-    ///     error, not a server error.
+    ///     error, not a server error. In a rule, call <see cref="ValidationErrors.Matches" />: the timeout here bounds one match,
+    ///     not the matches of a whole input.
     /// </summary>
     /// <param name="regex">The pattern; use <c>[GeneratedRegex]</c> with a timeout.</param>
     /// <param name="value">The text; <see langword="null" /> never matches.</param>

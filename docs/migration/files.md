@@ -468,3 +468,15 @@ Checks proven by a deliberate break, each failing a test and restored **[verifie
 * the grace (`The_sweep_Should_delete_replaced_cleared_and_never_committed_files_past_the_grace_only`);
 * the recursive path. With `$.*`, PostgreSQL's lax mode still unwrapped the top-level list, so the break went unnoticed until
   a `FileRef` nested in a record was added to that test.
+
+# TWEB008 finds every `FileRef` the JSON can set (security review, Dec 25, 2026)
+
+* **Finding** (CWE-20): the check that a `FileRef` never comes from a request's JSON looked at the constructor parameters of nested
+  records, to a depth of four. `record Proof(string Kind) { public FileRef? Doc { get; init; } }` was bound from the JSON with an id the client
+  chose. `FileStore.Open` also needs the stored file's hash, which limits what a forged reference can open.
+* **Change** (generator, no runtime change): `HoldsFileRef` follows constructor parameters, settable properties (inherited, `[JsonInclude]`),
+  classes as well as records, dictionaries and types derived from a collection, and `[JsonDerivedType]`, at any depth. The settable members are
+  those of TVAL012 (`JsonMembers.cs`, compiled into both generators).
+* **Upgrade**: an input that is now reported (TWEB008, error) makes the file a direct `[File]` member of the change, or marks the
+  property `[JsonIgnore]` when only code sets it.
+* **Tests**: `GeneratorTests.TWEB008_a_nested_file_reference_…` (8 shapes) and `TWEB008_is_silent_where_…` (3).

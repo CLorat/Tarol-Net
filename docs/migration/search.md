@@ -945,3 +945,73 @@ projection: queries.md §31 has the rules, the limit and the reports.
   "the search index stopped at another tenant's document"), `OpenSearchTests.A_document_the_engine_refuses…` on OpenSearch
   2.19.1. The Typesense classification is tested on its response lines only: no document it refuses was found.
 * Suppressions: none.
+
+## 25. Audiences are compared exactly, and a very long document is found (2026-12-25)
+
+### 25.1 Typesense compared a normalised audience
+
+Typesense compares a string filter without case and punctuation, and `Quoted` dropped backticks. A caller whose `sub` or role was
+`alicesmith` read the documents restricted to `alice.smith`, `admin` those of `Admin`. The other indexes compare exactly.
+
+* A collection the package creates now stores the audience and the exact tokens as the lowercase hex SHA-256 of their UTF-8 text, and
+  asks for the same. The version's record in `<prefix>_versions` says so (`format: 2`). A process remembers that only once it has
+  read it, so a search that arrives before the version is first prepared does not settle the wrong format.
+* A collection that exists already keeps its format, so no index version has to be raised and old and new processes can write it side
+  by side. A search in it reads the stored audience back and compares it exactly in the process, for hits, counts and the typo
+  fallback. There is no moment in which a restricted document is shown: a new version answers only when it is current, and until then the
+  old one is compared like this.
+* **What it costs in an old collection**: a search with an audience reads up to 1,000 hits until a page is full; matches below the first
+  1,000 that Typesense finds (its loose filter counts the others too) are not reached. Raise the index version to get the hashes.
+* **Upgrade**: replace every process. One that still runs the old package compares loosely until it stops.
+* **Open for the owner**: refusing to answer from an old collection instead would force a rebuild on every application, with no
+  search until it is done.
+
+### 25.2 The text of a document is bounded
+
+The quarantine (§24) keeps the search running, but a document the engine refuses is not found, or found as it was. The title is now cut
+to `SearchLimits.MaxTitle` (1,024 characters) and the text to `SearchLimits.MaxDocumentText` (100,000 characters over all weights,
+A first), before any index sees it, so every index agrees. A `tsvector` holds at most 1,048,575 bytes. PostgreSQL stores a hyphenated
+word and each of its parts, so a character counts twice, and Tarol's configurations fold a character to at most 4 bytes (measured over
+the Basic Multilingual Plane; a character above it is two UTF-16 units). With the overhead per lexeme that is at most 8 bytes per
+character: 800,000 for the limit **[by calculation]**. Measured on PostgreSQL 17 with the worst shapes known **[verified]**:
+
+| Text | 100,000 characters | 150,000 | 175,000 |
+|---|---|---|---|
+| CJK, one character on each side of a hyphen | 651,888 bytes | 810,064 | 887,518 |
+| CJK, two on each side | 633,340 | 949,990 | refused (1,108,340) |
+| numerals (`ⅷ` is folded to `viii`), 20 on each side | 700,276 | refused (1,049,526) | refused (1,224,108) |
+
+* **Behaviour change**: words after the limit are not found, and a longer title is shown cut. No new index version: a stored document
+  is cut when its stream is indexed again. A stream that is quarantined for its size is released when a new process starts.
+* Exact tokens have a fixed size. A list of audiences is not cut (that would hide the document from some readers): an audience above
+  32,766 bytes is still refused by OpenSearch and quarantined.
+
+### 25.3 Tests
+
+* `SearchContract.The_audience_is_compared_exactly` (11 pairs) and `A_document_larger_than_an_engine_takes_is_found_by_its_first_text`, for
+  the in-memory index, PostgreSQL, OpenSearch 2.19.1 and Typesense 30.2; `A_text_that_grows_in_an_index_is_found_by_its_first_text` for the
+  worst shapes of §25.2 (with a limit of 262,144 characters PostgreSQL refused both). Before: seven of the pairs failed on Typesense, the large
+  document on all four.
+* `TypesenseTests.A_collection_that_keeps_the_values_themselves_is_compared_exactly_until_a_new_version_answers`.
+* `TypesenseTests.A_search_before_the_index_is_first_prepared_loses_no_restricted_document_and_no_exact_value`. Seen to fail: a process
+  that had searched too early wrote and asked for the values themselves in a collection recorded as hashed.
+* `SearchContract.After_a_raised_version_an_instance_that_is_not_the_runner_answers_from_the_new_one` for PostgreSQL, OpenSearch and
+  Typesense (§25.4). Seen to fail on all three.
+* `HostedSearchTests.A_document_above_the_limit_of_a_tsvector_…` replaces the test of a refusal: no text is too long for PostgreSQL any more.
+  `OpenSearchTests.A_document_the_engine_refuses…` now uses an oversized audience.
+
+### 25.4 Every instance answers from a raised version
+
+An index learned its version in `Prepare`, which only the runner of the version reaches (one runner by default). After
+`Version` was raised, every other process kept answering from the newest version up to 1. Once the old processes had stopped nobody wrote
+that one, so new documents were missing there, and a later change of a `[SearchAudience]` was not applied. `SearchHost` and
+`SearchService` now tell the index the version when they are created.
+
+* **API**: `ISearchIndexVersions.Use(int version)`. An implementation of your own has to add it: it sets the version a search looks up to
+  and touches no storage. An index that keeps one version does not implement the interface and is not affected.
+* **Behaviour change**: until the raised version is current, `Tarol-Read-After` on such a process waits for the new version's
+  checkpoint, as it did on the runner, and answers `Tarol-Stale` when it has not caught up. The hits come from the old version.
+* `NpgsqlSearchIndex.Table` is set as soon as the host or the service exists, not only after `Prepare`.
+* **Upgrade**: replace every process before relying on a raised version. One that still runs the old package keeps the behaviour above.
+
+Suppressions: none.

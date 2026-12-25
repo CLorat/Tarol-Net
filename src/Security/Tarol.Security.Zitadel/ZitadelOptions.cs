@@ -17,6 +17,15 @@ public sealed class ZitadelOptions
     public string? ServiceRole { get; set; } = "service";
 
     /// <summary>
+    /// Whether a token must name the user's organisation (default <see langword="true"/>). The client decides that with the scope
+    /// <c>urn:zitadel:iam:user:resourceowner</c>; without it nothing tells in which organisation a role counts, so the caller gets
+    /// no project role and no tenant, and the HTTP entries refuse it with 403 <c>Auth.Tenant</c>. <see langword="false"/> is for an
+    /// application without tenants: such a token has the project roles granted in <b>any</b> organisation. Set
+    /// <c>ChangeEndpointOptions.RequireTenant = false</c> with it.
+    /// </summary>
+    public bool RequireOrganisation { get; set; } = true;
+
+    /// <summary>
     /// The path of the message hub (<c>Tarol.Messaging.SignalR</c>'s <c>UiPushOptions.HubPath</c>, default
     /// <c>/tarol/messages</c>), where the bearer token is also read from the query string <c>access_token</c> (BC-2): a browser
     /// cannot set headers on a WebSocket or an EventSource. Only requests under this path read it; everywhere else a token in

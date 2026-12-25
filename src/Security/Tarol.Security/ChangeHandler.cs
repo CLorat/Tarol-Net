@@ -8,7 +8,9 @@ namespace Tarol.Security;
 /// A row rule for one change on its aggregate: it sees the input and the loaded (or new) aggregate. <see cref="Deny"/>
 /// refuses (it wins over every grant, 403 with its code); <c>context.Succeed(requirement)</c> grants (an ownership grant,
 /// e.g. "the seller may read their own auction without the reader role"); doing nothing leaves the decision to the others.
-/// Register it as a singleton <see cref="IAuthorizationHandler"/>.
+/// A rule for <see cref="Read{TAggregate}"/> grants the aggregate's unrestricted views only: on a <c>Restricted</c> one its
+/// <c>Succeed</c> counts for nothing and its <see cref="Deny"/> still refuses. That view needs <c>MayRead</c>, or a
+/// <see cref="ViewHandler{TView, TAggregate}"/> of its own that succeeds. Register it as a singleton <see cref="IAuthorizationHandler"/>.
 /// </summary>
 /// <typeparam name="TChange">The change (or <see cref="Read{TAggregate}"/>).</typeparam>
 /// <typeparam name="TAggregate">The aggregate.</typeparam>
@@ -19,13 +21,34 @@ public abstract class ChangeHandler<TChange, TAggregate> : AuthorizationHandler<
     protected sealed override Task HandleRequirementAsync(AuthorizationHandlerContext context, ChangeRequirement requirement, TAggregate resource)
     {
         ArgumentNullException.ThrowIfNull(requirement);
-        return requirement.Change is TChange change ? Handle(context, requirement, change, resource) : Task.CompletedTask;
+        if (requirement.Change is not TChange change)
+            return Task.CompletedTask;
+        return requirement.View is { Restricted: true } && !GrantsRestricted
+            ? RefuseOnly(context, requirement, change, resource)
+            : Handle(context, requirement, change, resource);
+    }
+
+    // whether a success of this rule may open a restricted view: only that of a rule for the view itself
+    private protected virtual bool GrantsRestricted => false;
+
+    // a restricted view is granted by name (VA-2): the rule runs on a context of its own, and only its refusal is taken over
+    private async Task RefuseOnly(AuthorizationHandlerContext context, ChangeRequirement requirement, TChange change, TAggregate resource)
+    {
+        var own = new AuthorizationHandlerContext([requirement], context.User, resource);
+        await Handle(own, requirement, change, resource).ConfigureAwait(false);
+        if (!own.HasFailed)
+            return;
+        var reasons = own.FailureReasons.ToArray();
+        foreach (var reason in reasons)
+            context.Fail(reason);
+        if (reasons.Length == 0)
+            context.Fail();
     }
 
     // VA-3: whether this rule may grant the intent (a rule that only denies still counts: the check cannot see inside Handle)
     bool IChangeRule.Covers(Type intent, ReadScope? scope) => Covers(intent, scope);
 
-    private protected virtual bool Covers(Type intent, ReadScope? scope) => intent == typeof(TChange);
+    private protected virtual bool Covers(Type intent, ReadScope? scope) => intent == typeof(TChange) && scope is not { Restricted: true };
 
     // WS-26: whether this rule runs for an input of that type, as HandleRequirementAsync decides it (TChange may be a base
     // type or an interface of the input). A rule for reads never does.
@@ -60,6 +83,7 @@ public abstract class ChangeHandler<TChange, TAggregate> : AuthorizationHandler<
 /// <summary>
 /// A row rule for one view or row query of its aggregate (TN-43, VA-2): it runs for reads of <typeparamref name="TView"/>
 /// only, after the role map. <c>ChangeHandler&lt;Read&lt;TAggregate&gt;, TAggregate&gt;</c> rules still run for every view and row query.
+/// It names the view, so its <c>Succeed</c> also grants a <c>Restricted</c> one.
 /// </summary>
 /// <remarks>
 /// It judges the loaded aggregate, so it cannot run for a list, nor for a row query of an SQL projection: <c>MapChanges</c>
@@ -77,6 +101,8 @@ public abstract class ViewHandler<TView, TAggregate> : ChangeHandler<Read<TAggre
         ArgumentNullException.ThrowIfNull(requirement);
         return requirement.View?.View == typeof(TView) ? HandleView(context, requirement, aggregate) : Task.CompletedTask;
     }
+
+    private protected override bool GrantsRestricted => true;
 
     private protected override bool Covers(Type intent, ReadScope? scope) => intent == typeof(Read<TAggregate>) && scope?.View == typeof(TView);
 

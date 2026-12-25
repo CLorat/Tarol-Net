@@ -92,6 +92,16 @@ public sealed class ZitadelOidcTests(Zitadel zitadel) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_token_without_the_organisation_scope_is_refused()
+    {
+        // the client leaves the scope out: Zitadel issues the role, but not the organisation it counts in
+        var refused = await Post("/auctions", Auction(), await zitadel.Token("alice", organisation: false));
+
+        refused.Status.ShouldBe(HttpStatusCode.Forbidden, refused.Body);
+        refused.Body.ShouldContain(ChangeEndpoints.TenantCode);
+    }
+
+    [Fact]
     public async Task A_token_for_another_audience_and_a_tampered_token_are_401()
     {
         (await Post("/auctions", Auction(), await zitadel.Token("alice", audience: false))).Status.ShouldBe(HttpStatusCode.Unauthorized);

@@ -89,6 +89,99 @@ public class DiagnosticTests
         found.ShouldAllBe(d => d.Severity == DiagnosticSeverity.Error);
     }
 
+    private const string Zip = "public readonly partial record struct Zip([Length(5, 5)] string Value);\n";
+
+    [Theory]
+    [InlineData("public sealed partial record Line(int A) : IValidatable { public Zip? Extra { get; init; } }")]
+    [InlineData("public sealed partial record Line : IValidatable { public required Zip Extra { get; init; } }")]                      // no constructor at all
+    [InlineData("public sealed partial record Line(int A) : IValidatable { public Zip Extra { get; set; } }")]
+    [InlineData("public sealed partial record Line(int A) : IValidatable { public Option<Zip> Extra { get; init; } }")]
+    [InlineData("public sealed partial record Line(int A) : IValidatable { public IReadOnlyList<Zip>? Extra { get; init; } }")]
+    [InlineData("public sealed partial record Line(int A) : IValidatable { public Id<Zip> Extra { get; init; } }")]
+    [InlineData("public sealed partial record Line(int A) : IValidatable { public string Extra { get; init; } = \"\"; }")]             // null from JSON
+    [InlineData("public sealed partial record Line(int A) : IValidatable { public Part? Extra { get; init; } } public sealed partial record Part(Zip Zip) : IValidatable;")]
+    [InlineData("public sealed partial record Line(int A) : IValidatable { [JsonInclude] public Zip Extra { get; private set; } }")]
+    [InlineData("public sealed partial record Line(int A) : IValidatable { [JsonInclude] internal Zip Extra { get; init; } }")]
+    [InlineData("public sealed partial record Line(int A) : IValidatable { [JsonInclude] public Zip Extra; }")]
+    [InlineData("public sealed partial record Line(int A) : IValidatable { [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public Zip Extra { get; init; } }")]
+    [InlineData("public sealed partial record Line(int A) : IValidatable { [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)] public List<Zip> Extra { get; } = []; }")]
+    [InlineData("public abstract record Base { public Zip? Extra { get; init; } } public sealed partial record Line(int A) : Base, IValidatable;")]
+    [InlineData("public abstract record Base<T> { public T? Extra { get; init; } } public sealed partial record Line(int A) : Base<Zip>, IValidatable;")]
+    [InlineData("public abstract record Base(Zip Extra); public sealed partial record Line(int A) : Base(new Zip()), IValidatable;")]
+    [InlineData("public sealed partial record Line : IValidatable { public Line(Zip extra) => Extra = extra; public Zip Extra { get; } }")]  // JSON calls it
+    [InlineData("public sealed partial record Line([Range(1, 2)] int A, int B) { public Zip? Extra { get; init; } }")]                      // a value object written as an object
+    public void TVAL012_A_Member_JSON_Sets_Is_Validated_Or_Refused(string source)
+    {
+        var found = Of("TVAL012", Json + Zip + source).ShouldHaveSingleItem();
+
+        found.Severity.ShouldBe(DiagnosticSeverity.Error);
+        Message(found).ShouldStartWith("JSON can set 'Extra' of 'Line'");
+        found.Location.GetLineSpan().Path.ShouldBe("Source0.cs");
+    }
+
+    [Theory]
+    [InlineData("public sealed partial record Line(Zip Extra) : IValidatable { public Zip Extra { get; init; } = Extra; }")]                 // the parameter's own property
+    [InlineData("public sealed partial record Line(Zip A) : IValidatable { public string Extra => A.Value; }")]
+    [InlineData("public sealed partial record Line(Zip A) : IValidatable { public Zip Extra { get; } = A; }")]
+    [InlineData("public sealed partial record Line(Zip A) : IValidatable { public Zip Extra { get; private set; } }")]
+    [InlineData("public sealed partial record Line(Zip A) : IValidatable { [JsonIgnore] public Zip Extra { get; init; } }")]
+    [InlineData("public sealed partial record Line(Zip A) : IValidatable { public bool Extra { get; init; } public string? Note { get; init; } public int Count { get; set; } }")]  // no rule to miss
+    [InlineData("public sealed partial record Line(Zip A) : IValidatable { public static Zip Extra { get; set; } }")]
+    [InlineData("public abstract record Base(Zip Extra); public sealed partial record Line(Zip Extra) : Base(Extra), IValidatable;")]
+    [InlineData("public sealed partial record Line : IValidatable { public Zip? Extra { get; init; } public void Validate(ref ValidationErrors errors) { } }")]   // by hand
+    [InlineData("public sealed partial record Line([Length(1, 2)] string A) { public Zip? Extra { get; init; } }")]                          // its converter reads the bare value
+    [InlineData("public sealed partial record Line(Zip A) : IValidatable { [JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement> Extra { get; init; } = []; }")]   // what no member takes: no rule fits
+    public void TVAL012_Is_Silent_When_Nothing_Is_Missed(string source)
+    {
+        Of("TVAL012", Json + Zip + source).ShouldBeEmpty();
+        Of("TVAL002", Json + Zip + source).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void TVAL012_Comes_Alone()                                                   // the code is generated, so no CS0535 hides it
+        => GeneratorTestHost.Diagnose([Usings + Json + Zip + "public sealed partial record Line(int A) : IValidatable { public Zip? Extra { get; init; } }"])
+            .Ids().ShouldBe(["TVAL012"]);
+
+    [Fact]
+    public void TVAL008_Also_Names_A_Settable_Member_That_Cannot_Be_Validated()
+        => Of("TVAL008", "public sealed partial record Line(int A) : IValidatable { public Dictionary<string, int>? Extra { get; init; } }").ShouldHaveSingleItem();
+
+    [Fact]
+    public void TVAL002_A_Derived_Input_That_Adds_A_Settable_Member()
+        => Of("TVAL002", Zip + "public partial record BaseCmd(string A) : IValidatable; public sealed partial record Derived(string A) : BaseCmd(A) { public Zip? Extra { get; init; } }")
+            .ShouldHaveSingleItem();
+
+    private const string HandWritten = Zip + "public abstract record HandBase : IValidatable { public void Validate(ref ValidationErrors errors) => Rules(ref errors); protected abstract void Rules(ref ValidationErrors errors); }\n";
+
+    [Fact]
+    public void TVAL002_A_Derived_Input_Names_The_Member_And_The_Remedy()                // at once: no TVAL001 first, partial does not help
+    {
+        var found = GeneratorTestHost.Diagnose([Usings + HandWritten + "public sealed record Order : HandBase { public Zip Extra { get; init; } protected override void Rules(ref ValidationErrors errors) { } }"])
+            .ShouldHaveSingleItem();
+
+        found.Id.ShouldBe("TVAL002");
+        Message(found).ShouldBe("'Order' cannot be validated by the generator: the Validate of its base 'HandBase' does not know 'Extra'; keep JSON from setting 'Extra' ([JsonIgnore]), "
+            + "do not derive inputs, or declare Validate by hand ('Order : HandBase, IValidatable' with 'public new void Validate(ref ValidationErrors errors)' that calls 'base.Validate(ref errors)' first, or an override that does)");
+        Message(Of("TVAL002", "public partial record BaseOrder(string A) : IValidatable; public sealed partial record Order(string A, int B) : BaseOrder(A);").ShouldHaveSingleItem())
+            .ShouldNotContain("JsonIgnore");                                             // no way out for a parameter
+    }
+
+    [Theory]
+    [InlineData("HandBase, IValidatable { public Zip Extra { get; init; } public new void Validate(ref ValidationErrors errors) { Rules(ref errors); Zip.Check(Extra, ref errors); }")]
+    [InlineData("HandBase, IValidatable { public Zip Extra { get; init; } public new void Validate(ref ValidationErrors errors) { base.Validate(ref errors); Zip.Check(Extra, ref errors); }")]
+    [InlineData("HandBase { [JsonIgnore] public Zip Extra { get; init; }")]
+    public void The_Remedies_Of_TVAL002_Compile(string order)
+        => GeneratorTestHost.Diagnose([Usings + Json + HandWritten + "public sealed record Order : " + order + " protected override void Rules(ref ValidationErrors errors) { } }"]).ShouldBeEmpty();
+
+    [Theory]
+    [InlineData("public sealed partial record Line([Pattern(\"^[0-9]{4}$\")] string Zip, [Pattern(\"^[A-Z]+$\")] string? Code = null) : IValidatable;")]
+    [InlineData("public sealed partial record Line([Length(2, 10)] string Street, [Pattern(\"^[0-9]{4}$\")] Option<string> Zip) : IValidatable; public sealed partial record Place(Line Line, IReadOnlyList<Line> More) : IValidatable;")]
+    [InlineData("public static partial class Outer { public sealed partial record Line([Pattern(\"^[0-9]{4}$\", IgnoreCase = true)] string Zip) : IValidatable; }")]
+    public void A_Pattern_On_An_Input_Compiles(string source)                             // CS0103 TarolPattern_…: only value objects got the field
+        => GeneratorTestHost.Diagnose([Usings + source]).ShouldBeEmpty();
+
+    private const string Json = "using System.Text.Json.Serialization;\n";
+
     [Fact]
     public void TVAL010_A_Pattern_JavaScript_Reads_Otherwise_Warns()                  // BC-4
     {

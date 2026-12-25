@@ -20,18 +20,21 @@ partial record PlaceOrder
         {
             if (v0.Count < 1 || v0.Count > 50)
                 errors.Add("Count", "1..50");
-            for (var v1 = 0; v1 < v0.Count; v1++)
+            else
             {
-                errors.EnterIndex(v1);
-                if (v0[v1] is { } v2)
+                for (var v1 = 0; v1 < v0.Count && !errors.Stopped; v1++)
                 {
-                    v2.Validate(ref errors);
+                    errors.EnterIndex(v1);
+                    if (v0[v1] is { } v2)
+                    {
+                        v2.Validate(ref errors);
+                    }
+                    else
+                    {
+                        errors.Add("Required");
+                    }
+                    errors.Exit();
                 }
-                else
-                {
-                    errors.Add("Required");
-                }
-                errors.Exit();
             }
         }
         else
@@ -65,7 +68,7 @@ partial record PlaceOrder
         errors.Enter("Related");
         if (this.Related is { } v6)
         {
-            for (var v7 = 0; v7 < v6.Length; v7++)
+            for (var v7 = 0; v7 < v6.Length && !errors.Stopped; v7++)
             {
                 errors.EnterIndex(v7);
                 if (v6[v7].Value == global::System.Guid.Empty)

@@ -398,6 +398,32 @@ public sealed class DiagnosticTests
             [Endpoint("GET /a")] public sealed class Op{{Runs}}
             """, "TWEB003").ShouldContain($"is a {type}, which cannot be read from the query string");
 
+    private const string Rules = "using System.Collections.Generic;\nusing Tarol.Options;\npublic readonly partial record struct Zip([Length(4, 4)] string Value);\n";
+
+    [Theory]
+    [InlineData("public sealed record In(Id<Order> Order, Zip Bad);")]
+    [InlineData("public sealed record In(Id<Order> Order, Zip? Bad);")]
+    [InlineData("public sealed record In(Id<Order> Order, Option<Zip> Bad);")]
+    [InlineData("public sealed record In(Id<Order> Order, IReadOnlyList<Zip> Bad);")]
+    [InlineData("public sealed partial record In(Id<Order> Order, [Range(1, 5)] int Bad);")]                                        // a rule of its own
+    [InlineData("public sealed partial record Line(Zip Zip) : IValidatable; public sealed record In(Id<Order> Order, Line[] Bad);")]
+    [InlineData("public sealed record Line(Zip Zip); public sealed record In(Id<Order> Order, Line Bad);")]                         // in a plain record
+    [InlineData("public readonly partial record struct Even(int Value) { private static void Validate(int value, ref ValidationErrors errors) { } } public sealed record In(Id<Order> Order, Even Bad);")]
+    public void TWEB009_an_operations_input_with_rules_is_IValidatable(string input)
+    {
+        var found = GeneratorTestHost.Diagnose(false, GeneratorTestHost.Usings + "namespace Shop;\n" + Rules + input
+            + """[Endpoint("POST /a/{order}")] public sealed class Op""" + Runs).Where(d => d.Id == "TWEB009").ShouldHaveSingleItem();
+
+        found.Severity.ShouldBe(DiagnosticSeverity.Warning);
+        found.GetMessage(System.Globalization.CultureInfo.InvariantCulture).ShouldBe("the input 'In' has members with validation rules (Bad) but does not implement IValidatable, so 'Op' runs with values nothing checked; declare it 'partial record In(…) : IValidatable'");
+    }
+
+    [Theory]
+    [InlineData("public sealed partial record In(Id<Order> Order, Zip Bad) : IValidatable;")]
+    [InlineData("public sealed record In(Id<Order> Order, string? Wish = null, int Count = 1, IReadOnlyList<Id<Order>>? More = null);")]  // no rule to miss
+    public void TWEB009_is_silent_when_nothing_is_missed(string input)
+        => Diagnose(Rules + input + """[Endpoint("POST /a/{order}")] public sealed class Op""" + Runs).ShouldNotContain("TWEB009");
+
     private const string FileUsings = "using Tarol.Files;\nusing Tarol.Options;\n";
 
     [Fact]
@@ -427,6 +453,26 @@ public sealed class DiagnosticTests
         Message(FileUsings + """[Endpoint("POST /links/{tenant}/{token}", Capability = true)] public sealed partial record C(Id<Order> Order, [File(Types = [FileTypes.Pdf])] FileRef Receipt)""" + Close, "TWEB008")
             .ShouldContain("capability link takes no file");
     }
+
+    [Theory]
+    [InlineData("public sealed record Proof(string Kind) { public FileRef? File { get; init; } }")]
+    [InlineData("public sealed record Proof { public required FileRef File { get; init; } }")]
+    [InlineData("public sealed class Proof { public FileRef? File { get; set; } }")]                                    // no record
+    [InlineData("public abstract record Base { public FileRef? File { get; init; } } public sealed record Proof(string Kind) : Base;")]
+    [InlineData("public sealed record Proof(Dictionary<string, FileRef> Files);")]
+    [InlineData("public sealed class Proof : List<FileRef>;")]
+    [InlineData("[System.Text.Json.Serialization.JsonDerivedType(typeof(Scan), \"scan\")] public abstract record Proof; public sealed record Scan(FileRef File) : Proof;")]
+    [InlineData("public sealed record Proof(A A); public sealed record A(B B); public sealed record B(C2 C); public sealed record C2(D D); public sealed record D(E E); public sealed record E(FileRef File);")]
+    public void TWEB008_a_nested_file_reference_is_found_wherever_the_json_sets_it(string types)
+        => Message(FileUsings + "using System.Collections.Generic;\n" + types + """[Endpoint("POST /orders/{order}/r")] public sealed partial record C(Id<Order> Order, Proof Proof)""" + Close, "TWEB008")
+            .ShouldContain("nested record");
+
+    [Theory]
+    [InlineData("public sealed record Proof(string Kind) { [System.Text.Json.Serialization.JsonIgnore] public FileRef? File { get; init; } }")]
+    [InlineData("public sealed record Proof(string Kind) { public FileRef? File => null; }")]
+    [InlineData("public sealed class Album { public FileRef? Cover { get; set; } } public sealed record Proof(Id<Album> Album, Proof? Next);")]    // an id holds no file
+    public void TWEB008_is_silent_where_the_json_sets_no_file_reference(string types)
+        => Diagnose(FileUsings + types + """[Endpoint("POST /orders/{order}/r")] public sealed partial record C(Id<Order> Order, Proof Proof)""" + Close).ShouldNotContain("TWEB008");
 
     [Fact]
     public void A_file_view_declares_one_factory_and_is_read_with_GET()

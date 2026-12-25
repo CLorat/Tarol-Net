@@ -169,7 +169,7 @@ internal sealed class InMemoryJobRows(TimeProvider time, TimeProvider infrastruc
         {
             owned.Claim = null;
             owned.LeaseUntil = retryAt;
-            owned.LastError = reason;
+            owned.LastError = FailureReason.Storable(reason);
         });
     }
 
@@ -181,7 +181,7 @@ internal sealed class InMemoryJobRows(TimeProvider time, TimeProvider infrastruc
         {
             var now = time.GetUtcNow();
             if (owned.ClaimedRedrive is { } id && _dead.Find(d => d.Id == id) is { } dead)
-                (dead.Attempts, dead.LastError, dead.DeadAt, dead.Redriven) = (owned.Attempts, reason, now, false);
+                (dead.Attempts, dead.LastError, dead.DeadAt, dead.Redriven) = (owned.Attempts, FailureReason.Storable(reason), now, false);
             else
                 _dead.Add(new Dead
                 {
@@ -190,7 +190,7 @@ internal sealed class InMemoryJobRows(TimeProvider time, TimeProvider infrastruc
                     Name = owned.Name,
                     Occurrence = row.Occurrence,
                     Attempts = owned.Attempts,
-                    LastError = reason,
+                    LastError = FailureReason.Storable(reason),
                     DeadAt = now,
                 });
             Release(owned, cursor);

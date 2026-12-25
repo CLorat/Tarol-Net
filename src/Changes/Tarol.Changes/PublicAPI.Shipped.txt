@@ -29,6 +29,8 @@ Tarol.Changes.ChangeOptions.ExpectedVersion.get -> Tarol.Options.Option<long>
 Tarol.Changes.ChangeOptions.ExpectedVersion.init -> void
 Tarol.Changes.ChangeOptions.Key.get -> Tarol.Options.Option<Tarol.Persistence.IdempotencyKey>
 Tarol.Changes.ChangeOptions.Key.init -> void
+Tarol.Changes.ChangeOptions.OnlyTarget.get -> System.Guid?
+Tarol.Changes.ChangeOptions.OnlyTarget.init -> void
 Tarol.Changes.ChangeOptions.Principal.get -> System.Security.Claims.ClaimsPrincipal?
 Tarol.Changes.ChangeOptions.Principal.init -> void
 Tarol.Changes.ChangeOutcome

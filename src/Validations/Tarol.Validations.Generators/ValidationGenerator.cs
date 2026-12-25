@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -62,10 +61,10 @@ public sealed class ValidationGenerator : IIncrementalGenerator
             return null;
 
         var constructor = Symbols.PrimaryConstructor(type);
-        // an input that derives from an input without naming IValidatable again is still one: with parameters of its own it
-        // is reported (TVAL002), since the inherited Validate would not check them; without, it inherits the base's
+        // an input that derives from an input without naming IValidatable again is still one: with parameters or settable
+        // members of its own it is reported (TVAL002), since the inherited Validate would not check them; without, it inherits the base's
         var isInput = type.Interfaces.Any(Symbols.IsValidatableInterface)
-            || (type.BaseType is { } baseType && Symbols.ImplementsValidatable(baseType) && AddsParameters(constructor, baseType));
+            || (type.BaseType is { } baseType && Symbols.ImplementsValidatable(baseType) && (Emitter.AddedParameter(constructor, baseType) is not null || new Emitter(type, ct).UncheckedMember() is not null));
         var single = constructor is { Parameters.Length: 1 } ? constructor.Parameters[0].Type : null;
         var hasRules = constructor is not null && constructor.Parameters.Any(static p => p.GetAttributes().Any(Symbols.IsRule));
         var custom = isInput ? null : Symbols.CustomRule(type, single);
@@ -96,15 +95,6 @@ public sealed class ValidationGenerator : IIncrementalGenerator
         foreach (var ch in name)
             sb.Append(char.IsLetterOrDigit(ch) || ch == '.' ? ch : '_');
         return sb.Append(".Validation.g.cs").ToString();
-    }
-
-    /// <summary>Whether <paramref name="constructor"/> has a parameter the base's primary constructor does not (by name).</summary>
-    private static bool AddsParameters(IMethodSymbol? constructor, INamedTypeSymbol baseType)
-    {
-        if (constructor is null || constructor.Parameters.Length == 0)
-            return false;
-        var inherited = new HashSet<string>(Symbols.PrimaryConstructor(baseType)?.Parameters.Select(static p => p.Name) ?? []);
-        return constructor.Parameters.Any(p => !inherited.Contains(p.Name));
     }
 }
 

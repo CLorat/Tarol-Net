@@ -561,4 +561,23 @@ public sealed class PipelineTests
 
         public ValueTask<Option<StoredOutcome>> Seen(IdempotencyKey key, CancellationToken cancellationToken) => inner.Seen(key, cancellationToken);
     }
+
+    [Fact]
+    public async Task A_run_for_one_target_changes_no_other_aggregate_whoever_finds_it()
+    {
+        var mine = NewAuction();
+        var test = Test().Given(mine);
+        test.Store.DefineLookup<Auction>("lot", static a => a.Lot);
+        var create = new CreateAuction("L-2", new Title("Irises"), new Amount(10), Start.AddDays(7));
+        var other = (await test.When(create)).Result.GetValueOrThrow().StreamId;
+        var only = new ChangeOptions { OnlyTarget = other };
+
+        var foreign = await test.When(new CloseAuction(mine.Id), options: only);
+        var loadedByLot = await test.When(new CloseByLot("L-1"), options: only);
+        var creation = await test.When(create with { Lot = "L-3" }, options: only);
+
+        foreach (var refused in new[] { foreign, loadedByLot, creation })
+            Failure(refused.Result).ShouldBeOfType<Error>().Code.ShouldBe("Auction.NotFound");
+        (await test.When(new CloseByLot("L-2"), options: only)).Result.IsSuccess.ShouldBeTrue();
+    }
 }

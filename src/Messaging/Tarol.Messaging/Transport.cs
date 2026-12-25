@@ -20,7 +20,8 @@ public readonly record struct Handled(Ack Ack, TimeSpan RetryAfter = default);
 /// <param name="Attempt">1 for the first delivery, counted by the transport.</param>
 /// <param name="AuthenticatedAs">The publishing system as the transport authenticated it; <see langword="null"/> when the transport stamps none.</param>
 /// <param name="Raw">The body as it arrived (kept with a dead letter).</param>
-/// <param name="Topic">The topic it arrived on.</param>
+/// <param name="Topic">The topic the broker delivered it on (without a prefix the transport added), not the envelope's word for
+/// it: the consumers and the UI push refuse a message whose <see cref="Message.Type"/> is another one.</param>
 public sealed record Incoming(Message? Message, int Attempt, string? AuthenticatedAs, ReadOnlyMemory<byte> Raw, string Topic);
 
 /// <summary>Handles one delivery; must not throw except for cancellation.</summary>

@@ -3,6 +3,16 @@ using Tarol.Persistence;
 
 namespace Tarol.Queries;
 
+/// <summary>The stored versions of a projection that this process does not run, as the participants of other projections see them.</summary>
+internal interface IStoredVersions
+{
+    /// <summary>Whether its rows copy from, or roll up, the rows of that projection.</summary>
+    bool Reads(string projection, int version);
+
+    /// <summary>Removes from them the rows of the streams and every row that may hold a value of one; <paramref name="deleted"/>: the streams are gone.</summary>
+    ValueTask Remove(IReadOnlyList<StreamRef> streams, bool deleted, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// The erasure participant of a row projection (DP-5, step 16C): after a subject's key became a tombstone it re-folds the
 /// subject's streams of the projection's stream type, which now read the subject's fields as <c>null</c>, and replaces their
@@ -10,8 +20,11 @@ namespace Tarol.Queries;
 /// every projection <see cref="ProjectionsBuilder.Add{TRow}"/> hosts; it reads the store through <see cref="IDataProtectionStore"/>.
 /// </summary>
 /// <typeparam name="TRow">The row record.</typeparam>
-/// <remarks>The checkpoint does not move; a page cache in front of the store drops the tenant's pages.</remarks>
-public sealed class ProjectionEraser<TRow> : ErasureParticipant
+/// <remarks>
+/// The checkpoint does not move; a page cache in front of the store drops the tenant's pages. The projection's other stored versions
+/// lose the rows of the streams (<see cref="IReadModelVersions"/>); a version whose table holds them and cannot be cleared fails the erasure.
+/// </remarks>
+public sealed class ProjectionEraser<TRow> : ErasureParticipant, IStoredVersions
     where TRow : class, IProjection<TRow>
 {
     private readonly IServiceProvider _services;
@@ -38,6 +51,7 @@ public sealed class ProjectionEraser<TRow> : ErasureParticipant
         await UntilBuilt(cancellationToken).ConfigureAwait(false);
         await Refold([.. streams.Where(static s => s.StreamType == TRow.StreamType)], cancellationToken).ConfigureAwait(false);
         await ClearCopies(streams, cancellationToken).ConfigureAwait(false);
+        await RemoveFromOthers(streams, deleted: false, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -47,11 +61,71 @@ public sealed class ProjectionEraser<TRow> : ErasureParticipant
         await Refold(await Store.Streams(tenant, TRow.StreamType, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         foreach (var type in TRow.Copies.Select(static c => c.FromStreamType).Distinct(StringComparer.Ordinal))
             await ClearCopies(await Store.Streams(tenant, type, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        if (_services.GetService<IReadModelVersions>() is { } others)
+            await others.RemoveTenant(TRow.Name, Hosted(), TRow.StreamType, tenant, cancellationToken).ConfigureAwait(false);
+    }
+
+    // the versions of this process have their own participants
+    private int[] Hosted() => [.. _services.GetServices<ProjectionHost>().Where(static h => h.Name == TRow.Name).Select(static h => h.Version).Append(TRow.Version).Distinct()];
+
+    /// <summary>
+    /// The other stored versions lose the rows of the streams, and those of the projections that read this one lose theirs after it: a
+    /// runner that is quick may have built them again from the rows that go only now. For an erased stream the row that is built again
+    /// refreshes them; a deleted one has none.
+    /// </summary>
+    private async ValueTask RemoveFromOthers(IReadOnlyList<StreamRef> streams, bool deleted, CancellationToken cancellationToken)
+    {
+        if (streams.Count == 0 || _services.GetService<IReadModelVersions>() is null)
+            return;
+        IStoredVersions self = this;
+        await self.Remove(streams, deleted, cancellationToken).ConfigureAwait(false);
+        if (deleted)
+            foreach (var reader in _services.GetServices<ErasureParticipant>().OfType<IStoredVersions>().Where(static r => r.Reads(TRow.Name, TRow.Version)))
+                await reader.Remove(streams, deleted, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    bool IStoredVersions.Reads(string projection, int version)
+        => TRow.Name != projection && (TRow.Copies.Any(c => c.FromName == projection && c.FromVersion == version) || TRow.Rollups.Any(r => r.FromName == projection && r.FromVersion == version));
+
+    /// <inheritdoc />
+    async ValueTask IStoredVersions.Remove(IReadOnlyList<StreamRef> streams, bool deleted, CancellationToken cancellationToken)
+    {
+        if (_services.GetService<IReadModelVersions>() is { } others)
+            await others.RemoveStreams(TRow.Name, Hosted(), TRow.StreamType, streams, Gathered(streams.Select(static s => s.StreamType).ToHashSet(StringComparer.Ordinal), deleted),
+                cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// §21: an erasure or retention changes the referenced rows without a feed event; the copies of those streams are cleared, in
-    /// whatever order the participants run (a copy may hold the referenced subject's personal data).
+    /// The columns that may hold a value of the streams although their row names none of them: a rollup, and a copy of a copy. A collected
+    /// id names its stream itself. After a retention every rollup counts: one row less changes a count, and no row that is built again
+    /// recomputes it.
+    /// </summary>
+    private static string[] Gathered(HashSet<string> types, bool deleted)
+    {
+        var columns = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var rollup in TRow.Rollups)
+        {
+            var sources = new HashSet<string>(StringComparer.Ordinal);
+            rollup.StreamTypes(sources, []);
+            if (deleted && rollup.Within is not null)
+                sources.Add(TRow.StreamType);                                          // §27: the rows above
+            if ((deleted || (rollup.Kind != RollupKind.Count && rollup.Column.Type != ColumnType.Uuid)) && sources.Overlaps(types))
+                columns.Add(rollup.Column.Name);
+        }
+        foreach (var copy in TRow.Copies)
+        {
+            var sources = new HashSet<string>(StringComparer.Ordinal);
+            copy.Chained(sources);
+            if (sources.Overlaps(types))
+                columns.Add(copy.Column.Name);
+        }
+        return [.. columns];
+    }
+
+    /// <summary>
+    /// §21: an erasure or retention changes the referenced rows without a feed event; the copies of those streams are cleared, along a
+    /// chain too, in whatever order the participants run (a copy may hold the referenced subject's personal data).
     /// </summary>
     private async ValueTask ClearCopies(IReadOnlyList<StreamRef> streams, CancellationToken cancellationToken)
     {
@@ -61,6 +135,18 @@ public sealed class ProjectionEraser<TRow> : ErasureParticipant
         var referenced = streams.Where(s => types.Contains(s.StreamType)).Select(static s => new RowKey(s.Tenant, s.Id)).ToHashSet();
         if (referenced.Count > 0)
             await Rows.ClearCopies(referenced, cancellationToken).ConfigureAwait(false);
+        var chained = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var copy in TRow.Copies)
+            copy.Chained(chained);
+        if (!streams.Any(s => chained.Contains(s.StreamType)))
+            return;
+        // the rows in between are no erased streams themselves: their other members stay, so the copies are read from them again
+        var erased = streams.GroupBy(static s => s.StreamType, StringComparer.Ordinal)
+            .ToDictionary(static g => g.Key, static g => g.Select(static s => new RowKey(s.Tenant, s.Id)).ToHashSet(), StringComparer.Ordinal);
+        var models = Rows.ReadModels ?? _services.GetRequiredService<IReadModels>();
+        var (between, copies) = await ProjectionCopies<TRow>.Erased(models, erased, cancellationToken).ConfigureAwait(false);
+        if (between.Count > 0)
+            await Rows.RefreshCopies(between, copies, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -88,6 +174,7 @@ public sealed class ProjectionEraser<TRow> : ErasureParticipant
             await Rows.RemoveStreams(keys, cancellationToken).ConfigureAwait(false);
         await ClearCopies(streams, cancellationToken).ConfigureAwait(false);
         await RetryQuarantined(streams, cancellationToken).ConfigureAwait(false);          // without events they are released
+        await RemoveFromOthers(streams, deleted: true, cancellationToken).ConfigureAwait(false);
     }
 
     private ValueTask<IReadOnlySet<StreamRef>> RetryQuarantined(IReadOnlyList<StreamRef> streams, CancellationToken cancellationToken)

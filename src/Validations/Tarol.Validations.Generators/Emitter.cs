@@ -32,7 +32,7 @@ internal sealed class Emitter
 
     public EquatableArray<DiagnosticInfo> Diagnostics => new(_diagnostics.ToImmutable());
 
-    public bool HasErrors => _diagnostics.Any(static d => d.Id is not ("TVAL008" or "TVAL010"));
+    public bool HasErrors => _diagnostics.Any(static d => d.Id is not ("TVAL008" or "TVAL010" or "TVAL012"));
 
     private string TypeName => _type.Name;
 
@@ -42,6 +42,20 @@ internal sealed class Emitter
     public bool CheckShape(bool isInput)
     {
         var location = _type.Locations.FirstOrDefault();
+
+        // before TVAL001: partial does not help a derived input
+        if (isInput && _type.BaseType is { } baseType && Symbols.ImplementsValidatable(baseType))
+        {
+            var parameter = AddedParameter(Symbols.PrimaryConstructor(_type), baseType);
+            var unknown = parameter ?? UncheckedMember();
+            Report("TVAL002", location, _type.Name, (unknown is null
+                    ? $"its base '{baseType.Name}' is already IValidatable; "
+                    : $"the Validate of its base '{baseType.Name}' does not know '{unknown}'; ")
+                + (parameter is null && unknown is not null ? $"keep JSON from setting '{unknown}' ([JsonIgnore]), " : string.Empty)
+                + "do not derive inputs, or declare Validate by hand "
+                + $"('{_type.Name} : {baseType.Name}, IValidatable' with 'public new void Validate(ref ValidationErrors errors)' that calls 'base.Validate(ref errors)' first, or an override that does)");
+            return false;
+        }
 
         for (var current = _type; current is not null; current = current.ContainingType)
         {
@@ -69,13 +83,16 @@ internal sealed class Emitter
             }
         }
 
-        if (isInput && _type.BaseType is { } baseType && Symbols.ImplementsValidatable(baseType))
-        {
-            Report("TVAL002", location, _type.Name, $"its base '{baseType.Name}' is already IValidatable; implement Validate by hand or do not derive inputs");
-            return false;
-        }
-
         return true;
+    }
+
+    /// <summary>The first parameter of <paramref name="constructor"/> that the base's primary constructor does not have (by name).</summary>
+    public static string? AddedParameter(IMethodSymbol? constructor, INamedTypeSymbol baseType)
+    {
+        if (constructor is null || constructor.Parameters.Length == 0)
+            return null;
+        var inherited = new HashSet<string>(Symbols.PrimaryConstructor(baseType)?.Parameters.Select(static p => p.Name) ?? []);
+        return constructor.Parameters.FirstOrDefault(p => !inherited.Contains(p.Name))?.Name;
     }
 
     // ---------------------------------------------------------------- inputs
@@ -92,6 +109,8 @@ internal sealed class Emitter
             }
         }
 
+        CheckOtherMembers();
+
         // N-17: a rule across the input's members, after the members' own rules (errors at a member: errors.AddAt("person", …))
         if (custom is not null)
             body.Append("        ").Append(SyntaxNames.FullName(_type)).Append(".Validate(this, ref errors);\n");
@@ -101,6 +120,8 @@ internal sealed class Emitter
         members.Append("    public void Validate(ref ").Append(Errors).Append(" errors)\n    {\n");
         members.Append(body);
         members.Append("    }\n");
+        foreach (var field in _fields)
+            members.Append('\n').Append(field);
         return Wrap(members.ToString(), attributes: null);
     }
 
@@ -116,6 +137,9 @@ internal sealed class Emitter
         var check = new StringBuilder();
         if (!isStruct)
             check.Append("        if (value is null)\n        {\n            errors.Add(\"Required\");\n            return;\n        }\n\n");
+
+        if (single is null || JsonAccess(single.Type) is null)                 // else its converter reads the one value only
+            CheckOtherMembers();
 
         if (custom is not null)
             check.Append("        var before = errors.Count;\n");
@@ -258,6 +282,49 @@ internal sealed class Emitter
     }
 
     // ---------------------------------------------------------------- members
+
+    /// <summary>
+    ///     TVAL012: a member JSON sets although no constructor parameter names it (an init-only property, an inherited one) and
+    ///     that would have a check as a parameter; TVAL008 when it cannot be validated at all.
+    /// </summary>
+    private void CheckOtherMembers()
+    {
+        if (HasJsonConverterAttribute())
+            return;
+
+        foreach (var (member, type) in JsonMembers.Settable(_type))
+        {
+            _ct.ThrowIfCancellationRequested();
+            var location = member.Locations.FirstOrDefault(static l => l.IsInSource) ?? _type.Locations.FirstOrDefault();
+            if (Unchecked(member, type, location))
+                Report("TVAL012", location, member.Name, _type.Name);
+        }
+    }
+
+    /// <summary>The first settable member a derived input declares that its base's <c>Validate</c> cannot know.</summary>
+    public string? UncheckedMember()
+    {
+        var reported = _diagnostics.Count;
+        var member = JsonMembers.Settable(_type)
+            .FirstOrDefault(m => SymbolEqualityComparer.Default.Equals(m.Member.ContainingType, _type) && Unchecked(m.Member, m.Type, null)).Member?.Name;
+        while (_diagnostics.Count > reported)
+            _diagnostics.RemoveAt(_diagnostics.Count - 1);
+        return member;
+    }
+
+    private bool Unchecked(ISymbol member, ITypeSymbol type, Location? location)
+    {
+        var reported = _diagnostics.Count;
+        var body = new StringBuilder();
+        EmitValue(body, string.Empty, member.Name, type, type.NullableAnnotation, ImmutableArray<AttributeData>.Empty,
+            member.Name, location, isInput: true, depth: 0, singleField: false);
+        if (body.Length == 0)
+            return false;
+
+        while (_diagnostics.Count > reported)                                    // one diagnostic per member
+            _diagnostics.RemoveAt(_diagnostics.Count - 1);
+        return true;
+    }
 
     /// <summary>Emits the checks of one member (input parameter or value-object field).</summary>
     private void EmitMember(StringBuilder sb, string indent, string expression, IParameterSymbol parameter, bool enter, bool isInput)
@@ -403,6 +470,12 @@ internal sealed class Emitter
             return;
         }
 
+        // a failed [Count] refuses the list: its elements, as many as the sender likes, are not looked at
+        var guarded = chain.Count > 0;
+        var outer = indent;
+        if (guarded)
+            indent += "    ";
+
         var index = Temp();
         var body = new StringBuilder();
         var annotation = element.NullableAnnotation;
@@ -411,12 +484,16 @@ internal sealed class Emitter
         if (body.Length == 0)
             return;
 
+        if (guarded)
+            sb.Append(outer).Append("else\n").Append(outer).Append("{\n");
         sb.Append(indent).Append("for (var ").Append(index).Append(" = 0; ").Append(index).Append(" < ").Append(value).Append('.').Append(countProperty)
-            .Append("; ").Append(index).Append("++)\n").Append(indent).Append("{\n");
+            .Append(" && !errors.Stopped; ").Append(index).Append("++)\n").Append(indent).Append("{\n");
         sb.Append(indent).Append("    errors.EnterIndex(").Append(index).Append(");\n");
         sb.Append(body);
         sb.Append(indent).Append("    errors.Exit();\n");
         sb.Append(indent).Append("}\n");
+        if (guarded)
+            sb.Append(outer).Append("}\n");
     }
 
     // ---------------------------------------------------------------- rules on leaves
@@ -425,6 +502,7 @@ internal sealed class Emitter
         string member, string typeText, bool singleField)
     {
         var chain = new List<RuleCheck>();
+        var last = new List<RuleCheck>();                                       // a [Pattern] runs on a text of the right length, in any attribute order
         var isString = type.SpecialType == SpecialType.System_String;
         var numeric = NumericKind(type);
 
@@ -471,7 +549,7 @@ internal sealed class Emitter
                     break;
                 case "Pattern" when isString:
                     if (PatternField(rule, member) is { } field)
-                        chain.Add(new RuleCheck("!" + RulesType + ".Matches(" + field + ", " + value + ")", "Pattern", ""));
+                        last.Add(new RuleCheck("!errors.Matches(" + field + ", " + value + ")", "Pattern", "", "errors.PatternDetail"));
                     break;
                 case "NotEmpty" when isString:
                     chain.Insert(0, new RuleCheck("!" + RulesType + ".NotBlank(" + value + ")", "Required", ""));
@@ -485,6 +563,7 @@ internal sealed class Emitter
             }
         }
 
+        chain.AddRange(last);
         AppendChain(sb, indent, chain);
     }
 
@@ -496,13 +575,15 @@ internal sealed class Emitter
             var check = chain[i];
             sb.Append(indent).Append(i == 0 ? "if (" : "else if (").Append(check.Condition).Append(")\n");
             sb.Append(indent).Append("    errors.Add(").Append(SyntaxNames.Literal(check.Code));
-            if (check.Detail.Length > 0)
+            if (check.DetailExpression is not null)
+                sb.Append(", ").Append(check.DetailExpression);
+            else if (check.Detail.Length > 0)
                 sb.Append(", ").Append(SyntaxNames.Literal(check.Detail));
             sb.Append(");\n");
         }
     }
 
-    private sealed record RuleCheck(string Condition, string Code, string Detail);
+    private sealed record RuleCheck(string Condition, string Code, string Detail, string? DetailExpression = null);
 
     private static RuleCheck BoundsCheck(string expression, int min, int max, string code)
     {
@@ -758,7 +839,8 @@ internal sealed class Emitter
         var options = "global::System.Text.RegularExpressions.RegexOptions.CultureInvariant" +
                       (ignoreCase ? " | global::System.Text.RegularExpressions.RegexOptions.IgnoreCase" : string.Empty);
         // Not [GeneratedRegex]: a source generator cannot feed another one (its output is not seen by the regex generator).
-        // No RegexOptions.Compiled: it is ignored under Native AOT (finding 16). The timeout bounds a ReDoS input.
+        // No RegexOptions.Compiled: it is ignored under Native AOT (finding 16). The timeout bounds one match of a
+        // ReDoS input, ValidationErrors.Matches those of the whole input.
         _fields.Add("    private static readonly global::System.Text.RegularExpressions.Regex " + name +
                     " = new(" + SyntaxNames.Literal(pattern!) + ", " + options + ", global::System.TimeSpan.FromMilliseconds(" +
                     timeout.ToString(CultureInfo.InvariantCulture) + "));\n");

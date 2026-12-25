@@ -175,6 +175,9 @@ public abstract class ProjectionRollup<TRow> : IRollupSource
     /// <summary>§29: whether the chain of rollups read by rollups from this one reaches the projection <paramref name="name"/> (a cycle); <paramref name="path"/> names it.</summary>
     internal abstract bool Reaches(string name, int version, List<string> path, HashSet<object> seen);
 
+    /// <summary>The stream types whose data the value may hold: the referencing projection's own, those it copies from, and those its rollups read (§29).</summary>
+    internal abstract void StreamTypes(HashSet<string> types, HashSet<Type> seen);
+
     /// <summary>Registers this rollup at the referencing projection, whose writes recompute it.</summary>
     internal abstract void Register();
 
@@ -225,6 +228,68 @@ public sealed class RollupValues
     /// <param name="key">The referenced row.</param>
     /// <returns>The values.</returns>
     public IReadOnlyCollection<object> ValuesOf(RowKey key) => _values.TryGetValue(key, out var set) ? set : [];
+
+    /// <summary>
+    /// For a store that computes a maximum or minimum within a hierarchy (§32): carries the best value of every row to the rows it lies
+    /// inside, from the innermost up, each row once however deep they are nested. What is left after that are loops: every row on one lies
+    /// inside all the others, so all get the best value of the loop.
+    /// </summary>
+    /// <param name="inside">The pairs of computed rows where <c>Inner</c> lies below <c>Outer</c> with no other computed row between them; a row is <c>Inner</c> at most once.</param>
+    /// <param name="type">The type of the rollup's column.</param>
+    /// <param name="kind"><see cref="RollupKind.Max"/> or <see cref="RollupKind.Min"/>.</param>
+    public void Lift(IReadOnlyCollection<(RowKey Outer, RowKey Inner)> inside, ColumnType type, RollupKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(inside);
+        if (kind is not (RollupKind.Max or RollupKind.Min))
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "Only a maximum or a minimum is taken within a hierarchy.");
+        var sign = kind == RollupKind.Max ? 1 : -1;
+        var outer = new Dictionary<RowKey, RowKey>(inside.Count);
+        var waiting = new Dictionary<RowKey, int>();                                   // how many rows inside have not brought their value yet
+        foreach (var (above, below) in inside)
+        {
+            outer.Add(below, above);
+            waiting[above] = waiting.GetValueOrDefault(above) + 1;
+        }
+        var ready = new Queue<RowKey>(outer.Keys.Where(k => !waiting.ContainsKey(k)));
+        while (ready.TryDequeue(out var key))
+        {
+            if (!outer.Remove(key, out var above))
+                continue;                                                               // an outermost row
+            Raise(above, Best(key));
+            if (--waiting[above] == 0)
+                ready.Enqueue(above);
+        }
+        while (outer.Count > 0)
+        {
+            var loop = new List<RowKey>();
+            object? best = null;
+            for (var key = outer.Keys.First(); outer.Remove(key, out var above); key = above)
+            {
+                loop.Add(key);
+                if (Best(key) is { } value && (best is null || sign * ColumnValues.Compare(type, value, best) > 0))
+                    best = value;
+            }
+            foreach (var key in loop)
+                Raise(key, best);
+        }
+
+        object? Best(RowKey key)
+        {
+            object? best = null;
+            foreach (var value in ValuesOf(key))
+                if (best is null || sign * ColumnValues.Compare(type, value, best) > 0)
+                    best = value;
+            return best;
+        }
+
+        // one value per row, not all of them: they would add up along a deep chain
+        void Raise(RowKey key, object? value)
+        {
+            if (value is null)
+                return;
+            _values[key] = Best(key) is { } own && sign * ColumnValues.Compare(type, own, value) >= 0 ? [own] : [value];
+        }
+    }
 }
 
 /// <summary>
@@ -363,22 +428,23 @@ public abstract class ProjectionRollup<TRow, TFrom> : ProjectionRollup<TRow>
         if (models.Store<TFrom>() is not InMemoryReadModelStore<TFrom> from)
             throw new NotSupportedException($"The rollup '{Member}' of {typeof(TRow).Name} reads the rows of {typeof(TFrom).Name} from an in-memory store only.");
         var keys = rows.Keys.ToHashSet();
-        // the rows a referencing row may count for, each with the wanted rows it counts for: the wanted rows themselves, and with
-        // Within (§27) every row below them
-        Dictionary<RowKey, List<RowKey>> reached;
+        // the rows a referencing row may count for, each with the wanted row it counts for: the wanted rows themselves, and with
+        // Within (§27) every row below them, for the nearest wanted row above; the others above get its value afterwards
+        Dictionary<RowKey, RowKey> reached;
+        var inside = new List<(RowKey Outer, RowKey Inner)>();
         Dictionary<RowKey, TRow>? stored = null;
         if (WithinColumn is { } within)
         {
             if (models.Store<TRow>() is not InMemoryReadModelStore<TRow> tree)
                 throw new NotSupportedException($"The rollup '{Member}' of {typeof(TRow).Name} reads the rows below a row from an in-memory store only.");
             var all = tree.Rows;
-            reached = RollupHierarchy<TRow>.Below(all, keys, within, WithinWhereColumn);
+            reached = RollupHierarchy<TRow>.Below(all, keys, within, WithinWhereColumn, inside);
             if (Matched)
                 stored = all.ToDictionary(static r => r.Key, static r => r.Row);
         }
         else
         {
-            reached = keys.ToDictionary(static k => k, static k => new List<RowKey> { k });
+            reached = keys.ToDictionary(static k => k, static k => k);
         }
         // §29: matched by this row's columns: the reached rows by (tenant, On value); a wanted row by the values it is written with
         TRow? RowOf(RowKey key) => rows.TryGetValue(key, out var row) ? row : stored?.GetValueOrDefault(key);
@@ -418,14 +484,14 @@ public abstract class ProjectionRollup<TRow, TFrom> : ProjectionRollup<TRow>
                 var referenced = new RowKey(row.Key.Tenant, id);
                 if (byOn is null)
                 {
-                    if (reached.TryGetValue(referenced, out var roots) && Second(referenced))
-                        wanted.UnionWith(roots);
+                    if (reached.TryGetValue(referenced, out var root) && Second(referenced))
+                        wanted.Add(root);
                 }
                 else if (byOn.TryGetValue(referenced, out var matching))
                 {
                     foreach (var candidate in matching)
                         if (Second(candidate))
-                            wanted.UnionWith(reached[candidate]);
+                            wanted.Add(reached[candidate]);
                 }
             }
             foreach (var key in wanted)
@@ -453,6 +519,8 @@ public abstract class ProjectionRollup<TRow, TFrom> : ProjectionRollup<TRow>
                 }
             }
         }
+        if (inside.Count > 0)
+            values.Lift(inside, Column.Type, Kind);
         return values;
 
         // the second reference holds the candidate's AndOn value
@@ -510,6 +578,16 @@ public abstract class ProjectionRollup<TRow, TFrom> : ProjectionRollup<TRow>
             into.Add(rollup);
             rollup.Upstream(into, seen);
         }
+    }
+
+    internal override void StreamTypes(HashSet<string> types, HashSet<Type> seen)
+    {
+        if (!seen.Add(typeof(TFrom)))
+            return;
+        types.Add(TFrom.StreamType);
+        types.UnionWith(ProjectionCopies<TFrom>.StreamTypes);
+        foreach (var rollup in TFrom.Rollups)
+            rollup.StreamTypes(types, seen);
     }
 
     internal override bool Reaches(string name, int version, List<string> path, HashSet<object> seen)
@@ -838,6 +916,12 @@ public static class ProjectionRollups<TRow>
     }
 
     /// <summary>
+    /// The most levels a change is carried up a hierarchy (§32). A change below more of them is refused with a
+    /// <see cref="ProjectionDataException"/>, so its stream is quarantined and does not hold up the projection for the others.
+    /// </summary>
+    public const int MaxDepth = 10_000;
+
+    /// <summary>
     /// The hierarchies the rollups of <typeparamref name="TRow"/> are taken within (<see cref="ProjectionRollup{TRow}.Within"/>, §27): each
     /// distinct pair of the parent column and the column a row below must hold (or <see langword="null"/>). Empty without one.
     /// </summary>
@@ -876,6 +960,35 @@ public static class ProjectionRollups<TRow>
             }
         }
         return all;
+    }
+
+    /// <summary>
+    /// Refuses a change that lies more than <see cref="MaxDepth"/> levels deep in one of the <see cref="Hierarchies"/> (§32). A store calls it
+    /// for a batch of the feed only: an erasure or a removal goes through whatever the depth.
+    /// </summary>
+    /// <param name="keys">The rows whose rollups are recomputed, before the rows above were added.</param>
+    /// <param name="find">Reads a stored row (<see langword="null"/>: none).</param>
+    /// <exception cref="ProjectionDataException">The hierarchy is deeper.</exception>
+    public static void CheckDepth(IEnumerable<RowKey> keys, Func<RowKey, TRow?> find)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        ArgumentNullException.ThrowIfNull(find);
+        foreach (var (within, where) in Hierarchies)
+        {
+            var level = keys.ToHashSet();
+            var seen = new HashSet<RowKey>(level);
+            for (var depth = 0; level.Count > 0; depth++)
+            {
+                if (depth > MaxDepth)
+                    throw new ProjectionDataException($"The hierarchy of {typeof(TRow).Name} over '{within.Member}' is deeper than {MaxDepth} levels; limit its depth where a row gets its parent.");
+                var above = new HashSet<RowKey>();
+                foreach (var key in level)
+                    if (find(key) is { } row && (where is null || where.Value(row) is true) && RollupHierarchy<TRow>.Parent(within, row) is { } parent
+                        && new RowKey(key.Tenant, parent) is var up && seen.Add(up))
+                        above.Add(up);
+                level = above;
+            }
+        }
     }
 
     internal static void Add(RollupDependent<TRow> dependent)
@@ -1042,11 +1155,12 @@ internal sealed class RollupHierarchy<TRow>(IReadOnlyList<(ProjectionColumn<TRow
     public static Guid? Parent(ProjectionColumn<TRow> within, TRow row) => within.Value(row) is Guid id && id != Guid.Empty ? id : null;
 
     /// <summary>
-    /// For each row of <paramref name="roots"/> the rows below it, itself included, to any depth (a loop ends at the first row seen
-    /// again): as a map from each such row to the roots it lies below.
+    /// The rows of <paramref name="roots"/> and every row below them, to any depth, each with the nearest of the roots above it: a row
+    /// has one parent, so each is visited once, however deep the roots lie in each other. Where a root lies below another one (or
+    /// itself, in a loop), <paramref name="inside"/> gets the pair and the walk of the outer one ends.
     /// </summary>
-    public static Dictionary<RowKey, List<RowKey>> Below(IReadOnlyList<Versioned<TRow>> rows, IReadOnlySet<RowKey> roots, ProjectionColumn<TRow> within,
-        ProjectionColumn<TRow>? where)
+    public static Dictionary<RowKey, RowKey> Below(IReadOnlyList<Versioned<TRow>> rows, IReadOnlySet<RowKey> roots, ProjectionColumn<TRow> within,
+        ProjectionColumn<TRow>? where, List<(RowKey Outer, RowKey Inner)> inside)
     {
         var children = new Dictionary<RowKey, List<RowKey>>();
         foreach (var row in rows)
@@ -1058,26 +1172,24 @@ internal sealed class RollupHierarchy<TRow>(IReadOnlyList<(ProjectionColumn<TRow
                 children[key] = list = [];
             list.Add(row.Key);
         }
-        var below = new Dictionary<RowKey, List<RowKey>>();
-        var seen = new HashSet<RowKey>();
-        var queue = new Queue<RowKey>();
-        foreach (var root in roots)
+        var nearest = roots.ToDictionary(static r => r, static r => r);
+        var queue = new Queue<RowKey>(roots);
+        while (queue.TryDequeue(out var key))
         {
-            seen.Clear();
-            seen.Add(root);
-            queue.Enqueue(root);
-            while (queue.TryDequeue(out var key))
+            if (!children.TryGetValue(key, out var below))
+                continue;
+            foreach (var child in below)
             {
-                if (!below.TryGetValue(key, out var of))
-                    below[key] = of = [];
-                of.Add(root);
-                if (children.TryGetValue(key, out var inside))
-                    foreach (var child in inside)
-                        if (seen.Add(child))
-                            queue.Enqueue(child);
+                if (roots.Contains(child))
+                {
+                    inside.Add((nearest[key], child));
+                    continue;
+                }
+                nearest[child] = nearest[key];
+                queue.Enqueue(child);
             }
         }
-        return below;
+        return nearest;
     }
 }
 

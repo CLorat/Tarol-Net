@@ -222,12 +222,14 @@ public sealed class UiEventsTests
         inbox.Messages[0].Key.ShouldBe("s-1");
     }
 
-    [Fact]
-    public async Task A_tenant_claim_scopes_the_group_and_none_is_the_single_tenant_group()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public async Task A_tenant_claim_scopes_the_group_and_none_or_the_empty_id_is_the_single_tenant_group(string? none)
     {
         var tenant = (Id<ITenant>)Guid.Parse("0193a000-0000-7000-8000-00000000000a");
         await using var host = await UiEventsHost.Start();
-        await using var single = host.Client(UiEventsHost.Token("vera", ["viewer"]));
+        await using var single = host.Client(none is null ? UiEventsHost.Token("vera", ["viewer"]) : UiEventsHost.Token("vera", ["viewer"], null, ("tenant", none)));
         await using var tenanted = host.Client(UiEventsHost.Token("tom", ["viewer"], null, ("tenant", tenant.Value.ToString("D"))));
         var singleInbox = new Inbox();
         var tenantInbox = new Inbox();

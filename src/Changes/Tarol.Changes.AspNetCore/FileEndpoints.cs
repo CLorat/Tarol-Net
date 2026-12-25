@@ -278,12 +278,6 @@ public sealed partial class ChangeEndpoints
             return;
         }
         var etag = "\"" + found.Sha256 + "\"";
-        if (EntityTags.Matches(http.Request.Headers.IfNoneMatch, etag))
-        {
-            http.Response.Headers.ETag = etag;
-            http.Response.StatusCode = StatusCodes.Status304NotModified;
-            return;
-        }
         var files = http.RequestServices.GetService<IFileStore>()
             ?? throw new InvalidOperationException("A file view needs an IFileStore: call AddFiles() (Tarol.Files) and register a blob store.");
         if (!(await files.Open(ViewContextOf(http).Operation, found, http.RequestAborted).ConfigureAwait(false)).TryGetValue(out Stream? content))
@@ -300,6 +294,11 @@ public sealed partial class ChangeEndpoints
         {
             var headers = http.Response.Headers;
             headers.ETag = etag;
+            if (EntityTags.Matches(http.Request.Headers.IfNoneMatch, etag))      // only now: a deleted or erased file is a 404
+            {
+                http.Response.StatusCode = StatusCodes.Status304NotModified;
+                return;
+            }
             headers.XContentTypeOptions = "nosniff";
             headers.ContentSecurityPolicy = "sandbox";
             headers.ContentDisposition = found.ContentType.StartsWith("image/", StringComparison.Ordinal) ? "inline" : "attachment";

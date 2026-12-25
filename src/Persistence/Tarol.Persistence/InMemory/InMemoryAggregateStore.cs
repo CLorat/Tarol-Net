@@ -178,15 +178,21 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
         }
         if (state is not null && _stateOptions is not null)
         {
+            KeyRing? opened = null;
             if (sealedFor.Count > 0)
-                state = await OpenState(tenant, T.StreamType, state, sealedFor, cancellationToken).ConfigureAwait(false);
+                (state, opened) = await OpenState(tenant, T.StreamType, state, sealedFor, cancellationToken).ConfigureAwait(false);
             if (ReadState(id, state, _stateOptions).TryGetValue(out T? stored))
             {
+                ErasedValues.Mark(stored, opened);
                 Interlocked.Increment(ref _stateLoads);
                 return stored;
             }
         }
-        return T.Rehydrate(id, await Events(stream, tenant, T.StreamType).ConfigureAwait(false));
+        var rings = new List<KeyRing>();
+        var replayed = T.Rehydrate(id, await Events(stream, tenant, T.StreamType, rings).ConfigureAwait(false));
+        foreach (var ring in rings)
+            ErasedValues.Mark(replayed, ring);
+        return replayed;
     }
 
     /// <inheritdoc />
@@ -210,15 +216,15 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
         return T.Rehydrate(id, history.AsSpan(0, (int)version));
     }
 
-    private async ValueTask<byte[]> OpenState(Guid tenant, string streamType, byte[] state, IReadOnlyCollection<Guid> subjects, CancellationToken cancellationToken)
+    private async ValueTask<(byte[] State, KeyRing Keys)> OpenState(Guid tenant, string streamType, byte[] state, IReadOnlyCollection<Guid> subjects, CancellationToken cancellationToken)
     {
         var keys = await _keyStore!.Keys(tenant, subjects, create: false, cancellationToken).ConfigureAwait(false);
         var opened = new ArrayBufferWriter<byte>(state.Length);
-        return _codec!.OpenState(streamType, state, keys, subjects, opened) ? opened.WrittenSpan.ToArray() : state;
+        return (_codec!.OpenState(streamType, state, keys, subjects, opened) ? opened.WrittenSpan.ToArray() : state, keys);
     }
 
     /// <summary>A copy of a stream's events, opened with the current keys when they are sealed.</summary>
-    private async ValueTask<StreamEvent[]> Events(Stream stream, Guid tenant, string streamType)
+    private async ValueTask<StreamEvent[]> Events(Stream stream, Guid tenant, string streamType, List<KeyRing>? rings = null)
     {
         StreamEvent[] events;
         SealedEvent?[]? payloads;
@@ -232,14 +238,15 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
         for (var i = 0; i < events.Length; i++)
         {
             if (payloads[i] is { } payload)
-                events[i] = events[i] with { Event = await Decode(tenant, streamType, payload).ConfigureAwait(false) };
+                events[i] = events[i] with { Event = await Decode(tenant, streamType, payload, rings).ConfigureAwait(false) };
         }
         return events;
     }
 
-    private async ValueTask<DomainEvent> Decode(Guid tenant, string streamType, SealedEvent payload)
+    private async ValueTask<DomainEvent> Decode(Guid tenant, string streamType, SealedEvent payload, List<KeyRing>? rings = null)
     {
         var keys = await _keyStore!.Keys(tenant, payload.Subjects, create: false, CancellationToken.None).ConfigureAwait(false);
+        rings?.Add(keys);
         return _codec!.Decode(streamType, payload.Type, payload.Payload, keys, payload.Subjects);
     }
 
@@ -661,8 +668,33 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
                     _lookups.Remove((key.Tenant, key.Type, lookup, value));
                 _recorded.RemoveAll(e => e.Tenant == key.Tenant && e.Event.StreamType == key.Type && e.Event.Event.StreamId == key.Id);
             }
-            return Task.FromResult<IReadOnlyList<StreamRef>>([.. expired.Select(static s => new StreamRef(s.Key.Tenant, s.Key.Type, s.Key.Id))]);
+            StreamRef[] deleted = [.. expired.Select(static s => new StreamRef(s.Key.Tenant, s.Key.Type, s.Key.Id))];
+            _deleted.RemoveAll(deleted.Contains);
+            _deleted.AddRange(deleted);
+            return Task.FromResult<IReadOnlyList<StreamRef>>(deleted);
         }
+    }
+
+    private readonly List<StreamRef> _deleted = [];                                    // until their derived data is gone
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<StreamRef>> UnfinishedDeletions(int batch, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batch);
+        lock (_gate)
+        {
+            _deleted.RemoveAll(s => _streams.ContainsKey(new StreamKey(s.Tenant, s.StreamType, s.Id)));
+            return Task.FromResult<IReadOnlyList<StreamRef>>([.. _deleted.Take(batch)]);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task FinishDeletions(IReadOnlyCollection<StreamRef> streams, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(streams);
+        lock (_gate)
+            _deleted.RemoveAll(streams.Contains);
+        return Task.CompletedTask;
     }
 
     /// <inheritdoc />

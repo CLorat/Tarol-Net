@@ -74,8 +74,8 @@ builder.Services.AddTarol(BikeJson.Default, codec => codec.Add<Bike>())
 
 ## Common mistakes
 
-* A `FileRef` without `[File]`, `[File]` without `Types`, or a `FileRef` in a list, an `Option<T>` or a nested record:
-  **TWEB008** (error). A file reference is never read from JSON: a client could name another stored file.
+* A `FileRef` without `[File]`, `[File]` without `Types`, or a `FileRef` in a list, an `Option<T>` or a nested record or class (as a
+  constructor parameter or a settable property): **TWEB008** (error). A file reference is never read from JSON: a client could name another stored file.
 * A file view with both `From` overloads, or not on GET: TWEB002.
 * Sending the change as `application/json`: 415.
 * `?link` without `FileLinkOptions.Keys` (or a key under 32 bytes): `InvalidOperationException` naming `Tarol:Files:Links:Keys`.

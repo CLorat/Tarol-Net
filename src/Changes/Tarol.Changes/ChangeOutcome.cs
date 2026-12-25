@@ -56,4 +56,11 @@ public readonly record struct ChangeOptions(
 {
     /// <summary>The warnings the caller confirmed (TN-37: <see cref="ChangeContext.Confirmed"/>); HTTP: the <c>Tarol-Confirm</c> header.</summary>
     public IReadOnlyCollection<string>? Confirmed { get; init; }
+
+    /// <summary>
+    /// The id of the only aggregate the run may change, whatever the input names; <see langword="null"/> (default): the input's.
+    /// For another one the run answers <c>NotFound</c>, as for one that does not exist, and changes nothing. HTTP: what the token
+    /// of a capability link was made for.
+    /// </summary>
+    public Guid? OnlyTarget { get; init; }
 }

@@ -146,7 +146,7 @@ public interface IJobRows
     /// <summary>Releases the claim to be claimed again at <paramref name="retryAt"/>; the cursor stays, so the same occurrence runs again.</summary>
     /// <param name="row">The claimed row.</param>
     /// <param name="retryAt">When it may be claimed again (the backoff), on the infrastructure's clock (N-24).</param>
-    /// <param name="reason">What went wrong (the next claim's <see cref="JobRow.LastError"/>).</param>
+    /// <param name="reason">What went wrong (the next claim's <see cref="JobRow.LastError"/>), kept as <see cref="FailureReason.Storable"/> says.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns><see langword="false"/> when the claim was lost.</returns>
     Task<bool> Retry(JobRow row, DateTimeOffset retryAt, string reason, CancellationToken cancellationToken);
@@ -158,7 +158,7 @@ public interface IJobRows
     /// </summary>
     /// <param name="row">The claimed row.</param>
     /// <param name="cursor">The new cursor.</param>
-    /// <param name="reason">Why it is given up.</param>
+    /// <param name="reason">Why it is given up, kept as <see cref="FailureReason.Storable"/> says.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns><see langword="false"/> when the claim was lost.</returns>
     Task<bool> Bury(JobRow row, DateTimeOffset cursor, string reason, CancellationToken cancellationToken);
