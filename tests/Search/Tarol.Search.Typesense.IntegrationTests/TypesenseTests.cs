@@ -53,6 +53,53 @@ public sealed class TypesenseTests(Engine engine)
     }
 
     [Fact]
+    public async Task A_collection_that_keeps_the_values_themselves_is_compared_exactly_until_a_new_version_answers()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var n = engine.Next();
+        var prefix = $"t_{n}_{Environment.ProcessId}";
+        var registry = new SearchRegistry().Add<Artwork>();
+        using (var http = engine.Client())
+        {
+            // what the package before this format wrote: a version record without a format
+            (await http.PostAsJsonAsync("/collections", new { name = prefix + "_versions", fields = new[] { new { name = "fingerprint", type = "string", index = false, optional = true } } }, ct)).EnsureSuccessStatusCode();
+            (await http.PostAsJsonAsync($"/collections/{prefix}_versions/documents", new { id = "1", fingerprint = registry.Definition().Fingerprint }, ct)).EnsureSuccessStatusCode();
+        }
+        var test = SearchTest.Create(s => s.Add<Artwork>(), Index(n));
+        var mine = Artwork.Create("Harbour mine", "boats", seller: "alicesmith");
+        test.Given(mine, Tenant);
+        for (var i = 0; i < 300; i++)                                          // more than one page of documents that only look like the caller's
+            test.Given(Artwork.Create("Harbour secret", "boats", seller: i % 2 == 0 ? "alice.smith" : "alice`smith"), Tenant);
+        await test.CatchUp();
+
+        async Task Check(ISearchIndex index, int version, string caller)
+        {
+            foreach (var text in new[] { "harbour", "harbuor", "harbour OR boats" })
+            {
+                var page = (await index.Search(new SearchRequest(Tenant.Value, text) { Audience = [caller], Counts = true, Limit = 50 }, ct)).GetValueOrThrow();
+                page.Version.ShouldBe(version);
+                page.Items.ShouldHaveSingleItem().Id.ShouldBe(mine.Id.Value);
+                page.Counts.ShouldNotBeNull()[Artwork.StreamType].ShouldBe(1);
+                page.CountsCapped.ShouldBeFalse();
+                page.Next.ShouldBeNull();
+            }
+        }
+        await Check(test.Index, 1, "alicesmith");
+        using (var http = engine.Client())
+            (await http.GetStringAsync($"/collections/{prefix}_v1/documents/search?q=mine&query_by=a", ct)).ShouldContain("alicesmith");
+
+        // a new version is built with the hashes; until it is current the old one answers, compared as exactly
+        var second = Index(n);
+        var host = new SearchHost(new SearchRegistry { Version = 2 }.Add<Artwork>(), second, test.Store, test.Store, test.Tokens);
+        await second.Prepare(new SearchRegistry { Version = 2 }.Add<Artwork>().Definition(), ct);
+        await Check(second, 1, "alicesmith");
+        await host.CatchUp(ct);
+        await Check(second, 2, "alicesmith");
+        using (var http = engine.Client())
+            (await http.GetStringAsync($"/collections/{prefix}_v2/documents/search?q=mine&query_by=a", ct)).ShouldNotContain("alicesmith");
+    }
+
+    [Fact]
     public async Task An_unreachable_server_is_a_readiness_problem()
     {
         using var dead = TypesenseTarolBuilderExtensions.Client(new Uri("http://127.0.0.1:1"), "throwaway");
