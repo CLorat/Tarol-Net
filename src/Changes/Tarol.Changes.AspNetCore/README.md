@@ -38,7 +38,8 @@ app.MapChanges();
   (or `ChangeEndpointOptions.Tenant`; a `{tenant}` route value must equal it), a new correlation, the principal for the
   authorization. Authentication itself is the app's; with JwtBearer set `MapInboundClaims = false` (a
   `SubjectClaim` other than `sub` needs it, and a token without that claim is 403). The empty id is no tenant. An application without
-  tenants sets `ChangeEndpointOptions.RequireTenant = false`.
+  tenants sets `ChangeEndpointOptions.RequireTenant = false`. The application the caller used (`client_id`, else `azp`, else `appid`,
+  or `ChangeEndpointOptions.Client`) is recorded as `OperationContext.Client`, from the token only.
 * **Webhook secrets**: at least 32 bytes each (`WebhookSender.MinSecretLength`); an empty or shorter one, in a rotation slot too,
   stops the start. An entry for one tenant (`payments/<tenant>`) must set its `Tenant`; the empty id is none.
 * **Capability links** (`Capability = true`): `ICapabilityCheck` answers with `CapabilityGrant.For(actor, id)`, the aggregate the

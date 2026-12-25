@@ -34,6 +34,14 @@ public sealed record OperationContext(
     /// </summary>
     public Capture? Capture { get; init; }
 
+    /// <summary>
+    /// The application the operation came through: the client id the identity provider wrote into the caller's token, e.g. of the
+    /// web application or of an assistant that acts for the user. It says through what, never who: that is <see cref="Actor"/>, and
+    /// no access is decided by it. <see langword="null"/> when the token names none and where no token starts the operation (a job,
+    /// a seed). <see cref="CausedBy"/> and <see cref="AsSystem"/> keep it, so what a change causes names the same application.
+    /// </summary>
+    public string? Client { get; init; }
+
     /// <summary>Starts a conversation: a new UUIDv7 correlation id read from <paramref name="clock"/>, no causation.</summary>
     /// <param name="actor">Who acts.</param>
     /// <param name="tenant">The tenant, or <see cref="Option.None"/>.</param>

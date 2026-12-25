@@ -52,6 +52,11 @@ public class OperationContextTests
         (saga with { Actor = context.Actor }).ShouldBe(context); // tenant, correlation and causation are kept
     }
 
+    [Fact] // what a change causes names the application the change came through
+    public void CausedBy_And_AsSystem_Should_KeepTheClient()
+        => (OperationContext.Start(Actor.User("alice"), Acme, new FakeTimeProvider(Start)) with { Client = "assistant" })
+            .CausedBy(Id<ICausation>.New()).AsSystem("Sagas.Checkout").Client.ShouldBe("assistant");
+
     [Fact]
     public void AsSystem_Should_KeepTheOriginalUser_AcrossSystemHops()
         => OperationContext.Start(Actor.User("alice"), Acme, new FakeTimeProvider(Start))

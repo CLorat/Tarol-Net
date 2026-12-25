@@ -19,6 +19,8 @@ description: >-
    * start: `OperationContext.Start(actor, tenant, timeProvider)` (new UUIDv7 correlation from the clock);
    * a message being handled: `context.CausedBy(messageId)` (same correlation);
    * a saga, timeout or job continuing: `context.AsSystem("Sagas.X")` (keeps the user in `OnBehalfOf`).
+   `context.Client` is the application the caller used (the token's client id, `null` if unknown), kept by both. Show it, never
+   decide access by it; who acts is the `Actor`.
 3. Tenant: `Option<Id<ITenant>>`. `Option.None` means single-tenant or host-level. Take it from the authenticated
    context, never from a command payload.
 4. Ids are `Id<ITenant>`, `Id<ICorrelation>`, `Id<ICausation>` (`Tarol.StronglyTypedId`); they cannot be mixed up.

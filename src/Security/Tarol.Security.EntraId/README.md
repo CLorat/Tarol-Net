@@ -23,6 +23,7 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>())
 | `tid` (the directory, a Guid) | the `tenant` claim: `EntraIdTenants.Of(tid)` = the tid itself; it replaces a `tenant` claim the token carried |
 | `oid` (the user's object id, the same in every app of the directory) | `Actor.User(oid)`, the name, and the HTTP entries' `SubjectClaim` (`/me`, search audiences); `sub` is pairwise per application and stays in the principal |
 | an app-only token (client credentials: no `scp`, or `idtyp` = `app`) | `Actor.Service(azp)`, the calling app's client id |
+| `azp` (the application the user signed in to: the web app, an assistant) | `OperationContext.Client`, recorded with every change; one app registration per application tells them apart |
 | `iss` = `<instance><tid>/v2.0` | checked per token: the issuer of the token's own directory, which must be `TenantId` or in `AllowedTenants` |
 | `aud` = the API's client id | JwtBearer's audience (`ClientId`, plus `Audiences`); another audience → 401 |
 

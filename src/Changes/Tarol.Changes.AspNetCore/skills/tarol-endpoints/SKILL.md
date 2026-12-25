@@ -29,7 +29,9 @@ description: >-
    edge reads `sub`, `client_id`, `tenant`; an identity provider with other shapes sets `ChangeEndpointOptions.Actor` / `.Tenant`
    (or maps claims in an `IClaimsTransformation`). A signed-in caller without a tenant is 403 `Auth.Tenant` (the empty id is
    none); one without `sub` and `client_id`, or a user without your own `SubjectClaim`, 403 `Auth.Subject`. An app that has
-   no tenants says so: `.AddEndpoints(o => o.RequireTenant = false)`.
+   no tenants says so: `.AddEndpoints(o => o.RequireTenant = false)`. Which application the caller used (a web app, an
+   assistant) is recorded from `client_id`, `azp` or `appid` as `OperationContext.Client`; another claim:
+   `ChangeEndpointOptions.Client`. Never take it from a header.
 5. **Retries**: clients send `Idempotency-Key` (the same key with another body → 422) and `If-Match: "<version>"` from the
    `ETag` (stale → 409). Creations without a key are not deduplicated.
 6. **GET by id is a view**, never the aggregate: `[Endpoint("GET /auctions/{auction}")]` on a record implementing
