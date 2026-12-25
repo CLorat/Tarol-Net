@@ -14,6 +14,11 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   reads as U+FFFD, and `messages_dead` takes text the database cannot store. An outage of the dead-letter store still loses nothing:
   the message comes back until the store takes it. Upgrade: none
   ([docs/migration/messaging.md](docs/migration/messaging.md#36-fix-every-message-reaches-the-dead-letters-at-the-attempt-limit-2026-12-25)).
+- RabbitMQ (Tarol.Messaging.RabbitMq): with `StampUserId = true` (default) a message without a `user_id` is refused as
+  `Messaging.SourceMismatch` (`authenticated user:(none)`). Before, it skipped the source check, and with the documented permissions any
+  system could publish it into any other's queue as any trusted source. **Upgrade: every publisher must stamp first** (`StampUserId =
+  true`, also your own clients and bridges), let the queues run empty, then upgrade the consumers. One shared broker user keeps
+  `StampUserId = false` ([docs/migration/messaging.md](docs/migration/messaging.md#37-fix-a-rabbitmq-message-without-a-user_id-is-refused-2026-12-25)).
 
 ## [0.8.0]
 

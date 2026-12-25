@@ -181,13 +181,13 @@ role is not its prefix (`Messaging.SourceMismatch`). An unknown role arrives as 
 | durable publish | the stream's acknowledgement | the publisher confirm |
 | a republish | dropped by `Nats-Msg-Id` = (event, contract, version); counted as success | delivered; the consumer's key replays it |
 | retry after a delay | `Nak(delay)` | ack + a copy into the retry queue with a TTL that dead-letters back |
-| who may publish under a prefix | subject permissions per user | write permission on the exchange per user; `user_id` validated → `AuthenticatedAs` |
+| who may publish under a prefix | subject permissions per user | write permission on the exchange per user; `user_id` validated → `AuthenticatedAs`; without one refused |
 | forbidden publish | a timeout (the permission error is logged) | `ACCESS_REFUSED` |
 | a contract nobody subscribes | stored | returned, logged, counted as delivered |
 | native size (over `Tarol.Messaging` alone, measured 11D) | +5.7 MB | +2.0 MB |
 
 Both take a `Prefix` (a namespace in front of every name) for environments that share a server. With RabbitMQ name each
-system's user like its prefix, or set `StampUserId = false` when all systems share one user.
+system's user like its prefix, or set `StampUserId = false` when all systems share one user (then nothing checks who published).
 
 ## The UI push (`Tarol.Messaging.SignalR`)
 

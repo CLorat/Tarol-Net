@@ -1563,6 +1563,36 @@ Tests **[verified]**: `ConsumerTests` (a blank actor; 20 attempts during an outa
 `EnvelopeTests`, `NpgsqlBusTests.A_dead_letter_with_*` (U+0000, a lone surrogate, a `LATIN1` database). Red on the old code, except the
 outage, which held before and must go on holding.
 
+## 37. Fix: a RabbitMQ message without a `user_id` is refused (2026-12-25)
+
+**Behaviour change, security fix.** The broker checks `user_id` only when a publisher sends one, and the transport handed a missing one
+on as "this transport authenticates nobody", which skips the source check. Every consumer's user has write permission on `amq.default`
+(for its retries), so any system could publish straight into any other system's queue, without a `user_id`, as any trusted source.
+
+| What | Before | Now |
+|---|---|---|
+| no `user_id`, `StampUserId = true` (default) | `AuthenticatedAs = null`: not checked | `AuthenticatedAs = "user:(none)"`: `Messaging.SourceMismatch`; the UI push drops it too |
+| the same on a retry (a dead-letter store that was down) | not checked | still `user:(none)`: the copy has no `user_id` and no `x-tarol-publisher` |
+| no `user_id`, `StampUserId = false` | not checked | the same: the explicit opt-out for one shared user |
+| the application's own retry copies | the authenticated publisher (§35) | the same |
+
+**`amq.default` stays in the documented permissions.** With the check it no longer lets anyone impersonate: a system can still put a
+message into another's queue, but only under its own name, and it is a dead letter there. Removing it needs a retry exchange per
+application, also as the `x-dead-letter-exchange` of the delay queues; RabbitMQ does not change the arguments of an existing queue, so
+that means six new queues per subscription and a migration of the messages in the old ones, against a nuisance that every
+system can cause on its own exchange anyway.
+
+**Upgrade.** Every publisher must stamp before the consumers are upgraded: set `StampUserId = true` (or `user_id` in a client of your
+own, a shovel or a bridge), let the queues run empty, then upgrade. A message without a `user_id` that is still in a queue becomes a
+dead letter that a re-drive refuses; publish it again at its source. No topology, permission or public API change.
+
+Tests (`RetryTests`, two broker users with the documented permissions) **[verified]**: a billing message without a `user_id`, sent
+through the default exchange, is buried and changes nothing (red on the old code: it was run), and runs with `StampUserId = false`.
+
+| Task given to an agent (`tarol-messaging-rabbitmq`) | Expected API | Mistakes to avoid |
+|---|---|---|
+| dead letters `authenticated user:(none)` after an upgrade | `StampUserId = true` at the publisher | turning it off at the consumer |
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

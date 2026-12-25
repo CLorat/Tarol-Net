@@ -39,12 +39,20 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Invoice>())
 * **Who may publish under a prefix**: one user per system, named like its prefix, with write permission on its own
   exchange only; the broker validates `user_id`, so `Incoming.AuthenticatedAs` is the publishing user. A consumer's user
   needs read on the other system's exchange (it is declared passively when the user may not configure it).
-  `StampUserId = false` when all systems share one user (then `AuthenticatedAs` is `null`).
+  A message **without** a `user_id` arrives as `user:(none)` and is refused (`Messaging.SourceMismatch`): the broker checks a
+  `user_id` only when there is one, and every consumer may write into any queue through `amq.default`. So every publisher
+  must stamp, your own clients and bridges too. Give no system's user the tag `impersonator`: it may send any `user_id`.
+  `StampUserId = false` when all systems share one user: then `AuthenticatedAs` is `null`, nothing proves who published, and
+  every user of the broker must be trusted.
 * **Retries need `amq.default`**: the copy goes through the default exchange, so a consumer's user needs write permission on it.
   A copy is the consumer's publish and carries its `user_id`; `Incoming.AuthenticatedAs` stays the original publisher, from
   `x-tarol-publisher`, which is read only on this application's own copies (a producer that sets it gains nothing). A
   copy the broker refuses is logged (11303), held for its backoff (1 s to 1 min) and requeued: it counts as an attempt, and
   meanwhile it occupies one of the subscription's `Concurrency` slots.
+  The permission lets a system put messages into any other's queue, but only under its own name: they are dead letters there.
+* **Upgrading from 0.8.0-beta.4 or earlier**: with `StampUserId = true` a message without a `user_id` ran before and is a dead letter
+  now, and a re-drive refuses it. First set `StampUserId = true` (or `user_id`) on every publisher, let the queues run empty,
+  then upgrade the consumers.
 * **Upgrading from 0.8.0-beta.3 or earlier**: stop the old instances of a consuming application before the new ones start. An
   old instance does not know `x-tarol-publisher` and buries a new retry copy as `Messaging.SourceMismatch`. Copies that old
   instances left in the retry queues are read as before. Before rolling back, keep the new version running until the

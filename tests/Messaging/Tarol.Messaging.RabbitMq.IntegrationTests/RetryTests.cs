@@ -19,6 +19,7 @@ public sealed class RetryTests(RabbitMq rabbit)
 {
     private const string PublisherHeader = "x-tarol-publisher";
     private const string AttemptHeader = "x-tarol-attempt";
+    private const string Nobody = "user:(none)";
     private static readonly Handled Again = new(Ack.Retry, TimeSpan.FromSeconds(1));
     private static readonly Handled Done = new(Ack.Ack);
 
@@ -153,7 +154,36 @@ public sealed class RetryTests(RabbitMq rabbit)
 
         var seen = await Consume(artflow, subscription, i => Task.FromResult(i.Attempt < 3 ? Again : Done));
 
-        seen.Select(i => (i.Attempt, i.AuthenticatedAs)).ShouldBe([(1, userId), (2, userId), (3, userId)]);      // nor does a retry make it artflow's
+        seen.Select(i => (i.Attempt, i.AuthenticatedAs)).ShouldBe([(1, userId ?? Nobody), (2, userId ?? Nobody), (3, userId ?? Nobody)]);      // nor does a retry make it artflow's
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]                                                                         // who opts out of the stamp opts out of the check
+    public async Task A_message_without_a_user_id_is_refused_unless_StampUserId_is_off(bool stamp)
+    {
+        await using var billing = As("billing");
+        await billing.Prepare(["billing.invoice-paid"], [], Ct);
+        await using var transport = As("artflow", stamp);
+        await using var artflow = new ContractHarness(transport, GeneratedConsumers.Set, "artflow", new DeliveryPolicy { MaxAttempts = 3 });
+        // a queue of this test's own, handled as the consumer RecordPayment
+        var subscription = new Subscription("artflow.T" + Guid.NewGuid().ToString("N")[..10], ["billing.invoice-paid"]);
+        await transport.Prepare([], [subscription], Ct);
+        var settled = Auction.Open(Guid.NewGuid());
+        settled.Settle().IsSuccess.ShouldBeTrue();
+        artflow.Given(settled);
+        // any user with the documented permissions may publish to any queue through the default exchange; the broker checks a user_id
+        // only when there is one
+        await Send("billing", subscription.Name, null, Paid(settled.Id.Value));
+
+        await Consume(transport, subscription, incoming => artflow.Consumers.Handle("RecordPayment", incoming, Ct).AsTask());
+
+        artflow.Load<Auction>(settled.Id.Value)!.Paid.ShouldBe(stamp ? 0m : 150m);
+        var letters = await artflow.DeadLetters.List(10, Ct);
+        if (!stamp)
+            letters.ShouldBeEmpty();
+        else
+            letters.ShouldHaveSingleItem().Reason.ShouldBe("Messaging.SourceMismatch: contract billing.invoice-paid, ce-source billing, authenticated user:(none)");
     }
 
     [Fact]
@@ -185,7 +215,7 @@ public sealed class RetryTests(RabbitMq rabbit)
 
         var seen = await Consume(artflow, subscription, i => Task.FromResult(i.Attempt < 5 ? Again : Done));
 
-        seen.Select(i => (i.Attempt, i.AuthenticatedAs)).ShouldBe([(4, userId), (5, userId)]);
+        seen.Select(i => (i.Attempt, i.AuthenticatedAs)).ShouldBe([(4, userId ?? Nobody), (5, userId ?? Nobody)]);
     }
 
     [Theory]

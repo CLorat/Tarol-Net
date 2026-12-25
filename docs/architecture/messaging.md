@@ -160,7 +160,7 @@ public interface IMessageTransport : IAsyncDisposable
 | durable publish | — | the insert's commit | stream ack | publisher confirm |
 | retry after a delay | timer | `due_at` | `Nak(delay)` | ack + copy into the nearest of six delay queues `<queue>.retry.<1s…1h>` (queue TTL) that dead-letter back; the copy has the consumer's `user_id`, the publisher in `x-tarol-publisher` |
 | broker dedup | — | `(id, type, version)` | `Nats-Msg-Id` window | none (consumer key) |
-| who may publish under a prefix | — | role + row-level security; `session_user` stamped | subject permissions per user | exchange write permission; `user_id` validated |
+| who may publish under a prefix | — | role + row-level security; `session_user` stamped | subject permissions per user | exchange write permission; `user_id` validated and required (`StampUserId`) |
 | forbidden publish | — | `42501` at once | **a timeout** (no ack) | `ACCESS_REFUSED` at once |
 | unroutable publish | dropped | stored, no delivery | stored | returned (`mandatory`) → retried by the publisher |
 | native size (one transport) | — | 5.8 MB | 10.9 MB | 7.1 MB |
