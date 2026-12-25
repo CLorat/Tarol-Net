@@ -74,7 +74,7 @@ public sealed record Message
     /// </summary>
     public string DedupId => Id.ToString("N", CultureInfo.InvariantCulture) + ":" + Type + "@" + Version.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>The identity in <see cref="Actor"/> a consumer records as <c>OnBehalfOf</c>: the original subject (the third part, else the second).</summary>
+    /// <summary>The identity in <see cref="Actor"/> a consumer records as <c>OnBehalfOf</c>: the original subject (the third part, else the second; a blank part does not count).</summary>
     public string? ActorSubject
     {
         get
@@ -84,8 +84,8 @@ public sealed record Message
             var parts = actor.Split(':', 3);
             return parts.Length switch
             {
-                3 when parts[2].Length > 0 => parts[2],
-                >= 2 when parts[1].Length > 0 => parts[1],
+                3 when !string.IsNullOrWhiteSpace(parts[2]) => parts[2],
+                >= 2 when !string.IsNullOrWhiteSpace(parts[1]) => parts[1],
                 _ => null,
             };
         }
@@ -122,6 +122,8 @@ public sealed record Message
     /// <summary>
     /// Reads a message from its headers; <see langword="null"/> when a required one is missing or malformed (a poison message).
     /// A malformed <c>ce-streamversion</c> or <c>ce-position</c> reads as absent: they are hints, not part of the contract.
+    /// A control character in <c>ce-type</c> or <c>ce-source</c> is malformed; U+0000 in <c>ce-subject</c>, <c>ce-actor</c> or
+    /// <c>traceparent</c> reads as U+FFFD, because no database column can store it.
     /// </summary>
     /// <param name="header">The header of a name, or <see langword="null"/>.</param>
     /// <param name="data">The body.</param>
@@ -131,8 +133,8 @@ public sealed record Message
         ArgumentNullException.ThrowIfNull(header);
         if (header(MessageHeaders.SpecVersion) != "1.0"
             || !Guid.TryParse(header(MessageHeaders.Id), out var id)
-            || header(MessageHeaders.Source) is not { Length: > 0 } source
-            || header(MessageHeaders.Type) is not { Length: > 0 } type
+            || header(MessageHeaders.Source) is not { Length: > 0 } source || source.Any(char.IsControl)
+            || header(MessageHeaders.Type) is not { Length: > 0 } type || type.Any(char.IsControl)
             || !int.TryParse(header(MessageHeaders.ContractVersion), NumberStyles.None, CultureInfo.InvariantCulture, out var version)
             || version < 1
             || !DateTimeOffset.TryParse(header(MessageHeaders.Time), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var time)
@@ -159,15 +161,15 @@ public sealed record Message
             Type = type,
             Version = version,
             Time = time,
-            Subject = header(MessageHeaders.Subject),
+            Subject = header(MessageHeaders.Subject)?.Replace('\0', '\uFFFD'),
             StreamVersion = long.TryParse(header(MessageHeaders.StreamVersion), NumberStyles.None, CultureInfo.InvariantCulture, out var streamVersion)
                 ? streamVersion : null,
             Position = header(MessageHeaders.Position) is { } position && IsPosition(position) ? position : null,
             Tenant = tenant,
             Correlation = (Id<ICorrelation>)correlation,
             Causation = causation,
-            Actor = header(MessageHeaders.Actor),
-            Traceparent = header(MessageHeaders.Traceparent),
+            Actor = header(MessageHeaders.Actor)?.Replace('\0', '\uFFFD'),
+            Traceparent = header(MessageHeaders.Traceparent)?.Replace('\0', '\uFFFD'),
             Data = data,
         };
     }

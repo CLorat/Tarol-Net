@@ -1539,6 +1539,30 @@ before and 1, 2, 3, 4 now (all of `RetryTests` also ran green on 4.1; the suite 
 | find out who published a retried message | `Incoming.AuthenticatedAs` | reading `user_id` or `x-tarol-publisher` from the broker message |
 | restrict a consumer's broker user | write on its own prefix and `amq.default` | removing `amq.default`: every retry is refused (11303) |
 
+## 36. Fix: every message reaches the dead letters at the attempt limit (2026-12-25)
+
+**Behaviour change, security fix.** Two inputs of a publisher made a message fail for ever, whatever `MaxAttempts` said, without a
+dead letter; on NATS, where a delayed `Nak` still counts against `MaxAckPending`, nothing behind it was delivered.
+
+| What | Before | Now |
+|---|---|---|
+| a blank actor subject (`ce-actor: "User: :"`) | `Actor.System` threw outside the guarded run: retried for ever | `Message.ActorSubject` skips a blank part; the message is handled without an `OnBehalfOf` |
+| an exception in any step between the envelope and the change | outside the attempt limit | a retry like an exception of the change, buried at `MaxAttempts` |
+| a control character in `ce-type` or `ce-source` | read | `Message.From` returns `null`: `Messaging.Malformed` at the first attempt |
+| U+0000 in `ce-subject`, `ce-actor` or `traceparent` | read; the dead letter's insert failed (22P05), so the message could never be buried | reads as U+FFFD |
+| U+0000 or a lone surrogate in a dead letter's topic, headers or reason (`NpgsqlMessageDeadLetters.Add`) | the insert failed | stored as U+FFFD |
+| a character outside the database's encoding there (e.g. a `LATIN1` database) | the insert failed (22P05) | everything that is not ASCII is stored as `?`; the body is always stored as it arrived |
+
+**Not changed: an outage of the dead-letter store loses nothing.** A message that must be buried comes back, also after
+`MaxAttempts`, until the store takes it, with the original reason (a re-drive depends on it: `Messaging.SourceMismatch` is never run
+again). `IMessageDeadLetters.Add` says so now: a store of your own must throw only when it is unavailable.
+
+No schema change and no public API change. Messages in flight and stored dead letters are read as before.
+
+Tests **[verified]**: `ConsumerTests` (a blank actor; 20 attempts during an outage, then one letter with its reason),
+`EnvelopeTests`, `NpgsqlBusTests.A_dead_letter_with_*` (U+0000, a lone surrogate, a `LATIN1` database). Red on the old code, except the
+outage, which held before and must go on holding.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

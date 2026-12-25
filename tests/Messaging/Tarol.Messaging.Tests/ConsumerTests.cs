@@ -376,9 +376,51 @@ public sealed class ConsumerTests
         handled.RetryAfter.ShouldBeGreaterThan(TimeSpan.Zero);
     }
 
+    [Fact]
+    public async Task A_blank_actor_does_not_keep_a_message_from_its_consumer()
+    {
+        var test = Test();
+        var auction = Settled(test);
+        await test.Send(Paid(test, auction) with { Actor = "User: :" });
+
+        (await test.Drain()).ShouldHaveSingleItem().Verdict.ShouldBe(Verdict.Done);
+
+        test.Store.Recorded.Single(r => r.Event.Event is Auction.PaymentRecorded).Context.Actor.OnBehalfOf.IsNone.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task An_outage_of_the_dead_letter_store_loses_no_message_and_keeps_the_reason()
+    {
+        var dead = new FailingDeadLetters();
+        var consumers = new MessageConsumers(GeneratedConsumers.Set, new ChangePipeline(new InMemoryAggregateStore(TimeProvider.System), TimeProvider.System),
+            dead, new MessagingOptions { Application = "shop", Policy = Quick }, ShopJson.Default.Options);
+        var test = Test();
+        var message = Paid(test, Auction.Open(Start));
+        Task<Handled> Deliver(int attempt)
+            => consumers.Handle("RecordPayment", new Incoming(message, attempt, "evil", message.Data, message.Type), TestContext.Current.CancellationToken).AsTask();
+
+        for (var attempt = 1; attempt <= 20; attempt++)                          // far beyond MaxAttempts
+            (await Deliver(attempt)).Ack.ShouldBe(Ack.Retry);
+        dead.Down = false;
+        (await Deliver(21)).Ack.ShouldBe(Ack.Ack);
+
+        dead.Reasons.ShouldHaveSingleItem().ShouldStartWith("Messaging.SourceMismatch");     // not "HostFailed": a re-drive would skip the source check
+    }
+
     private sealed class FailingDeadLetters : IMessageDeadLetters
     {
-        public Task Add(string subscription, Incoming incoming, string reason, CancellationToken cancellationToken) => throw new IOException("the database is down");
+        public bool Down { get; set; } = true;
+
+        public List<string> Reasons { get; } = [];
+
+        public Task Add(string subscription, Incoming incoming, string reason, CancellationToken cancellationToken)
+        {
+            if (Down)
+                throw new IOException("the database is down");
+            Reasons.Add(reason);
+            return Task.CompletedTask;
+        }
+
         public Task<IReadOnlyList<DeadMessage>> List(int max, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<DeadMessage>>([]);
         public Task<DeadMessage?> Take(long id, CancellationToken cancellationToken) => Task.FromResult<DeadMessage?>(null);
         public Task<IReadOnlyList<DeadMessage>> List(DeadLetterQuery query, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<DeadMessage>>([]);

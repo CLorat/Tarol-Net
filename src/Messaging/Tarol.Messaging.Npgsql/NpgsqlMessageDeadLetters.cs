@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -103,18 +104,37 @@ public sealed class NpgsqlMessageDeadLetters : IMessageDeadLetters, IDeadLetterR
         => new NpgsqlSchemaUpgrader(_db, NpgsqlBusSchema.DeadLettersDefinition(Schema), _log).Ensure(mode, cancellationToken);
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Text PostgreSQL cannot store never keeps a message from being buried: U+0000 and lone surrogates are written as U+FFFD, and
+    /// when the database still refuses a value (a character outside its encoding), every character that is not ASCII as <c>?</c>.
+    /// The body is stored as it arrived.
+    /// </remarks>
     public async Task Add(string subscription, Incoming incoming, string reason, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(subscription);
         ArgumentNullException.ThrowIfNull(incoming);
         ArgumentNullException.ThrowIfNull(reason);
-        var headers = incoming.Message is { } message ? message.Headers().ToDictionary() : [];
+        try
+        {
+            await Insert(subscription, incoming, reason, static text => Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text)).Replace('\0', '\uFFFD'), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (PostgresException e) when (e.SqlState.StartsWith("22", StringComparison.Ordinal))               // data exception
+        {
+            await Insert(subscription, incoming, reason, static text => Encoding.ASCII.GetString(Encoding.ASCII.GetBytes(text)).Replace('\0', '?'), cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    private async Task Insert(string subscription, Incoming incoming, string reason, Func<string, string> storable, CancellationToken cancellationToken)
+    {
+        var headers = incoming.Message is { } message ? message.Headers().ToDictionary(static h => h.Key, h => storable(h.Value)) : [];
         await using var command = _db.CreateCommand(_insert);
         command.Parameters.Add(new() { Value = subscription });
-        command.Parameters.Add(new() { Value = incoming.Topic });
+        command.Parameters.Add(new() { Value = storable(incoming.Topic) });
         command.Parameters.Add(new() { NpgsqlDbType = NpgsqlDbType.Uuid, Value = incoming.Message is { } m ? m.Id : DBNull.Value });
         command.Parameters.Add(new() { Value = incoming.Attempt });
-        command.Parameters.Add(new() { Value = reason });
+        command.Parameters.Add(new() { Value = storable(reason) });
         command.Parameters.Add(new() { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = JsonSerializer.Serialize(headers, BusJson.Default.DictionaryStringString) });
         command.Parameters.Add(new() { NpgsqlDbType = NpgsqlDbType.Bytea, Value = incoming.Raw.ToArray() });
         command.Parameters.Add(new() { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = _time.GetUtcNow() });

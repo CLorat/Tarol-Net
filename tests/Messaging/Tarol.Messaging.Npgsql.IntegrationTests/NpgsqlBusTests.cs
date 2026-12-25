@@ -323,6 +323,36 @@ public sealed class NpgsqlBusTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task A_dead_letter_with_text_the_database_cannot_store_is_kept_with_its_bytes()
+    {
+        var schema = Postgres.NewSchema();
+        var dead = new NpgsqlMessageDeadLetters(postgres.DataSource, TimeProvider.System, schema);
+        await dead.EnsureSchema(Ct);
+        var message = Raw("billing.invoice-paid", "{\"x\":1}") with { Subject = "a\0b", Actor = "User:\ud800" };
+
+        await dead.Add("artflow.RecordPayment", new Incoming(message, 3, "billing", message.Data, "billing.\0"), "Error \0 \ud800", Ct);
+
+        var kept = (await dead.List(10, Ct)).ShouldHaveSingleItem();
+        (kept.Headers["ce-subject"], kept.Topic, kept.Reason).ShouldBe(("a\uFFFDb", "billing.\uFFFD", "Error \uFFFD \uFFFD"));
+        System.Text.Encoding.UTF8.GetString(kept.Data.Span).ShouldBe("{\"x\":1}");
+    }
+
+    [Fact]
+    public async Task A_dead_letter_with_characters_outside_the_databases_encoding_is_kept()
+    {
+        await postgres.Execute("CREATE DATABASE latin ENCODING 'LATIN1' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0");
+        await using var latin = new NpgsqlSlimDataSourceBuilder(new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = "latin" }.ConnectionString).Build();
+        var dead = new NpgsqlMessageDeadLetters(latin, TimeProvider.System);
+        await dead.EnsureSchema(Ct);
+        var message = Raw("billing.invoice-paid") with { Actor = "User:\u674e" };
+
+        await dead.Add("artflow.RecordPayment", new Incoming(message, 3, "billing", message.Data, message.Type), "Messaging.SourceMismatch: \u674e", Ct);
+
+        var kept = (await dead.List(10, Ct)).ShouldHaveSingleItem();
+        (kept.MessageId, kept.Headers["ce-actor"], kept.Reason).ShouldBe((message.Id, "User:?", "Messaging.SourceMismatch: ?"));
+    }
+
+    [Fact]
     public async Task Dead_messages_page_filter_and_are_taken_or_discarded_with_an_audit_row()
     {
         var schema = Postgres.NewSchema();

@@ -6,6 +6,15 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Security
+
+- A message can no longer escape `MaxAttempts` (Tarol.Messaging, Tarol.Messaging.Npgsql). A blank actor in `ce-actor`, or U+0000 in
+  a header of a message that had to be buried, failed for ever without a dead letter, and on NATS it stopped its subscription. A blank
+  actor is ignored now, a control character in `ce-type` or `ce-source` is `Messaging.Malformed`, U+0000 in the other text headers
+  reads as U+FFFD, and `messages_dead` takes text the database cannot store. An outage of the dead-letter store still loses nothing:
+  the message comes back until the store takes it. Upgrade: none
+  ([docs/migration/messaging.md](docs/migration/messaging.md#36-fix-every-message-reaches-the-dead-letters-at-the-attempt-limit-2026-12-25)).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
