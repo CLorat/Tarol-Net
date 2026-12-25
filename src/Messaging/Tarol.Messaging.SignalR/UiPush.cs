@@ -44,11 +44,19 @@ public sealed class UiPushOptions
     public bool CloseOnAuthenticationExpiration { get; set; } = true;
 
     /// <summary>
-    /// The claim of the caller's tenant (default <c>tenant</c>, as the HTTP entries). A caller without it is in no tenant
-    /// (groups <c>-/&lt;topic&gt;</c>). <see langword="null"/> ignores tenants altogether (a single-tenant application whose identity
+    /// The claim of the caller's tenant (default <c>tenant</c>, as the HTTP entries). A caller without it is refused
+    /// (<see cref="RequireTenant"/>). <see langword="null"/> ignores tenants altogether (a single-tenant application whose identity
     /// provider may send a <c>tenant</c> claim of its own meaning).
     /// </summary>
     public string? TenantClaim { get; set; } = "tenant";
+
+    /// <summary>
+    /// Whether a caller must have the <see cref="TenantClaim"/> (default <see langword="true"/>); without it every subscribe and
+    /// publish is refused with <c>Auth.Tenant</c>. <see langword="false"/>: a caller without the claim is in no tenant (groups
+    /// <c>-/&lt;topic&gt;</c>), for an application without tenants or with callers that have none on purpose. The HTTP entries have
+    /// the same setting (<c>ChangeEndpointOptions.RequireTenant</c>).
+    /// </summary>
+    public bool RequireTenant { get; set; } = true;
 
     /// <summary>Maps the tenant claim's value to the tenant (e.g. an identity provider's organisation id); absent: it must parse as an <c>Id&lt;ITenant&gt;</c>.</summary>
     public Func<string, Option<Id<ITenant>>>? Tenant { get; set; }

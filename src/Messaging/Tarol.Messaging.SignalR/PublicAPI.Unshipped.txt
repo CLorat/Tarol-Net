@@ -1,1 +1,3 @@
 #nullable enable
+Tarol.Messaging.SignalR.UiPushOptions.RequireTenant.get -> bool
+Tarol.Messaging.SignalR.UiPushOptions.RequireTenant.set -> void
