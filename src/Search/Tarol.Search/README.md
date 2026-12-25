@@ -9,7 +9,8 @@ caller's tenant and to the types (and rows) they may read.
 * `SearchHost` feeds the index from the event feed like a projection: checkpoint, one runner per version, lag, `CatchUp`,
   `WaitFor`. Raise the index version when the searchable members change; a generated fingerprint refuses a forgotten bump.
 * Personal data is searchable only as an exact blind token (`[PersonalData, Searchable(Exact = true)]`), never as text, and the
-  index takes part in erasure (re-index of the subject's streams) and retention (`SearchEraser`).
+  index takes part in erasure (re-index of the subject's streams) and retention (`SearchEraser`), in every
+  stored version: an `ISearchCheckpoints` of your own lists them in `Versions`.
 * `ISearch` searches the tenant of the caller's context. The port `ISearchIndex` has an in-memory implementation here
   (`UseInMemorySearch`, `SearchTest`); PostgreSQL full-text search is `Tarol.Search.Npgsql`, OpenSearch and Typesense have
   their own packages.

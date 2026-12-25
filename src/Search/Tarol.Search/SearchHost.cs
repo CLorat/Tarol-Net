@@ -108,8 +108,9 @@ public sealed class SearchHost : ProjectionHost
     /// <summary>
     /// Re-indexes streams now, without moving the checkpoint (erasure, and an operator's repair). A quarantined stream
     /// (<see cref="ProjectionHost.Quarantine"/>) loses its outdated documents instead, and the host tries it again. The other stored
-    /// versions follow (<see cref="ISearchIndexVersions"/>): an older one gets the same documents; from a newer one, which other code
-    /// writes, the documents are removed and its runner is asked for them.
+    /// versions follow (<see cref="ISearchIndexVersions"/>): an older one gets the same documents, and
+    /// its runner is asked for those this version does not have; from a newer one, which other code writes, the documents are removed and its
+    /// runner is asked for them.
     /// </summary>
     /// <param name="streams">The streams (others than searchable types are skipped).</param>
     /// <param name="cancellationToken">Cancels the call.</param>
@@ -147,12 +148,17 @@ public sealed class SearchHost : ProjectionHost
         foreach (var version in await stored.Versions(cancellationToken).ConfigureAwait(false))
         {
             if (version < Version)
+            {
                 await stored.Replace(version, [.. collected, .. gone], cancellationToken).ConfigureAwait(false);
+                // this process has no documents for them (quarantined here, a type it no longer searches); a runner of the older version has
+                if (Quarantine is not null)
+                    await Ask(version, streams.Where(s => !written.Contains((s.Tenant, s.Id))), cancellationToken).ConfigureAwait(false);
+            }
             if (version <= Version)
                 continue;
             // newer code may restrict a document more: write none there
             await stored.Replace(version, [.. streams.Select(static s => new StreamDocuments(s.Tenant, s.Id, 0, []))], cancellationToken).ConfigureAwait(false);
-            await Ask(version, streams, cancellationToken).ConfigureAwait(false);
+            await Ask(version, streams.Where(s => _collector.Covers(s.StreamType)), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -162,7 +168,7 @@ public sealed class SearchHost : ProjectionHost
         if (Quarantine is not { } quarantine)
             throw new InvalidOperationException($"The documents of the erased streams were removed from the search index v{version}, which is newer than this process's v{Version}, and without an "
                 + "IProjectionQuarantine its runner cannot be asked to index them again: run the erasure again in a process that runs the newest version.");
-        foreach (var stream in streams.Where(s => _collector.Covers(s.StreamType)))
+        foreach (var stream in streams)
             await quarantine.Save(new QuarantineEntry(Name, version, stream, GlobalPosition.Start, Guid.Empty, 0, "documents removed by an erasure", TimeProvider.System.GetUtcNow()) { RetryRequested = true },
                 cancellationToken).ConfigureAwait(false);
     }
