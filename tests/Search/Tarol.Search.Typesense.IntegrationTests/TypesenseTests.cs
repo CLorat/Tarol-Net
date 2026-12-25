@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using Tarol.Kernel;
+using Tarol.Persistence;
 using Tarol.Queries;
 using Tarol.Search.Contract;
 using Tarol.Search.Npgsql;
@@ -97,6 +99,30 @@ public sealed class TypesenseTests(Engine engine)
         await Check(second, 2, "alicesmith");
         using (var http = engine.Client())
             (await http.GetStringAsync($"/collections/{prefix}_v2/documents/search?q=mine&query_by=a", ct)).ShouldNotContain("alicesmith");
+    }
+
+    [Fact]
+    public async Task A_search_before_the_index_is_first_prepared_loses_no_restricted_document_and_no_exact_value()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var n = engine.Next();
+        await new NpgsqlSearchCheckpoints(engine.DataSource, $"tst{n}_{Environment.ProcessId}").Prepare(1, ct);        // the table exists: another projection of the application uses it
+        var (runner, standby) = (Index(n), Index(n));
+        foreach (var early in new[] { runner, standby })                         // requests arrive while the first version is prepared
+            await Should.ThrowAsync<HttpRequestException>(async () => _ = await early.Search(new SearchRequest(Tenant.Value, "harbour") { Audience = ["ada"] }, ct));
+        var keys = new InMemoryKeyStore(new ConfiguredKeyEncryptionKey("test", RandomNumberGenerator.GetBytes(32)), TimeProvider.System);
+        var test = SearchTest.Create(s => s.Add<Artwork>(), runner, keys, ContractJson.Codec());
+        var art = Artwork.Create("Harbour", "boats", owner: "Ada Lovelace", seller: "ada");
+        test.Given(art, Tenant);
+        await test.CatchUp();
+        var restarted = Index(n);
+        await restarted.Prepare(test.Registry.Definition(), ct);
+
+        var context = OperationContext.Start(Actor.User("u"), Tenant, TimeProvider.System);
+        foreach (var index in new[] { runner, standby, restarted })
+            foreach (var text in new[] { "harbour", "ada lovelace" })
+                (await new SearchService(test.Registry, index, test.Tokens).Search(new SearchQuery(text) { Audience = ["ada"] }, context, ct)).GetValueOrThrow()
+                    .Items.ShouldHaveSingleItem().Id.ShouldBe(art.Id.Value);
     }
 
     [Fact]

@@ -32,7 +32,7 @@ public sealed class TypesenseIndex : ISearchIndex, ISearchIndexVersions
     private readonly HttpClient _http;
     private readonly ISearchCheckpoints _checkpoints;
     private readonly TypesenseOptions _options;
-    private readonly ConcurrentDictionary<int, bool> _hashed = new();        // per version: a collection keeps the format it was created with
+    private readonly ConcurrentDictionary<int, bool> _hashed = new();        // the versions known to have HashedKeys
     private int _version = 1;
 
     /// <summary>Creates the index.</summary>
@@ -95,15 +95,18 @@ public sealed class TypesenseIndex : ISearchIndex, ISearchIndexVersions
         _version = definition.Version;
     }
 
-    // a record without a format was written before there were two
+    // A record without a format was written before there were two. Only a hashed version is remembered: "no" is also the answer before
+    // the version is first prepared, and a process that kept it would compare, and write, the values themselves.
     private async ValueTask<bool> Hashed(int version, CancellationToken cancellationToken)
     {
-        if (_hashed.TryGetValue(version, out var hashed))
-            return hashed;
+        if (_hashed.ContainsKey(version))
+            return true;
         using (var stored = await EngineJson.Send(_http, HttpMethod.Get, $"/collections/{VersionsCollection}/documents/{version.ToString(CultureInfo.InvariantCulture)}", null, cancellationToken,
             allowNotFound: true).ConfigureAwait(false))
-            hashed = stored.RootElement.TryGetProperty("format", out var format) && format.GetInt32() >= HashedKeys;
-        return _hashed.GetOrAdd(version, hashed);
+            if (!stored.RootElement.TryGetProperty("format", out var format) || format.GetInt32() < HashedKeys)
+                return false;
+        _hashed.TryAdd(version, true);
+        return true;
     }
 
     // equal only for equal values, and nothing for Typesense to fold: lowercase hex
