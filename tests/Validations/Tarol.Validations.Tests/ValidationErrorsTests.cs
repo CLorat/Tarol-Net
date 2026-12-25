@@ -92,13 +92,33 @@ public class ValidationErrorsTests
         var errors = default(ValidationErrors);
         errors.Matches(slow, "aaa").ShouldBeTrue();
         errors.Matches(slow, null).ShouldBeFalse();
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 7; i++)
             errors.Matches(slow, crafted).ShouldBeFalse();
 
         errors.Matches(slow, "aaa").ShouldBeFalse();                                        // not run
+        errors.PatternDetail.ShouldBe("Budget");
 
         errors.Stopped.ShouldBeFalse();                                                      // nothing refused the input yet: go on
-        errors.Add(ValidationCodes.Pattern);
+        errors.Add(ValidationCodes.Pattern, errors.PatternDetail);
+        errors.Stopped.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void The_Pattern_Budget_Grows_With_The_Matches_Until_Something_Is_Refused()
+    {
+        var slow = new Regex("^(a+)+$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        var crafted = new string('a', 30) + "!";
+        var errors = default(ValidationErrors);
+        for (var i = 0; i < 1_000; i++)
+            errors.Matches(slow, "aaa").ShouldBeTrue();
+        for (var i = 0; i < 4; i++)
+            errors.Matches(slow, crafted).ShouldBeFalse();                                   // 800 ms of 1.5 s, as many short waits of a valid list
+
+        errors.Matches(slow, "aaa").ShouldBeTrue();
+        errors.PatternDetail.ShouldBeNull();
+
+        errors.Add(ValidationCodes.Pattern);                                                 // refused: a long list buys no more time
+        errors.Matches(slow, "aaa").ShouldBeFalse();
         errors.Stopped.ShouldBeTrue();
     }
 

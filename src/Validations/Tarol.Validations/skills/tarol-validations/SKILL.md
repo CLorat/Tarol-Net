@@ -33,13 +33,14 @@ description: >-
    digits after the point, code `Scale`, detail `2`; schema `multipleOf: 0.01`). Codes: `ValidationCodes`. One error per
    value: the first failing rule.
    **Bound every list with `[Count]`**: a list that fails it is refused without looking at its elements. A run keeps 100 errors, and all
-   patterns of one input share 500 ms; then further values are `Pattern` errors.
+   patterns of one input share 500 ms (1 ms more per match while nothing is refused); then further values are `Pattern` errors.
+   A `Pattern` error with the detail `Budget` has no verdict (time ran out), one without a detail is a wrong value.
    **Money:** a value object per currency, `readonly partial record struct Euro([Range(Min = 0), Scale(2)] decimal Value)`;
    it stays a JSON number. Round computed amounts yourself before `Create` (`decimal.Round(v, 2, MidpointRounding.AwayFromZero)`),
    never in the client.
 8. **Custom rule**: `private static void Validate(string value, ref ValidationErrors errors) { if (…) errors.Add("Iban.Checksum"); }`
    inside the value object; it runs after the attribute rules passed. Parameter type: the field (one field) or the value object.
-   A regular expression in it: `errors.Matches(regex, value)`, not `regex.IsMatch`; a loop over the input's elements ends when `errors.Stopped`.
+   A regular expression in it: `if (!errors.Matches(regex, value)) errors.Add("Iban.Format", errors.PatternDetail);`, not `regex.IsMatch`; a loop over the input's elements ends when `errors.Stopped`.
 8b. **A rule across an input's members** (N-17): `private static void Validate(Handover value, ref ValidationErrors errors)` in
    an `IValidatable` record runs after its members' own rules. Report at a member with `errors.AddAt("Person", ValidationCodes.Required)`;
    nested in another input the path is `PickedUpBy.Person`.
@@ -81,7 +82,7 @@ Quantity.Create(0).ShouldBe(Invalid.Field("", ValidationCodes.Range, "1..100"));
 | Mistake | Result |
 |---|---|
 | `readonly record struct Zip([Pattern(…)] string Value)` without `partial` | TVAL001 |
-| `record struct Box<T>([Range(1, 2)] int Value)`, a `file` type, an input deriving another input | TVAL002 |
+| `record struct Box<T>([Range(1, 2)] int Value)`, a `file` type, an input that derives another one and adds a member | TVAL002 |
 | `[Length]` on a method parameter or a class primary constructor | TVAL003 |
 | `[Length]` on an `int`, `[Range]` on a string, `[Range]` on a member whose type is a value object | TVAL004 |
 | `[Range(5, 1)]`, `[Range(0, 300)] byte`, `[Range(0.5, 2)] int`, an unparsable pattern | TVAL005 |
@@ -91,7 +92,7 @@ Quantity.Create(0).ShouldBe(Invalid.Field("", ValidationCodes.Range, "1..100"));
 | `JsonSerializer.Serialize(e, ShopJson.Default.OrderPlaced)` with a same-assembly value object | TVAL009: it writes `{"value":40}` |
 | a same-assembly context without `GenerationMode = JsonSourceGenerationMode.Metadata` | TVAL011: `{"value":…}` even through `ValueObjectJson.Options`; stored events do not load (`JsonException`) |
 | `[Pattern(@"\Aabc\z")]` or `[Pattern("(?i)abc")]` | TVAL010: use `^…$` and `IgnoreCase = true`, so a browser checks the same rule |
-| `{ get; init; }` for a value object, id, list or required text in the body (or a base record) of an input | TVAL012: make it a parameter, optional with `Option<T>` or `= null`; `[JsonIgnore]` when only code sets it |
+| `{ get; init; }` for a value object, id, list or required text in the body (or a base record) of an input | TVAL012: make it a parameter, optional with `Option<T>` or `= null`, an initializer becomes the parameter's default (`string Country = "DE"`); `[JsonIgnore]` without `required` when only code sets it |
 | validating in a constructor, an `On(event)` handler or a JSON converter | old events stop loading; validate in `Create` / `Validated()` only |
 | a rule that needs "now" or a read (end time in the future, artwork verified) | not a value rule: a guard in the behaviour (`now` parameter) or the handler |
 

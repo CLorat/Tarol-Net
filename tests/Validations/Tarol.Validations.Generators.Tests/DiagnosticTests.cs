@@ -130,6 +130,7 @@ public class DiagnosticTests
     [InlineData("public abstract record Base(Zip Extra); public sealed partial record Line(Zip Extra) : Base(Extra), IValidatable;")]
     [InlineData("public sealed partial record Line : IValidatable { public Zip? Extra { get; init; } public void Validate(ref ValidationErrors errors) { } }")]   // by hand
     [InlineData("public sealed partial record Line([Length(1, 2)] string A) { public Zip? Extra { get; init; } }")]                          // its converter reads the bare value
+    [InlineData("public sealed partial record Line(Zip A) : IValidatable { [JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement> Extra { get; init; } = []; }")]   // what no member takes: no rule fits
     public void TVAL012_Is_Silent_When_Nothing_Is_Missed(string source)
     {
         Of("TVAL012", Json + Zip + source).ShouldBeEmpty();
@@ -149,6 +150,34 @@ public class DiagnosticTests
     public void TVAL002_A_Derived_Input_That_Adds_A_Settable_Member()
         => Of("TVAL002", Zip + "public partial record BaseCmd(string A) : IValidatable; public sealed partial record Derived(string A) : BaseCmd(A) { public Zip? Extra { get; init; } }")
             .ShouldHaveSingleItem();
+
+    private const string HandWritten = Zip + "public abstract record HandBase : IValidatable { public void Validate(ref ValidationErrors errors) => Rules(ref errors); protected abstract void Rules(ref ValidationErrors errors); }\n";
+
+    [Fact]
+    public void TVAL002_A_Derived_Input_Names_The_Member_And_The_Remedy()                // at once: no TVAL001 first, partial does not help
+    {
+        var found = GeneratorTestHost.Diagnose([Usings + HandWritten + "public sealed record Order : HandBase { public Zip Extra { get; init; } protected override void Rules(ref ValidationErrors errors) { } }"])
+            .ShouldHaveSingleItem();
+
+        found.Id.ShouldBe("TVAL002");
+        Message(found).ShouldBe("'Order' cannot be validated by the generator: the Validate of its base 'HandBase' does not know 'Extra'; keep JSON from setting 'Extra' ([JsonIgnore]), "
+            + "do not derive inputs, or declare Validate by hand ('Order : HandBase, IValidatable' with 'public new void Validate(ref ValidationErrors errors)', or an override)");
+        Message(Of("TVAL002", "public partial record BaseOrder(string A) : IValidatable; public sealed partial record Order(string A, int B) : BaseOrder(A);").ShouldHaveSingleItem())
+            .ShouldNotContain("JsonIgnore");                                             // no way out for a parameter
+    }
+
+    [Theory]
+    [InlineData("HandBase, IValidatable { public Zip Extra { get; init; } public new void Validate(ref ValidationErrors errors) { Rules(ref errors); Zip.Check(Extra, ref errors); }")]
+    [InlineData("HandBase { [JsonIgnore] public Zip Extra { get; init; }")]
+    public void The_Remedies_Of_TVAL002_Compile(string order)
+        => GeneratorTestHost.Diagnose([Usings + Json + HandWritten + "public sealed record Order : " + order + " protected override void Rules(ref ValidationErrors errors) { } }"]).ShouldBeEmpty();
+
+    [Theory]
+    [InlineData("public sealed partial record Line([Pattern(\"^[0-9]{4}$\")] string Zip, [Pattern(\"^[A-Z]+$\")] string? Code = null) : IValidatable;")]
+    [InlineData("public sealed partial record Line([Length(2, 10)] string Street, [Pattern(\"^[0-9]{4}$\")] Option<string> Zip) : IValidatable; public sealed partial record Place(Line Line, IReadOnlyList<Line> More) : IValidatable;")]
+    [InlineData("public static partial class Outer { public sealed partial record Line([Pattern(\"^[0-9]{4}$\", IgnoreCase = true)] string Zip) : IValidatable; }")]
+    public void A_Pattern_On_An_Input_Compiles(string source)                             // CS0103 TarolPattern_…: only value objects got the field
+        => GeneratorTestHost.Diagnose([Usings + source]).ShouldBeEmpty();
 
     private const string Json = "using System.Text.Json.Serialization;\n";
 

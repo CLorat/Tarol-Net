@@ -43,6 +43,20 @@ internal sealed class Emitter
     {
         var location = _type.Locations.FirstOrDefault();
 
+        // before TVAL001: partial does not help a derived input
+        if (isInput && _type.BaseType is { } baseType && Symbols.ImplementsValidatable(baseType))
+        {
+            var parameter = AddedParameter(Symbols.PrimaryConstructor(_type), baseType);
+            var unknown = parameter ?? UncheckedMember();
+            Report("TVAL002", location, _type.Name, (unknown is null
+                    ? $"its base '{baseType.Name}' is already IValidatable; "
+                    : $"the Validate of its base '{baseType.Name}' does not know '{unknown}'; ")
+                + (parameter is null && unknown is not null ? $"keep JSON from setting '{unknown}' ([JsonIgnore]), " : string.Empty)
+                + "do not derive inputs, or declare Validate by hand "
+                + $"('{_type.Name} : {baseType.Name}, IValidatable' with 'public new void Validate(ref ValidationErrors errors)', or an override)");
+            return false;
+        }
+
         for (var current = _type; current is not null; current = current.ContainingType)
         {
             var allPartial = current.DeclaringSyntaxReferences
@@ -69,13 +83,16 @@ internal sealed class Emitter
             }
         }
 
-        if (isInput && _type.BaseType is { } baseType && Symbols.ImplementsValidatable(baseType))
-        {
-            Report("TVAL002", location, _type.Name, $"its base '{baseType.Name}' is already IValidatable; implement Validate by hand or do not derive inputs");
-            return false;
-        }
-
         return true;
+    }
+
+    /// <summary>The first parameter of <paramref name="constructor"/> that the base's primary constructor does not have (by name).</summary>
+    public static string? AddedParameter(IMethodSymbol? constructor, INamedTypeSymbol baseType)
+    {
+        if (constructor is null || constructor.Parameters.Length == 0)
+            return null;
+        var inherited = new HashSet<string>(Symbols.PrimaryConstructor(baseType)?.Parameters.Select(static p => p.Name) ?? []);
+        return constructor.Parameters.FirstOrDefault(p => !inherited.Contains(p.Name))?.Name;
     }
 
     // ---------------------------------------------------------------- inputs
@@ -103,6 +120,8 @@ internal sealed class Emitter
         members.Append("    public void Validate(ref ").Append(Errors).Append(" errors)\n    {\n");
         members.Append(body);
         members.Append("    }\n");
+        foreach (var field in _fields)
+            members.Append('\n').Append(field);
         return Wrap(members.ToString(), attributes: null);
     }
 
@@ -282,15 +301,15 @@ internal sealed class Emitter
         }
     }
 
-    /// <summary>Whether a derived input declares a settable member that its base's generated <c>Validate</c> cannot know.</summary>
-    public bool AddsUncheckedMembers()
+    /// <summary>The first settable member a derived input declares that its base's <c>Validate</c> cannot know.</summary>
+    public string? UncheckedMember()
     {
         var reported = _diagnostics.Count;
-        var adds = JsonMembers.Settable(_type)
-            .Any(m => SymbolEqualityComparer.Default.Equals(m.Member.ContainingType, _type) && Unchecked(m.Member, m.Type, null));
+        var member = JsonMembers.Settable(_type)
+            .FirstOrDefault(m => SymbolEqualityComparer.Default.Equals(m.Member.ContainingType, _type) && Unchecked(m.Member, m.Type, null)).Member?.Name;
         while (_diagnostics.Count > reported)
             _diagnostics.RemoveAt(_diagnostics.Count - 1);
-        return adds;
+        return member;
     }
 
     private bool Unchecked(ISymbol member, ITypeSymbol type, Location? location)
@@ -530,7 +549,7 @@ internal sealed class Emitter
                     break;
                 case "Pattern" when isString:
                     if (PatternField(rule, member) is { } field)
-                        last.Add(new RuleCheck("!errors.Matches(" + field + ", " + value + ")", "Pattern", ""));
+                        last.Add(new RuleCheck("!errors.Matches(" + field + ", " + value + ")", "Pattern", "", "errors.PatternDetail"));
                     break;
                 case "NotEmpty" when isString:
                     chain.Insert(0, new RuleCheck("!" + RulesType + ".NotBlank(" + value + ")", "Required", ""));
@@ -556,13 +575,15 @@ internal sealed class Emitter
             var check = chain[i];
             sb.Append(indent).Append(i == 0 ? "if (" : "else if (").Append(check.Condition).Append(")\n");
             sb.Append(indent).Append("    errors.Add(").Append(SyntaxNames.Literal(check.Code));
-            if (check.Detail.Length > 0)
+            if (check.DetailExpression is not null)
+                sb.Append(", ").Append(check.DetailExpression);
+            else if (check.Detail.Length > 0)
                 sb.Append(", ").Append(SyntaxNames.Literal(check.Detail));
             sb.Append(");\n");
         }
     }
 
-    private sealed record RuleCheck(string Condition, string Code, string Detail);
+    private sealed record RuleCheck(string Condition, string Code, string Detail, string? DetailExpression = null);
 
     private static RuleCheck BoundsCheck(string expression, int min, int max, string code)
     {

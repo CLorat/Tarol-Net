@@ -1,5 +1,7 @@
 #nullable enable
 Tarol.Validations.ValidationErrors.Matches(System.Text.RegularExpressions.Regex! regex, string? value) -> bool
+Tarol.Validations.ValidationErrors.PatternDetail.get -> string?
 Tarol.Validations.ValidationErrors.Stopped.get -> bool
+const Tarol.Validations.ValidationErrors.BudgetDetail = "Budget" -> string!
 const Tarol.Validations.ValidationErrors.MaxErrors = 100 -> int
 static Tarol.Validations.ValidationErrors.PatternBudget.get -> System.TimeSpan

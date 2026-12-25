@@ -11,7 +11,7 @@ namespace Tarol.Changes.AspNetCore.Generators;
 ///     application references <c>Microsoft.AspNetCore.OpenApi</c>, <c>GeneratedOpenApi.AddTarolEndpoints(OpenApiOptions)</c>
 ///     (with <c>x-tarol-topics</c> when it also references <c>Tarol.Messaging.SignalR</c>).
 ///     The Request Delegate Generator does not see generated <c>MapPost</c> calls (C-12), so the delegates bind by
-///     themselves. Diagnostics TWEB001–TWEB007. Models are symbol-free; a body edit or an unrelated file regenerates nothing.
+///     themselves. Diagnostics TWEB001–TWEB009. Models are symbol-free; a body edit or an unrelated file regenerates nothing.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class EndpointGenerator : IIncrementalGenerator
