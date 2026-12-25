@@ -220,7 +220,8 @@ publishes them. With `PushToUi` in the same app both share one `UiPushOptions`: 
 Nothing in the hub needs Tarol's tenant or actor setup: the identity is `HttpContext.User` of any scheme, the tenant claim is
 optional. **Presence**: `e.Presence(name, of: keyedTopic)` makes the hub list who is subscribed to each key of the keyed topic
 on a presence topic of its own (the whole list, `UiPresence`, on join and leave and to a new watcher; authorized as any keyed
-topic; per node).
+topic; per node). One lock orders the changes and is never held while a list is sent; each watching connection has a queue of its
+own that keeps the newest list per key, so a client that does not read delays only itself (migration §37).
 
 ### 10.2 Findings changed (Tarol-Language N-10, [migration/messaging.md](../migration/messaging.md) §34)
 

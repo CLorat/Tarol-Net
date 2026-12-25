@@ -89,7 +89,7 @@ public sealed partial class MessageHub : Hub
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         _connections.Remove(Context);
-        await _connections.Presence.LeaveAll(Context.ConnectionId, ToGroup).ConfigureAwait(false);
+        _connections.Presence.LeaveAll(Context.ConnectionId, PresenceMessage);
         await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
     }
 
@@ -126,9 +126,14 @@ public sealed partial class MessageHub : Hub
         var group = await Authorized(TopicOperation.Subscribe, topic, key ?? "").ConfigureAwait(false);
         await Groups.AddToGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted).ConfigureAwait(false);
         if (_options.PresenceFor(topic) is { } presence && User() is { } user)
-            await _connections.Presence.Join(Context.ConnectionId, new(Tenant(), presence.Topic, key!), user.Id, user.Name, ToGroup).ConfigureAwait(false);
+            _connections.Presence.Join(Context.ConnectionId, new(Tenant(), presence.Topic, key!), user.Id, user.Name, PresenceMessage);
         if (_options.EventOf(topic) is { PresenceOf: not null })
-            await _connections.Presence.Current(new(Tenant(), topic, key!), ToCaller).ConfigureAwait(false);
+        {
+            var caller = Clients.Caller;                                                          // outlives this call and the hub instance
+            _connections.Presence.Watch(Context.ConnectionId, new(Tenant(), topic, key!), PresenceMessage, message => caller.SendAsync(MessageMethod, message, CancellationToken.None));
+        }
+        if (Context.ConnectionAborted.IsCancellationRequested)                                    // closed meanwhile: OnDisconnectedAsync may be past already
+            _connections.Presence.LeaveAll(Context.ConnectionId, PresenceMessage);
     }
 
     /// <summary>Stops receiving <paramref name="key"/> of <paramref name="topic"/> (no authorization: it only narrows).</summary>
@@ -143,7 +148,9 @@ public sealed partial class MessageHub : Hub
         var tenant = Tenant();
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, Group(tenant, topic, key), Context.ConnectionAborted).ConfigureAwait(false);
         if (_options.PresenceFor(topic) is { } presence)
-            await _connections.Presence.Leave(Context.ConnectionId, new(tenant, presence.Topic, key), ToGroup).ConfigureAwait(false);
+            _connections.Presence.Leave(Context.ConnectionId, new(tenant, presence.Topic, key), PresenceMessage);
+        if (_options.EventOf(topic) is { PresenceOf: not null })
+            _connections.Presence.Unwatch(Context.ConnectionId, new(tenant, topic, key));
     }
 
     /// <summary>Sends <paramref name="data"/> to the subscribers of <paramref name="topic"/> in the caller's tenant, the caller included.</summary>
@@ -198,12 +205,6 @@ public sealed partial class MessageHub : Hub
         var id = Context.User?.FindFirst(_options.SubjectClaim)?.Value ?? Context.UserIdentifier;
         return string.IsNullOrEmpty(id) ? null : new UiPresenceUser(id, Context.User?.Identity?.Name);
     }
-
-    private Task ToGroup(PresencePlace place, UiPresence presence, long revision)
-        => Clients.Group(Group(place.Tenant, place.Topic, place.Key)).SendAsync(MessageMethod, PresenceMessage(place, presence, revision), CancellationToken.None);
-
-    private Task ToCaller(PresencePlace place, UiPresence presence, long revision)
-        => Clients.Caller.SendAsync(MessageMethod, PresenceMessage(place, presence, revision), Context.ConnectionAborted);
 
     private PushedMessage PresenceMessage(PresencePlace place, UiPresence presence, long revision)
     {
@@ -266,11 +267,7 @@ public sealed class HubConnections : IDisposable
     internal UiPresenceTracker Presence { get; } = new();
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-        _stopping.Dispose();
-        Presence.Dispose();
-    }
+    public void Dispose() => _stopping.Dispose();
 
     internal void Add(HubCallerContext context)
     {

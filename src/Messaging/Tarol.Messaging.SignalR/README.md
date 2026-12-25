@@ -96,7 +96,7 @@ await events.Publish(new SessionChanged(sessionId, revision, author, changed), k
 * **Presence** (who is in a session): `e.Presence("session-presence", of: "session-changed")`. A user is in a key while
   subscribed to the keyed topic for it; a subscriber of the presence topic gets the current list (`UiPresence { users: [{ id,
   name }] }`, id from `sub`, name from `Identity.Name`), then the whole list again when a user's first connection joins or its
-  last leaves. Authorized as any keyed topic; published by the hub only; per process.
+  last leaves. Show the last list: a client that reads slowly skips the ones in between. Authorized as any keyed topic; published by the hub only; per process.
 * **Not here**: durable delivery or replay of missed events (re-read over HTTP after a
   reconnect), a backplane for several processes.
 

@@ -14,6 +14,9 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   The push also forwards only listed contracts, and `UiPushOptions.Forward` refuses a pattern (`artflow.*`). **Upgrade**: a publisher
   or broker rule of your own must send a message on its `ce-type`
   ([docs/migration/messaging.md](docs/migration/messaging.md#36-fix-the-type-of-a-message-is-the-topic-it-arrived-on-messaging-5-2026-12-25)).
+- Presence (Tarol.Messaging.SignalR): a client that stops reading no longer blocks the subscribes of every other user of the node for 10 s
+  and more. `SubscribeKey` no longer waits until the first list is sent, and a slow client skips lists, never the last one
+  ([docs/migration/messaging.md](docs/migration/messaging.md#37-fix-a-client-that-does-not-read-no-longer-holds-up-presence-messaging-6-2026-12-25)).
 
 ## [0.8.0]
 

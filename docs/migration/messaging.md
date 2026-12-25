@@ -1568,6 +1568,37 @@ the forwarder's list keeps the forgery to contracts that are forwarded.
 Tests **[verified]**: `PushTests.A_message_whose_type_is_not_the_topic_it_arrived_on_is_not_forwarded`,
 `A_type_that_is_not_forwarded_does_not_reach_the_hub` (both red before), `ConsumerTests.A_forged_or_unknown_sender_is_buried("topic")`.
 
+## 37. Fix: a client that does not read no longer holds up presence (messaging-6, 2026-12-25)
+
+**Behaviour change, security fix.** The presence of all keys and tenants of a node had one gate, held while a list was sent. One
+client that subscribed to a presence topic and then stopped reading blocked every subscribe, unsubscribe and disconnect on a topic
+with presence for the 10 to 14 s until SignalR gave its connection up, and for as long as new such connections came.
+
+* The lock now covers the bookkeeping only and is never held while something is sent. Under it a change gets its revision and its
+  list is queued for each connection that watches the key; every connection sends its own queue, one message after the other. So
+  each client still gets the lists of a key in the order of their revisions, and a client that does not read delays only itself,
+  not even the other clients of its key.
+* **A slow client skips lists**: per connection and key only the newest list waits. Every message is the whole list, so it ends with
+  the same one. This also bounds what repeated subscribes can queue.
+* **`SubscribeKey` no longer waits for the first list.** A client that reads normally still gets it before the call returns, but that
+  is no promise: register the handler before the subscribe, as `MessagePushClient` and tarol-svelte do.
+* The lists go to the watching connections, no longer to the presence topic's SignalR group. The group still exists.
+* A connection that closes while its `SubscribeKey` still runs is taken out of the list; it could stay in it.
+
+No public API change, no client change. Stalled connections are still ended by SignalR's transport, no new timeout.
+
+Tests **[verified]** (`UiPresenceTests`): `A_client_that_does_not_read_delays_nobody_neither_on_its_key_nor_on_another` (a long-polling
+client that stops polling; 15.4 s before, below its limit of 5 s now), `A_client_that_reads_slowly_still_gets_the_last_list`,
+`Every_watcher_gets_the_lists_in_order_and_ends_with_the_last_one_while_users_join_and_leave_at_once`,
+`Unsubscribing_the_presence_topic_ends_its_lists_and_does_not_leave_the_key`.
+
+### 37.1 Skill evaluation checklist (`tarol-messaging-signalr`, added)
+
+| Task given to an agent | Expected API | Mistakes to avoid |
+|---|---|---|
+| forward all contracts of a system to the UI | `o.Forward("a.x", "a.y")`, every contract | `o.Forward("a.*")`: `ArgumentException` |
+| show who is in a session | show the last `UiPresence` | counting messages, or expecting one per join: a slow client skips lists |
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

@@ -39,7 +39,7 @@ description: >-
    key, handler)`, hub `SubscribeKey`); the topic's rules decide first, then every `ITopicKeyAuthorizer` registered in DI must
    allow. Register one, or `MapMessageHub` throws. `PushedMessage.Key` carries the key; `Subject` stays `null`.
    **Presence** `e.Presence("session-presence", of: "session-changed")`: subscribed to the keyed topic's key = present;
-   a presence subscriber gets the whole `UiPresence` list now and on each join/leave (show the last; tabs count once).
+   a presence subscriber gets the whole `UiPresence` list now and on each join/leave (show the last, a slow client skips some; tabs count once).
 11. **Single-tenant apps** need nothing: no `tenant` claim → group `-/…`, `Publish` without `tenant`. Set
    `TenantClaim = null` when the identity provider sends a `tenant` claim of its own meaning.
 12. **x-tarol-topics without generated entries**: `AddOpenApi(o => o.AddUiTopics())` (generated into the app when it references
