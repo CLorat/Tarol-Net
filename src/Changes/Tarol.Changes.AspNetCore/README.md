@@ -36,10 +36,11 @@ app.MapChanges();
   read one by one through the app's JSON context (value objects included), `[JsonPropertyName]` and defaults honoured.
 * **Context**: actor from `sub` / `client_id` (or the app's `ChangeEndpointOptions.Actor`), tenant from the `tenant` claim
   (or `ChangeEndpointOptions.Tenant`; a `{tenant}` route value must equal it), a new correlation, the principal for the
-  authorization. Authentication itself is the app's; with JwtBearer set `MapInboundClaims = false`. An application without
+  authorization. Authentication itself is the app's; with JwtBearer set `MapInboundClaims = false` (a
+  `SubjectClaim` other than `sub` needs it, and a token without that claim is 403). The empty id is no tenant. An application without
   tenants sets `ChangeEndpointOptions.RequireTenant = false`.
 * **Webhook secrets**: at least 32 bytes each (`WebhookSender.MinSecretLength`); an empty or shorter one, in a rotation slot too,
-  stops the start. An entry for one tenant (`payments/<tenant>`) must set its `Tenant`.
+  stops the start. An entry for one tenant (`payments/<tenant>`) must set its `Tenant`; the empty id is none.
 * **Capability links** (`Capability = true`): `ICapabilityCheck` answers with `CapabilityGrant.For(actor, id)`, the aggregate the
   token was made for; a request for another one is 404.
 * **Views**: `[Endpoint("GET /auctions/{auction}")]` on a record implementing `IView<Auction, TSelf>` (`static TSelf

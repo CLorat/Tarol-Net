@@ -1007,7 +1007,8 @@ compares tenants had nothing to compare. With Zitadel the *client* decides that,
   `UiPushOptions.RequireTenant` (default `true`, [messaging.md](messaging.md) §40).
 * **Behaviour change**: an authenticated caller without the tenant claim gets 403 `Auth.Tenant` on every generated entry, list, search,
   findings, audit, `/me` and `/users`, and warning 1009 names the claim and the option. 403, not 401: signing in again brings the
-  same token. A tenant claim that is not a tenant stays 401. Anonymous callers, webhooks, capability links and signed file links are not
+  same token. A tenant claim that is not a tenant stays 401. The empty id (`00000000-0000-0000-0000-000000000000`, in the claim or
+  from `ChangeEndpointOptions.Tenant`) is no tenant, as a missing claim: the stores keep the data without a tenant under it. Anonymous callers, webhooks, capability links and signed file links are not
   concerned.
 * **Behaviour change, Zitadel**: a token that does not name the user's organisation gets no project role and loses any `tenant`
   claim; warning 1010 names the scope. The hub and the application's own endpoints see the same principal.
@@ -1022,14 +1023,22 @@ setup of our own skill every user was recorded as `Actor.Anonymous`, and one use
 * **Behaviour change**: with the default `SubjectClaim` the edge reads `ClaimTypes.NameIdentifier` too (actor, `/me`, search audience). An
   authenticated caller with neither a subject nor a client id gets 403 `Auth.Subject` instead of the shared `Anonymous`. An application
   with its own `ChangeEndpointOptions.Actor` is not concerned: its rule decides.
+* **Behaviour change**: with a `SubjectClaim` of the application's own (`email`), a token that lacks it but has a `sub` (or
+  `NameIdentifier`) other than its client id gets 403 `Auth.Subject`. Before, every such user of one client was the same
+  `Actor.Service(client_id)`. JwtBearer renames `email` too, so such an application needs `MapInboundClaims = false`. An identity provider
+  whose services have a `sub` of their own needs `ChangeEndpointOptions.Actor` with it.
+* **Upgrade, stored owners**: an application that ran with a plain `AddJwtBearer()` stored `Actor.Id` = `anonymous` as the owner of what
+  its users created. The actor is the real subject now, so an ownership rule that compares the two refuses every user on those objects.
+  Assign each of those objects to its user with a change of your own. Nothing in the events says who the user was: take it from the
+  application's other data. Users recorded as the service of their client are the same case.
 * **Old data**: events recorded as anonymous stay so. A key sent before the upgrade and repeated after it runs again, because the
   actor is part of the key's scope.
 * The skill and the READMEs set `MapInboundClaims = false`, so the other claims arrive as issued as well.
 
 * **Suppressions**: none.
 * **Tests** **[verified]**: `CallerTests` (a tenantless caller on every kind of entry, real HS256 tokens with both claim mappings, no
-  subject, a rule of the application's own, `RequireTenant = false`), `ZitadelClaimsTests` (+2), and `ZitadelOidcTests` against a real Zitadel
-  with the scope left out.
+  subject, a missing `SubjectClaim` of the application's own, the empty id as the tenant, a rule of the application's own,
+  `RequireTenant = false`), `ZitadelClaimsTests` (+2), and `ZitadelOidcTests` against a real Zitadel with the scope left out.
 
 ## 27. Webhook secrets are checked at the start (2026-12-25)
 
@@ -1042,10 +1051,12 @@ An empty secret (an unset variable, an unused rotation slot) was a valid HMAC ke
   configuration is reloaded: with a broken one, deliveries answer 500 and the sender retries them.
 * **Behaviour change**: an entry for one tenant (`payments/<tenant>`) must set `Tenant`, and the one its key names. Without it the
   delivery ran in no tenant.
+* **Behaviour change**: `Tenant` = the empty id stops the start as well, on every entry: it is where the data without a tenant is kept.
+  Leave `Tenant` unset on a sender without a tenant.
 * **Upgrade**: remove empty slots; use random secrets of at least 32 bytes, or set `MinSecretLength` of that sender. A sender with no secrets
   at all still answers 404.
 * **Suppressions**: none.
-* **Tests** **[verified]**: `WebhookTests` (+3 methods: empty, blank and short in the second slot; the lowered minimum; the tenant).
+* **Tests** **[verified]**: `WebhookTests` (+4 methods: empty, blank and short in the second slot; the lowered minimum; the tenant; the empty id as the tenant).
 
 ## 28. A capability link opens one aggregate (2026-12-25)
 
@@ -1059,11 +1070,13 @@ one valid link could change every object of that type in the tenant.
 * **Behaviour**: the pipeline compares the aggregate that was really loaded (also by the change's own `Load`) or created, before
   permission, version and `Execute`. Another one is 404 `X.NotFound`, the same answer as for an unknown id, and warning 7007.
 * **Why not in the check**: it runs before the body is bound (§23), and the id is usually in the body.
+* **Applications without tenants**: the `{tenant}` of a link is then the empty id, as before.
 * **Not compared**: `[Read]` members. A change that reads another aggregate named in the body checks the relation itself.
 * **Upgrade**: return `CapabilityGrant.For(actor, id)`. Generated code did not change, but an assembly with a check compiled against the
   old interface does not load (`TypeLoadException`): rebuild it.
 * **Suppressions**: none.
 * **Tests** **[verified]**: `CapabilityTests.A_link_opens_only_the_auction_its_token_was_made_for` (fails without the comparison),
+  `In_an_application_without_tenants_the_routes_tenant_is_the_empty_id`,
   `PipelineTests.A_run_for_one_target_changes_no_other_aggregate_whoever_finds_it`, the AOT smoke app.
 
 Evaluation for the skills `tarol-endpoints`, `tarol-security`, `tarol-zitadel` and `tarol-messaging-signalr`, sections 25 to 28:
