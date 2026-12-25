@@ -323,6 +323,18 @@ public sealed class NpgsqlBusTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task A_reason_with_a_character_PostgreSQL_refuses_is_kept_cleaned()
+    {
+        var dead = new NpgsqlMessageDeadLetters(postgres.DataSource, TimeProvider.System, Postgres.NewSchema());
+        await dead.EnsureSchema(Ct);
+        var message = Raw("billing.invoice-paid", "{}");
+
+        await dead.Add("artflow.RecordPayment", new Incoming(message, 3, "billing", message.Data, message.Type), "FormatException: 'a\0b'", Ct);
+
+        (await dead.List(10, Ct)).ShouldHaveSingleItem().Reason.ShouldBe("FormatException: 'a\uFFFDb'");
+    }
+
+    [Fact]
     public async Task Dead_messages_page_filter_and_are_taken_or_discarded_with_an_audit_row()
     {
         var schema = Postgres.NewSchema();

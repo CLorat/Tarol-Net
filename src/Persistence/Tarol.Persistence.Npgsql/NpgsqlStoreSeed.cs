@@ -69,7 +69,7 @@ public sealed class NpgsqlStoreSeed : IStoreSeed
                         if (await HoldsNoEvent(connection, CancellationToken.None).ConfigureAwait(false))
                             await Write(connection, _forget, CancellationToken.None, name).ConfigureAwait(false);
                         else
-                            await Write(connection, _end, CancellationToken.None, name, DBNull.Value, e.Message).ConfigureAwait(false);
+                            await Write(connection, _end, CancellationToken.None, name, DBNull.Value, FailureReason.Storable(e.Message)).ConfigureAwait(false);
                     }
                     catch (NpgsqlException)
                     {

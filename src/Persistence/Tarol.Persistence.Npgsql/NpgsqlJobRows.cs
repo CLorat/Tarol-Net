@@ -183,7 +183,7 @@ public sealed class NpgsqlJobRows : IJobRows, IDeadLetterSource, IDeadLetterRete
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(reason);
-        return Owned(_sql.Retry, row, cancellationToken, retryAt.ToUniversalTime(), reason);
+        return Owned(_sql.Retry, row, cancellationToken, retryAt.ToUniversalTime(), FailureReason.Storable(reason));
     }
 
     /// <inheritdoc />
@@ -193,7 +193,7 @@ public sealed class NpgsqlJobRows : IJobRows, IDeadLetterSource, IDeadLetterRete
         ArgumentNullException.ThrowIfNull(reason);
         ThrowIfNotWholeSecond(cursor, nameof(cursor));
         return Owned(_sql.Bury, row, cancellationToken, cursor.ToUniversalTime(), Redrive(row), row.Occurrence.ToUniversalTime(), row.Attempts,
-            reason, _time.GetUtcNow().ToUniversalTime());
+            FailureReason.Storable(reason), _time.GetUtcNow().ToUniversalTime());
     }
 
     /// <inheritdoc />

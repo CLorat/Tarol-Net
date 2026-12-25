@@ -1,10 +1,4 @@
-# Changelog
-
-All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
-versions follow [Semantic Versioning](https://semver.org/) and are taken from git tags (`v1.2.3`) by MinVer.
-Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md` / `Unshipped.md`.
-
-## [Unreleased]
+#37-fix-a-client## [Unreleased]
 
 **Upgrade every application**, and read this first: an application without tenants must say so (`ChangeEndpointOptions.RequireTenant`,
 with Zitadel also `ZitadelOptions.RequireOrganisation`, with a message hub `UiPushOptions.RequireTenant`, all `= false`); an
@@ -40,6 +34,27 @@ with Zitadel also `ZitadelOptions.RequireOrganisation`, with a message hub `UiPu
 - A document with a very long title or text is found (Tarol.Search): the engine refused it, so it was missing from the search. The title
   is indexed up to 1,024 characters and the text up to 262,144 (`SearchLimits.MaxTitle`, `MaxDocumentText`).
 
+### Security
+
+- The UI push and the consumers no longer believe a message's `ce-type` when it arrived on another topic (Tarol.Messaging,
+  Tarol.Messaging.SignalR). A system whose contract an application forwards to its UI could send live messages in the application's
+  own name to users of every tenant. Such a message is dropped by the push and buried by a consumer (`Messaging.SourceMismatch`).
+  The push also forwards only listed contracts, and `UiPushOptions.Forward` refuses a pattern (`artflow.*`). **Upgrade**: a publisher
+  or broker rule of your own must send a message on its `ce-type`
+  ([docs/migration/messaging.md](docs/migration/messaging.md#41-fix-the-type-of-a-message-is-the-topic-it-arrived-on-messaging-5-2026-12-25)).
+- Presence (Tarol.Messaging.SignalR): a client that stops reading no longer blocks the subscribes of every other user of the node for 10 s
+  and more. `SubscribeKey` no longer waits until the first list is sent, and a slow client skips lists, never the last one
+  ([docs/migration/messaging.md](docs/migration/messaging.md#42-fix-a-client-that-does-not-read-no-longer-holds-up-presence-messaging-6-2026-12-25)).
+- A failure whose message has the character U+0000 (or half a surrogate pair) is retried and dead-lettered as any other
+  (Tarol.Persistence, Tarol.Persistence.Npgsql, Tarol.Sagas, Tarol.Jobs, Tarol.Messaging, Tarol.Messaging.Npgsql). PostgreSQL refused the reason, so the
+  reaction or job ran again without end and held up the rows claimed with it, also of other tenants. A stored reason has no control
+  characters and at most 4000 characters
+  ([docs/migration/persistence.md](docs/migration/persistence.md#37-fix-a-failure-is-recorded-whatever-its-reason-says-gapcode-2-2026-12-25)).
+
+### Added
+
+- `FailureReason.Storable` and `FailureReason.MaxLength` (Tarol.Persistence): what an `IOutbox`, `IJobRows` or `IMessageDeadLetters` of your own needs for the same.
+
 #### Security
 
 - The value rules of one input do a bounded amount of work (Tarol.Validations): a list that fails its `[Count]` is refused without looking at its
@@ -57,7 +72,7 @@ with Zitadel also `ZitadelOptions.RequireOrganisation`, with a message hub `UiPu
   left out the scope `urn:zitadel:iam:user:resourceowner` got such a token with the project roles of every organisation; it now has
   no role and no tenant. **Upgrade**: applications without tenants set the options above
   ([docs/migration/rest.md](docs/migration/rest.md#26-a-signed-in-caller-without-a-tenant-or-a-subject-is-refused-2026-12-25),
-  [docs/migration/messaging.md](docs/migration/messaging.md#36-the-hub-refuses-a-caller-without-a-tenant-2026-12-25)).
+  [docs/migration/messaging.md](docs/migration/messaging.md#40-the-hub-refuses-a-caller-without-a-tenant-2026-12-25)).
 - With a plain `AddJwtBearer()` every user was recorded as the same anonymous actor, because ASP.NET Core renames `sub`, and one
   user's `Idempotency-Key` could replay another's answer. The renamed claim is read now, and a signed-in caller with neither a subject
   nor a client id is 403 `Auth.Subject`, unless the application has its own `ChangeEndpointOptions.Actor`

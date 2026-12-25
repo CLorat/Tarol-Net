@@ -16,7 +16,7 @@ description: >-
 1. **Register on the messaging builder**: `AddMessaging("<app>", m => m.….PushToUi(o => { o.Forward(…); o.Rules.…; }))`,
    then `app.UseAuthentication(); app.UseAuthorization(); app.MapMessageHub();`. Authentication is the app's own.
 2. **Forward contracts, not domain events**: `o.Forward("artflow.auction-settled")` forwards what the transport carries;
-   publish it first (`[Publishes<T>]`). Other systems' contracts need `.Trust(source, …)`.
+   publish it first (`[Publishes<T>]`). List every contract: a pattern throws (only `Rules` take `artflow.*`). Other systems' contracts need `.Trust(source, …)`.
 3. **Nothing is allowed by default**: `o.Rules.Subscribe(topicOrPrefix*, role?)`, `o.Rules.Publish(…)`, or register an
    `ITopicAuthorizer` in DI before `PushToUi`.
 4. **Tenants come from the principal** (`tenant` claim, or `o.Tenant = value => …` to map an organisation id): a client
@@ -39,7 +39,7 @@ description: >-
    key, handler)`, hub `SubscribeKey`); the topic's rules decide first, then every `ITopicKeyAuthorizer` registered in DI must
    allow. Register one, or `MapMessageHub` throws. `PushedMessage.Key` carries the key; `Subject` stays `null`.
    **Presence** `e.Presence("session-presence", of: "session-changed")`: subscribed to the keyed topic's key = present;
-   a presence subscriber gets the whole `UiPresence` list now and on each join/leave (show the last; tabs count once).
+   a presence subscriber gets the whole `UiPresence` list now and on each join/leave (show the last, a slow client skips some; tabs count once).
 11. **Apps without tenants** set `RequireTenant = false` (`e.Hub.RequireTenant` with `AddUiEvents`): no `tenant` claim → group
    `-/…`, `Publish` without `tenant`. Set `TenantClaim = null` instead when the identity provider sends a `tenant` claim of its own meaning.
 12. **x-tarol-topics without generated entries**: `AddOpenApi(o => o.AddUiTopics())` (generated into the app when it references
@@ -105,6 +105,8 @@ await using var who = await push.Subscribe("atlas.session-presence", sessionId,
 |---|---|
 | no rule for a topic | `HubException("Hub.Forbidden: Subscribe …")`; the client keeps no handler |
 | a token without a `tenant` claim | `HubException("Auth.Tenant: …")` on every subscribe; warning 11406 names the remedy |
+| `o.Forward("artflow.*")` | `ArgumentException`: list the contracts |
+| a message published on another topic than its `ce-type` | dropped, log 11402 |
 | a topic without a system prefix | `HubException("Hub.Topic: …")` |
 | matching the free text of a refusal | read the code: `HubErrors.CodeOf(e.Message)` is `HubErrors.Forbidden`, `Topic` or `Tenant` |
 | `MapMessageHub()` without `PushToUi` | `InvalidOperationException` at startup |

@@ -1539,7 +1539,7 @@ before and 1, 2, 3, 4 now (all of `RetryTests` also ran green on 4.1; the suite 
 | find out who published a retried message | `Incoming.AuthenticatedAs` | reading `user_id` or `x-tarol-publisher` from the broker message |
 | restrict a consumer's broker user | write on its own prefix and `amq.default` | removing `amq.default`: every retry is refused (11303) |
 
-## 36. The hub refuses a caller without a tenant (2026-12-25)
+## 40. The hub refuses a caller without a tenant (2026-12-25)
 
 A connection whose token has no tenant claim was put into the groups without a tenant, silently: a client that got a token without the
 claim heard what is published without a tenant.
@@ -1551,6 +1551,71 @@ claim heard what is published without a tenant.
   `TenantClaim = null`. The HTTP entries have the same setting ([rest.md](rest.md) §26).
 * **Suppressions**: none.
 * **Tests** **[verified]**: `PushTests.A_caller_without_a_tenant_is_refused`; `UiEventsTests` run the opt-out.
+
+## 41. Fix: the type of a message is the topic it arrived on (messaging-5, 2026-12-25)
+
+**Behaviour change, security fix.** A broker's permissions are per topic, but the UI push and the consumers believed the
+envelope's `ce-type`. A system that may publish only `evil.news`, and whose news an application forwards to its UI, could write
+`ce-type: artflow.auction-settled` and `ce-source: artflow`: the source was then the application itself, which is trusted for
+every tenant, and users of every tenant got the forged message, stamped `sender: artflow`. NATS reports no publisher, and
+RabbitMQ none for a message without `user_id`, so nothing else stopped it. A consumer that reads the contracts of two systems
+had the same gap between those two (RabbitMQ, the PostgreSQL bus without `Roles`).
+
+| Where | Before | Now |
+|---|---|---|
+| `UiPushForwarder`, `Incoming.Topic` ≠ `ce-type` | forwarded | dropped and logged (11402) |
+| `UiPushForwarder`, a type that is not in `UiPushOptions.Topics` | forwarded | dropped and logged (11402). Reached by a binding or subscription row that an earlier configuration left on the broker, too |
+| `UiPushOptions.Forward("artflow.*")` | worked on NATS and RabbitMQ, although only contracts were documented | `ArgumentException`: list every contract |
+| `MessageConsumers`, `Incoming.Topic` ≠ `ce-type` | handled as `ce-type` | dead letter `Messaging.SourceMismatch: contract … arrived on …`; as every source mismatch, a re-drive refuses it |
+
+**Upgrade.** Nothing for messages that Tarol publishes: every transport publishes on the type. A publisher or a broker rule of
+your own that sends a message on another routing key or subject than its `ce-type` must use the type. An `IMessageTransport` of
+your own must report the topic the broker delivered on in `Incoming.Topic`, without a prefix it added itself. Replace patterns in
+`Forward` by the contracts.
+
+**Limit.** A message that comes to a RabbitMQ queue directly (the default exchange, the way a retry copy comes back) has no topic,
+so `RabbitMqTransport` reports its `ce-type`. A broker user with write permission on `amq.default` can therefore still put a forged
+message into the queue; only the `user_id` tells who it was, and one without `user_id` is not checked (§35, "Not changed"). There
+the forwarder's list keeps the forgery to contracts that are forwarded.
+
+Tests **[verified]**: `PushTests.A_message_whose_type_is_not_the_topic_it_arrived_on_is_not_forwarded`,
+`A_type_that_is_not_forwarded_does_not_reach_the_hub` (both red before), `ConsumerTests.A_forged_or_unknown_sender_is_buried("topic")`.
+
+## 42. Fix: a client that does not read no longer holds up presence (messaging-6, 2026-12-25)
+
+**Behaviour change, security fix.** The presence of all keys and tenants of a node had one gate, held while a list was sent. One
+client that subscribed to a presence topic and then stopped reading blocked every subscribe, unsubscribe and disconnect on a topic
+with presence for the 10 to 14 s until SignalR gave its connection up, and for as long as new such connections came.
+
+* The lock now covers the bookkeeping only and is never held while something is sent. Under it a change gets its revision and its
+  list is queued for each connection that watches the key; every connection sends its own queue, one message after the other. So
+  each client still gets the lists of a key in the order of their revisions, and a client that does not read delays only itself,
+  not even the other clients of its key.
+* **A slow client skips lists**: per connection and key only the newest list waits. Every message is the whole list, so it ends with
+  the same one. This also bounds what repeated subscribes can queue.
+* **`SubscribeKey` no longer waits for the first list.** A client that reads normally still gets it before the call returns, but that
+  is no promise: register the handler before the subscribe, as `MessagePushClient` and tarol-svelte do.
+* The lists go to the watching connections, no longer to the presence topic's SignalR group. The group still exists.
+* A connection that closes while its `SubscribeKey` still runs is taken out of the list; it could stay in it.
+
+No public API change, no client change. Stalled connections are still ended by SignalR's transport, no new timeout.
+
+Tests **[verified]** (`UiPresenceTests`): `A_client_that_does_not_read_delays_nobody_neither_on_its_key_nor_on_another` (a long-polling
+client that stops polling; 15.4 s before, below its limit of 5 s now), `A_client_that_reads_slowly_still_gets_the_last_list`,
+`Every_watcher_gets_the_lists_in_order_and_ends_with_the_last_one_while_users_join_and_leave_at_once`,
+`Unsubscribing_the_presence_topic_ends_its_lists_and_does_not_leave_the_key`.
+
+### 42.1 Skill evaluation checklist (`tarol-messaging-signalr`, added)
+
+| Task given to an agent | Expected API | Mistakes to avoid |
+|---|---|---|
+| forward all contracts of a system to the UI | `o.Forward("a.x", "a.y")`, every contract | `o.Forward("a.*")`: `ArgumentException` |
+| show who is in a session | show the last `UiPresence` | counting messages, or expecting one per join: a slow client skips lists |
+
+## 43. Fix: a dead letter keeps a reason PostgreSQL would refuse (2026-12-25)
+
+The reason of a dead message is cleaned before it is stored, as all reasons:
+[persistence.md §37](persistence.md#37-fix-a-failure-is-recorded-whatever-its-reason-says-gapcode-2-2026-12-25).
 
 ## Tatalu round 3
 

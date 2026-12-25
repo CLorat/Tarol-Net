@@ -1,5 +1,8 @@
 #nullable enable
 Tarol.Persistence.ErasedValues
+Tarol.Persistence.FailureReason
+const Tarol.Persistence.FailureReason.MaxLength = 4000 -> int
 static Tarol.Persistence.ErasedValues.In(Tarol.Persistence.KeyRing! keys) -> System.Collections.Generic.IEnumerable<System.Guid>!
 static Tarol.Persistence.ErasedValues.In(object! aggregate) -> bool
 static Tarol.Persistence.ErasedValues.Mark(object! aggregate, Tarol.Persistence.KeyRing? keys) -> void
+static Tarol.Persistence.FailureReason.Storable(string! reason) -> string!

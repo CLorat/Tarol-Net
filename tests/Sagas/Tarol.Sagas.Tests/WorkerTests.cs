@@ -591,4 +591,79 @@ public sealed class WorkerTests
         olderThan.ShouldBeLessThan(TimeProvider.System.GetUtcNow().AddDays(-6));
         Should.Throw<InvalidOperationException>(() => services.AddTarolReactions(GeneratedReactions.Set));
     }
+
+    /// <summary>An outbox (of one's own) that cannot keep the reason of a failure: a character its database refuses.</summary>
+    private sealed class PickyOutbox(IOutbox inner) : IOutbox
+    {
+        public bool Down { get; set; }
+
+        private string Check(string reason) => Down || reason.Contains('\0', StringComparison.Ordinal) ? throw new InvalidOperationException("22021: invalid byte sequence") : reason;
+
+        public Task<IReadOnlyList<OutboxRow>> Claim(int max, TimeSpan lease, CancellationToken cancellationToken) => inner.Claim(max, lease, cancellationToken);
+        public Task<bool> Complete(OutboxRow row, CancellationToken cancellationToken) => inner.Complete(row, cancellationToken);
+        public Task<bool> Retry(OutboxRow row, DateTimeOffset retryAt, string reason, CancellationToken cancellationToken) => inner.Retry(row, retryAt, Check(reason), cancellationToken);
+        public Task<bool> Bury(OutboxRow row, string reason, CancellationToken cancellationToken) => inner.Bury(row, Check(reason), cancellationToken);
+        public Task<IReadOnlyList<DeadLetter>> DeadLetters(int max, CancellationToken cancellationToken) => inner.DeadLetters(max, cancellationToken);
+        public Task<IReadOnlyList<DeadLetter>> DeadLetters(DeadLetterQuery query, CancellationToken cancellationToken) => inner.DeadLetters(query, cancellationToken);
+        public Task<bool> Discard(long id, CancellationToken cancellationToken) => inner.Discard(id, cancellationToken);
+        public Task<Option<DateTimeOffset>> OldestDue(CancellationToken cancellationToken) => inner.OldestDue(cancellationToken);
+        public Task<bool> Redrive(long id, CancellationToken cancellationToken) => inner.Redrive(id, cancellationToken);
+        public Task<long> Pending(CancellationToken cancellationToken) => inner.Pending(cancellationToken);
+        public Task WaitForRows(TimeSpan timeout, CancellationToken cancellationToken) => inner.WaitForRows(timeout, cancellationToken);
+    }
+
+    /// <summary>A reaction to every opened auction that fails with the seller's name in the message, unless the seller is "good".</summary>
+    private sealed class QuotingRows : IOutboxRowHandler
+    {
+        private static readonly string[] Rows = ["quote"];
+
+        public IReadOnlyList<string> Names => Rows;
+
+        public ReadOnlySpan<string> ReactionsTo(DomainEvent domainEvent) => domainEvent is Auction.Opened ? Rows : ReadOnlySpan<string>.Empty;
+
+        public DateTimeOffset? DueAt(DomainEvent domainEvent, string reaction) => null;
+
+        public bool IsScheduled(string reaction) => false;
+
+        public string ActivityName(string reaction) => "quote";
+
+        public ValueTask<Result<ChangeOutcome>> Run(ChangePipeline pipeline, string reaction, RecordedEvent recorded, CancellationToken cancellationToken)
+            => ((Auction.Opened)recorded.Event.Event).Seller == "good"
+                ? ValueTask.FromResult<Result<ChangeOutcome>>(new ChangeOutcome(recorded.StreamId, recorded.Event.Version, 0))
+                : throw new FormatException("The input string 'a\0b' was not in a correct format.");
+    }
+
+    [Fact]
+    public async Task A_reason_the_outbox_cannot_keep_neither_ends_the_batch_nor_keeps_the_row_from_its_dead_letter()
+    {
+        var clock = new Clock(new DateTimeOffset(2026, 12, 25, 9, 0, 0, TimeSpan.Zero));
+        var rows = new QuotingRows();
+        var (store, pipeline, alice) = Setup(clock, rows);
+        foreach (var seller in (string[])["bad", "good", "good"])
+            (await store.Append(Auction.Create(seller, 100, clock.Now), 0, alice, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+        var outbox = new PickyOutbox(store.Outbox);
+        var worker = new ReactionWorker(outbox, rows, pipeline, clock, new ReactionOptions { Policy = new DeliveryPolicy { MaxAttempts = 2 } });
+
+        (await worker.RunOnce(Ct)).Select(a => (a.Verdict, a.Kept)).ShouldBe([(Verdict.Retry, true), (Verdict.Done, true), (Verdict.Done, true)]);
+        clock.Now += TimeSpan.FromSeconds(5);
+        (await worker.RunOnce(Ct)).ShouldHaveSingleItem().Verdict.ShouldBe(Verdict.Bury);
+
+        (await store.Outbox.DeadLetters(10, Ct)).ShouldHaveSingleItem().LastError.GetValueOrThrow()
+            .ShouldBe("The reason could not be stored (InvalidOperationException); the worker's log has it");
+    }
+
+    [Fact]
+    public async Task An_outbox_that_records_no_verdict_at_all_still_ends_the_batch()
+    {
+        var clock = new Clock(new DateTimeOffset(2026, 12, 25, 9, 0, 0, TimeSpan.Zero));
+        var rows = new QuotingRows();
+        var (store, pipeline, alice) = Setup(clock, rows);
+        foreach (var seller in (string[])["bad", "good"])
+            (await store.Append(Auction.Create(seller, 100, clock.Now), 0, alice, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+        var worker = new ReactionWorker(new PickyOutbox(store.Outbox) { Down = true }, rows, pipeline, clock);
+
+        _ = await Should.ThrowAsync<InvalidOperationException>(() => worker.RunOnce(Ct));      // the loop waits: no side effect whose verdict is lost
+
+        (await store.Outbox.Pending(Ct)).ShouldBe(2);
+    }
 }

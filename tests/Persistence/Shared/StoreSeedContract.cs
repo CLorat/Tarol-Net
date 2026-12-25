@@ -77,6 +77,20 @@ public abstract class StoreSeedContract
     }
 
     [Fact]
+    public async Task Why_a_seed_stopped_is_kept_also_when_the_reason_has_a_character_no_database_keeps()
+    {
+        var (store, seed, other) = await Create();
+
+        _ = await Should.ThrowAsync<InvalidOperationException>(() => seed.Fill("Catalogue", async _ =>
+        {
+            await Append(store, "Billing");
+            throw new InvalidOperationException("the name 'a\0b' is refused");
+        }, Ct));
+
+        (await Should.ThrowAsync<SeedIncompleteException>(() => other.Fill("Catalogue", _ => Task.CompletedTask, Ct))).Error.ShouldBe("the name 'a\uFFFDb' is refused");
+    }
+
+    [Fact]
     public async Task A_seed_that_failed_before_its_first_commit_left_no_part_and_runs_again()
     {
         // a missing or malformed seed file: once it is fixed the next start seeds, the still empty store is not refused

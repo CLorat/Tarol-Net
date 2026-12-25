@@ -124,7 +124,7 @@ internal sealed class InMemoryStoreSeed(TimeProvider time, Func<bool> isEmpty) :
             catch (Exception e)
             {
                 // nothing committed (a missing file, a malformed first step): no part to refuse, the next call seeds again
-                _run = isEmpty() ? null : run with { Error = e.Message };
+                _run = isEmpty() ? null : run with { Error = FailureReason.Storable(e.Message) };
                 throw;
             }
             _run = run with { Completed = true };

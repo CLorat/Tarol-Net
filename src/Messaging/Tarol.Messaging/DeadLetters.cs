@@ -43,7 +43,7 @@ public interface IMessageDeadLetters
     /// <summary>Keeps one.</summary>
     /// <param name="subscription">The consumer's subscription.</param>
     /// <param name="incoming">The delivery.</param>
-    /// <param name="reason">Why it is given up.</param>
+    /// <param name="reason">Why it is given up, kept as <see cref="FailureReason.Storable"/> says.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>A task that completes when the dead letter is durable.</returns>
     Task Add(string subscription, Incoming incoming, string reason, CancellationToken cancellationToken);
@@ -118,7 +118,7 @@ public sealed class InMemoryMessageDeadLetters : IMessageDeadLetters
             ? message.Headers().ToDictionary(static h => h.Key, static h => h.Value, StringComparer.Ordinal)
             : new Dictionary<string, string>(StringComparer.Ordinal);
         lock (_dead)
-            _dead.Add(new DeadMessage(++_next, subscription, incoming.Topic, incoming.Message?.Id, incoming.Attempt, reason, headers,
+            _dead.Add(new DeadMessage(++_next, subscription, incoming.Topic, incoming.Message?.Id, incoming.Attempt, FailureReason.Storable(reason), headers,
                 incoming.Raw.ToArray(), _time.GetUtcNow()));
         return Task.CompletedTask;
     }

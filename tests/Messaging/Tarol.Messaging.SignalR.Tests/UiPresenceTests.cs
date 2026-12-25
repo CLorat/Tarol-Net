@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
@@ -163,5 +164,117 @@ public sealed class UiPresenceTests
         await using var _anonymous = anonymous;
 
         await inbox.Quiet(2);
+    }
+
+    /// <summary>
+    /// A long-polling client that posts <paramref name="subscribes"/> presence subscribes and never polls again: whatever the
+    /// hub sends it waits in its transport until SignalR gives the connection up.
+    /// </summary>
+    /// <returns>Polls again: what the hub has sent since.</returns>
+    private static async Task<Func<Task<string>>> Stall(UiEventsHost host, string token, string key, int subscribes = 400)
+    {
+        var http = new HttpClient();
+        http.DefaultRequestHeaders.Authorization = new("Bearer", token);
+        using var negotiated = JsonDocument.Parse(await (await http.PostAsync(host.Hub + "/negotiate?negotiateVersion=1", null, Ct)).Content.ReadAsStringAsync(Ct));
+        var url = $"{host.Hub}?id={negotiated.RootElement.GetProperty("connectionToken").GetString()}";
+        (await http.GetAsync(url, Ct)).EnsureSuccessStatusCode();                                     // the first poll returns at once
+        await Post("""{"protocol":"json","version":1}""" + "\u001e");
+        await Post(string.Concat(Enumerable.Repeat(
+            $$"""{"type":1,"target":"SubscribeKey","arguments":["{{Presence}}","{{key}}"]}""" + "\u001e", subscribes)));
+        await Task.Delay(500, Ct);                                                                    // its transport is full
+        return () => http.GetStringAsync(url, Ct);
+
+        async Task Post(string frames) => (await http.PostAsync(url, new StringContent(frames), Ct)).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task A_client_that_does_not_read_delays_nobody_neither_on_its_key_nor_on_another()
+    {
+        await using var host = await UiEventsHost.Start();
+        var (watcher, inbox) = await Join(host, UiEventsHost.Token("root", ["viewer", "admin"]), "s-1");
+        await using var _watcher = watcher;
+        await inbox.Until(m => m.Count == 2, "root");
+        _ = await Stall(host, Editor("mallory", "s-1"), "s-1");
+        var clock = Stopwatch.StartNew();
+
+        var (other, others) = await Join(host, Editor("carol", "s-2"), "s-2");                        // another key
+        await using var _other = other;
+        await others.Until(m => m.Count > 0 && Ids(m[^1]).SequenceEqual(["carol"]), "carol in s-2");
+        var (alice, _) = await Join(host, Editor("alice", "s-1"), "s-1", watch: false);               // the staller's key
+        await inbox.Until(m => m.Count > 0 && Ids(m[^1]).SequenceEqual(["alice", "root"]), "alice in s-1");
+        await alice.DisposeAsync();                                                                   // a disconnect is not held either
+        await inbox.Until(m => m.Count > 0 && Ids(m[^1]).SequenceEqual(["root"]), "alice left s-1");
+
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));                                      // it was the transport's 10 to 14 s
+    }
+
+    [Fact]
+    public async Task A_client_that_reads_slowly_still_gets_the_last_list()
+    {
+        await using var host = await UiEventsHost.Start();
+        var poll = await Stall(host, Editor("slow", "s-1"), "s-1");
+        for (var i = 0; i < 20; i++)
+        {
+            var (client, _) = await Join(host, Editor("alice", "s-1"), "s-1", watch: false);
+            await client.DisposeAsync();
+        }
+        var (bob, _) = await Join(host, Editor("bob", "s-1"), "s-1", watch: false);
+        await using var _bob = bob;
+
+        var lists = new List<string>();
+        for (var clock = Stopwatch.StartNew(); lists.Count == 0 || !lists[^1].Contains("\"bob\"", StringComparison.Ordinal);)
+        {
+            clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(30));
+            lists.AddRange((await poll()).Split('\u001e').Where(static m => m.Contains(Presence, StringComparison.Ordinal)));
+        }
+
+        lists.Count.ShouldBeLessThan(400);                                                            // not one list for each subscribe and change
+    }
+
+    [Fact]
+    public async Task Unsubscribing_the_presence_topic_ends_its_lists_and_does_not_leave_the_key()
+    {
+        await using var host = await UiEventsHost.Start();
+        await using var root = host.Client(UiEventsHost.Token("root", ["viewer", "admin"]));
+        await root.Start(Ct);
+        await using var _session = await root.Subscribe(Changed, "s-1", static (_, _) => ValueTask.CompletedTask, Ct);
+        var inbox = new Inbox();
+        var watching = await root.Subscribe(Presence, "s-1", inbox.Add, Ct);
+        await inbox.Until(m => m.Count == 1, "the current list");
+        await watching.DisposeAsync();
+
+        var (alice, theirs) = await Join(host, Editor("alice", "s-1"), "s-1");
+
+        await using var _alice = alice;
+        await theirs.Until(m => m.Count > 0 && Ids(m[^1]).SequenceEqual(["alice", "root"]), "root is still there");
+        await inbox.Quiet(1);
+    }
+
+    [Fact]
+    public async Task Every_watcher_gets_the_lists_in_order_and_ends_with_the_last_one_while_users_join_and_leave_at_once()
+    {
+        await using var host = await UiEventsHost.Start();
+        var watchers = new List<(MessagePushClient Client, Inbox Inbox)>();
+        for (var i = 0; i < 3; i++)
+            watchers.Add(await Join(host, UiEventsHost.Token("root", ["viewer", "admin"]), "s-1"));
+
+        await Task.WhenAll(Enumerable.Range(0, 12).Select(async i =>
+        {
+            var (client, _) = await Join(host, Editor($"user-{i:00}", "s-1"), "s-1", watch: false);
+            if (i % 2 == 0)
+                await client.DisposeAsync();
+            else
+                lock (watchers)
+                    watchers.Add((client, new Inbox()));
+        }));
+
+        string[] there = ["root", .. Enumerable.Range(0, 12).Where(static i => i % 2 == 1).Select(static i => $"user-{i:00}")];
+        foreach (var (_, inbox) in watchers.Take(3))
+        {
+            await inbox.Until(m => m.Count > 0 && Ids(m[^1]).SequenceEqual(there), "the last list");
+            inbox.Messages.Select(static m => m.Revision!.Value).ShouldBeInOrder(SortDirection.Ascending);
+        }
+        foreach (var (client, _) in watchers)
+            await client.DisposeAsync();
     }
 }

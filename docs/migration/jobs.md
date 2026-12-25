@@ -793,6 +793,16 @@ and no two workers run one occurrence together. A run cancelled this way writes 
 Tests: `HostTests.A_failed_lease_extension_is_tried_again_and_the_run_keeps_its_claim` and
 `A_run_whose_lease_cannot_be_extended_before_it_runs_out_is_cancelled` (both fail without the fix).
 
+## 19. Fix: a reason the job rows cannot store no longer repeats the job for ever (gapcode-2, 2026-12-25)
+
+**Behaviour change, security fix.** A job that failed with U+0000 in its message was neither retried with a backoff nor given up: the
+write of the reason failed, and the occurrence ran again after every lease. The stores now clean the reason
+([persistence.md §37](persistence.md#37-fix-a-failure-is-recorded-whatever-its-reason-says-gapcode-2-2026-12-25)); for any other
+reason a store refuses, `JobWorker` records the retry or the dead job with a fixed text and logs 14013 (Error) with the original,
+as the reaction worker does. A second failure goes to the loop (14007), as before.
+
+Tests **[verified]**: `HostTests.A_reason_the_rows_cannot_keep_still_retries_the_occurrence_and_gives_it_up`, `JobRowsContract` on both stores.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

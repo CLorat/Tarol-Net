@@ -103,6 +103,52 @@ public sealed class SagaIntegrationTests(Postgres postgres)
         (await store.Outbox.DeadLetters(10, Ct)).ShouldBeEmpty();
     }
 
+    /// <summary>A handler of "alice"'s events that parses text with U+0000 (the .NET message quotes it); every other row is done.</summary>
+    private sealed class ParsingRows : IOutboxRowHandler
+    {
+        private static readonly string[] Rows = ["parse"];
+
+        public IReadOnlyList<string> Names => Rows;
+
+        public ReadOnlySpan<string> ReactionsTo(Tarol.Primitives.DomainEvent domainEvent) => domainEvent is Auction.Opened ? Rows : ReadOnlySpan<string>.Empty;
+
+        public DateTimeOffset? DueAt(Tarol.Primitives.DomainEvent domainEvent, string reaction) => null;
+
+        public bool IsScheduled(string reaction) => false;
+
+        public string ActivityName(string reaction) => "parse";
+
+        public ValueTask<Tarol.Results.Result<ChangeOutcome>> Run(ChangePipeline pipeline, string reaction, Tarol.Primitives.RecordedEvent recorded, CancellationToken cancellationToken)
+        {
+            if (((Auction.Opened)recorded.Event.Event).Seller == "alice")
+                _ = int.Parse("1\0" + "2", System.Globalization.CultureInfo.InvariantCulture);
+            return ValueTask.FromResult<Tarol.Results.Result<ChangeOutcome>>(new ChangeOutcome(recorded.StreamId, recorded.Event.Version, 0));
+        }
+    }
+
+    [Fact]
+    public async Task A_failure_with_U0000_in_its_message_is_retried_and_buried_and_holds_no_other_tenant_up()
+    {
+        var rows = new ParsingRows();
+        var codec = new EventCodec(new JsonSerializerOptions(AppJson.Default.Options)).Add<Auction>().Add<Payout>().Add<Settlement>();
+        var store = new NpgsqlAggregateStore(postgres.DataSource, codec, TimeProvider.System, new NpgsqlStoreOptions { Schema = postgres.NewSchema(), Reactions = rows });
+        await store.EnsureSchema(Ct);
+        (await store.Append(Auction.Create("alice", 100, TimeProvider.System.GetUtcNow()), 0, Alice, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+        var other = Alice;                                                                    // another tenant
+        for (var i = 0; i < 5; i++)
+            (await store.Append(Auction.Create("bob", 100, TimeProvider.System.GetUtcNow()), 0, other, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+        var worker = new ReactionWorker(store.Outbox, rows, new ChangePipeline(store, TimeProvider.System), TimeProvider.System,
+            new ReactionOptions { Policy = new DeliveryPolicy { MaxAttempts = 2 } });
+
+        var first = await worker.RunOnce(Ct);
+
+        first.Count(a => a.Verdict == Verdict.Done).ShouldBe(5);
+        first.Count(a => a is { Verdict: Verdict.Retry, Kept: true }).ShouldBe(1);
+        await Eventually(async () => (await worker.RunOnce(Ct)).Any(a => a.Verdict == Verdict.Bury), "the second attempt");
+        (await store.Outbox.DeadLetters(10, Ct)).ShouldHaveSingleItem().LastError.GetValueOrThrow().ShouldContain("'1\uFFFD2'");
+        (await store.Outbox.Pending(Ct)).ShouldBe(0);
+    }
+
     [Fact]
     public async Task A_due_time_with_an_offset_is_stored_as_its_instant()
     {

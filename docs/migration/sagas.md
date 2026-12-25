@@ -864,3 +864,20 @@ minutes" keeps `ReactionOptions.Lease` at its default and passes `cancellationTo
 lease, does not swallow `OperationCanceledException`, and still sends `context.IdempotencyKey`.
 
 No suppressions, no analyzer configuration, no new dependency.
+
+## 24. Fix: a reason the outbox cannot store no longer ends the batch (gapcode-2, 2026-12-25)
+
+**Behaviour change, security fix.** The stores now clean the reason of a failure
+([persistence.md §37](persistence.md#37-fix-a-failure-is-recorded-whatever-its-reason-says-gapcode-2-2026-12-25)). For any other reason a
+store refuses, `ReactionWorker` records the retry or the dead letter once more with a fixed text, `The reason could not be stored
+(<exception type>); the worker's log has it`, and logs 9015 (Error) with the original. The batch goes on.
+
+When that fails too, the store is down: the exception ends the batch as before and the loop waits (9004). Going on would run the side
+effects of the rows behind without being able to record them.
+
+Not changed: `MaxAttempts` is still judged after a run, not at the claim. A claim counts as an attempt also when the worker was stopped
+before the row ran, so burying at the claim would give up rows that never ran.
+
+Tests **[verified]**: `SagaIntegrationTests.A_failure_with_U0000_in_its_message_is_retried_and_buried_and_holds_no_other_tenant_up` (PostgreSQL 17),
+`WorkerTests.A_reason_the_outbox_cannot_keep_neither_ends_the_batch_nor_keeps_the_row_from_its_dead_letter` (both red before),
+`An_outbox_that_records_no_verdict_at_all_still_ends_the_batch`.

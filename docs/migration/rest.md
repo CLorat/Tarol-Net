@@ -1004,7 +1004,7 @@ compares tenants had nothing to compare. With Zitadel the *client* decides that,
 
 * **New API**: `ChangeEndpointOptions.RequireTenant` (default `true`), `ChangeEndpoints.TenantCode`, `ChangeEndpoints.SubjectCode`;
   `ZitadelOptions.RequireOrganisation` (default `true`), a constructor of `ZitadelClaimsTransformation` with a logger;
-  `UiPushOptions.RequireTenant` (default `true`, [messaging.md](messaging.md) §36).
+  `UiPushOptions.RequireTenant` (default `true`, [messaging.md](messaging.md) §40).
 * **Behaviour change**: an authenticated caller without the tenant claim gets 403 `Auth.Tenant` on every generated entry, list, search,
   findings, audit, `/me` and `/users`, and warning 1009 names the claim and the option. 403, not 401: signing in again brings the
   same token. A tenant claim that is not a tenant stays 401. Anonymous callers, webhooks, capability links and signed file links are not

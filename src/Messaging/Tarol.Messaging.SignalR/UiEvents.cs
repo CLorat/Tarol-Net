@@ -278,7 +278,8 @@ public static class UiEventsExtensions
 /// (<see cref="UiEventsBuilder.Presence"/>), whose <see cref="PushedMessage.Key"/> is the key.</summary>
 /// <param name="Users">Every user subscribed to the key, once each, sorted by <see cref="UiPresenceUser.Id"/> (ordinal).</param>
 /// <remarks>Each message is the whole list, not a change: a client shows the last one. Its <see cref="PushedMessage.Revision"/>
-/// grows with every change; the hub sends them in that order.</remarks>
+/// grows with every change; the hub sends them to each client in that order. A client that reads slower than the list changes
+/// skips lists in between, never the last one.</remarks>
 public sealed record UiPresence(IReadOnlyList<UiPresenceUser> Users);
 
 /// <summary>A user in a <see cref="UiPresence"/>.</summary>
@@ -298,99 +299,227 @@ internal sealed partial class UiPresenceJson : JsonSerializerContext;
 internal readonly record struct PresencePlace(Option<Id<ITenant>> Tenant, string Topic, string Key);
 
 /// <summary>
-/// Who is subscribed to which key of a topic with presence, per node (no backplane). One gate orders every change and its
-/// message, so the hub sends the lists of a key in the order of their revisions, and a client's first list never overtakes a
-/// later change.
+/// Who is subscribed to which key of a topic with presence and who watches it, per node (no backplane). One lock orders every
+/// change and gives its list a revision, and is never held while something is sent: under it a list is only queued, for each
+/// watching connection of the place. Each connection sends its own queue, one message after the other, so it gets the lists of a
+/// place in the order of their revisions, and one that does not read holds up nobody else.
 /// </summary>
-internal sealed class UiPresenceTracker : IDisposable
+internal sealed class UiPresenceTracker
 {
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly Dictionary<PresencePlace, SortedDictionary<string, Member>> _places = [];
-    private readonly Dictionary<string, Dictionary<PresencePlace, string>> _connections = new(StringComparer.Ordinal);
+    private readonly Lock _gate = new();
+    private readonly Dictionary<PresencePlace, Place> _places = [];
+    private readonly Dictionary<string, Connection> _connections = new(StringComparer.Ordinal);
+    private List<Connection> _idle = [];
     private long _revision;
 
-    public void Dispose() => _gate.Dispose();
+    /// <summary>The message of a place's list with its revision (called under the lock: it builds, it does not send).</summary>
+    internal delegate PushedMessage Compose(PresencePlace place, UiPresence presence, long revision);
 
-    /// <summary>Sends the list of a place with its revision.</summary>
-    internal delegate Task Send(PresencePlace place, UiPresence presence, long revision);
+    /// <summary>Sends to one connection.</summary>
+    internal delegate Task Send(PushedMessage message);
 
-    internal async Task Join(string connection, PresencePlace place, string user, string? name, Send send)
+    /// <summary>Lists <paramref name="user"/> in the place while the connection stays in it.</summary>
+    internal void Join(string connection, PresencePlace place, string user, string? name, Compose compose) => Ordered(() =>
     {
-        await _gate.WaitAsync().ConfigureAwait(false);
-        try
+        if (!Of(connection).Joined.TryAdd(place, user))
+            return;                                                                          // the same connection subscribed again
+        var there = Of(place);
+        if (there.Members.TryGetValue(user, out var member))
         {
-            if (!_connections.TryGetValue(connection, out var mine))
-                _connections[connection] = mine = [];
-            if (!mine.TryAdd(place, user))
-                return;                                                                      // the same connection subscribed again
-            if (!_places.TryGetValue(place, out var members))
-                _places[place] = members = new(StringComparer.Ordinal);
-            if (members.TryGetValue(user, out var member))
-            {
-                member.Connections++;                                                        // another tab of the same user
+            member.Connections++;                                                            // another tab of the same user
+            return;
+        }
+        there.Members[user] = new Member(name);
+        Changed(place, there, compose);
+    });
+
+    /// <summary>Sends the connection the place's list now and after every change.</summary>
+    internal void Watch(string connection, PresencePlace place, Compose compose, Send send) => Ordered(() =>
+    {
+        var mine = Of(connection);
+        var there = Of(place);
+        mine.Send ??= send;
+        mine.Watched.Add(place);
+        there.Watchers.Add(mine);
+        if (!mine.Pending.ContainsKey(place))                                                // else the current list waits already
+            Queue(mine, place, compose(place, there.List(), _revision));
+    });
+
+    /// <summary>Takes the connection's user out of the place's list.</summary>
+    internal void Leave(string connection, PresencePlace place, Compose compose) => Ordered(() =>
+    {
+        if (!_connections.TryGetValue(connection, out var mine))
+            return;
+        Leave(mine, place, compose);
+        Forget(connection, mine);
+    });
+
+    /// <summary>Tells the connection nothing more of the place.</summary>
+    internal void Unwatch(string connection, PresencePlace place) => Ordered(() =>
+    {
+        if (!_connections.TryGetValue(connection, out var mine))
+            return;
+        Unwatch(mine, place);
+        Forget(connection, mine);
+    });
+
+    /// <summary>Takes a closed connection out of every place.</summary>
+    internal void LeaveAll(string connection, Compose compose) => Ordered(() =>
+    {
+        if (!_connections.TryGetValue(connection, out var mine))
+            return;
+        foreach (var place in (PresencePlace[])[.. mine.Watched])
+            Unwatch(mine, place);
+        foreach (var place in (PresencePlace[])[.. mine.Joined.Keys])
+            Leave(mine, place, compose);
+        Forget(connection, mine);
+    });
+
+    /// <summary>Makes a change under the lock, then, outside it, starts the connections that got something to send.</summary>
+    private void Ordered(Action change)
+    {
+        List<Connection> idle;
+        lock (_gate)
+        {
+            change();
+            if (_idle.Count == 0)
                 return;
-            }
-            members[user] = new Member(name);
-            await send(place, Of(members), ++_revision).ConfigureAwait(false);
+            (idle, _idle) = (_idle, []);
         }
-        finally
-        {
-            _gate.Release();
-        }
+        foreach (var connection in idle)
+            _ = Drain(connection);                                                           // never waits: a client that reads has it now, another later
     }
 
-    internal Task Leave(string connection, PresencePlace place, Send send) => Leave(connection, mine => mine.ContainsKey(place) ? [place] : [], send);
-
-    internal Task LeaveAll(string connection, Send send) => Leave(connection, static mine => [.. mine.Keys], send);
-
-    internal async Task Current(PresencePlace place, Send send)
+    /// <summary>Sends what waits for a connection, one message after the other, until nothing does.</summary>
+    private async Task Drain(Connection connection)
     {
-        await _gate.WaitAsync().ConfigureAwait(false);
-        try
+        while (true)
         {
-            await send(place, _places.TryGetValue(place, out var members) ? Of(members) : new UiPresence([]), _revision).ConfigureAwait(false);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    private async Task Leave(string connection, Func<Dictionary<PresencePlace, string>, PresencePlace[]> which, Send send)
-    {
-        await _gate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            if (!_connections.TryGetValue(connection, out var mine))
-                return;
-            foreach (var place in which(mine))
+            PushedMessage message;
+            Send send;
+            lock (_gate)
             {
-                mine.Remove(place, out var user);
-                var members = _places[place];
-                var member = members[user!];
-                if (--member.Connections > 0)
-                    continue;
-                members.Remove(user!);
-                if (members.Count == 0)
-                    _places.Remove(place);
-                await send(place, Of(members), ++_revision).ConfigureAwait(false);
+                if (connection.Send is null || connection.Pending.Count == 0)
+                {
+                    connection.Sending = false;
+                    return;
+                }
+                message = connection.Pending.GetAt(0).Value;
+                connection.Pending.RemoveAt(0);
+                send = connection.Send;
             }
-            if (mine.Count == 0)
-                _connections.Remove(connection);
-        }
-        finally
-        {
-            _gate.Release();
+            try
+            {
+                // a client that does not read holds this up until SignalR's transport gives the connection up (about 10 s)
+                await send(message).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // the connection closed: the client subscribes again after its reconnect and gets the current list
+            }
         }
     }
 
-    private static UiPresence Of(SortedDictionary<string, Member> members) => new([.. members.Select(static m => new UiPresenceUser(m.Key, m.Value.Name))]);
+    private void Queue(Connection connection, PresencePlace place, PushedMessage message)
+    {
+        connection.Pending[place] = message;
+        if (connection.Sending)
+            return;
+        connection.Sending = true;
+        _idle.Add(connection);
+    }
+
+    private void Leave(Connection mine, PresencePlace place, Compose compose)
+    {
+        if (!mine.Joined.Remove(place, out var user))
+            return;
+        var there = _places[place];
+        if (--there.Members[user].Connections > 0)
+            return;
+        there.Members.Remove(user);
+        Changed(place, there, compose);
+        Forget(place, there);
+    }
+
+    private void Unwatch(Connection mine, PresencePlace place)
+    {
+        if (!mine.Watched.Remove(place))
+            return;
+        mine.Pending.Remove(place);
+        var there = _places[place];
+        there.Watchers.Remove(mine);
+        Forget(place, there);
+    }
+
+    private void Forget(string connection, Connection mine)
+    {
+        if (mine.Joined.Count == 0 && mine.Watched.Count == 0)
+            _connections.Remove(connection);
+    }
+
+    private void Forget(PresencePlace place, Place there)
+    {
+        if (there.Members.Count == 0 && there.Watchers.Count == 0)
+            _places.Remove(place);
+    }
+
+    private void Changed(PresencePlace place, Place there, Compose compose)
+    {
+        var revision = ++_revision;
+        if (there.Watchers.Count == 0)
+            return;
+        var message = compose(place, there.List(), revision);                                // one message (id, time) for every watcher
+        foreach (var watcher in there.Watchers)
+            Queue(watcher, place, message);
+    }
+
+    private Connection Of(string connection)
+    {
+        if (!_connections.TryGetValue(connection, out var mine))
+            _connections[connection] = mine = new Connection();
+        return mine;
+    }
+
+    private Place Of(PresencePlace place)
+    {
+        if (!_places.TryGetValue(place, out var there))
+            _places[place] = there = new Place();
+        return there;
+    }
+
+    private sealed class Place
+    {
+        public SortedDictionary<string, Member> Members { get; } = new(StringComparer.Ordinal);
+
+        public HashSet<Connection> Watchers { get; } = [];
+
+        public UiPresence List() => new([.. Members.Select(static m => new UiPresenceUser(m.Key, m.Value.Name))]);
+    }
 
     private sealed class Member(string? name)
     {
         public string? Name { get; } = name;
 
         public int Connections { get; set; } = 1;
+    }
+
+    /// <summary>One connection: where it is, and what waits for it.</summary>
+    private sealed class Connection
+    {
+        /// <summary>The places it is listed in, with its user.</summary>
+        public Dictionary<PresencePlace, string> Joined { get; } = [];
+
+        public HashSet<PresencePlace> Watched { get; } = [];
+
+        /// <summary>The newest list of each place that waits, the longest waiting first: every message is the whole list, so a
+        /// slow connection skips the older ones, and what waits for it stays bounded.</summary>
+        public OrderedDictionary<PresencePlace, PushedMessage> Pending { get; } = [];
+
+        /// <summary>Sends to it; set by its first watch.</summary>
+        public Send? Send { get; set; }
+
+        /// <summary>Whether a <see cref="Drain"/> runs, or is about to.</summary>
+        public bool Sending { get; set; }
     }
 }
 

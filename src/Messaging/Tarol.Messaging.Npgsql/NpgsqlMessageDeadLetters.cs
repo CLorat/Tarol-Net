@@ -114,7 +114,7 @@ public sealed class NpgsqlMessageDeadLetters : IMessageDeadLetters, IDeadLetterR
         command.Parameters.Add(new() { Value = incoming.Topic });
         command.Parameters.Add(new() { NpgsqlDbType = NpgsqlDbType.Uuid, Value = incoming.Message is { } m ? m.Id : DBNull.Value });
         command.Parameters.Add(new() { Value = incoming.Attempt });
-        command.Parameters.Add(new() { Value = reason });
+        command.Parameters.Add(new() { Value = FailureReason.Storable(reason) });
         command.Parameters.Add(new() { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = JsonSerializer.Serialize(headers, BusJson.Default.DictionaryStringString) });
         command.Parameters.Add(new() { NpgsqlDbType = NpgsqlDbType.Bytea, Value = incoming.Raw.ToArray() });
         command.Parameters.Add(new() { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = _time.GetUtcNow() });
