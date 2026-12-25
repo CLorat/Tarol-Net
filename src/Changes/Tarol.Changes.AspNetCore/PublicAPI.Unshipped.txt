@@ -1,14 +1,1 @@
 #nullable enable
-Tarol.Changes.AspNetCore.CapabilityGrant
-Tarol.Changes.AspNetCore.CapabilityGrant.Actor.get -> Tarol.Kernel.Actor!
-Tarol.Changes.AspNetCore.CapabilityGrant.Target.get -> System.Guid?
-Tarol.Changes.AspNetCore.ChangeEndpointOptions.RequireTenant.get -> bool
-Tarol.Changes.AspNetCore.ChangeEndpointOptions.RequireTenant.set -> void
-Tarol.Changes.AspNetCore.ICapabilityCheck.Check(Tarol.Changes.AspNetCore.CapabilityRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Changes.AspNetCore.CapabilityGrant!>>
-Tarol.Changes.AspNetCore.WebhookSender.MinSecretLength.get -> int
-Tarol.Changes.AspNetCore.WebhookSender.MinSecretLength.set -> void
-const Tarol.Changes.AspNetCore.ChangeEndpoints.SubjectCode = "Auth.Subject" -> string!
-const Tarol.Changes.AspNetCore.ChangeEndpoints.TenantCode = "Auth.Tenant" -> string!
-const Tarol.Changes.AspNetCore.WebhookSender.DefaultMinSecretLength = 32 -> int
-static Tarol.Changes.AspNetCore.CapabilityGrant.For<T>(Tarol.Kernel.Actor! actor, Tarol.StronglyTypedId.Id<T> target) -> Tarol.Changes.AspNetCore.CapabilityGrant!
-static Tarol.Changes.AspNetCore.CapabilityGrant.ForAny(Tarol.Kernel.Actor! actor) -> Tarol.Changes.AspNetCore.CapabilityGrant!

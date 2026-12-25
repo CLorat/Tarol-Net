@@ -1,8 +1,1 @@
 #nullable enable
-Tarol.Persistence.Npgsql.NpgsqlAggregateStore.FinishDeletions(System.Collections.Generic.IReadOnlyCollection<Tarol.Persistence.StreamRef>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
-Tarol.Persistence.Npgsql.NpgsqlAggregateStore.UnfinishedDeletions(int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StreamRef>!>!
-Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.ListenerCheck.get -> System.TimeSpan
-Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.ListenerCheck.init -> void
-Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.MaxAge.get -> System.TimeSpan
-Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.MaxAge.init -> void
-const Tarol.Persistence.Npgsql.NpgsqlSchema.Version = 8 -> int

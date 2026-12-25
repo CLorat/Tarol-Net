@@ -1,5 +1,8 @@
 #nullable enable
 Tarol.Changes.AspNetCore.CacheHeaders
+Tarol.Changes.AspNetCore.CapabilityGrant
+Tarol.Changes.AspNetCore.CapabilityGrant.Actor.get -> Tarol.Kernel.Actor!
+Tarol.Changes.AspNetCore.CapabilityGrant.Target.get -> System.Guid?
 Tarol.Changes.AspNetCore.CapabilityRequest
 Tarol.Changes.AspNetCore.CapabilityRequest.<Clone>$() -> Tarol.Changes.AspNetCore.CapabilityRequest!
 Tarol.Changes.AspNetCore.CapabilityRequest.CapabilityRequest(string! Entry, System.Type! Input, Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!> Tenant, string! Token) -> void
@@ -28,6 +31,8 @@ Tarol.Changes.AspNetCore.ChangeEndpointOptions.Json.set -> void
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.MaxBody.get -> int
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.MaxBody.set -> void
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.Queries.get -> Tarol.Changes.AspNetCore.QueryEndpointOptions!
+Tarol.Changes.AspNetCore.ChangeEndpointOptions.RequireTenant.get -> bool
+Tarol.Changes.AspNetCore.ChangeEndpointOptions.RequireTenant.set -> void
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.SubjectClaim.get -> string!
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.SubjectClaim.set -> void
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.Tenant.get -> System.Func<string!, Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>>>?
@@ -163,6 +168,7 @@ Tarol.Changes.AspNetCore.FromClaimAttribute
 Tarol.Changes.AspNetCore.FromClaimAttribute.FromClaimAttribute(string! type) -> void
 Tarol.Changes.AspNetCore.FromClaimAttribute.Type.get -> string!
 Tarol.Changes.AspNetCore.ICapabilityCheck
+Tarol.Changes.AspNetCore.ICapabilityCheck.Check(Tarol.Changes.AspNetCore.CapabilityRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Changes.AspNetCore.CapabilityGrant!>>
 Tarol.Changes.AspNetCore.IDeviceGate
 Tarol.Changes.AspNetCore.IDeviceGate.IsActive(string! device, System.Security.Claims.ClaimsPrincipal! user, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 Tarol.Changes.AspNetCore.IFileView<TAggregate, TSelf>
@@ -356,6 +362,8 @@ Tarol.Changes.AspNetCore.WebhookOptions.WebhookOptions() -> void
 Tarol.Changes.AspNetCore.WebhookOptions.Window.get -> System.TimeSpan
 Tarol.Changes.AspNetCore.WebhookOptions.Window.set -> void
 Tarol.Changes.AspNetCore.WebhookSender
+Tarol.Changes.AspNetCore.WebhookSender.MinSecretLength.get -> int
+Tarol.Changes.AspNetCore.WebhookSender.MinSecretLength.set -> void
 Tarol.Changes.AspNetCore.WebhookSender.Secrets.get -> System.Collections.Generic.IList<string!>!
 Tarol.Changes.AspNetCore.WebhookSender.Tenant.get -> System.Guid?
 Tarol.Changes.AspNetCore.WebhookSender.Tenant.set -> void
@@ -373,6 +381,8 @@ const Tarol.Changes.AspNetCore.ChangeEndpoints.FileLinkExpiredCode = "File.LinkE
 const Tarol.Changes.AspNetCore.ChangeEndpoints.FileLinkInvalidCode = "File.LinkInvalid" -> string!
 const Tarol.Changes.AspNetCore.ChangeEndpoints.FileLinkPattern = "/tarol/files/{tenant:guid}/{id:guid}" -> string!
 const Tarol.Changes.AspNetCore.ChangeEndpoints.MaxErrors = 100 -> int
+const Tarol.Changes.AspNetCore.ChangeEndpoints.SubjectCode = "Auth.Subject" -> string!
+const Tarol.Changes.AspNetCore.ChangeEndpoints.TenantCode = "Auth.Tenant" -> string!
 const Tarol.Changes.AspNetCore.ChangeEndpoints.UnknownKeyCode = "Unknown" -> string!
 const Tarol.Changes.AspNetCore.DeviceGateExtensions.EndedCode = "Device.Ended" -> string!
 const Tarol.Changes.AspNetCore.DeviceGateExtensions.MismatchCode = "Device.Mismatch" -> string!
@@ -389,6 +399,7 @@ const Tarol.Changes.AspNetCore.TarolHeaders.IdempotencyKey = "Idempotency-Key" -
 const Tarol.Changes.AspNetCore.TarolHeaders.IdempotentReplayed = "Idempotent-Replayed" -> string!
 const Tarol.Changes.AspNetCore.TarolHeaders.RequestId = "Tarol-Request-Id" -> string!
 const Tarol.Changes.AspNetCore.UsersEndpoint.MaxIds = 100 -> int
+const Tarol.Changes.AspNetCore.WebhookSender.DefaultMinSecretLength = 32 -> int
 override Tarol.Changes.AspNetCore.CapabilityRequest.Equals(object? obj) -> bool
 override Tarol.Changes.AspNetCore.CapabilityRequest.GetHashCode() -> int
 override Tarol.Changes.AspNetCore.CapabilityRequest.ToString() -> string!
@@ -426,6 +437,8 @@ override Tarol.Changes.AspNetCore.ViewContext.GetHashCode() -> int
 override Tarol.Changes.AspNetCore.WebhookDelivery.GetHashCode() -> int
 ~override Tarol.Changes.AspNetCore.WebhookDelivery.ToString() -> string
 static Tarol.Changes.AspNetCore.CacheHeaders.Apply(Microsoft.AspNetCore.Http.HttpContext! http) -> void
+static Tarol.Changes.AspNetCore.CapabilityGrant.For<T>(Tarol.Kernel.Actor! actor, Tarol.StronglyTypedId.Id<T> target) -> Tarol.Changes.AspNetCore.CapabilityGrant!
+static Tarol.Changes.AspNetCore.CapabilityGrant.ForAny(Tarol.Kernel.Actor! actor) -> Tarol.Changes.AspNetCore.CapabilityGrant!
 static Tarol.Changes.AspNetCore.CapabilityRequest.operator !=(Tarol.Changes.AspNetCore.CapabilityRequest? left, Tarol.Changes.AspNetCore.CapabilityRequest? right) -> bool
 static Tarol.Changes.AspNetCore.CapabilityRequest.operator ==(Tarol.Changes.AspNetCore.CapabilityRequest? left, Tarol.Changes.AspNetCore.CapabilityRequest? right) -> bool
 static Tarol.Changes.AspNetCore.ChangeEndpoints.Claim(Microsoft.AspNetCore.Http.HttpContext! http, string! type) -> string?

@@ -126,6 +126,8 @@ Tarol.Messaging.SignalR.UiPushOptions.HubPath.get -> string!
 Tarol.Messaging.SignalR.UiPushOptions.HubPath.set -> void
 Tarol.Messaging.SignalR.UiPushOptions.Name.get -> string!
 Tarol.Messaging.SignalR.UiPushOptions.Name.set -> void
+Tarol.Messaging.SignalR.UiPushOptions.RequireTenant.get -> bool
+Tarol.Messaging.SignalR.UiPushOptions.RequireTenant.set -> void
 Tarol.Messaging.SignalR.UiPushOptions.Rules.get -> Tarol.Messaging.SignalR.TopicRules!
 Tarol.Messaging.SignalR.UiPushOptions.SubjectClaim.get -> string!
 Tarol.Messaging.SignalR.UiPushOptions.SubjectClaim.set -> void

@@ -96,6 +96,7 @@ Tarol.Persistence.DeadLetterQuery.Name.init -> void
 Tarol.Persistence.DeadLetterQuery.Tenant.get -> Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>>
 Tarol.Persistence.DeadLetterQuery.Tenant.init -> void
 Tarol.Persistence.Envelope
+Tarol.Persistence.ErasedValues
 Tarol.Persistence.ErasureParticipant
 Tarol.Persistence.ErasureParticipant.ErasureParticipant() -> void
 Tarol.Persistence.EventCodec
@@ -125,6 +126,7 @@ Tarol.Persistence.EventCodec.SubjectsOf<T>(Tarol.Primitives.DomainEvent! domainE
 Tarol.Persistence.EventCodec.SubjectsOf<T>(Tarol.Primitives.EventType type, System.ReadOnlySpan<byte> payload, System.Guid stream, System.Collections.Generic.ICollection<System.Guid>! subjects) -> void
 Tarol.Persistence.EventCodec.TryDescribe(string! streamType, Tarol.Primitives.DomainEvent! domainEvent, out Tarol.Primitives.EventCatalogEntry entry) -> bool
 Tarol.Persistence.EventCodec.Upcast<T>(Tarol.Persistence.IEventUpcaster! upcaster) -> Tarol.Persistence.EventCodec!
+Tarol.Persistence.FailureReason
 Tarol.Persistence.GlobalPosition
 Tarol.Persistence.GlobalPosition.CompareTo(Tarol.Persistence.GlobalPosition other) -> int
 Tarol.Persistence.GlobalPosition.Deconstruct(out ulong Transaction, out long Position) -> void
@@ -150,11 +152,13 @@ Tarol.Persistence.IDataProtectionStore.Audit(string! actor, string! action, stri
 Tarol.Persistence.IDataProtectionStore.DeletePersonalLookups(System.Guid tenant, System.Collections.Generic.IReadOnlyCollection<Tarol.Persistence.StreamRef>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
 Tarol.Persistence.IDataProtectionStore.DeleteStreams(string! streamType, System.DateTimeOffset olderThan, int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StreamRef>!>!
 Tarol.Persistence.IDataProtectionStore.EventsOf(System.Guid tenant, System.Guid subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.PositionedEvent!>!>!
+Tarol.Persistence.IDataProtectionStore.FinishDeletions(System.Collections.Generic.IReadOnlyCollection<Tarol.Persistence.StreamRef>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Tarol.Persistence.IDataProtectionStore.PurgeAudit(System.DateTimeOffset olderThan, int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
 Tarol.Persistence.IDataProtectionStore.ReadStream(Tarol.Persistence.StreamRef stream, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.PositionedEvent!>!>!
 Tarol.Persistence.IDataProtectionStore.StateOf(Tarol.Persistence.StreamRef stream, System.Guid subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<byte[]?>!
 Tarol.Persistence.IDataProtectionStore.Streams(System.Guid tenant, string! streamType, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StreamRef>!>!
 Tarol.Persistence.IDataProtectionStore.StreamsOf(System.Guid tenant, System.Guid subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StreamRef>!>!
+Tarol.Persistence.IDataProtectionStore.UnfinishedDeletions(int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StreamRef>!>!
 Tarol.Persistence.IDataSubjects
 Tarol.Persistence.IDataSubjects.EraseSubject(System.Guid tenant, System.Guid subject, string! actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Persistence.SubjectErasure!>
 Tarol.Persistence.IDataSubjects.EraseTenant(System.Guid tenant, string! actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Persistence.SubjectErasure!>
@@ -264,6 +268,7 @@ Tarol.Persistence.InMemoryAggregateStore.DeleteStreams(string! streamType, Syste
 Tarol.Persistence.InMemoryAggregateStore.DeleteUniqueClaims(System.Guid tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Persistence.InMemoryAggregateStore.EventsOf(System.Guid tenant, System.Guid subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.PositionedEvent!>!>!
 Tarol.Persistence.InMemoryAggregateStore.Find<T>(string! lookup, string! key, Tarol.Kernel.OperationContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<Tarol.StronglyTypedId.Id<T!>>>
+Tarol.Persistence.InMemoryAggregateStore.FinishDeletions(System.Collections.Generic.IReadOnlyCollection<Tarol.Persistence.StreamRef>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Tarol.Persistence.InMemoryAggregateStore.History<T>(Tarol.StronglyTypedId.Id<T!> id, Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant) -> Tarol.Primitives.StreamEvent[]!
 Tarol.Persistence.InMemoryAggregateStore.InMemoryAggregateStore(System.TimeProvider! time, System.Text.Json.JsonSerializerOptions? stateOptions = null) -> void
 Tarol.Persistence.InMemoryAggregateStore.InMemoryAggregateStore(System.TimeProvider! time, Tarol.Persistence.InMemoryStoreOptions! options) -> void
@@ -284,6 +289,7 @@ Tarol.Persistence.InMemoryAggregateStore.StateOf(Tarol.Persistence.StreamRef str
 Tarol.Persistence.InMemoryAggregateStore.StreamIds(string! streamType, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Guid>!>
 Tarol.Persistence.InMemoryAggregateStore.Streams(System.Guid tenant, string! streamType, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StreamRef>!>!
 Tarol.Persistence.InMemoryAggregateStore.StreamsOf(System.Guid tenant, System.Guid subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StreamRef>!>!
+Tarol.Persistence.InMemoryAggregateStore.UnfinishedDeletions(int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StreamRef>!>!
 Tarol.Persistence.InMemoryKeyStore
 Tarol.Persistence.InMemoryKeyStore.BlindIndex(System.Guid tenant, string! lookup, string! value, bool create, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
 Tarol.Persistence.InMemoryKeyStore.EraseSubject(System.Guid tenant, System.Guid subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
@@ -774,6 +780,7 @@ const Tarol.Persistence.DeadLetterQuery.MaxLimit = 200 -> int
 const Tarol.Persistence.Envelope.HeadSize = 48 -> int
 const Tarol.Persistence.Envelope.NonceSize = 12 -> int
 const Tarol.Persistence.Envelope.TagSize = 16 -> int
+const Tarol.Persistence.FailureReason.MaxLength = 4000 -> int
 const Tarol.Persistence.KeyWrap.WrappedSize = 60 -> int
 const Tarol.Persistence.OperationsSignals.JobsDead = "tarol.jobs.dead" -> string!
 const Tarol.Persistence.OperationsSignals.JobsOverdue = "tarol.jobs.overdue" -> string!
@@ -915,10 +922,14 @@ static Tarol.Persistence.Envelope.Prefix.get -> System.ReadOnlySpan<byte>
 static Tarol.Persistence.Envelope.Seal(Tarol.Persistence.SubjectKey! key, System.ReadOnlySpan<byte> plaintext, System.Span<byte> destination) -> int
 static Tarol.Persistence.Envelope.TryOpen(Tarol.Persistence.KeyRing! keys, System.ReadOnlySpan<byte> utf8, System.Buffers.IBufferWriter<byte>! plaintext) -> bool
 static Tarol.Persistence.Envelope.TryReadSubject(System.ReadOnlySpan<byte> utf8, out System.Guid subject) -> bool
+static Tarol.Persistence.ErasedValues.In(Tarol.Persistence.KeyRing! keys) -> System.Collections.Generic.IEnumerable<System.Guid>!
+static Tarol.Persistence.ErasedValues.In(object! aggregate) -> bool
+static Tarol.Persistence.ErasedValues.Mark(object! aggregate, Tarol.Persistence.KeyRing? keys) -> void
 static Tarol.Persistence.EventCodec.IsSealed(System.ReadOnlySpan<byte> stored) -> bool
 static Tarol.Persistence.EventCodec.OpenState(System.ReadOnlySpan<byte> stored, Tarol.Persistence.KeyRing? keys, System.Buffers.IBufferWriter<byte>! opened) -> bool
 static Tarol.Persistence.EventCodec.PersonalEventTypes<T>() -> System.Collections.Generic.IReadOnlyList<Tarol.Primitives.EventType>!
 static Tarol.Persistence.EventCodec.SealedSubjects(System.ReadOnlySpan<byte> stored, System.Collections.Generic.ICollection<System.Guid>! subjects) -> void
+static Tarol.Persistence.FailureReason.Storable(string! reason) -> string!
 static Tarol.Persistence.GlobalPosition.Start.get -> Tarol.Persistence.GlobalPosition
 static Tarol.Persistence.GlobalPosition.operator !=(Tarol.Persistence.GlobalPosition left, Tarol.Persistence.GlobalPosition right) -> bool
 static Tarol.Persistence.GlobalPosition.operator <(Tarol.Persistence.GlobalPosition left, Tarol.Persistence.GlobalPosition right) -> bool

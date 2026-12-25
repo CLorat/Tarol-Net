@@ -209,11 +209,15 @@ Tarol.Queries.IReadModelStore<TRow>.Load(System.Collections.Generic.IReadOnlyCol
 Tarol.Queries.IReadModelStore<TRow>.Prepare(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Queries.IReadModelStore<TRow>.ReadModels.get -> Tarol.Queries.IReadModels?
 Tarol.Queries.IReadModelStore<TRow>.Referencing(Tarol.Queries.ProjectionColumn<TRow!>! reference, System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! referenced, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>!>
+Tarol.Queries.IReadModelStore<TRow>.RefreshCopies(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! referenced, Tarol.Queries.ProjectionCopies<TRow!>! copies, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Queries.IReadModelStore<TRow>.Remove(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! keys, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Queries.IReadModelStore<TRow>.RemoveStreams(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Queries.IReadModelStore<TRow>.Replace(System.Collections.Generic.IReadOnlyList<Tarol.Queries.Versioned<TRow!>!>! rows, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Queries.IReadModelStore<TRow>.Search(Tarol.Queries.ListQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Queries.Page<TRow!>!>>
 Tarol.Queries.IReadModelStore<TRow>.Write(Tarol.Queries.ProjectionBatch<TRow!>! batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Queries.IReadModelVersions
+Tarol.Queries.IReadModelVersions.RemoveStreams(string! projection, System.Collections.Generic.IReadOnlyCollection<int>! hosted, string! streamType, System.Collections.Generic.IReadOnlyCollection<Tarol.Persistence.StreamRef>! streams, System.Collections.Generic.IReadOnlyCollection<string!>! gathered, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<(int Version, int Rows)>!>
+Tarol.Queries.IReadModelVersions.RemoveTenant(string! projection, System.Collections.Generic.IReadOnlyCollection<int>! hosted, string! streamType, System.Guid tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<(int Version, int Rows)>!>
 Tarol.Queries.IReadModels
 Tarol.Queries.IReadModels.Store<TRow>() -> Tarol.Queries.IReadModelStore<TRow!>!
 Tarol.Queries.IRowQuery<TRow>
@@ -244,6 +248,7 @@ Tarol.Queries.InMemoryReadModelStore<TRow>.Prepare(System.Threading.Cancellation
 Tarol.Queries.InMemoryReadModelStore<TRow>.ReadModels.get -> Tarol.Queries.IReadModels?
 Tarol.Queries.InMemoryReadModelStore<TRow>.ReadModels.init -> void
 Tarol.Queries.InMemoryReadModelStore<TRow>.Referencing(Tarol.Queries.ProjectionColumn<TRow!>! reference, System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! referenced, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>!>
+Tarol.Queries.InMemoryReadModelStore<TRow>.RefreshCopies(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! referenced, Tarol.Queries.ProjectionCopies<TRow!>! copies, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Queries.InMemoryReadModelStore<TRow>.Refused.get -> int
 Tarol.Queries.InMemoryReadModelStore<TRow>.Remove(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! keys, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Queries.InMemoryReadModelStore<TRow>.RemoveStreams(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
@@ -631,6 +636,7 @@ Tarol.Queries.RollupKind.Min = 3 -> Tarol.Queries.RollupKind
 Tarol.Queries.RollupValues
 Tarol.Queries.RollupValues.Add(Tarol.Queries.RowKey key, object! value) -> void
 Tarol.Queries.RollupValues.CountOf(Tarol.Queries.RowKey key) -> long
+Tarol.Queries.RollupValues.Lift(System.Collections.Generic.IReadOnlyCollection<(Tarol.Queries.RowKey Outer, Tarol.Queries.RowKey Inner)>! inside, Tarol.Queries.ColumnType type, Tarol.Queries.RollupKind kind) -> void
 Tarol.Queries.RollupValues.RollupValues() -> void
 Tarol.Queries.RollupValues.SetCount(Tarol.Queries.RowKey key, long count) -> void
 Tarol.Queries.RollupValues.ValuesOf(Tarol.Queries.RowKey key) -> System.Collections.Generic.IReadOnlyCollection<object!>!
@@ -713,6 +719,7 @@ const Tarol.Queries.ListQuery.MaxOffset = 1000 -> int
 const Tarol.Queries.ProjectionConcurrency.DefaultMax = 8 -> int
 const Tarol.Queries.ProjectionHost.ActivitySourceName = "Tarol.Queries" -> string!
 const Tarol.Queries.ProjectionHost.MeterName = "Tarol.Queries" -> string!
+const Tarol.Queries.ProjectionRollups<TRow>.MaxDepth = 10000 -> int
 const Tarol.Queries.QueryRows.BuildingCode = "Projection.Building" -> string!
 const Tarol.Queries.SetFilter.IdColumn = "id" -> string!
 ~override Tarol.Queries.ColumnFilter.Equals(object obj) -> bool
@@ -873,6 +880,7 @@ static Tarol.Queries.ProjectionQuarantineExtensions.RequestRetry(this Tarol.Quer
 static Tarol.Queries.ProjectionRollups<TRow>.Above(System.Collections.Generic.IEnumerable<Tarol.Queries.RowKey>! keys, System.Func<Tarol.Queries.RowKey, TRow?>! find) -> System.Collections.Generic.IReadOnlySet<Tarol.Queries.RowKey>!
 static Tarol.Queries.ProjectionRollups<TRow>.Any.get -> bool
 static Tarol.Queries.ProjectionRollups<TRow>.Apply(Tarol.Queries.Versioned<TRow!>! row, System.Collections.Generic.IReadOnlyList<Tarol.Queries.RollupValues!>! values) -> Tarol.Queries.Versioned<TRow!>!
+static Tarol.Queries.ProjectionRollups<TRow>.CheckDepth(System.Collections.Generic.IEnumerable<Tarol.Queries.RowKey>! keys, System.Func<Tarol.Queries.RowKey, TRow?>! find) -> void
 static Tarol.Queries.ProjectionRollups<TRow>.Checkpoint(Tarol.Queries.IReadModels! models, Tarol.Queries.ProjectionCheckpoint own, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ProjectionCheckpoint>
 static Tarol.Queries.ProjectionRollups<TRow>.Dependents.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.RollupDependent<TRow!>!>!
 static Tarol.Queries.ProjectionRollups<TRow>.Hierarchies.get -> System.Collections.Generic.IReadOnlyList<(Tarol.Queries.ProjectionColumn<TRow!>! Within, Tarol.Queries.ProjectionColumn<TRow!>? Where)>!

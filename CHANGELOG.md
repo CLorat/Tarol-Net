@@ -6,13 +6,34 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-**Upgrade every application**, and read this first: an application without tenants must say so (`ChangeEndpointOptions.RequireTenant`,
+## [0.8.0]
+
+Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
+and that the API may still change before 1.0. The first pre-release is `0.8.0-beta.1`, in lockstep with Tarol-Svelte and
+`@clorat/tarol`. Nothing breaks against `0.1.0-preview.36`: upgrading is changing the version.
+`0.8.0-beta.2` makes a seed run once and be recorded, refuses or reports an in-memory store outside Development, renews
+the lease of a running reaction, and checks the caller's grant before it reads the request (upgrade: PostgreSQL store schema
+version 7, additive, the table `seeds`; a caller without a grant gets 403 where a broken request got 400, 404 or 422; a seed
+that stopped half-way is refused at the next start; `/health/tarol` has the entry `tarol-store`).
+`0.8.0-beta.3` is the same code as `0.8.0-beta.2`, cut for tarol-svelte `0.8.0-beta.3` (the outbox sends a change stored while
+a send is running, CLorat/Tarol-Svelte#141) and `@clorat/tarol` of the same version (lockstep; upgrade: none).
+`0.8.0-beta.4` closes five security findings of high severity. **Upgrade every application**, and read this first:
+rebuild it, because part of the fixes is in generated code (a row endpoint that was not rebuilt answers 500); stop the old
+instances of an application that consumes from RabbitMQ before the new ones start; `MapChanges` now throws when a registered
+row rule can never run; the projection hosts create the table `projection_quarantine`, so their database role needs the right
+to create it or the script run first; text that starts with `tdp1.` and the character U+0000 are refused with 400.
+`0.8.0-beta.5` closes the findings of medium severity in the packages. **Upgrade every application, and replace all of its processes**; the section below says what breaks.
+
+### In 0.8.0-beta.5: the medium findings of the security review
+
+**Upgrade every application**, and read this first: rebuild it, because part of the fixes is in generated code, and inputs whose rules
+did not run no longer compile (TVAL012; TWEB009 warns); an application without tenants must say so (`ChangeEndpointOptions.RequireTenant`,
 with Zitadel also `ZitadelOptions.RequireOrganisation`, with a message hub `UiPushOptions.RequireTenant`, all `= false`); an
 `ICapabilityCheck` must be changed to compile; empty or short webhook secrets stop the start. The PostgreSQL
 store schema is version 8 now (additive, the table `deleted_streams`). A PostgreSQL bus with a role per system runs its scripts again, and
 the erasures of the past are run again (both below).
 
-### Security
+#### Security
 
 - The value rules of one input do a bounded amount of work (Tarol.Validations): a list that fails its `[Count]` is refused without looking at its
   elements, a run keeps its first 100 errors (`ValidationErrors.MaxErrors`), and all `[Pattern]`s of an input share a time budget
@@ -137,7 +158,7 @@ the erasures of the past are run again (both below).
   permissions where systems do not trust each other**, and use a server that refuses a reply to `$JS.API.>` (2.14.11 does, 2.11.17 does
   not) ([docs/migration/messaging.md](docs/migration/messaging.md#39-least-privilege-nats-users-a-consumer-leaves-another-sources-stream-alone-2026-12-25)).
 
-### Added
+#### Added
 
 - `ValidationErrors.Matches`, `PatternDetail`, `BudgetDetail`, `Stopped`, `MaxErrors` and `PatternBudget`, for rules of your own that run a pattern or loop over an input.
 - `CapabilityGrant`, `WebhookSender.MinSecretLength`, `ChangeEndpoints.TenantCode` and `SubjectCode` (Tarol.Changes.AspNetCore),
@@ -146,7 +167,7 @@ the erasures of the past are run again (both below).
 - `NpgsqlBusSchema.RowLevelSecurityScript(schema, ownerApplications)` (Tarol.Messaging.Npgsql): the policies for a bus that some applications
   reach as the schema's owner.
 
-### Fixed
+#### Fixed
 
 - A document with a very long title or text is found (Tarol.Search): the engine refused it, so it was missing from the search. The title
   is indexed up to 1,024 characters and the text up to 100,000 (`SearchLimits.MaxTitle`, `MaxDocumentText`); words after that are not found.
@@ -163,23 +184,6 @@ the erasures of the past are run again (both below).
   ([docs/migration/data-protection.md](docs/migration/data-protection.md#232-behaviour-changes-and-public-api)).
 - A `[Pattern]` on a parameter of an `IValidatable` record, also a nested one, compiles (Tarol.Validations). It failed with CS0103 `TarolPattern_…` in
   generated code; only value objects worked.
-
-## [0.8.0]
-
-Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
-and that the API may still change before 1.0. The first pre-release is `0.8.0-beta.1`, in lockstep with Tarol-Svelte and
-`@clorat/tarol`. Nothing breaks against `0.1.0-preview.36`: upgrading is changing the version.
-`0.8.0-beta.2` makes a seed run once and be recorded, refuses or reports an in-memory store outside Development, renews
-the lease of a running reaction, and checks the caller's grant before it reads the request (upgrade: PostgreSQL store schema
-version 7, additive, the table `seeds`; a caller without a grant gets 403 where a broken request got 400, 404 or 422; a seed
-that stopped half-way is refused at the next start; `/health/tarol` has the entry `tarol-store`).
-`0.8.0-beta.3` is the same code as `0.8.0-beta.2`, cut for tarol-svelte `0.8.0-beta.3` (the outbox sends a change stored while
-a send is running, CLorat/Tarol-Svelte#141) and `@clorat/tarol` of the same version (lockstep; upgrade: none).
-`0.8.0-beta.4` closes five security findings of high severity. **Upgrade every application**, and read this first:
-rebuild it, because part of the fixes is in generated code (a row endpoint that was not rebuilt answers 500); stop the old
-instances of an application that consumes from RabbitMQ before the new ones start; `MapChanges` now throws when a registered
-row rule can never run; the projection hosts create the table `projection_quarantine`, so their database role needs the right
-to create it or the script run first; text that starts with `tdp1.` and the character U+0000 are refused with 400.
 
 ### In 0.8.0-beta.4: the fixes of the security review
 

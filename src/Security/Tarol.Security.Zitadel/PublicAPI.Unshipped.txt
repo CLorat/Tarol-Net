@@ -1,4 +1,1 @@
 #nullable enable
-Tarol.Security.Zitadel.ZitadelClaimsTransformation.ZitadelClaimsTransformation(Tarol.Security.Zitadel.ZitadelOptions! options, Microsoft.Extensions.Logging.ILogger<Tarol.Security.Zitadel.ZitadelClaimsTransformation!>! logger) -> void
-Tarol.Security.Zitadel.ZitadelOptions.RequireOrganisation.get -> bool
-Tarol.Security.Zitadel.ZitadelOptions.RequireOrganisation.set -> void

@@ -18,3 +18,11 @@ TVAL008 | Tarol.Validations | Warning | ValidationGenerator
 TVAL009 | Tarol.Validations | Warning | ValidationAnalyzer
 TVAL010 | Tarol.Validations | Warning | Diagnostics
 TVAL011 | Tarol.Validations | Warning | JsonContextModeAnalyzer
+
+## Release 0.8.0
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+TVAL012 | Tarol.Validations | Error | ValidationGenerator

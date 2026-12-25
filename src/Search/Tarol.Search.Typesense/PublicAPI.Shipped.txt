@@ -5,9 +5,13 @@ Tarol.Search.Typesense.TypesenseIndex.CollectionOf(int version) -> string!
 Tarol.Search.Typesense.TypesenseIndex.Documents(System.Guid tenant, System.Collections.Generic.IReadOnlyCollection<System.Guid>! aggregates, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Search.SearchHit!>!>
 Tarol.Search.Typesense.TypesenseIndex.Prepare(Tarol.Search.SearchIndexDefinition! definition, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Search.Typesense.TypesenseIndex.Problem.get -> string?
+Tarol.Search.Typesense.TypesenseIndex.RemoveTenant(int version, System.Guid tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Search.Typesense.TypesenseIndex.Replace(System.Collections.Generic.IReadOnlyList<Tarol.Search.StreamDocuments!>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Search.Typesense.TypesenseIndex.Replace(int version, System.Collections.Generic.IReadOnlyList<Tarol.Search.StreamDocuments!>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Search.Typesense.TypesenseIndex.Search(Tarol.Search.SearchRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Search.SearchPage!>>
 Tarol.Search.Typesense.TypesenseIndex.TypesenseIndex(System.Net.Http.HttpClient! http, Tarol.Search.ISearchCheckpoints! checkpoints, Tarol.Search.Typesense.TypesenseOptions? options = null) -> void
+Tarol.Search.Typesense.TypesenseIndex.Use(int version) -> void
+Tarol.Search.Typesense.TypesenseIndex.Versions(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<int>!>
 Tarol.Search.Typesense.TypesenseIndex.Write(Tarol.Search.SearchBatch! batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 Tarol.Search.Typesense.TypesenseOptions
 Tarol.Search.Typesense.TypesenseOptions.<Clone>$() -> Tarol.Search.Typesense.TypesenseOptions!

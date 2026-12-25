@@ -6,8 +6,12 @@ Tarol.Search.OpenSearch.OpenSearchIndex.IndexOf(int version) -> string!
 Tarol.Search.OpenSearch.OpenSearchIndex.OpenSearchIndex(System.Net.Http.HttpClient! http, Tarol.Search.ISearchCheckpoints! checkpoints, Tarol.Search.OpenSearch.OpenSearchOptions? options = null) -> void
 Tarol.Search.OpenSearch.OpenSearchIndex.Prepare(Tarol.Search.SearchIndexDefinition! definition, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Search.OpenSearch.OpenSearchIndex.Problem.get -> string?
+Tarol.Search.OpenSearch.OpenSearchIndex.RemoveTenant(int version, System.Guid tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Search.OpenSearch.OpenSearchIndex.Replace(System.Collections.Generic.IReadOnlyList<Tarol.Search.StreamDocuments!>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Search.OpenSearch.OpenSearchIndex.Replace(int version, System.Collections.Generic.IReadOnlyList<Tarol.Search.StreamDocuments!>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Search.OpenSearch.OpenSearchIndex.Search(Tarol.Search.SearchRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Search.SearchPage!>>
+Tarol.Search.OpenSearch.OpenSearchIndex.Use(int version) -> void
+Tarol.Search.OpenSearch.OpenSearchIndex.Versions(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<int>!>
 Tarol.Search.OpenSearch.OpenSearchIndex.Write(Tarol.Search.SearchBatch! batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 Tarol.Search.OpenSearch.OpenSearchOptions
 Tarol.Search.OpenSearch.OpenSearchOptions.<Clone>$() -> Tarol.Search.OpenSearch.OpenSearchOptions!
