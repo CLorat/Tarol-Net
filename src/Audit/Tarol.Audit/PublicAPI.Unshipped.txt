@@ -1,1 +1,5 @@
 #nullable enable
+Tarol.Audit.AuditEntry.Client.get -> string?
+Tarol.Audit.AuditEntry.Client.init -> void
+Tarol.Audit.AuditRow.Client.get -> string?
+Tarol.Audit.AuditRow.Client.init -> void

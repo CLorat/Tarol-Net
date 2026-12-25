@@ -18,6 +18,8 @@ app.MapAudit("/protokoll", policy: "audit:read");       // GET ?target=(repeatab
   without a field, its alias in `Event`; `[AuditTime]` names the member with the time on the device (else `Tarol-Captured-At`).
 * **Before and after.** The before of a field is its last value; the same value again writes no row. An entity event's target is
   the entity, the stream is its aggregate.
+* **Through what.** `Client` is the application the change came through (the client id of the caller's token), so a history can say
+  "by Anna, through the assistant"; map the ids to names in your application. Reads and denials do not have it.
 * **Erasure-proof.** A `[PersonalData]` value is stored sealed under its subject's key and reads as `null` once the subject is
   erased; the rows stay. Tenant erasure deletes the tenant's rows.
 * **Reads and denials** from `Tarol.Security` (`Sensitive = true` entries and every refusal) are rows of the same log; refusals

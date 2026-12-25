@@ -60,7 +60,7 @@ public sealed class EndpointTests : IAsyncLifetime
         var store = _app.Services.GetRequiredService<IAggregateStore>();
         foreach (var (tenant, name) in new[] { (TenantA, "Mia"), (TenantA, "Leo"), (TenantB, "Ida") })
         {
-            var context = OperationContext.Start(Actor.User("anna"), Id<ITenant>.From(tenant), TimeProvider.System);
+            var context = OperationContext.Start(Actor.User("anna"), Id<ITenant>.From(tenant), TimeProvider.System) with { Client = "assistant" };
             (await store.Append(Child.Register(Id<Child>.New(), name, "Bären"), 0, context, Option.None, TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
         }
         await _app.Services.GetRequiredService<AuditHost>().CatchUp(TestContext.Current.CancellationToken);
@@ -108,6 +108,7 @@ public sealed class EndpointTests : IAsyncLifetime
         items.GetArrayLength().ShouldBe(4);
         items[0].GetProperty("kind").GetString().ShouldBe("Created");
         items[0].GetProperty("actor").GetProperty("id").GetString().ShouldBe("anna");
+        items[0].GetProperty("client").GetString().ShouldBe("assistant");
         JsonElement.Parse(names.Body).GetProperty("items")[0].GetProperty("after").GetString().ShouldBe("Leo");   // JSON value, not text
         JsonElement.Parse(second.Body).GetProperty("items")[0].GetProperty("after").GetString().ShouldBe("Mia");
         JsonElement.Parse(second.Body).GetProperty("next").ValueKind.ShouldBe(JsonValueKind.Null);

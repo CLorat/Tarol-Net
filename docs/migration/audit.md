@@ -121,6 +121,17 @@ the audit, which reads the feed (design §5); it is not built.
   `WiringTests.AddModule_feeds_the_log_of_an_application_registered_by_its_module`; with `AddModule` adding nothing the first and
   the wiring test fail **[verified]**.
 
+### The application a change came through (2026-12-25)
+
+* **Public API:** `AuditEntry.Client` and `AuditRow.Client` (`string?`), `client` in `MapAudit`'s answer and its OpenAPI document (optional):
+  `OperationContext.Client` of the event ([kernel.md §16](kernel.md)). A generated client gets an optional member.
+* **PostgreSQL:** the column `client` in `audit_rows_v<n>` and `audit_access`. The tables have no schema version, so `Script(version)` adds
+  it to tables made before, only when it is missing: `ALTER TABLE` locks readers out even when there is nothing to do. The role
+  that starts the host must own the tables for that, or a migration tool runs the script first.
+* **Limits:** no filter by it. A read or denial does not have it: `AccessRecord` carries the actor, not the context.
+* **Tests** **[verified]**: `ChangeLogTests.Each_row_names_the_application_the_change_came_through`,
+  `NpgsqlAuditTests.The_application_is_a_column_and_tables_of_before_it_get_it_once`, `EndpointTests` and `OpenApiAuditTests` (the answer).
+
 ## Tests and verification
 
 * `Tarol.Audit.Tests` (13): `ChangeLogTests` (7: before/after, device time, entities and removal, sealing and erasure, same name
@@ -148,4 +159,5 @@ Full verification 2026-11-26 **[verified]**: `dotnet format --verify-no-changes`
 | the time of an offline capture | `[property: AuditTime] DateTimeOffset At` or `Tarol-Captured-At` | a string member |
 | erase a child but keep "who changed what when" | `EraseSubject`; values read `null`, rows stay | deleting rows |
 | a typed history in the UI client | `MapAudit` + `AddOpenApi(o => o.AddTarolEndpoints())`; the generated `tarolAudit` read, `AuditRow` | typing the rows by hand from the JSON |
+| "changed by Anna through the assistant" | `AuditRow.client` with the actor; the app maps ids to names | taking the client for the actor |
 | log sensitive reads | `[Endpoint(…, Sensitive = true)]` with `AddAudit` | a path-matching middleware |

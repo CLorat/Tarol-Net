@@ -14,5 +14,6 @@ builder.UseNpgsqlStore(dataSource)
 * Reads and denials in `<schema>.audit_access`, kept across versions.
 * Indexes for the list newest first by tenant, by target and by actor; keyset paging (`at`, `id`).
 * `NpgsqlAuditStore.Script(version)` is the DDL for a migration tool; the host creates the tables at start otherwise.
+  It also adds the column `client` to tables made before it, which needs their owner.
 
 Licence: AGPL-3.0-only, or the owner's commercial licence.

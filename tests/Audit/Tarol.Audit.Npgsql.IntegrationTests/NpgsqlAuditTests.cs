@@ -33,9 +33,9 @@ public sealed class NpgsqlAuditTests(Postgres postgres)
 
         public OperationContext As(string user, Id<ITenant>? tenant = null) => OperationContext.Start(Actor.User(user), tenant ?? TenantA, Time);
 
-        public async Task Commit(Child child, string user = "anna", Id<ITenant>? tenant = null)
+        public async Task Commit(Child child, string user = "anna", Id<ITenant>? tenant = null, string? client = null)
         {
-            (await Events.Append(child, child.Version - child.UncommittedChanges.Length, As(user, tenant), Option.None, Ct)).IsSuccess.ShouldBeTrue();
+            (await Events.Append(child, child.Version - child.UncommittedChanges.Length, As(user, tenant) with { Client = client }, Option.None, Ct)).IsSuccess.ShouldBeTrue();
             AggregateChanges.Committed(child);
             Time.Advance(TimeSpan.FromMinutes(1));
         }
@@ -202,5 +202,26 @@ public sealed class NpgsqlAuditTests(Postgres postgres)
         listed.Count.ShouldBe(4);
         (purged, afterPurge, forgotten).ShouldBe((1, 3, 3));
         (await s.All()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task The_application_is_a_column_and_tables_of_before_it_get_it_once()
+    {
+        var s = await Create();
+        var child = Child.Register(Id<Child>.New(s.Time), "Mia", "Bären");
+        await s.Commit(child);
+        (await s.All()).ShouldAllBe(r => r.Client == null);
+        await using (var before = postgres.DataSource.CreateCommand(                      // the tables as a version before the column left them
+            $"ALTER TABLE {s.Schema}.audit_rows_v1 DROP COLUMN client; ALTER TABLE {s.Schema}.audit_access DROP COLUMN client"))
+            await before.ExecuteNonQueryAsync(Ct);
+
+        var after = await Create(over: s);
+        child.Rename("Mila").ShouldBe(Result.Success());
+        await after.Commit(child, client: "assistant");
+
+        var rows = await after.All();
+        rows.Single(r => r.Kind == AuditKind.Changed).Client.ShouldBe("assistant");
+        rows.Where(r => r.Kind == AuditKind.Created).ShouldAllBe(r => r.Client == null);   // the rows of before stay
+        await after.Store.Prepare(1, Ct);                                                  // every start prepares again
     }
 }
