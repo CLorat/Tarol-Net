@@ -50,7 +50,7 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Invoice>())
   copy the broker refuses is logged (11303), held for its backoff (1 s to 1 min) and requeued: it counts as an attempt, and
   meanwhile it occupies one of the subscription's `Concurrency` slots.
   The permission lets a system put messages into any other's queue, but only under its own name: they are dead letters there.
-* **Upgrading from 0.8.0-beta.4 or earlier**: with `StampUserId = true` a message without a `user_id` ran before and is a dead letter
+* **Upgrading from 0.8.0-beta.5 or earlier**: with `StampUserId = true` a message without a `user_id` ran before and is a dead letter
   now, and a re-drive refuses it. First set `StampUserId = true` (or `user_id`) on every publisher, let the queues
   **and their `.retry.*` queues** run empty (a retry copy waits up to 1 h), then upgrade the consumers.
 * **Upgrading from 0.8.0-beta.3 or earlier**: stop the old instances of a consuming application before the new ones start. An

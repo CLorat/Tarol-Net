@@ -22,7 +22,7 @@ description: >-
    Higher concurrency trades order for throughput.
 5. **Who may publish**: one login role per system, named like its contract prefix **and** its application; the owner runs
    `NpgsqlBusSchema.Script`, `RowLevelSecurityScript` and `GrantScript(role)`, the last two again after upgrading from
-   0.8.0-beta.4 or earlier, once every application connects as the role of its name (README, "Upgrading"). An application that
+   0.8.0-beta.5 or earlier, once every application connects as the role of its name (README, "Upgrading"). An application that
    connects as the owner is listed: `RowLevelSecurityScript(schema, ["shop"])`. A role changes only its own subscriptions and deliveries, but reads every message. Systems connect with
    `EnsureSchema = false` and `Roles = { [role] = source }`. A foreign prefix fails with SQLSTATE 42501; a stamped role
    that disagrees with the prefix is buried by the consumer.

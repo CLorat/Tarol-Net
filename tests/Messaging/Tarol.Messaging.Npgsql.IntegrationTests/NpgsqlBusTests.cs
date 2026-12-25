@@ -95,7 +95,7 @@ public sealed class NpgsqlBusTests(Postgres postgres)
             .Single().AuthenticatedAs.ShouldBe("role:billing");
     }
 
-    /// <summary>The scripts of 0.8.0-beta.4 and earlier: the publisher only a default, and nothing on deliveries and subscriptions.</summary>
+    /// <summary>The scripts of 0.8.0-beta.5 and earlier: the publisher only a default, and nothing on deliveries and subscriptions.</summary>
     private static string Beta4(string s, params string[] roles) => $"""
         ALTER TABLE {s}.messages ENABLE ROW LEVEL SECURITY;
         CREATE POLICY publish_own_prefix ON {s}.messages FOR INSERT WITH CHECK (split_part(type, '.', 1) = session_user);

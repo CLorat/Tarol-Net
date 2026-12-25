@@ -1623,7 +1623,7 @@ policies are there, without an error (its claims find no rows; a batch in flight
 without a role of its name, but cannot see that one connects as another role than its own. Queries, the change of a role, the
 rename and the removal of an application that is gone (its rows otherwise grow without limit, since every message is still delivered
 to them and never purged) are in the
-[README](../../src/Messaging/Tarol.Messaging.Npgsql/README.md#upgrading-from-080-beta4-or-earlier-run-both-scripts-again) **[verified]**.
+[README](../../src/Messaging/Tarol.Messaging.Npgsql/README.md#upgrading-from-080-beta5-or-earlier-run-both-scripts-again) **[verified]**.
 Then run `RowLevelSecurityScript(schema)` and `GrantScript(role, schema)` for every role again, as the owner, before or after the
 deployment of the new version. Waiting deliveries stay **[verified]**. Until then the hole is open and 11104 says so. **Rolling back** the package needs nothing. Requires PostgreSQL 14 (`CREATE OR REPLACE TRIGGER`).
 

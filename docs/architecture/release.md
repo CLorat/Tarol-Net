@@ -41,11 +41,12 @@ tag v1.2.3[-pre] ──► release.yml
    │    dotnet pack -c Release                    MinVer: 1.2.3[-pre] from the tag
    │    eng/verify-packages.sh --no-pack          contents + 24 consumer apps
    │    eng/release.py check <version>            the version is shipped (§4); fails before anything leaves
+   │    eng/sbom.py <feed> <version>              > tarol-net-<version>.cdx.json (§2.2)
    │    eng/release.py notes <version>            > release-notes.md
-   │    upload artifact: packages + notes
+   │    upload artifact: packages + SBOM + notes
    └─ publish (needs pack; environment "release"; skipped on a dry run)
         dotnet nuget push *.nupkg  --source https://nuget.pkg.github.com/CLorat/index.json  (GITHUB_TOKEN, packages: write)
-        gh release create v1.2.3 --notes-file release-notes.md [--prerelease]  (+ symbol assets, RL-2)
+        gh release create v1.2.3 *.cdx.json --notes-file release-notes.md [--prerelease]  (+ symbol assets, RL-2)
 ```
 
 * **Permissions**: the workflow default is `contents: read`. Only `publish` gets `packages: write` and `contents: write` (the
@@ -73,6 +74,18 @@ Only users with write access can start it. `publish` still runs in the `release`
 (the owner) approves every release however the tag was made. A tag ruleset restricting `v*` must let GitHub Actions bypass it,
 or step 2 is refused. Dispatching `release.yml` by hand on an existing tag re-runs the release (`--skip-duplicate`; the GitHub
 release step fails if the release exists).
+
+### 2.2 The SBOM
+
+Every GitHub release has `tarol-net-<version>.cdx.json`, a CycloneDX 1.6 SBOM that `eng/sbom.py` writes from what was packed:
+* each package with the SHA-512 of the `.nupkg` that `publish` pushes, and the dependencies its `.nuspec` names;
+* each third-party package NuGet resolved for it (`project.assets.json`), with version, licence and the hash of its file. What
+  the shared framework provides is not a package and not listed.
+
+`pack` checks it against the schema (`cyclonedx-cli`, an image pinned by digest that Dependabot does not raise); a dry run does
+the same. The release is created after the push, so an SBOM on a release also says that its packages are on the feed. `tarol upgrade`
+and the `roll-forward` workflow of Tarol-Language, with which products move to a new version, rely on that order:
+[roll-forward.md](https://github.com/CLorat/Tarol-Language/blob/main/docs/roll-forward.md). The SBOM is not signed.
 
 ## 3. The public API baseline (D-6, RL-5)
 

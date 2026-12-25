@@ -22,9 +22,10 @@ rebuild it, because part of the fixes is in generated code (a row endpoint that 
 instances of an application that consumes from RabbitMQ before the new ones start; `MapChanges` now throws when a registered
 row rule can never run; the projection hosts create the table `projection_quarantine`, so their database role needs the right
 to create it or the script run first; text that starts with `tdp1.` and the character U+0000 are refused with 400.
-`0.8.0-beta.5` closes the findings of medium severity in the packages. **Upgrade every application, and replace all of its processes**; the section below says what breaks.
+`0.8.0-beta.5` is the same code as `0.8.0-beta.4`; it is the first release with an SBOM (lockstep; upgrade: none).
+`0.8.0-beta.6` closes the findings of medium severity in the packages. **Upgrade every application, and replace all of its processes**; the section below says what breaks.
 
-### In 0.8.0-beta.5: the medium findings of the security review
+### In 0.8.0-beta.6: the medium findings of the security review
 
 **Upgrade every application**, and read this first: rebuild it, because part of the fixes is in generated code, and inputs whose rules
 did not run no longer compile (TVAL012; TWEB009 warns); an application without tenants must say so (`ChangeEndpointOptions.RequireTenant`,
@@ -142,7 +143,7 @@ the erasures of the past are run again (both below).
   `subscriptions` and `deliveries`, and a trigger delivers to other systems. On every transport a message whose `ce-type` is not the
   topic it arrived on is `Messaging.SourceMismatch`. **Upgrade, in this order**: (1) every application must connect as a login role with
   its own name; one with another name receives nothing once the policies are there, without an error. The
-  [README](src/Messaging/Tarol.Messaging.Npgsql/README.md#upgrading-from-080-beta4-or-earlier-run-both-scripts-again) has the query that
+  [README](src/Messaging/Tarol.Messaging.Npgsql/README.md#upgrading-from-080-beta5-or-earlier-run-both-scripts-again) has the query that
   finds applications without a role, and the SQL to rename or remove one. (2) Run `RowLevelSecurityScript` and `GrantScript` for every
   role again as the schema's owner (idempotent; PostgreSQL 14 or newer). Applications of either version that are named like their role
   keep running. The policy script changes nothing and fails with a message when it finds an application without a role of its name (one
@@ -184,6 +185,14 @@ the erasures of the past are run again (both below).
   ([docs/migration/data-protection.md](docs/migration/data-protection.md#232-behaviour-changes-and-public-api)).
 - A `[Pattern]` on a parameter of an `IValidatable` record, also a nested one, compiles (Tarol.Validations). It failed with CS0103 `TarolPattern_…` in
   generated code; only value objects worked.
+
+### In 0.8.0-beta.5: an SBOM on every release
+
+#### Added
+
+- Every GitHub release has an SBOM (`tarol-net-<version>.cdx.json`, CycloneDX 1.6): the packages with their hashes and the
+  third-party packages they bring ([docs/architecture/release.md](docs/architecture/release.md) §2.2). Products move to a new
+  version with `tarol upgrade` or the `roll-forward` workflow of Tarol-Language.
 
 ### In 0.8.0-beta.4: the fixes of the security review
 

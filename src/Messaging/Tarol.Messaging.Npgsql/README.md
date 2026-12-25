@@ -65,7 +65,7 @@ NpgsqlBusSchema.RowLevelSecurityScript("bus")       // the policies and the fan-
 NpgsqlBusSchema.GrantScript("billing", "bus")       // per system
 ```
 
-### Upgrading from 0.8.0-beta.4 or earlier: run both scripts again
+### Upgrading from 0.8.0-beta.5 or earlier: run both scripts again
 
 The earlier ones let a role write `publisher` itself and change every system's deliveries. With `Roles` set, a consumer warns at its
 start (event 11104) while the policies are missing.
