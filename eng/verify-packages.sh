@@ -4,6 +4,7 @@
 #      in particular no *.Generators package);
 #   2. each .nupkg contains lib/net11.0/<Package>.dll, README.md, LICENSE, every skills/<name>/SKILL.md of the project,
 #      the bundled generator under analyzers/dotnet/cs for each TarolGenerator="true" reference, and no build/ targets;
+#      its nuspec has the metadata NuGet's authoring guide asks for, and its README no relative link;
 #   3. every tests/*/*.PackageTests consumer restores the packages from the local feed (isolated packages
 #      folder, so no stale cache), builds, runs, and its project.assets.json lists the skill files.
 # Usage: eng/verify-packages.sh [--no-pack]
@@ -57,8 +58,18 @@ for pid, csproj in expected:
         gen = os.path.splitext(os.path.basename(ref.replace("\\", "/")))[0]
         need.add(f"analyzers/dotnet/cs/{gen}.dll")
     nuspec = next(n for n in files if n.endswith(".nuspec"))
-    if '<license type="expression">AGPL-3.0-only</license>' not in zipfile.ZipFile(nupkg).read(nuspec).decode("utf-8"):
+    metadata = zipfile.ZipFile(nupkg).read(nuspec).decode("utf-8")
+    if '<license type="expression">AGPL-3.0-only</license>' not in metadata:
         errors.append(f"{pid} {version}: the nuspec does not declare the licence expression AGPL-3.0-only")
+    # What NuGet's authoring guide asks of every package (conventions §5).
+    for field in ("authors", "description", "copyright", "projectUrl", "readme", "tags", "repository"):
+        if not re.search(rf"<{field}[ >]", metadata):
+            errors.append(f"{pid} {version}: the nuspec has no <{field}>")
+    if f"/releases/tag/v{version}</releaseNotes>" not in metadata:
+        errors.append(f"{pid} {version}: the nuspec's releaseNotes do not link to the release v{version}")
+    if "README.md" in files:                                         # nuget.org shows it outside the repository
+        for link in re.findall(r"\]\((?!https?://|#)([^)\s]+)\)", zipfile.ZipFile(nupkg).read("README.md").decode("utf-8-sig")):
+            errors.append(f"{pid} {version}: README.md has the relative link {link}, which is broken on nuget.org")
     for missing in sorted(need - files):
         errors.append(f"{pid} {version}: missing {missing}")
     for bad in sorted(f for f in files if f.startswith("build/") or f.startswith("buildTransitive/")):

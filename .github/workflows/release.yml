@@ -2,7 +2,8 @@ name: Release
 
 # docs/architecture/release.md §2. A tag v<x.y.z>[-pre] publishes (pushed, or created by tag.yml, which dispatches this
 # workflow on the tag); every other trigger is a dry run that stops before `publish`.
-# The owner creates the tags (git push, or the Tag workflow). Packages go to the owner's GitHub Packages feed, never to nuget.org (RL-9).
+# The owner creates the tags (git push, or the Tag workflow). Packages go to the owner's GitHub Packages
+# feed and, once the owner has set the variable NUGET_USER, to nuget.org too (RL-11, docs/architecture/release.md §2.3).
 on:
   push:
     tags: ["v*"]
@@ -161,3 +162,47 @@ jobs:
           --title "Tarol $VERSION"
           --notes-file release/release-notes.md
           $PRERELEASE
+
+  # The same bytes on nuget.org (RL-11, docs/architecture/release.md §2.3). Its own job, after the release: nuget.org can refuse a
+  # package or be down without stopping it, and only this job can ask for an identity token. Off until the variable is set.
+  publish-nuget-org:
+    name: publish to nuget.org
+    needs: [pack, publish]
+    if: vars.NUGET_USER != '' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: release # part of the Trusted Publishing policy on nuget.org
+    permissions:
+      contents: read # global.json
+      id-token: write # Trusted Publishing: no API key is stored anywhere
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: global.json
+          sparse-checkout-cone-mode: false
+          path: sdk
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: sdk/global.json
+
+      # GitHub's identity token for a key that is valid for one hour; login and push are one step, so the key never leaves it
+      - name: Push to nuget.org
+        env:
+          NUGET_USER: ${{ vars.NUGET_USER }}
+        run: |
+          set -euo pipefail
+          token=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https%3A%2F%2Fwww.nuget.org" | jq -er .value)
+          echo "::add-mask::$token"
+          key=$(jq -n --arg user "$NUGET_USER" '{username: $user, tokenType: "ApiKey"}' |
+            curl -sS --fail-with-body -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+              --data-binary @- https://www.nuget.org/api/v2/token | jq -er .apiKey) ||
+            { echo "::error::nuget.org gave no key: check NUGET_USER and the Trusted Publishing policy (docs/architecture/release.md §2.3)"; exit 1; }
+          echo "::add-mask::$key"
+          dotnet nuget push "release/package/release/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$key" --skip-duplicate

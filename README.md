@@ -51,7 +51,8 @@ time; see the [migration plan](docs/migration/plan.md).
 | `Tarol.Jobs` | scheduled jobs: `[Scheduled(cron)]` change entries and `IJob` classes run as the system once per occurrence across any number of workers, from one row per (tenant, job) with leased claims, a heartbeat and the occurrence as the idempotency key; our own 5-field Unix cron with IANA zones and Vixie DST rules, missed-run policies, retries and dead jobs, the `Tarol:Jobs:<name>` override, Tarol's maintenance as system jobs, `JobTest` |
 | … | | planned (see plan) |
 
-Packages are private: they are published only to the owner's GitHub Packages feed, never to nuget.org.
+Packages are published to the owner's GitHub Packages feed. Publishing them to nuget.org too is decided (RL-11) and starts with the
+first release after the owner has set it up; until then nuget.org has none of ours.
 
 ## Quick start
 
@@ -78,7 +79,7 @@ var response = Find(id) switch
 
 ### Consuming the packages from GitHub Packages
 
-The packages are on the owner's GitHub Packages feed, never on nuget.org. That feed has no vulnerability data, so NuGet
+The packages are on the owner's GitHub Packages feed. That feed has no vulnerability data, so NuGet
 audit reports NU1900, an error with `TreatWarningsAsErrors`; take the audit data from nuget.org (TN-18):
 
 ```xml

@@ -4,7 +4,7 @@ Concept note for step 17 (see [migration/release.md](../migration/release.md)): 
 into 25 packages (24 and the meta-package `Tarol`) and a GitHub release, with nothing done by hand except creating the tag.**
 * The release workflow re-runs CI on the tagged commit, packs once (MinVer reads the tag), verifies the packages, checks
   that the release ships its API and diagnostics, writes the release notes from `CHANGELOG.md` and the
-  `AnalyzerReleases.Shipped.md` files, and only then pushes to the owner's GitHub Packages feed (public like the repository; never nuget.org, RL-9).
+  `AnalyzerReleases.Shipped.md` files, and only then pushes to the owner's GitHub Packages feed (public like the repository, RL-9) and to nuget.org (RL-11, §2.3).
 * Every runtime package records its public API in `PublicAPI.Shipped.txt` / `PublicAPI.Unshipped.txt`, generated from the
   code by the analyzer itself (D-6). A change to the public surface is a build error until the file says so.
 * Every action is pinned to a full commit SHA, kept current by Dependabot (D-13).
@@ -50,7 +50,8 @@ tag v1.2.3[-pre] ──► release.yml
 ```
 
 * **Permissions**: the workflow default is `contents: read`. Only `publish` gets `packages: write` and `contents: write` (the
-  GitHub release). No other secret exists or is needed: `GITHUB_TOKEN` pushes to the repository owner's feed.
+  GitHub release), and only `publish-nuget-org` gets `id-token: write` (§2.3). No other secret exists or is needed: `GITHUB_TOKEN`
+  pushes to the repository owner's feed.
 * **One artifact**: the packages pushed are the bytes `pack` verified; `publish` downloads them, it does not rebuild.
 * **Dry run**: `workflow_dispatch` with `dry_run` (default `true`) and a `pull_request` trigger limited to the release files
   run everything except `publish`. A `workflow_dispatch` can only be started once the file is on the default branch
@@ -86,6 +87,25 @@ Every GitHub release has `tarol-net-<version>.cdx.json`, a CycloneDX 1.6 SBOM th
 the same. The release is created after the push, so an SBOM on a release also says that its packages are on the feed. `tarol upgrade`
 and the `roll-forward` workflow of Tarol-Language, with which products move to a new version, rely on that order:
 [roll-forward.md](https://github.com/CLorat/Tarol-Language/blob/main/docs/roll-forward.md). The SBOM is not signed.
+
+### 2.3 nuget.org (RL-11)
+
+The job `publish-nuget-org` pushes the same `.nupkg` files to nuget.org after `publish`. It is a job of its own, so a refusal there
+stops neither the GitHub release nor the feed, and can be re-run alone (`--skip-duplicate`). It uses
+[Trusted Publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing): GitHub's identity token is exchanged for a key
+that is valid for one hour, and no key is stored. The exchange is the documented HTTP call, not a third-party action.
+
+It does nothing until the owner has done this once:
+1. An account on nuget.org with two-factor login (and an organization there, if one should own the packages).
+2. Reserve the prefix: an email to account@nuget.org with the owner name, `Tarol` and `Tarol.*`
+   ([ID prefix reservation](https://learn.microsoft.com/nuget/nuget-org/id-prefix-reservation)).
+3. nuget.org → Trusted Publishing → add a policy: repository owner `CLorat`, repository `Tarol-Net`, workflow file `release.yml`,
+   environment `release`, new packages allowed, glob `Tarol*`.
+4. This repository → Settings → Secrets and variables → Actions → Variables: `NUGET_USER` = the nuget.org user name (not the email).
+
+The next release then goes to both. Deleting `NUGET_USER` switches it off. **A version on nuget.org can be unlisted, not deleted.**
+
+**[unverified]**: the login and the push; nothing can run them before steps 1–4.
 
 ## 3. The public API baseline (D-6, RL-5)
 
@@ -148,7 +168,7 @@ implementation (no Npgsql store or read tables, no transports, no SignalR, no Zi
 
 ## 9. Out of scope
 
-* nuget.org, Trusted Publishing, a public symbol server (D-1, D-11).
+* A public symbol server (the PDBs are embedded, RL-2).
 * Package validation against the previous release (`PackageValidationBaselineVersion`): it needs the private feed's
   credentials in every build; the API files cover the same breaks at compile time.
 * Signing packages (no certificate; the feed is private).

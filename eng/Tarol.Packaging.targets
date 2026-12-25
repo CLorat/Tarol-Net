@@ -24,6 +24,14 @@
     <None Include="$(MSBuildProjectDirectory)/skills/**/*" Pack="true" PackagePath="skills/" />
   </ItemGroup>
 
+  <!-- 4. The release notes are the GitHub release of this version (NuGet shows the link); a target, because MinVer sets the
+       version in one. -->
+  <Target Name="_TarolReleaseNotes" BeforeTargets="GenerateNuspec">
+    <PropertyGroup>
+      <PackageReleaseNotes>$(PackageProjectUrl)/releases/tag/v$(PackageVersion)</PackageReleaseNotes>
+    </PropertyGroup>
+  </Target>
+
   <PropertyGroup>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_TarolPackGenerators</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>

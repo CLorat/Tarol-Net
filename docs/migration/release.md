@@ -768,6 +768,15 @@ and no public API changes.
 * **[unverified]**: that the feed serves the pushed bytes unchanged.
 * **Not chosen**: `Microsoft.Sbom.DotNetTool` and `dotnet-CycloneDX`: a dependency each, and neither describes the packed files.
 
+## 27. nuget.org too (2026-12-25)
+
+| ID | Question | Owner's answer |
+|---|---|---|
+| RL-11 | May Tarol be on the public registries (RL-9 and D-11 excluded nuget.org)? | **Yes** ("Soll auch dort erscheinen", 2026-12-25): nuget.org and npm, besides GitHub Packages. |
+
+`release.yml` has the job `publish-nuget-org`, off until the owner sets `NUGET_USER`; the setup is in
+[architecture/release.md](../architecture/release.md) §2.3. No package and no public API changes.
+
 ## 15. Lesson from the first publish: 403 when the package name belongs to another repository
 
 The first push of step 17 to GitHub Packages failed with **403 Forbidden** for package ids that already existed in the owner's

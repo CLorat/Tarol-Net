@@ -202,6 +202,8 @@ artifact, instantiates every template against the local package feed and builds 
 
 * Package id = assembly name. Metadata (authors, URLs, copyright, SourceLink, the PDB embedded in the DLL since 0.1.0, RL-2) in the root props;
   `Description` and `PackageTags` per csproj; `PackageReadmeFile` set automatically when `README.md` exists.
+  `releaseNotes` links to the GitHub release of the version. Links in a package README are absolute: nuget.org shows it outside the
+  repository. `eng/verify-packages.sh` checks both ([NuGet's authoring guide](https://learn.microsoft.com/nuget/create-packages/package-authoring-best-practices)).
 * Generators are packed into their runtime package by `eng/Tarol.Packaging.targets` (target
   `_TarolPackGenerators`, which adds the generator's `GetTargetPath` output as a `TfmSpecificPackageFile`
   under `analyzers/dotnet/cs`).
@@ -211,7 +213,7 @@ artifact, instantiates every template against the local package feed and builds 
   bundled generator also runs for a *transitive* consumer (`Tarol.Primitives` → `Tarol.StronglyTypedId`).
 * `eng/verify-packages.sh` enforces this for every package on every CI run.
 * Licence: AGPL-3.0-only (plan D-1, step 17D): every package declares `PackageLicenseExpression` `AGPL-3.0-only` and carries the root
-  `LICENSE` and `NOTICE` as files. Packages are published to GitHub Packages only, never to nuget.org (RL-9).
+  `LICENSE` and `NOTICE` as files. Packages are published to GitHub Packages and, once set up, to nuget.org (RL-9, RL-11).
 
 ## 6. Agent skills
 

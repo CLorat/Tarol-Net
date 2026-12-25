@@ -1,6 +1,6 @@
 # Tarol.Search.OpenSearch
 
-The OpenSearch adapter of [Tarol.Search](../Tarol.Search/README.md): the same documents, tenant rules, query syntax and
+The OpenSearch adapter of [Tarol.Search](https://github.com/CLorat/Tarol-Net/blob/main/src/Search/Tarol.Search/README.md): the same documents, tenant rules, query syntax and
 contract as the PostgreSQL index, in an OpenSearch cluster (Apache-2.0).
 
 ```csharp

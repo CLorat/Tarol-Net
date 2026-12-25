@@ -7,7 +7,8 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
 
 ## Supported versions
 
-Tarol is licensed under the AGPL-3.0-only (see LICENSE and NOTICE). Releases are published as packages on GitHub Packages.
+Tarol is licensed under the AGPL-3.0-only (see LICENSE and NOTICE). Releases are published as packages on GitHub Packages, and on nuget.org
+once that is set up (docs/architecture/release.md §2.3).
 
 ## Agent skills in packages
 

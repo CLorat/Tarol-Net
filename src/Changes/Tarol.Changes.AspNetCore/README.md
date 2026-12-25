@@ -134,4 +134,4 @@ app.MapChanges();
 * Fails closed: an entry without `Policy` needs an authenticated caller, the change is always authorized, `MapChanges`
   refuses to start without `AddSecurity`. Diagnostics TWEB001–TWEB009.
 
-Guide: [docs/changes/README.md](../../../docs/changes/README.md) (HTTP entries). Design: `docs/architecture/rest.md`.
+Guide: [docs/changes/README.md](https://github.com/CLorat/Tarol-Net/blob/main/docs/changes/README.md) (HTTP entries). Design: `docs/architecture/rest.md`.
