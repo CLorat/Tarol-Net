@@ -211,8 +211,9 @@ public sealed class StoredChainTests(Postgres postgres)
         return provider;
     }
 
-    private static async Task Project(IServiceProvider services)
+    private async Task Project(IServiceProvider services)
     {
+        await postgres.FeedShowsCommits(Ct);
         for (var round = 0; round < 3; round++)                                        // a copy waits for the projection it copies from
             foreach (var host in services.GetServices<ProjectionHost>())
                 await host.CatchUp(Ct);

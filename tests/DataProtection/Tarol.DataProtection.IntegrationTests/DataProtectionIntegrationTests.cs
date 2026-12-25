@@ -87,8 +87,9 @@ public sealed class DataProtectionIntegrationTests(Postgres postgres)
         AggregateChanges.Committed(aggregate);
     }
 
-    private static async Task Project(IServiceProvider services)
+    private async Task Project(IServiceProvider services)
     {
+        await postgres.FeedShowsCommits(Ct);
         foreach (var host in services.GetServices<ProjectionHost>())
             await host.CatchUp(Ct);
     }

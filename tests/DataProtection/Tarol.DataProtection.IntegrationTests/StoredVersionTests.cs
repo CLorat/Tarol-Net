@@ -60,7 +60,7 @@ public sealed class StoredVersionTests(Postgres postgres)
 
     private Guid Tenant => _context.Tenant.GetValueOrThrow().Value;
 
-    private static async Task<ServiceProvider> Process(string schema, string connection, Action<ProjectionsBuilder> projections)
+    private async Task<ServiceProvider> Process(string schema, string connection, Action<ProjectionsBuilder> projections)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -83,8 +83,9 @@ public sealed class StoredVersionTests(Postgres postgres)
         return provider;
     }
 
-    private static async Task Project(IServiceProvider services)
+    private async Task Project(IServiceProvider services)
     {
+        await postgres.FeedShowsCommits(Ct);
         foreach (var host in services.GetServices<ProjectionHost>())
             await host.CatchUp(Ct);
     }
