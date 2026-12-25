@@ -103,6 +103,28 @@ public sealed class CachedReadModels : IReadModels
             return removed;
         }
 
+        // the copies ([From], queries.md §21) of the inner store, or a projection with copies has none behind the cache
+        public IReadModels? ReadModels => inner.ReadModels;
+
+        public ValueTask<IReadOnlyCollection<RowKey>> Referencing(ProjectionColumn<TRow> reference, IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
+            => inner.Referencing(reference, referenced, cancellationToken);
+
+        public async ValueTask<int> ClearCopies(IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
+        {
+            var cleared = await inner.ClearCopies(referenced, cancellationToken).ConfigureAwait(false);
+            foreach (var tenant in referenced.Select(static k => k.Tenant).Distinct())
+                models.Cache.Clear(tenant);
+            return cleared;
+        }
+
+        public async ValueTask<int> RefreshCopies(IReadOnlyCollection<RowKey> referenced, ProjectionCopies<TRow> copies, CancellationToken cancellationToken)
+        {
+            var changed = await inner.RefreshCopies(referenced, copies, cancellationToken).ConfigureAwait(false);
+            foreach (var tenant in referenced.Select(static k => k.Tenant).Distinct())
+                models.Cache.Clear(tenant);
+            return changed;
+        }
+
         public async ValueTask<Result<Page<TRow>>> Search(ListQuery query, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(query);

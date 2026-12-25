@@ -4,7 +4,7 @@ using Tarol.Persistence;
 
 namespace Tarol.Queries.Npgsql;
 
-// An erasure in the versions this process does not run (docs/migration/queries.md §33).
+// An erasure in the versions this process does not run (docs/migration/data-protection.md §23).
 public sealed partial class NpgsqlReadModels : IReadModelVersions
 {
     /// <inheritdoc />

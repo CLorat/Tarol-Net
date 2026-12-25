@@ -157,6 +157,31 @@ public interface IReadModelStore<TRow>
     /// <exception cref="NotSupportedException">The row has copies and the store does not implement this.</exception>
     ValueTask<int> ClearCopies(IReadOnlyCollection<RowKey> referenced, CancellationToken cancellationToken)
         => TRow.Copies.Count == 0 ? ValueTask.FromResult(0) : throw new NotSupportedException($"{GetType().Name} keeps no copies of {typeof(TRow).Name}.");
+
+    /// <summary>
+    /// Sets the copied members of the rows that reference one of <paramref name="referenced"/> from <paramref name="copies"/>: the
+    /// referenced rows lost what they had copied from an erased or deleted stream themselves (a chain, docs/migration/queries.md §21.2).
+    /// The checkpoint does not move. The default finds the rows, loads and replaces them, without a guard against a batch written meanwhile.
+    /// </summary>
+    /// <param name="referenced">The referenced rows whose copies changed.</param>
+    /// <param name="copies">Their values.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>How many rows changed.</returns>
+    async ValueTask<int> RefreshCopies(IReadOnlyCollection<RowKey> referenced, ProjectionCopies<TRow> copies, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(referenced);
+        ArgumentNullException.ThrowIfNull(copies);
+        if (referenced.Count == 0)
+            return 0;
+        var keys = new HashSet<RowKey>();
+        foreach (var copy in TRow.Copies)
+            keys.UnionWith(await Referencing(copy.ReferenceColumn, referenced, cancellationToken).ConfigureAwait(false));
+        var rows = await Load(keys, cancellationToken).ConfigureAwait(false);
+        var changed = rows.Values.Select(copies.Apply).Where(r => !ReferenceEquals(r, rows[r.Key])).ToList();
+        if (changed.Count > 0)
+            await Replace(changed, cancellationToken).ConfigureAwait(false);
+        return changed.Count;
+    }
 }
 
 /// <summary>The read stores of an application, one per projection version (<c>UseInMemoryReadModels</c>, <c>UseNpgsqlReadModels</c>).</summary>

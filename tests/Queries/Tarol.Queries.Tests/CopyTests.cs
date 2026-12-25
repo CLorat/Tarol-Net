@@ -348,6 +348,33 @@ public sealed class CopyTests
         test.Row(ui.Id.Value, A).ShouldNotBeNull().SystemName.ShouldBe("Webshop");
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task An_erasure_and_a_retention_reach_the_copy_of_a_copy_whatever_the_order_and_keep_the_rest(bool linksFirst, bool retention)
+    {
+        var test = ProjectionTest<LinkRow>.Create();
+        var shop = SoftwareSystem.Create("Webshop");
+        var crm = SoftwareSystem.Create("CRM");
+        var shopApi = Component.Add("shop-api", shop.Id.Value);
+        var crmApi = Component.Add("crm-api", crm.Id.Value);
+        var link = Link.Connect(shopApi.Id.Value, crmApi.Id.Value);
+        var other = Link.Connect(shopApi.Id.Value, shopApi.Id.Value);
+        test.Given(shop, A).Given(crm, A).Given(shopApi, A).Given(crmApi, A).Given(link, A).Given(other, A);
+        await test.CatchUp();
+        var services = new ServiceCollection().AddSingleton<IReadModels>(test.Models).AddSingleton<IDataProtectionStore>(test.Store!).BuildServiceProvider();
+        ErasureParticipant[] erasers = [new ProjectionEraser<ComponentRow>(services), new ProjectionEraser<LinkRow>(services)];
+        StreamRef[] erased = [new StreamRef(TenantA.Value, Projections.StreamTypeOf<SoftwareSystem>(), crm.Id.Value)];
+
+        foreach (var eraser in linksFirst ? erasers.Reverse() : erasers)
+            await (retention ? eraser.Deleted(erased, Ct) : eraser.Forget(TenantA.Value, Guid.NewGuid(), erased, Ct));
+
+        Shown(test.Row(link.Id.Value, A)).ShouldBe("Webshop/shop-api -> /crm-api");
+        Shown(test.Row(other.Id.Value, A)).ShouldBe("Webshop/shop-api -> Webshop/shop-api");
+    }
+
     [Fact]
     public async Task A_store_that_cannot_read_the_referenced_rows_is_refused()
     {
