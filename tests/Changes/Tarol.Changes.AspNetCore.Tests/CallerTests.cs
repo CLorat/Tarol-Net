@@ -84,13 +84,13 @@ public sealed class CallerTests
     }
 
     // the application of the tarol-endpoints skill with real tokens; AddJwtBearer keeps ASP.NET Core's defaults
-    private static async Task<WebApplication> Bearer(Action<Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerOptions>? jwt = null)
+    private static async Task<WebApplication> Bearer(Action<Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerOptions>? jwt = null, Action<ChangeEndpointOptions>? endpoints = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
         builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>()).UseInMemoryStore()
-            .AddSecurity(roles => roles.Authenticated().May<CreateAuction>()).AddEndpoints();
+            .AddSecurity(roles => roles.Authenticated().May<CreateAuction>()).AddEndpoints(endpoints);
         builder.Services.AddSingleton<ICapabilityCheck, LinkCheck>();
         foreach (var policy in new[] { "auctions:read", "auctions:write", "auctions:bid" })
             builder.Services.AddAuthorizationBuilder().AddPolicy(policy, p => p.RequireAuthenticatedUser());
@@ -166,6 +166,27 @@ public sealed class CallerTests
 
         nobody.Status.ShouldBe(HttpStatusCode.Forbidden, nobody.Body);
         nobody.Body.ShouldContain("Auth.Subject");
+        app.Services.GetRequiredService<InMemoryAggregateStore>().Recorded.ShouldBeEmpty();
+        JsonElement.Parse(service.Body).GetProperty("actor").GetProperty("kind").GetString().ShouldBe("Service");
+    }
+
+    [Theory]
+    [InlineData(true)]                                                                    // email arrives as ClaimTypes.Email
+    [InlineData(false)]
+    public async Task A_user_without_the_applications_subject_claim_is_refused_not_the_service_of_the_client(bool mapInboundClaims)
+    {
+        await using var app = await Bearer(o => o.MapInboundClaims = mapInboundClaims, o => o.SubjectClaim = "email");
+
+        var alice = await Send(app, HttpMethod.Get, "/me", null, null, ("sub", "1"), ("email", "alice@shop.test"), ("client_id", "web"));
+        var unnamed = await Send(app, HttpMethod.Post, "/auctions", Auction(), null, ("sub", "2"), ("client_id", "web"));
+        var service = await Send(app, HttpMethod.Get, "/me", null, null, ("sub", "billing"), ("client_id", "billing"));
+
+        if (mapInboundClaims)
+            alice.Body.ShouldContain("Auth.Subject");
+        else
+            JsonElement.Parse(alice.Body).GetProperty("actor").GetProperty("id").GetString().ShouldBe("alice@shop.test");
+        unnamed.Status.ShouldBe(HttpStatusCode.Forbidden, unnamed.Body);
+        unnamed.Body.ShouldContain("Auth.Subject");
         app.Services.GetRequiredService<InMemoryAggregateStore>().Recorded.ShouldBeEmpty();
         JsonElement.Parse(service.Body).GetProperty("actor").GetProperty("kind").GetString().ShouldBe("Service");
     }

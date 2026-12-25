@@ -130,8 +130,8 @@ public sealed partial class ChangeEndpoints
         {
             if (unknown.Type == ErrorType.Forbidden && http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("Tarol.Security.Caller") is { } log)
                 LogCaller(log, unknown.Code, unknown.Code == TenantCode
-                    ? $"it has no claim '{Options.TenantClaim}'. Let the identity provider issue it (ChangeEndpointOptions.TenantClaim, .Tenant), or set ChangeEndpointOptions.RequireTenant = false in an application without tenants"
-                    : $"it has neither the claim '{Options.SubjectClaim}' nor '{Options.ClientClaim}'. Set ChangeEndpointOptions.SubjectClaim or .Actor to say who the caller is");
+                    ? $"its claim '{Options.TenantClaim}' is missing or the empty id. Let the identity provider issue it (ChangeEndpointOptions.TenantClaim, .Tenant), or set ChangeEndpointOptions.RequireTenant = false in an application without tenants"
+                    : $"it has no claim '{Options.SubjectClaim}' and is not a service's own ('{Options.ClientClaim}'). Set JwtBearerOptions.MapInboundClaims = false if the claim arrives renamed, or ChangeEndpointOptions.SubjectClaim or .Actor to say who the caller is");
             return (null!, default, unknown);
         }
         if (http.Request.RouteValues["tenant"] is string routed
@@ -252,6 +252,8 @@ public sealed partial class ChangeEndpoints
         var subject = SubjectOf(user);
         if (string.IsNullOrEmpty(subject) && string.IsNullOrEmpty(client))
             return Error.Forbidden(SubjectCode, "the sign-in names no user");            // never one shared 'anonymous' for every user
+        if (string.IsNullOrEmpty(subject) && user.Claims.Any(c => c.Type is "sub" or ClaimTypes.NameIdentifier && c.Value.Length > 0 && c.Value != client))
+            return Error.Forbidden(SubjectCode, "the sign-in is a user's without the claim that names them");   // never the service of their client
         actor = !string.IsNullOrEmpty(subject) && subject != client ? Actor.User(subject) : Actor.Service(client!);
         return null;
     }

@@ -16,6 +16,8 @@ public sealed class ChangeEndpointOptions
     /// <summary>
     /// The claim of a user's subject (default <c>sub</c>). With the default, <see cref="ClaimTypes.NameIdentifier"/> is read too:
     /// ASP.NET Core's JwtBearer renames <c>sub</c> to it unless <c>MapInboundClaims</c> is <see langword="false"/>.
+    /// Any other claim needs <c>MapInboundClaims = false</c>, or it may arrive renamed (<c>email</c> does). A user whose token does not
+    /// have it is refused with 403 <c>Auth.Subject</c>, never recorded as the service of its client.
     /// </summary>
     public string SubjectClaim { get; set; } = "sub";
 
@@ -35,8 +37,9 @@ public sealed class ChangeEndpointOptions
     public bool RequireTenant { get; set; } = true;
 
     /// <summary>The application's actor rule, replacing the default (<c>sub</c> → <c>Actor.User</c>; <c>client_id</c> alone or
-    /// equal to <c>sub</c> → <c>Actor.Service</c>; a token with neither is refused with 403 <c>Auth.Subject</c>). An identity provider whose machine users have their own <c>sub</c> needs
-    /// one (R-16).</summary>
+    /// equal to <c>sub</c> → <c>Actor.Service</c>; a token with neither, or
+    /// without a <see cref="SubjectClaim"/> of the application's own, is refused with 403 <c>Auth.Subject</c>). An identity provider whose
+    /// machine users have their own <c>sub</c> needs one (R-16).</summary>
     public Func<ClaimsPrincipal, Actor>? Actor { get; set; }
 
     /// <summary>Maps the tenant claim's value to the tenant (R-16), e.g. an identity provider's numeric organisation id;
