@@ -64,9 +64,23 @@ Tarol.Sagas.ReactionTest.Later(System.TimeSpan delta) -> Tarol.Sagas.ReactionTes
 Tarol.Sagas.ReactionTest.Load<T>(Tarol.StronglyTypedId.Id<T!> id) -> T!
 Tarol.Sagas.ReactionTest.Outbox.get -> Tarol.Persistence.IOutbox!
 Tarol.Sagas.ReactionTest.Pipeline.get -> Tarol.Changes.ChangePipeline!
+Tarol.Sagas.ReactionTest.Run(string! reaction) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Sagas.ReactionAttempt!>!>!
 Tarol.Sagas.ReactionTest.Store.get -> Tarol.Persistence.InMemoryAggregateStore!
+Tarol.Sagas.ReactionTest.Waiting() -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.OutboxRow!>!>!
 Tarol.Sagas.ReactionTest.When<T>(Tarol.Changes.IChange<T!>! change, Tarol.Kernel.Actor? actor = null) -> System.Threading.Tasks.Task<Tarol.Changes.ChangeTestOutcome!>!
+Tarol.Sagas.ReactionTest.When<T>(Tarol.Changes.IChange<T!>! change, Tarol.Kernel.Actor? actor, Tarol.Changes.ChangeOptions options) -> System.Threading.Tasks.Task<Tarol.Changes.ChangeTestOutcome!>!
 Tarol.Sagas.ReactionTest.When<T>(Tarol.Changes.ICreation<T!>! creation, Tarol.Kernel.Actor? actor = null) -> System.Threading.Tasks.Task<Tarol.Changes.ChangeTestOutcome!>!
+Tarol.Sagas.ReactionTest.When<T>(Tarol.Changes.ICreation<T!>! creation, Tarol.Kernel.Actor? actor, Tarol.Changes.ChangeOptions options) -> System.Threading.Tasks.Task<Tarol.Changes.ChangeTestOutcome!>!
+Tarol.Sagas.ReactionTestOptions
+Tarol.Sagas.ReactionTestOptions.<Clone>$() -> Tarol.Sagas.ReactionTestOptions!
+Tarol.Sagas.ReactionTestOptions.Authorization.get -> Tarol.Changes.IChangeAuthorization?
+Tarol.Sagas.ReactionTestOptions.Authorization.init -> void
+Tarol.Sagas.ReactionTestOptions.Equals(Tarol.Sagas.ReactionTestOptions? other) -> bool
+Tarol.Sagas.ReactionTestOptions.Policy.get -> Tarol.Sagas.DeliveryPolicy?
+Tarol.Sagas.ReactionTestOptions.Policy.init -> void
+Tarol.Sagas.ReactionTestOptions.ReactionTestOptions() -> void
+Tarol.Sagas.ReactionTestOptions.StateOptions.get -> System.Text.Json.JsonSerializerOptions?
+Tarol.Sagas.ReactionTestOptions.StateOptions.init -> void
 Tarol.Sagas.ReactionWorker
 Tarol.Sagas.ReactionWorker.Drain(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Sagas.ReactionAttempt!>!>!
 Tarol.Sagas.ReactionWorker.ReactionWorker(Tarol.Persistence.IOutbox! outbox, Tarol.Changes.IOutboxRowHandler! rows, Tarol.Changes.ChangePipeline! pipeline, System.TimeProvider! time, Tarol.Sagas.ReactionOptions? options = null, Microsoft.Extensions.Logging.ILogger? logger = null, System.Diagnostics.Metrics.IMeterFactory? meters = null) -> void
@@ -80,6 +94,9 @@ override Tarol.Sagas.DeliveryPolicy.ToString() -> string!
 override Tarol.Sagas.ReactionAttempt.Equals(object? obj) -> bool
 override Tarol.Sagas.ReactionAttempt.GetHashCode() -> int
 override Tarol.Sagas.ReactionAttempt.ToString() -> string!
+override Tarol.Sagas.ReactionTestOptions.Equals(object? obj) -> bool
+override Tarol.Sagas.ReactionTestOptions.GetHashCode() -> int
+override Tarol.Sagas.ReactionTestOptions.ToString() -> string!
 static Tarol.Sagas.DeliveryPolicy.Classify(Tarol.Results.Result<Tarol.Changes.ChangeOutcome> result) -> Tarol.Changes.Verdict
 static Tarol.Sagas.DeliveryPolicy.operator !=(Tarol.Sagas.DeliveryPolicy? left, Tarol.Sagas.DeliveryPolicy? right) -> bool
 static Tarol.Sagas.DeliveryPolicy.operator ==(Tarol.Sagas.DeliveryPolicy? left, Tarol.Sagas.DeliveryPolicy? right) -> bool
@@ -88,3 +105,6 @@ static Tarol.Sagas.ReactionAttempt.operator ==(Tarol.Sagas.ReactionAttempt? left
 static Tarol.Sagas.ReactionServiceCollectionExtensions.AddReactionWorker(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Sagas.ReactionOptions!>? configure = null, Tarol.Changes.ReactionSet? reactions = null) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Sagas.ReactionServiceCollectionExtensions.AddTarolReactions(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Tarol.Changes.ReactionSet! reactions, System.Action<Tarol.Sagas.ReactionOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Tarol.Sagas.ReactionTest.At(System.DateTimeOffset now, Tarol.Changes.ReactionSet! reactions, System.Text.Json.JsonSerializerOptions? stateOptions = null, Tarol.Sagas.DeliveryPolicy? policy = null) -> Tarol.Sagas.ReactionTest!
+static Tarol.Sagas.ReactionTest.At(System.DateTimeOffset now, Tarol.Changes.ReactionSet! reactions, Tarol.Sagas.ReactionTestOptions! options) -> Tarol.Sagas.ReactionTest!
+static Tarol.Sagas.ReactionTestOptions.operator !=(Tarol.Sagas.ReactionTestOptions? left, Tarol.Sagas.ReactionTestOptions? right) -> bool
+static Tarol.Sagas.ReactionTestOptions.operator ==(Tarol.Sagas.ReactionTestOptions? left, Tarol.Sagas.ReactionTestOptions? right) -> bool
