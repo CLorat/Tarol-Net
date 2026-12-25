@@ -40,8 +40,8 @@ description: >-
 ## Minimal start
 
 ```xml
-<PackageReference Include="Tarol" Version="0.8.0-beta.6" />
-<PackageReference Include="Tarol.Persistence.Npgsql" Version="0.8.0-beta.6" />
+<PackageReference Include="Tarol" Version="0.8.0-beta.7" />
+<PackageReference Include="Tarol.Persistence.Npgsql" Version="0.8.0-beta.7" />
 ```
 
 Then load `tarol-primitives` for the first aggregate and `tarol-changes` for the first change.
