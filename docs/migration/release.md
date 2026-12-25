@@ -777,6 +777,10 @@ and no public API changes.
 `release.yml` has the job `publish-nuget-org`, off until the owner sets `NUGET_USER`; the setup is in
 [architecture/release.md](../architecture/release.md) §2.3. No package and no public API changes.
 
+`.gitleaksignore` names one finding: the made-up webhook secret of an AOT smoke test (`whsec_0123456789_…`) in commit `b43636e4`, which
+the secret scan reads as a key. The scan covers the whole history, so changing the test would not clear it; every other line and commit
+is still checked.
+
 ## 15. Lesson from the first publish: 403 when the package name belongs to another repository
 
 The first push of step 17 to GitHub Packages failed with **403 Forbidden** for package ids that already existed in the owner's
