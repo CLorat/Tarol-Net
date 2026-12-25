@@ -6,13 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-- `ReactionTest` decides access and runs reactions one by one (Tarol.Sagas): `At(now, reactions, ReactionTestOptions)` with an
-  `Authorization`, and `When(change, actor, ChangeOptions)` for a change by a principal, as `ChangeTest` has them; `Waiting()` lists
-  the rows that are due and have not run, and `Run("IssueInvoice")` runs one reaction's due rows and leaves the others, and what it
-  causes, waiting. The generated tests of `@clorat/tarol` use them for `person`, `then waits` and `then runs`.
-
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
@@ -34,6 +27,14 @@ to create it or the script run first; text that starts with `tdp1.` and the char
 `0.8.0-beta.7` is the same code as `0.8.0-beta.6`, cut for `@clorat/tarol` `0.8.0-beta.7`, which ships the licences of what it bundles
 (lockstep; upgrade: none).
 `0.8.0-beta.8` is the same code as `0.8.0-beta.7`; it is the first release meant for nuget.org too (upgrade: none).
+`0.8.0-beta.9` adds to the test kit of reactions what the generated tests of `@clorat/tarol` `0.8.0-beta.9` need (upgrade: none).
+
+### In 0.8.0-beta.9: tests of people and of the order of reactions
+
+- `ReactionTest` decides access and runs reactions one by one (Tarol.Sagas): `At(now, reactions, ReactionTestOptions)` with an
+  `Authorization`, and `When(change, actor, ChangeOptions)` for a change by a principal, as `ChangeTest` has them; `Waiting()` lists
+  the rows that are due and have not run, and `Run("IssueInvoice")` runs one reaction's due rows and leaves the others, and what it
+  causes, waiting. The generated tests of `@clorat/tarol` use them for `person`, `then waits` and `then runs`.
 
 ### In 0.8.0-beta.8: nuget.org, release notes and a logo
 
