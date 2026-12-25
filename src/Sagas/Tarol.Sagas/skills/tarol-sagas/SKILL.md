@@ -34,7 +34,8 @@ description: >-
 7. **Timeouts**: raise an event with the due time, react with `[OnEvent<T>(DueAt = nameof(Ns.T.Member))]`. Scheduled
    reactions run by due time only and never block other rows. Time comes from `context.Now`, never `DateTimeOffset.UtcNow`.
 8. **Test with `ReactionTest`**: `Given` (history, no reactions), `When`, `Drain()` (runs due rows and what they cause),
-   `Later(span)` (timeouts and retries become due), `DeadLetters()`.
+   `Later(span)` (timeouts and retries become due), `DeadLetters()`. For the order of reactions: `Waiting()` (due, not run) and
+   `Run("ReopenAuction")` (that one alone). For access: `ReactionTestOptions.Authorization` and `ChangeOptions.Principal`.
 9. **The entity of an event**: a factory `From(TEvent e, RecordedEvent r)` reads `r.Event.EntityId` (and `ParentId`) for an
    entity's event; `r.StreamId` is the root's id. A reaction runs shortly after the commit: a change whose precondition
    is a reaction's result can still see the old state for a moment; send it after the reaction (tests: `Drain()`).

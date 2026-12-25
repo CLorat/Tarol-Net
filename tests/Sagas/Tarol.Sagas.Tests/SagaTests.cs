@@ -1,6 +1,9 @@
+using System.Security.Claims;
 using Tarol.Changes;
 using Tarol.Kernel;
 using Tarol.Options;
+using Tarol.Primitives;
+using Tarol.Results;
 using Tarol.StronglyTypedId;
 
 namespace Tarol.Sagas.Tests;
@@ -198,5 +201,71 @@ public sealed class SagaTests
 
         (await test.Drain()).ShouldBeEmpty();
         test.Store.Recorded.ShouldNotContain(e => e.Event.Event is Payout.Due);
+    }
+
+    [Fact]
+    public async Task One_reaction_runs_alone_and_the_others_wait()
+    {
+        var (test, auction) = await Settled();
+        (await test.Waiting()).Select(r => r.Reaction).ShouldBe(["MarkPayoutDue", "StartSettlement"], ignoreOrder: true);
+
+        var alone = await test.Run("StartSettlement");
+
+        alone.ShouldHaveSingleItem().Verdict.ShouldBe(Verdict.Done);
+        alone[0].Row.Attempts.ShouldBe(1);                                                    // looking at what waits is no attempt
+        test.Store.Recorded.ShouldNotContain(e => e.Event.Event is Payout.Due);
+        (await test.Waiting()).ShouldHaveSingleItem().Reaction.ShouldBe("MarkPayoutDue");     // the deadline is due in 3 days
+        SettlementOf(test, auction).Status.ShouldBe(SettlementStatus.AwaitingPayment);
+        (await test.Run("StartSettlement")).ShouldBeEmpty();
+        (await test.Drain()).ShouldHaveSingleItem().Row.Reaction.ShouldBe("MarkPayoutDue");
+    }
+
+    [Fact]
+    public async Task Running_one_reaction_leaves_what_it_causes_waiting()
+    {
+        var (test, auction) = await Settled();
+        _ = await test.Drain();
+
+        _ = (await test.Later(TimeSpan.FromDays(3)).Run("ExpireSettlement")).ShouldHaveSingleItem();
+
+        SettlementOf(test, auction).Status.ShouldBe(SettlementStatus.Expired);
+        test.Load(auction).ReopenCount.ShouldBe(0);
+        (await test.Waiting()).ShouldHaveSingleItem().Reaction.ShouldBe("ReopenAuction");
+    }
+
+    [Fact]
+    public async Task Given_history_neither_waits_nor_runs_and_an_unknown_reaction_is_named()
+    {
+        var auction = Auction.Create("alice", 100, T0);
+        _ = auction.PlaceBid("bob", 120, T0).GetValueOrThrow();
+        auction.Settle().IsSuccess.ShouldBeTrue();
+        var test = Test().Given(auction);
+
+        (await test.Waiting()).ShouldBeEmpty();
+        (await test.Run("StartSettlement")).ShouldBeEmpty();
+        (await Should.ThrowAsync<ArgumentException>(() => test.Run("StartSetlement"))).Message.ShouldContain("It has: ");
+    }
+
+    /// <summary>Lets the seller settle and nobody else, as an application's role map or row rule would.</summary>
+    private sealed class OnlyAlice : IChangeAuthorization
+    {
+        public ValueTask<Result> Check<T>(object change, T aggregate, ChangeContext context, ClaimsPrincipal principal, CancellationToken cancellationToken)
+            where T : AggregateRoot<T>, IAggregateRoot<T>
+            => ValueTask.FromResult<Result>(principal.Identity?.Name == "alice" ? Result.Success() : Error.Forbidden("Auth.Forbidden"));
+    }
+
+    [Fact]
+    public async Task A_principal_is_checked_and_the_reactions_run_without_one()
+    {
+        static ChangeOptions As(string name) => new() { Principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, name)], "test")) };
+        var auction = Auction.Create("alice", 100, T0);
+        _ = auction.PlaceBid("bob", 120, T0).GetValueOrThrow();
+        var test = ReactionTest.At(T0, GeneratedReactions.Set, new ReactionTestOptions { StateOptions = AppJson.Default.Options, Authorization = new OnlyAlice() }).Given(auction);
+
+        (await test.When(new SettleAuction(auction.Id), Actor.User("bob"), As("bob"))).Result.TryGetValue(out Violation? refused).ShouldBeTrue();
+        refused.ShouldBeOfType<Error>().Code.ShouldBe("Auth.Forbidden");
+        (await test.When(new SettleAuction(auction.Id), Actor.User("alice"), As("alice"))).Result.IsSuccess.ShouldBeTrue();
+        (await test.Drain()).ShouldAllBe(a => a.Verdict == Verdict.Done);
+        (await Should.ThrowAsync<InvalidOperationException>(() => Test().When(new SettleAuction(auction.Id), null, As("alice")))).Message.ShouldContain("ReactionTestOptions.Authorization");
     }
 }
