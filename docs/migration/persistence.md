@@ -1175,3 +1175,12 @@ When that failed, nothing knew the streams any more.
 
 Tests **[verified]** (PostgreSQL 17): `DataProtectionTests.Deleted_Streams_Are_Remembered_Until_Their_Derived_Data_Is_Reported_Gone_Or_They_Exist_Again`.
 Suppressions: none.
+
+## 39. A claim can leave reactions out or ask for one (2026-12-25)
+
+**Public API addition**, for the reaction worker ([sagas.md §26](sagas.md#26-fix-a-slow-row-holds-up-only-itself-tarol-lens-2026-12-25)):
+`IOutbox.Claim(OutboxClaim, ct)` with `OutboxClaim(Max, Lease) { Only, Except }`, in the Npgsql and the in-memory outbox. The claim of
+everything keeps its statement and plan; the two others are statements of their own on the same index. No schema change. The interface has a
+default (it claims without regard to `Except`, and nothing for `Only`), so an outbox of your own compiles unchanged.
+
+Tests **[verified]** (PostgreSQL 17 and in memory): `OutboxContract.A_claim_can_leave_reactions_out_or_ask_for_one`. Suppressions: none.

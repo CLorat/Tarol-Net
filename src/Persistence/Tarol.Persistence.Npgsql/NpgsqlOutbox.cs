@@ -56,17 +56,31 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
     public string Channel { get; }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<OutboxRow>> Claim(int max, TimeSpan lease, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<OutboxRow>> Claim(int max, TimeSpan lease, CancellationToken cancellationToken)
+        => Claim(_sql.Claim, max, lease, null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<OutboxRow>> Claim(OutboxClaim claim, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        return claim switch
+        {
+            { Only: { } only } => Claim(_sql.ClaimOnly, claim.Max, claim.Lease, only, cancellationToken),
+            { Except.Count: 0 } => Claim(_sql.Claim, claim.Max, claim.Lease, null, cancellationToken),
+            _ => Claim(_sql.ClaimExcept, claim.Max, claim.Lease, claim.Except.ToArray(), cancellationToken),
+        };
+    }
+
+    private async Task<IReadOnlyList<OutboxRow>> Claim(string sql, int max, TimeSpan lease, object? reactions, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(max);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lease, TimeSpan.Zero);
         var now = _time.GetUtcNow();
         var held = _infrastructure.GetUtcNow();
-        await using var command = _db.CreateCommand(_sql.Claim);
-        command.Parameters.Add(new NpgsqlParameter { Value = now });
-        command.Parameters.Add(new NpgsqlParameter { Value = max });
-        command.Parameters.Add(new NpgsqlParameter { Value = held + lease });
-        command.Parameters.Add(new NpgsqlParameter { Value = held });
+        await using var command = _db.CreateCommand(sql);
+        Add(command, now, max, held + lease, held);
+        if (reactions is not null)
+            Add(command, reactions);
         var claimed = new List<(long Id, Guid ClaimId, string Reaction, int Attempts, string? LastError, string? TraceParent, DateTimeOffset DueAt, RecordedEvents.Raw Event)>();
         var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
@@ -420,10 +434,17 @@ public sealed class NpgsqlOutbox : IOutbox, IDeadLetterSource, IDeadLetterRetent
                   RETURNING 1)
             """;
 
-        public string Claim => field ??= $"""
+        public string Claim => field ??= ClaimWhere("");
+
+        // of all but some reactions, and of one: statements of their own, so the plan of the usual claim stays as it is
+        public string ClaimExcept => field ??= ClaimWhere("AND o.reaction <> ALL ($5)");
+
+        public string ClaimOnly => field ??= ClaimWhere("AND o.reaction = $5");
+
+        private string ClaimWhere(string reaction) => $"""
             WITH c AS (
                 SELECT o.id FROM {schema}.outbox o
-                WHERE o.head AND o.due_at <= $1 AND (o.lease_until IS NULL OR o.lease_until <= $4)
+                WHERE o.head AND o.due_at <= $1 AND (o.lease_until IS NULL OR o.lease_until <= $4) {reaction}
                 ORDER BY o.due_at, o.id
                 LIMIT $2
                 FOR UPDATE SKIP LOCKED),

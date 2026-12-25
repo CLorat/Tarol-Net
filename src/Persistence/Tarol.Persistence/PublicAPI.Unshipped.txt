@@ -1,1 +1,20 @@
 #nullable enable
+Tarol.Persistence.IOutbox.Claim(Tarol.Persistence.OutboxClaim! claim, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.OutboxRow!>!>!
+Tarol.Persistence.OutboxClaim
+Tarol.Persistence.OutboxClaim.<Clone>$() -> Tarol.Persistence.OutboxClaim!
+Tarol.Persistence.OutboxClaim.Deconstruct(out int Max, out System.TimeSpan Lease) -> void
+Tarol.Persistence.OutboxClaim.Equals(Tarol.Persistence.OutboxClaim? other) -> bool
+Tarol.Persistence.OutboxClaim.Except.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Tarol.Persistence.OutboxClaim.Except.init -> void
+Tarol.Persistence.OutboxClaim.Lease.get -> System.TimeSpan
+Tarol.Persistence.OutboxClaim.Lease.init -> void
+Tarol.Persistence.OutboxClaim.Max.get -> int
+Tarol.Persistence.OutboxClaim.Max.init -> void
+Tarol.Persistence.OutboxClaim.Only.get -> string?
+Tarol.Persistence.OutboxClaim.Only.init -> void
+Tarol.Persistence.OutboxClaim.OutboxClaim(int Max, System.TimeSpan Lease) -> void
+override Tarol.Persistence.OutboxClaim.Equals(object? obj) -> bool
+override Tarol.Persistence.OutboxClaim.GetHashCode() -> int
+override Tarol.Persistence.OutboxClaim.ToString() -> string!
+static Tarol.Persistence.OutboxClaim.operator !=(Tarol.Persistence.OutboxClaim? left, Tarol.Persistence.OutboxClaim? right) -> bool
+static Tarol.Persistence.OutboxClaim.operator ==(Tarol.Persistence.OutboxClaim? left, Tarol.Persistence.OutboxClaim? right) -> bool
