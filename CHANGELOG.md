@@ -6,7 +6,24 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Security
+## [0.8.0]
+
+Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
+and that the API may still change before 1.0. The first pre-release is `0.8.0-beta.1`, in lockstep with Tarol-Svelte and
+`@clorat/tarol`. Nothing breaks against `0.1.0-preview.36`: upgrading is changing the version.
+`0.8.0-beta.2` makes a seed run once and be recorded, refuses or reports an in-memory store outside Development, renews
+the lease of a running reaction, and checks the caller's grant before it reads the request (upgrade: PostgreSQL store schema
+version 7, additive, the table `seeds`; a caller without a grant gets 403 where a broken request got 400, 404 or 422; a seed
+that stopped half-way is refused at the next start; `/health/tarol` has the entry `tarol-store`).
+`0.8.0-beta.3` closes five security findings of high severity. **Upgrade every application**, and read this first:
+rebuild it, because part of the fixes is in generated code (a row endpoint that was not rebuilt answers 500); stop the old
+instances of an application that consumes from RabbitMQ before the new ones start; `MapChanges` now throws when a registered
+row rule can never run; the projection hosts create the table `projection_quarantine`, so their database role needs the right
+to create it or the script run first; text that starts with `tdp1.` and the character U+0000 are refused with 400.
+
+### In 0.8.0-beta.3: the fixes of the security review
+
+#### Security
 
 - A small body with a list of empty records no longer keeps a core busy for most of a minute (Tarol.Changes.AspNetCore): the
   search for missing nested members was quadratic in the number of errors, and the error list had no limit, so 64 KB also
@@ -38,7 +55,7 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   `PerEntity` row the one that holds the entity) and a denial is 403 with the rule's code, also instead of a 304; a row whose aggregate no longer exists is 404. Rebuild every assembly with row endpoints
   ([docs/migration/rest.md](docs/migration/rest.md#24-one-row-by-id-is-judged-by-the-row-rules-2026-12-24)).
 
-### Added
+#### Added
 
 - `StoreErrors.InvalidText(json, state)`, `NulTextCode` and `ReservedTextCode`, and the overloads of `EventCodec.Decode` and
   `EventCodec.OpenState` that take the recorded `sealedSubjects`: what an `IAggregateStore` of your own needs for the same.
@@ -49,7 +66,7 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   (Tarol.Queries.Npgsql), `IEventFeed.ReadAll` with `UnreadableEvent`, `DeadLetterKinds.Projections`,
   `OperationsSignals.ProjectionsQuarantined`, `MasterKeyException` (Tarol.Persistence).
 
-### Changed
+#### Changed
 
 - RabbitMQ: a retry copy the broker refuses is held for its backoff (1 s to 1 min) before it is requeued, each redelivery counts
   as an attempt, and the refusal is logged as an error (event 11303). A retry copy no longer keeps a producer's `CC`/`BCC`
@@ -68,7 +85,7 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 - `OpenSearchIndex` and `TypesenseIndex` throw `ProjectionDataException` instead of `HttpRequestException` for documents refused with
   status 400.
 
-### Fixed
+#### Fixed
 
 - One event whose data a read table or the search index refuses for good (a sort text too long for its index, a NUL character),
   or that cannot be decoded, no longer stops a projection or search for every tenant. Only its stream is set aside, recorded in
@@ -77,16 +94,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   A process with the fix applies what an older one set aside without a re-drive. Transient errors and a missing master key are
   retried as before, and an error that hits every stream still stops the projection
   ([docs/migration/queries.md](docs/migration/queries.md#31-one-stream-whose-data-cannot-be-applied-no-longer-stops-the-projection-2026-12-24)).
-
-## [0.8.0]
-
-Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
-and that the API may still change before 1.0. The first pre-release is `0.8.0-beta.1`, in lockstep with Tarol-Svelte and
-`@clorat/tarol`. Nothing breaks against `0.1.0-preview.36`: upgrading is changing the version.
-`0.8.0-beta.2` makes a seed run once and be recorded, refuses or reports an in-memory store outside Development, renews
-the lease of a running reaction, and checks the caller's grant before it reads the request (upgrade: PostgreSQL store schema
-version 7, additive, the table `seeds`; a caller without a grant gets 403 where a broken request got 400, 404 or 422; a seed
-that stopped half-way is refused at the next start; `/health/tarol` has the entry `tarol-store`).
 
 ### In 0.8.0-beta.2: seeds that run once, the store outside Development, leases, the grant before the input
 

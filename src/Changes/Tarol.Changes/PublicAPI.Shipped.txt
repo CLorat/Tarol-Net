@@ -144,6 +144,7 @@ Tarol.Changes.IChangeAuthorization.CheckList<T>(Tarol.Changes.ChangeContext cont
 Tarol.Changes.IChangeAuthorization.CheckOperation(object! input, Tarol.Changes.ChangeContext context, System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result>
 Tarol.Changes.IChangeAuthorization.MayBeGranted(System.Type! intent, Tarol.Changes.ReadScope? scope) -> bool?
 Tarol.Changes.IChangeAuthorization.MayBeGrantedTo(System.Type! intent, System.Security.Claims.ClaimsPrincipal! principal) -> bool?
+Tarol.Changes.IChangeAuthorization.ReadRules(System.Type? intent, System.Type? view) -> System.Collections.Generic.IReadOnlyList<System.Type!>!
 Tarol.Changes.IContractTopics
 Tarol.Changes.IContractTopics.ContractTopics.get -> System.Collections.Generic.IReadOnlyList<Tarol.Changes.ContractTopic!>!
 Tarol.Changes.ICreation<T>

@@ -1,9 +1,1 @@
 #nullable enable
-Tarol.Queries.Npgsql.NpgsqlProjectionQuarantine
-Tarol.Queries.Npgsql.NpgsqlProjectionQuarantine.Count(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SignalValue>!>!
-Tarol.Queries.Npgsql.NpgsqlProjectionQuarantine.Load(string! projection, int version, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Queries.QuarantineEntry!>!>
-Tarol.Queries.Npgsql.NpgsqlProjectionQuarantine.NpgsqlProjectionQuarantine(Npgsql.NpgsqlDataSource! dataSource, string! schema = "tarol", System.TimeProvider? time = null) -> void
-Tarol.Queries.Npgsql.NpgsqlProjectionQuarantine.Release(Tarol.Queries.QuarantineEntry! stream, System.Data.Common.DbTransaction? transaction, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
-Tarol.Queries.Npgsql.NpgsqlProjectionQuarantine.Save(Tarol.Queries.QuarantineEntry! stream, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
-Tarol.Queries.Npgsql.NpgsqlProjectionQuarantine.Schema.get -> string!
-static Tarol.Queries.Npgsql.NpgsqlQueriesTarolBuilderExtensions.UseNpgsqlProjectionQuarantine(this Tarol.Persistence.TarolBuilder! builder, string? schema = null, System.Func<System.IServiceProvider!, Npgsql.NpgsqlDataSource!>? dataSource = null) -> Tarol.Persistence.TarolBuilder!

@@ -70,6 +70,7 @@ Tarol.Changes.AspNetCore.ChangeEndpoints.ReadBytes(Microsoft.AspNetCore.Http.Htt
 Tarol.Changes.AspNetCore.ChangeEndpoints.ReadJson(Microsoft.AspNetCore.Http.HttpContext! http) -> System.Threading.Tasks.ValueTask<(byte[]? Bytes, int Status)>
 Tarol.Changes.AspNetCore.ChangeEndpoints.Reader.get -> Tarol.Persistence.IAggregateReader!
 Tarol.Changes.AspNetCore.ChangeEndpoints.Receive(Microsoft.AspNetCore.Http.HttpContext! http, System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.FileField!>! fields) -> System.Threading.Tasks.Task<Tarol.Changes.AspNetCore.FileUpload?>!
+Tarol.Changes.AspNetCore.ChangeEndpoints.Row<TQuery, TAggregate, TRow>(Microsoft.AspNetCore.Http.HttpContext! http, System.Guid? id, Tarol.Changes.ReadScope read, bool requiresScope) -> System.Threading.Tasks.Task!
 Tarol.Changes.AspNetCore.ChangeEndpoints.Scope<TQuery>(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Queries.ListQuery! query, bool required = false) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ListQuery!>
 Tarol.Changes.AspNetCore.ChangeEndpoints.TryValue<TMember>(ref System.Text.Json.Utf8JsonReader reader, out TMember? value) -> bool
 Tarol.Changes.AspNetCore.ChangeEndpoints.Write(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Results.Result<Tarol.Changes.ChangeOutcome> result, bool created = false) -> System.Threading.Tasks.Task!
@@ -372,6 +373,7 @@ const Tarol.Changes.AspNetCore.ChangeEndpoints.FacetsKey = "facets" -> string!
 const Tarol.Changes.AspNetCore.ChangeEndpoints.FileLinkExpiredCode = "File.LinkExpired" -> string!
 const Tarol.Changes.AspNetCore.ChangeEndpoints.FileLinkInvalidCode = "File.LinkInvalid" -> string!
 const Tarol.Changes.AspNetCore.ChangeEndpoints.FileLinkPattern = "/tarol/files/{tenant:guid}/{id:guid}" -> string!
+const Tarol.Changes.AspNetCore.ChangeEndpoints.MaxErrors = 100 -> int
 const Tarol.Changes.AspNetCore.ChangeEndpoints.UnknownKeyCode = "Unknown" -> string!
 const Tarol.Changes.AspNetCore.DeviceGateExtensions.EndedCode = "Device.Ended" -> string!
 const Tarol.Changes.AspNetCore.DeviceGateExtensions.MismatchCode = "Device.Mismatch" -> string!
@@ -439,7 +441,10 @@ static Tarol.Changes.AspNetCore.ChangeEndpoints.One(Microsoft.AspNetCore.Http.Ht
 static Tarol.Changes.AspNetCore.ChangeEndpoints.RequestId(Microsoft.AspNetCore.Http.HttpContext! http) -> string!
 static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireCapabilityCheck(System.IServiceProvider! services, string! entry) -> void
 static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireFiles(System.IServiceProvider! services, string! entry) -> void
+static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(System.IServiceProvider! services, System.Type! query) -> void
+static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireRowRules<TQuery, TRow>(System.IServiceProvider! services, System.Type! intent) -> void
 static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireServices(System.IServiceProvider! services, string! entry, params System.Type![]! needed) -> void
+static Tarol.Changes.AspNetCore.ChangeEndpoints.RequireViewRules(System.IServiceProvider! services, System.Type! intent, System.Type! view) -> void
 static Tarol.Changes.AspNetCore.ChangeEndpoints.StampRequestId(Microsoft.AspNetCore.Http.HttpContext! http) -> string!
 static Tarol.Changes.AspNetCore.ChangeEndpoints.TryDate(string! text, out System.DateOnly value) -> bool
 static Tarol.Changes.AspNetCore.ChangeEndpoints.TryEnum<TEnum>(string! text, out TEnum value) -> bool

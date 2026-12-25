@@ -19,6 +19,7 @@ Tarol.Persistence.Npgsql.NpgsqlAggregateStore.NpgsqlAggregateStore(Npgsql.Npgsql
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Outbox.get -> Tarol.Persistence.Npgsql.NpgsqlOutbox!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.PurgeAudit(System.DateTimeOffset olderThan, int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.PurgeKeys(System.DateTimeOffset olderThan, int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
+Tarol.Persistence.Npgsql.NpgsqlAggregateStore.ReadAll(Tarol.Persistence.GlobalPosition after, int limit, System.Collections.Generic.ICollection<Tarol.Persistence.UnreadableEvent!>! unreadable, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Tarol.Persistence.PositionedEvent!>!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.ReadAll(Tarol.Persistence.GlobalPosition after, int limit, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Tarol.Persistence.PositionedEvent!>!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.ReadStream(Tarol.Persistence.StreamRef stream, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.PositionedEvent!>!>!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.RebuildStates<T>(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!

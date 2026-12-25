@@ -40,6 +40,7 @@ Tarol.Security.ChangeAuthorization.CheckList<T>(Tarol.Changes.ChangeContext cont
 Tarol.Security.ChangeAuthorization.CheckOperation(object! input, Tarol.Changes.ChangeContext context, System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result>
 Tarol.Security.ChangeAuthorization.MayBeGranted(System.Type! intent, Tarol.Changes.ReadScope? scope) -> bool?
 Tarol.Security.ChangeAuthorization.MayBeGrantedTo(System.Type! intent, System.Security.Claims.ClaimsPrincipal! principal) -> bool?
+Tarol.Security.ChangeAuthorization.ReadRules(System.Type? intent, System.Type? view) -> System.Collections.Generic.IReadOnlyList<System.Type!>!
 Tarol.Security.ChangeHandler<TChange, TAggregate>
 Tarol.Security.ChangeHandler<TChange, TAggregate>.ChangeHandler() -> void
 Tarol.Security.ChangeHandler<TChange, TAggregate>.Deny(Microsoft.AspNetCore.Authorization.AuthorizationHandlerContext! context, string! code) -> void
