@@ -719,6 +719,43 @@ What changes: a finding a PR introduces is reported after the merge, not on the 
 run in every build. CodeQL reports findings and does not fail on them, so `publish` waits only for the scan to finish and upload
 (the release takes about 15 minutes instead of about 9), not for code scanning to be clean.
 
+## 25. The weekly security test and the nightly ZAP scan (2026-12-24)
+
+Asked for by the owner. CodeQL (§24) and the .NET security rules read the code; nothing looked at advisories published after
+the last build, at the history, at the workflows, or at a running application.
+
+`security.yml`, Mondays 05:43 UTC, by hand, and on a pull request that changes it:
+
+| Job | What | Fails on |
+|---|---|---|
+| `dependencies` | `dotnet restore` of the solution and the sample without a cache (NuGetAudit, mode `all`) | NU1901 … NU1904 |
+| `secrets` | gitleaks over every commit | any secret, also a removed one |
+| `workflows` | actionlint, zizmor | an error; a high finding |
+| `security-tests` | the unit and integration tests of Security, DataProtection, Audit and Changes, with today's images | a failed test |
+| `probe` | `eng/security-probe.py` against the running sample | see below |
+
+`eng/security-probe.py` takes the operations from the application's OpenAPI document, so a new endpoint is probed without a
+change. It expects 401 without a token and with four forged ones, 403 on the admin endpoints for an ordinary user, and no 5xx
+and no internals in an answer to hostile bodies, ids and query values.
+
+`zap.yml`, every night at 02:23 UTC: OWASP ZAP's active scan of the same sample, once as the operator and once as the bidder.
+ZAP 2.17 cannot read OpenAPI 3.2, which .NET 11 writes, so `eng/zap/zap.py` lowers the version. A medium or high alert fails
+the run. ZAP's own SARIF is refused by code scanning (its locations are `http://` addresses), so the same script writes it.
+
+**The logs are public.** A check that fails on a vulnerability nobody has fixed yet would publish it: such a test lands
+together with its fix. ZAP's log names only the rule and the count; the details are code scanning alerts, which only people with
+write access see. No report is uploaded as an artifact.
+
+**Proved** **[verified]**, each on a copy: the vulnerable `Microsoft.Bcl.Cryptography` 10.0.2 fails the restore (NU1903); a
+planted and then deleted token is found; a workflow with `pull_request_target` and a spliced title fails actionlint and
+zizmor; an operator's token passed as an ordinary user's fails the probe; an OpenAPI document ZAP cannot read fails the scan
+instead of scanning nothing. `eng/tests/test_security_probe.py` and `test_zap.py` keep the scripts' part of it (they run in CI).
+**[unverified]**: the workflows on GitHub's runners, and the SARIF upload.
+
+The scanners run from container images pinned by digest, which Dependabot does not update: raise them by hand. GitHub stops
+schedules in a public repository after 60 days without a commit, and mails a failed scheduled run only to whoever last changed
+the schedule.
+
 ## 15. Lesson from the first publish: 403 when the package name belongs to another repository
 
 The first push of step 17 to GitHub Packages failed with **403 Forbidden** for package ids that already existed in the owner's

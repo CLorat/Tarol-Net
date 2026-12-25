@@ -1,0 +1,75 @@
+name: ZAP
+
+# The nightly active scan (docs/migration/release.md §25): OWASP ZAP attacks every endpoint of the running sample, taken from
+# its OpenAPI document, once as each of its two users. What security.yml's probe knows about Tarol (who may do what), ZAP does
+# not; what ZAP knows (injection, traversal, headers), the probe does not.
+# A medium or high alert fails the run. The log names only the rule, because it is public; the details are in code scanning.
+on:
+  schedule:
+    - cron: "23 2 * * *" # every night, 02:23 UTC
+  workflow_dispatch:
+  pull_request: # when the scan itself changes; without the upload
+    paths:
+      - .github/workflows/zap.yml
+      - .github/actions/start-sample/**
+      - eng/zap/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zap-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  scan:
+    name: scan (${{ matrix.user }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        user: [alice, bob] # seller and operator, bidder
+    permissions:
+      contents: read
+      security-events: write # upload the alerts to code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/start-sample
+
+      # an auction that exists, so the scan reaches the handlers behind /auctions/{auction}
+      - name: Prepare
+        run: |
+          mkdir -m 777 "$RUNNER_TEMP/zap" # ZAP runs as its own user in the container
+          cp eng/zap/plan.yaml "$RUNNER_TEMP/zap/"
+          auction=$(curl -sSf -X POST http://localhost:5080/auctions -H "Authorization: Bearer $(cat "$RUNNER_TEMP/alice.token")" \
+            -H 'Content-Type: application/json' -d '{"reserve":100}' | jq -er .id)
+          eng/zap/zap.py prepare http://localhost:5080 "$RUNNER_TEMP/zap/openapi.json" "auction=$auction" kind=reactions
+
+      # port 8099: Zitadel has ZAP's default, 8080
+      - name: ZAP 2.17.1
+        env:
+          ZAP_USER: ${{ matrix.user }}
+        run: |
+          ZAP_AUTH_HEADER_VALUE="Bearer $(cat "$RUNNER_TEMP/$ZAP_USER.token")"
+          export ZAP_AUTH_HEADER_VALUE
+          docker run --rm --network host -e ZAP_AUTH_HEADER_VALUE -v "$RUNNER_TEMP/zap:/zap/wrk" \
+            ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
+            zap.sh -cmd -silent -port 8099 -autorun /zap/wrk/plan.yaml
+
+      - name: Report
+        id: report
+        run: eng/zap/zap.py report "$RUNNER_TEMP/zap/zap.json" "$RUNNER_TEMP/zap.sarif"
+
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        if: github.event_name != 'pull_request' && (steps.report.outcome == 'success' || steps.report.outcome == 'failure') && !cancelled()
+        with:
+          sarif_file: ${{ runner.temp }}/zap.sarif
+          category: zap-${{ matrix.user }}

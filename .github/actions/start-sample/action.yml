@@ -1,0 +1,35 @@
+name: Start the sample
+description: >-
+  Builds and starts samples/Sagas (PostgreSQL, Zitadel, NATS, api on :5080, worker, billing) and signs in its two machine
+  users: $RUNNER_TEMP/alice.token (seller and operator) and $RUNNER_TEMP/bob.token (bidder). Used by security.yml and zap.yml.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: global.json
+
+    - name: Build the sample
+      shell: bash
+      run: dotnet build samples/Sagas/AppHost
+
+    - name: Start it
+      shell: bash
+      run: |
+        ARTFLOW_STAY_UP=1 nohup samples/Sagas/apphost.sh samples/Sagas/AppHost/bin/Debug/net11.0 > "$RUNNER_TEMP/apphost.log" 2>&1 &
+        for _ in $(seq 300); do grep -q '^up:' "$RUNNER_TEMP/apphost.log" && break; sleep 1; done
+        # apphost.sh says "up" also when it gave up waiting
+        curl -sf http://localhost:5080/health/ready > /dev/null || { cat "$RUNNER_TEMP/apphost.log"; exit 1; }
+
+    # throw-away users of a throw-away Zitadel (samples/Sagas/ZitadelSetup)
+    - name: Sign in
+      shell: bash
+      run: |
+        setup=/tmp/artflow-zitadel
+        scope="openid urn:zitadel:iam:org:projects:roles urn:zitadel:iam:user:resourceowner urn:zitadel:iam:org:project:id:$(cat $setup/project.txt):aud"
+        for user in alice bob; do
+          read -r _ _ id secret _ < <(grep "^client $user " $setup/clients.txt)
+          curl -sSf -u "$id:$secret" -d grant_type=client_credentials --data-urlencode "scope=$scope" \
+            http://localhost:8080/oauth/v2/token | jq -er .access_token > "$RUNNER_TEMP/$user.token"
+        done
