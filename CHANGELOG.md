@@ -1,88 +1,16 @@
-#37-fix-a-client## [Unreleased]
+# Changelog
+
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+versions follow [Semantic Versioning](https://semver.org/) and are taken from git tags (`v1.2.3`) by MinVer.
+Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md` / `Unshipped.md`.
+
+## [Unreleased]
 
 **Upgrade every application**, and read this first: an application without tenants must say so (`ChangeEndpointOptions.RequireTenant`,
 with Zitadel also `ZitadelOptions.RequireOrganisation`, with a message hub `UiPushOptions.RequireTenant`, all `= false`); an
 `ICapabilityCheck` must be changed to compile; empty or short webhook secrets stop the start.
 
 ### Security
-
-- A process that does not hear an erasure stops reading the erased data (Tarol.Persistence.Npgsql). Its key cache was evicted by
-  `NOTIFY` only: with a `LISTEN` connection that had died silently, or behind a transaction pooler, it opened an erased subject's
-  data without limit. A cached key is now read again after 5 minutes (`NpgsqlKeyStoreOptions.MaxAge`), the listener checks its
-  session every 30 seconds (`ListenerCheck`), reconnects and reports what it missed (log 8009), and a commit of personal data looks at
-  the tombstones itself. The key store needs a direct database session, not a transaction pooler
-  ([docs/migration/data-protection.md](docs/migration/data-protection.md#22-fix-a-process-that-does-not-hear-an-erasure-2026-12-25)).
-- A deep hierarchy no longer holds up a projection for every tenant (Tarol.Queries, Tarol.Queries.Npgsql): a `[Max]` or `[Min]` with
-  `Within` read the rows below once per row above, so an event at the end of a chain of N rows cost about N²/2 rows. It reads each
-  row once now, with the same values, and refuses a change more than 10,000 levels deep (its stream is quarantined)
-  ([docs/migration/queries.md](docs/migration/queries.md#32-a-hierarchy-rollup-costs-its-tree-once-and-its-depth-is-limited-2026-12-25)).
-- Typesense no longer shows restricted documents to a similar name (Tarol.Search.Typesense): it compared `[SearchAudience]` values
-  without case and punctuation, so `alicesmith` read what was restricted to `alice.smith`, and `admin` what was for `Admin`.
-  New collections hold hashes; the hits of existing ones are compared again exactly, without a rebuild. Replace every process
-  ([docs/migration/search.md](docs/migration/search.md#25-audiences-are-compared-exactly-and-a-very-long-document-is-found-2026-12-25)).
-- An erasure and a retention reach every stored version of a projection and of the search index (Tarol.Queries, Tarol.Search and their
-  stores). The table of a superseded version kept the erased values, and in a rolling deploy the version that answered could be the
-  one that was not cleaned. Run the erasures of the past again, or drop superseded versions. New `IReadModelVersions`,
-  `ISearchIndexVersions` and `ISearchCheckpoints.Versions`, which checkpoints of your own must implement
-  ([docs/migration/data-protection.md](docs/migration/data-protection.md#23-fix-an-erasure-reaches-every-stored-version-of-a-projection-and-of-the-search-index-2026-12-25)).
-- After an erasure, a conditional request no longer gets 304 for an answer that held the erased values
-  (Tarol.Changes.AspNetCore): views and rows whose version did not change, lists (their `ETag` is now a hash of the answer) and files that
-  were deleted ([docs/migration/rest.md](docs/migration/rest.md#29-no-304-for-an-answer-that-held-erased-values-2026-12-25)).
-
-### Fixed
-
-- A document with a very long title or text is found (Tarol.Search): the engine refused it, so it was missing from the search. The title
-  is indexed up to 1,024 characters and the text up to 262,144 (`SearchLimits.MaxTitle`, `MaxDocumentText`).
-
-### Security
-
-- The UI push and the consumers no longer believe a message's `ce-type` when it arrived on another topic (Tarol.Messaging,
-  Tarol.Messaging.SignalR). A system whose contract an application forwards to its UI could send live messages in the application's
-  own name to users of every tenant. Such a message is dropped by the push and buried by a consumer (`Messaging.SourceMismatch`).
-  The push also forwards only listed contracts, and `UiPushOptions.Forward` refuses a pattern (`artflow.*`). **Upgrade**: a publisher
-  or broker rule of your own must send a message on its `ce-type`
-  ([docs/migration/messaging.md](docs/migration/messaging.md#41-fix-the-type-of-a-message-is-the-topic-it-arrived-on-messaging-5-2026-12-25)).
-- Presence (Tarol.Messaging.SignalR): a client that stops reading no longer blocks the subscribes of every other user of the node for 10 s
-  and more. `SubscribeKey` no longer waits until the first list is sent, and a slow client skips lists, never the last one
-  ([docs/migration/messaging.md](docs/migration/messaging.md#42-fix-a-client-that-does-not-read-no-longer-holds-up-presence-messaging-6-2026-12-25)).
-- A failure whose message has the character U+0000 (or half a surrogate pair) is retried and dead-lettered as any other
-  (Tarol.Persistence, Tarol.Persistence.Npgsql, Tarol.Sagas, Tarol.Jobs, Tarol.Messaging, Tarol.Messaging.Npgsql). PostgreSQL refused the reason, so the
-  reaction or job ran again without end and held up the rows claimed with it, also of other tenants. A stored reason has no control
-  characters and at most 4000 characters
-  ([docs/migration/persistence.md](docs/migration/persistence.md#37-fix-a-failure-is-recorded-whatever-its-reason-says-gapcode-2-2026-12-25)).
-
-### Added
-
-- `FailureReason.Storable` and `FailureReason.MaxLength` (Tarol.Persistence): what an `IOutbox`, `IJobRows` or `IMessageDeadLetters` of your own needs for the same.
-
-### Security
-
-- A message can no longer escape `MaxAttempts` (Tarol.Messaging, Tarol.Messaging.Npgsql). A blank actor in `ce-actor`, or U+0000 in
-  a header of a message that had to be buried, failed for ever without a dead letter, and on NATS it stopped its subscription. A blank
-  actor is ignored now, a control character in `ce-type` or `ce-source` is `Messaging.Malformed`, U+0000 in the other text headers
-  reads as U+FFFD, and `messages_dead` takes text the database cannot store. An outage of the dead-letter store still loses nothing:
-  the message comes back until the store takes it. Upgrade: none
-  ([docs/migration/messaging.md](docs/migration/messaging.md#36-fix-every-message-reaches-the-dead-letters-at-the-attempt-limit-2026-12-25)).
-- RabbitMQ (Tarol.Messaging.RabbitMq): with `StampUserId = true` (default) a message without a `user_id` is refused as
-  `Messaging.SourceMismatch` (`authenticated user:(none)`). Before, it skipped the source check, and with the documented permissions any
-  system could publish it into any other's queue as any trusted source. **Upgrade: every publisher must stamp first** (`StampUserId =
-  true`, also your own clients and bridges), let the queues run empty, then upgrade the consumers. One shared broker user keeps
-  `StampUserId = false` ([docs/migration/messaging.md](docs/migration/messaging.md#37-fix-a-rabbitmq-message-without-a-user_id-is-refused-2026-12-25)).
-- PostgreSQL bus (Tarol.Messaging.Npgsql): a system's role can no longer write another publisher into `bus.messages`, nor see, delete or
-  replay the deliveries of other systems. `GrantScript` leaves out the column `publisher`, `RowLevelSecurityScript` also covers
-  `subscriptions` and `deliveries`, and a trigger delivers to other systems. **Upgrade: run `RowLevelSecurityScript` and `GrantScript`
-  for every role again as the schema's owner** (idempotent; running systems of either version keep working, PostgreSQL 14 or
-  newer); until then a consumer with `Roles` warns (11104). An application must be named like its role. On every transport a message
-  whose `ce-type` is not the topic it arrived on is `Messaging.SourceMismatch`
-  ([docs/migration/messaging.md](docs/migration/messaging.md#38-fix-a-role-of-the-postgresql-bus-acts-only-for-itself-2026-12-25)).
-- NATS (Tarol.Messaging.Nats): the documented permissions (`$JS.API.>`) let any system publish as, read and purge every other. The README
-  has a least-privilege template now, and `NatsTransportOptions.EnsureTopology = false` with `InboxPrefix` makes it possible: an
-  administrator declares streams and consumers with the same `Prepare`, a system only checks its own. By default a consumer creates another
-  source's stream when it is missing, but no longer updates it (**its `MaxAge` and `DuplicateWindow` are the publisher's**). Upgrade: none
-  needed; **replace the permissions where systems do not trust each other**, and use a server that refuses a reply to `$JS.API.>` (2.14.11
-  does, 2.11.17 does not) ([docs/migration/messaging.md](docs/migration/messaging.md#39-least-privilege-nats-users-a-consumer-leaves-another-sources-stream-alone-2026-12-25)).
-
-#### Security
 
 - The value rules of one input do a bounded amount of work (Tarol.Validations): a list that fails its `[Count]` is refused without looking at its
   elements, a run keeps its first 100 errors (`ValidationErrors.MaxErrors`), and all `[Pattern]`s of an input share 500 ms
@@ -114,12 +42,78 @@ with Zitadel also `ZitadelOptions.RequireOrganisation`, with a message hub `UiPu
 - A `ChangeHandler<Read<T>, T>` that grants no longer opens a `Restricted` view (Tarol.Security): that needs `MayRead<T, TView>()`, or a
   `ViewHandler<TView, T>` that succeeds. Its refusals still count
   ([docs/migration/rest.md](docs/migration/rest.md#25-a-readt-rule-does-not-grant-a-restricted-view-2026-12-25)).
+- A process that does not hear an erasure stops reading the erased data (Tarol.Persistence.Npgsql). Its key cache was evicted by
+  `NOTIFY` only: with a `LISTEN` connection that had died silently, or behind a transaction pooler, it opened an erased subject's
+  data without limit. A cached key is now read again after 5 minutes (`NpgsqlKeyStoreOptions.MaxAge`), the listener checks its
+  session every 30 seconds (`ListenerCheck`), reconnects and reports what it missed (log 8009), and a commit of personal data looks at
+  the tombstones itself. The key store needs a direct database session, not a transaction pooler
+  ([docs/migration/data-protection.md](docs/migration/data-protection.md#22-fix-a-process-that-does-not-hear-an-erasure-2026-12-25)).
+- A deep hierarchy no longer holds up a projection for every tenant (Tarol.Queries, Tarol.Queries.Npgsql): a `[Max]` or `[Min]` with
+  `Within` read the rows below once per row above, so an event at the end of a chain of N rows cost about N²/2 rows. It reads each
+  row once now, with the same values, and refuses a change more than 10,000 levels deep (its stream is quarantined)
+  ([docs/migration/queries.md](docs/migration/queries.md#32-a-hierarchy-rollup-costs-its-tree-once-and-its-depth-is-limited-2026-12-25)).
+- Typesense no longer shows restricted documents to a similar name (Tarol.Search.Typesense): it compared `[SearchAudience]` values
+  without case and punctuation, so `alicesmith` read what was restricted to `alice.smith`, and `admin` what was for `Admin`.
+  New collections hold hashes; the hits of existing ones are compared again exactly, without a rebuild. Replace every process
+  ([docs/migration/search.md](docs/migration/search.md#25-audiences-are-compared-exactly-and-a-very-long-document-is-found-2026-12-25)).
+- An erasure and a retention reach every stored version of a projection and of the search index (Tarol.Queries, Tarol.Search and their
+  stores). The table of a superseded version kept the erased values, and in a rolling deploy the version that answered could be the
+  one that was not cleaned. Run the erasures of the past again, or drop superseded versions. New `IReadModelVersions`,
+  `ISearchIndexVersions` and `ISearchCheckpoints.Versions`, which checkpoints of your own must implement
+  ([docs/migration/data-protection.md](docs/migration/data-protection.md#23-fix-an-erasure-reaches-every-stored-version-of-a-projection-and-of-the-search-index-2026-12-25)).
+- After an erasure, a conditional request no longer gets 304 for an answer that held the erased values
+  (Tarol.Changes.AspNetCore): views and rows whose version did not change, lists (their `ETag` is now a hash of the answer) and files that
+  were deleted ([docs/migration/rest.md](docs/migration/rest.md#29-no-304-for-an-answer-that-held-erased-values-2026-12-25)).
+- The UI push and the consumers no longer believe a message's `ce-type` when it arrived on another topic (Tarol.Messaging,
+  Tarol.Messaging.SignalR). A system whose contract an application forwards to its UI could send live messages in the application's
+  own name to users of every tenant. Such a message is dropped by the push and buried by a consumer (`Messaging.SourceMismatch`).
+  The push also forwards only listed contracts, and `UiPushOptions.Forward` refuses a pattern (`artflow.*`). **Upgrade**: a publisher
+  or broker rule of your own must send a message on its `ce-type`
+  ([docs/migration/messaging.md](docs/migration/messaging.md#41-fix-the-type-of-a-message-is-the-topic-it-arrived-on-messaging-5-2026-12-25)).
+- Presence (Tarol.Messaging.SignalR): a client that stops reading no longer blocks the subscribes of every other user of the node for 10 s
+  and more. `SubscribeKey` no longer waits until the first list is sent, and a slow client skips lists, never the last one
+  ([docs/migration/messaging.md](docs/migration/messaging.md#42-fix-a-client-that-does-not-read-no-longer-holds-up-presence-messaging-6-2026-12-25)).
+- A failure whose message has the character U+0000 (or half a surrogate pair) is retried and dead-lettered as any other
+  (Tarol.Persistence, Tarol.Persistence.Npgsql, Tarol.Sagas, Tarol.Jobs, Tarol.Messaging, Tarol.Messaging.Npgsql). PostgreSQL refused the reason, so the
+  reaction or job ran again without end and held up the rows claimed with it, also of other tenants. A stored reason has no control
+  characters and at most 4000 characters
+  ([docs/migration/persistence.md](docs/migration/persistence.md#37-fix-a-failure-is-recorded-whatever-its-reason-says-gapcode-2-2026-12-25)).
+- A message can no longer escape `MaxAttempts` (Tarol.Messaging, Tarol.Messaging.Npgsql). A blank actor in `ce-actor`, or U+0000 in
+  a header of a message that had to be buried, failed for ever without a dead letter, and on NATS it stopped its subscription. A blank
+  actor is ignored now, a control character in `ce-type` or `ce-source` is `Messaging.Malformed`, U+0000 in the other text headers
+  reads as U+FFFD, and `messages_dead` takes text the database cannot store. An outage of the dead-letter store still loses nothing:
+  the message comes back until the store takes it. Upgrade: none
+  ([docs/migration/messaging.md](docs/migration/messaging.md#36-fix-every-message-reaches-the-dead-letters-at-the-attempt-limit-2026-12-25)).
+- RabbitMQ (Tarol.Messaging.RabbitMq): with `StampUserId = true` (default) a message without a `user_id` is refused as
+  `Messaging.SourceMismatch` (`authenticated user:(none)`). Before, it skipped the source check, and with the documented permissions any
+  system could publish it into any other's queue as any trusted source. **Upgrade: every publisher must stamp first** (`StampUserId =
+  true`, also your own clients and bridges), let the queues run empty, then upgrade the consumers. One shared broker user keeps
+  `StampUserId = false` ([docs/migration/messaging.md](docs/migration/messaging.md#37-fix-a-rabbitmq-message-without-a-user_id-is-refused-2026-12-25)).
+- PostgreSQL bus (Tarol.Messaging.Npgsql): a system's role can no longer write another publisher into `bus.messages`, nor see, delete or
+  replay the deliveries of other systems. `GrantScript` leaves out the column `publisher`, `RowLevelSecurityScript` also covers
+  `subscriptions` and `deliveries`, and a trigger delivers to other systems. **Upgrade: run `RowLevelSecurityScript` and `GrantScript`
+  for every role again as the schema's owner** (idempotent; running systems of either version keep working, PostgreSQL 14 or
+  newer); until then a consumer with `Roles` warns (11104). An application must be named like its role. On every transport a message
+  whose `ce-type` is not the topic it arrived on is `Messaging.SourceMismatch`
+  ([docs/migration/messaging.md](docs/migration/messaging.md#38-fix-a-role-of-the-postgresql-bus-acts-only-for-itself-2026-12-25)).
+- NATS (Tarol.Messaging.Nats): the documented permissions (`$JS.API.>`) let any system publish as, read and purge every other. The README
+  has a least-privilege template now, and `NatsTransportOptions.EnsureTopology = false` with `InboxPrefix` makes it possible: an
+  administrator declares streams and consumers with the same `Prepare`, a system only checks its own. By default a consumer creates another
+  source's stream when it is missing, but no longer updates it (**its `MaxAge` and `DuplicateWindow` are the publisher's**). Upgrade: none
+  needed; **replace the permissions where systems do not trust each other**, and use a server that refuses a reply to `$JS.API.>` (2.14.11
+  does, 2.11.17 does not) ([docs/migration/messaging.md](docs/migration/messaging.md#39-least-privilege-nats-users-a-consumer-leaves-another-sources-stream-alone-2026-12-25)).
 
-#### Added
+### Added
 
 - `ValidationErrors.Matches`, `Stopped`, `MaxErrors` and `PatternBudget`, for rules of your own that run a pattern or loop over an input.
 - `CapabilityGrant`, `WebhookSender.MinSecretLength`, `ChangeEndpoints.TenantCode` and `SubjectCode` (Tarol.Changes.AspNetCore),
   `ChangeOptions.OnlyTarget` (Tarol.Changes).
+- `FailureReason.Storable` and `FailureReason.MaxLength` (Tarol.Persistence): what an `IOutbox`, `IJobRows` or `IMessageDeadLetters` of your own needs for the same.
+
+### Fixed
+
+- A document with a very long title or text is found (Tarol.Search): the engine refused it, so it was missing from the search. The title
+  is indexed up to 1,024 characters and the text up to 262,144 (`SearchLimits.MaxTitle`, `MaxDocumentText`).
 
 ## [0.8.0]
 
