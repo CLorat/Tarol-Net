@@ -2,7 +2,7 @@
 name: tarol-zitadel
 description: >-
   Use when a Tarol application authenticates with Zitadel: AddZitadel (ZitadelOptions: Authority, ProjectId,
-  RequireHttpsMetadata, ServiceRole), ZitadelClaimsTransformation (project roles to roles, organisation to tenant),
+  RequireHttpsMetadata, ServiceRole, RequireOrganisation), ZitadelClaimsTransformation (project roles to roles, organisation to tenant),
   ZitadelTenants.Of, the scopes a client requests, and running Zitadel in a container for tests and Aspire. Do not write
   your own JWT validation or parse Zitadel's role claim by hand.
 ---
@@ -19,7 +19,9 @@ description: >-
 4. **Services are machine users with the `service` role** (`ZitadelOptions.ServiceRole`): recorded as `Actor.Service(client_id)`.
 5. **Clients request the scopes** `openid urn:zitadel:iam:org:projects:roles urn:zitadel:iam:user:resourceowner
    urn:zitadel:iam:org:project:id:<project>:aud`; without the last one the token is for another audience (401), without
-   the second the user has no tenant (another tenant's 404s).
+   `urn:zitadel:iam:user:resourceowner` the token does not name the user's organisation: no role, no tenant, 403 `Auth.Tenant`.
+   An app **without tenants** sets `ZitadelOptions.RequireOrganisation = false` and `.AddEndpoints(o => o.RequireTenant = false)`;
+   roles granted in any organisation then count for tokens without the scope.
 6. **Endpoint policies**: Zitadel's access tokens carry no `scope` claim; let `[Endpoint(Policy = …)]` require an
    authenticated user and the role map decide.
 7. **Local containers** have no TLS: `RequireHttpsMetadata = false`, and the issuer is the external URL (fixed port).
@@ -53,6 +55,7 @@ app.MapChanges();
 | `AddZitadel` before `AddEndpoints` | `InvalidOperationException` |
 | the token requested without the project's `:aud` scope | 401 |
 | roles granted on another project (also in the generic `urn:zitadel:iam:org:project:roles` claim) | the role map sees none: 403 `Auth.Forbidden` |
+| the scope `urn:zitadel:iam:user:resourceowner` left out | 403 `Auth.Tenant` on every entry, warning 1010 |
 | a role granted in another organisation than the user's | not a role in the user's tenant |
 | a machine user without the `service` role | recorded as `Actor.User(<user id>)` |
 | `RequireHttpsMetadata` left on for `http://localhost` | the metadata is not fetched: every request 401 |

@@ -99,11 +99,11 @@ public sealed class Zitadel : IAsyncLifetime
     }
 
     /// <summary>A client-credentials access token with the scopes Tarol.Security.Zitadel expects.</summary>
-    public async Task<string> Token(string client, bool audience = true)
+    public async Task<string> Token(string client, bool audience = true, bool organisation = true)
     {
         using var http = new HttpClient { BaseAddress = new Uri(Authority) };
         var (id, secret, _) = Clients[client];
-        var scope = "openid urn:zitadel:iam:org:projects:roles urn:zitadel:iam:user:resourceowner" + (audience ? $" urn:zitadel:iam:org:project:id:{ProjectId}:aud" : "");
+        var scope = "openid urn:zitadel:iam:org:projects:roles" + (organisation ? " urn:zitadel:iam:user:resourceowner" : "") + (audience ? $" urn:zitadel:iam:org:project:id:{ProjectId}:aud" : "");
         using var request = new HttpRequestMessage(HttpMethod.Post, "/oauth/v2/token")
         {
             Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["scope"] = scope }),

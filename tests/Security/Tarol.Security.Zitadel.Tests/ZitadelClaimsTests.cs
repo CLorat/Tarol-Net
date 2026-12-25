@@ -87,6 +87,33 @@ public sealed class ZitadelClaimsTests
         user.IsInRole("bidder").ShouldBeTrue();
     }
 
+    // the client left out the scope urn:zitadel:iam:user:resourceowner: the token does not name the user's organisation
+    private static ClaimsPrincipal WithoutOrganisation() => new(new ClaimsIdentity(
+    [
+        new Claim("sub", "1"),
+        new Claim("tenant", Guid.NewGuid().ToString()),
+        new Claim($"urn:zitadel:iam:org:project:{Project}:roles", """{"admin":{"111":"other.localhost"}}"""),
+    ], "AuthenticationTypes.Federation", "sub", "role"));
+
+    [Fact]
+    public async Task A_token_that_does_not_name_the_organisation_has_no_role_and_no_tenant()
+    {
+        var user = await Transform(WithoutOrganisation());
+
+        user.FindAll("role").ShouldBeEmpty();
+        user.FindAll("tenant").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task An_application_without_tenants_reads_the_roles_of_such_a_token()
+    {
+        var options = new ZitadelOptions { Authority = "http://localhost:8080", ProjectId = Project, RequireOrganisation = false };
+
+        var user = await new ZitadelClaimsTransformation(options).TransformAsync(WithoutOrganisation());
+
+        user.IsInRole("admin").ShouldBeTrue();
+    }
+
     [Fact]
     public async Task The_users_organisation_replaces_a_tenant_claim_in_the_token()
     {

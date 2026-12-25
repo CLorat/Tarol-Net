@@ -3,6 +3,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Tarol.Kernel;
 using Tarol.StronglyTypedId;
 
@@ -11,23 +13,37 @@ namespace Tarol.Security.Zitadel;
 /// <summary>
 /// Zitadel's token shape → what Tarol reads (docs/architecture/rest.md §11): the roles of the project (one JSON-object
 /// claim <c>urn:zitadel:iam:org:project:&lt;id&gt;:roles</c>; not the generic <c>urn:zitadel:iam:org:project:roles</c>)
-/// become <c>role</c> claims, only those granted in the user's organisation when the token names it; the user's
+/// become <c>role</c> claims, only those granted in the user's organisation; the user's
 /// organisation (<c>urn:zitadel:iam:user:resourceowner:id</c>, requested with the scope
 /// <c>urn:zitadel:iam:user:resourceowner</c>) becomes the <c>tenant</c> claim through <see cref="ZitadelTenants.Of"/>,
-/// replacing any <c>tenant</c> claim the token carried.
+/// replacing any <c>tenant</c> claim the token carried. A token that does not name the organisation gets neither
+/// (<see cref="ZitadelOptions.RequireOrganisation"/>).
 /// </summary>
-public sealed class ZitadelClaimsTransformation : IClaimsTransformation
+public sealed partial class ZitadelClaimsTransformation : IClaimsTransformation
 {
     /// <summary>Added once per identity, so a second call (ASP.NET Core may call it per authentication) changes nothing.</summary>
     public const string MarkerClaim = "tarol:zitadel";
 
     private readonly string _projectRoles;
+    private readonly bool _requireOrganisation;
+    private readonly ILogger _log;
 
     /// <summary>Creates the transformation for a project.</summary>
     /// <param name="options">The project.</param>
     public ZitadelClaimsTransformation(ZitadelOptions options)
+        : this(options, NullLogger<ZitadelClaimsTransformation>.Instance)
+    {
+    }
+
+    /// <summary>Creates the transformation for a project, with a log.</summary>
+    /// <param name="options">The project.</param>
+    /// <param name="logger">Logs a token that does not name the organisation (1010).</param>
+    public ZitadelClaimsTransformation(ZitadelOptions options, ILogger<ZitadelClaimsTransformation> logger)
     {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(logger);
+        _log = logger;
+        _requireOrganisation = options.RequireOrganisation;
         _projectRoles = $"urn:zitadel:iam:org:project:{options.ProjectId}:roles";
     }
 
@@ -39,6 +55,14 @@ public sealed class ZitadelClaimsTransformation : IClaimsTransformation
             return Task.FromResult(principal);
         identity.AddClaim(new Claim(MarkerClaim, "1"));
         var organisation = identity.FindFirst("urn:zitadel:iam:user:resourceowner:id")?.Value is { Length: > 0 } owner ? owner : null;
+        if (organisation is null && _requireOrganisation)
+        {
+            // the client chose not to ask for the scope: it must not get out of the organisation check and the tenant that way
+            foreach (var tenant in identity.FindAll("tenant").ToArray())
+                identity.RemoveClaim(tenant);
+            NoOrganisation(_log);
+            return Task.FromResult(principal);
+        }
 
         // only this project's claim: the generic urn:zitadel:iam:org:project:roles carries the roles of the project the
         // client belongs to, which may be another project whose tokens pass the audience check
@@ -75,6 +99,9 @@ public sealed class ZitadelClaimsTransformation : IClaimsTransformation
         }
         return Task.FromResult(principal);
     }
+
+    [LoggerMessage(EventId = 1010, Level = LogLevel.Warning, Message = "A Zitadel token does not name the user's organisation, so it has no roles and no tenant: the client must request the scope urn:zitadel:iam:user:resourceowner (ZitadelOptions.RequireOrganisation = false only in an application without tenants)")]
+    private static partial void NoOrganisation(ILogger logger);
 }
 
 /// <summary>Zitadel organisations as Tarol tenants: an organisation id is numeric, a tenant an <c>Id&lt;ITenant&gt;</c>.</summary>
