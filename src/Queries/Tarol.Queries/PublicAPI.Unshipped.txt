@@ -1,1 +1,4 @@
 #nullable enable
+Tarol.Queries.RollupValues.Lift(System.Collections.Generic.IReadOnlyCollection<(Tarol.Queries.RowKey Outer, Tarol.Queries.RowKey Inner)>! inside, Tarol.Queries.ColumnType type, Tarol.Queries.RollupKind kind) -> void
+const Tarol.Queries.ProjectionRollups<TRow>.MaxDepth = 10000 -> int
+static Tarol.Queries.ProjectionRollups<TRow>.CheckDepth(System.Collections.Generic.IEnumerable<Tarol.Queries.RowKey>! keys, System.Func<Tarol.Queries.RowKey, TRow?>! find) -> void

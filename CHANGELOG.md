@@ -14,6 +14,10 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   session every 30 seconds (`ListenerCheck`), reconnects and reports what it missed (log 8009), and a commit of personal data looks at
   the tombstones itself. The key store needs a direct database session, not a transaction pooler
   ([docs/migration/data-protection.md](docs/migration/data-protection.md#22-fix-a-process-that-does-not-hear-an-erasure-2026-12-25)).
+- A deep hierarchy no longer holds up a projection for every tenant (Tarol.Queries, Tarol.Queries.Npgsql): a `[Max]` or `[Min]` with
+  `Within` read the rows below once per row above, so an event at the end of a chain of N rows cost about N²/2 rows. It reads each
+  row once now, with the same values, and refuses a change more than 10,000 levels deep (its stream is quarantined)
+  ([docs/migration/queries.md](docs/migration/queries.md#32-a-hierarchy-rollup-costs-its-tree-once-and-its-depth-is-limited-2026-12-25)).
 
 ## [0.8.0]
 
