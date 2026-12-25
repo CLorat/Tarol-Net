@@ -763,8 +763,9 @@ Asked for by the owner, for the three Tarol repositories, so that products can r
 and no public API changes.
 
 * **[verified]**: the SBOM of a local pack (34 packages, 27 third-party) passes the CycloneDX 1.6 schema, a wrong hash algorithm fails it, and
-  two runs give the same bytes. `eng/tests/test_sbom.py` has the refusals (runs in CI).
-* **[unverified]**: the step on GitHub's runners, until the pull request's dry run; that the feed serves the pushed bytes unchanged.
+  two runs give the same bytes. `eng/tests/test_sbom.py` has the refusals (runs in CI). The step passed on GitHub's runners in
+  a dry run of `release.yml`.
+* **[unverified]**: that the feed serves the pushed bytes unchanged.
 * **Not chosen**: `Microsoft.Sbom.DotNetTool` and `dotnet-CycloneDX`: a dependency each, and neither describes the packed files.
 
 ## 15. Lesson from the first publish: 403 when the package name belongs to another repository
