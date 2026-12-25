@@ -6,13 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-- Releases can go to nuget.org as well as GitHub Packages (RL-11): the same files, by Trusted Publishing, once the owner has set it up
-  (docs/architecture/release.md §2.3).
-- Every package links to the release notes of its version, and the links in the package READMEs work outside the repository.
-- Tarol has a logo (`assets/tarol.svg`), and every package has it as its icon.
-
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
@@ -33,6 +26,14 @@ to create it or the script run first; text that starts with `tdp1.` and the char
 `0.8.0-beta.6` closes the findings of medium severity in the packages. **Upgrade every application, and replace all of its processes**; the section below says what breaks.
 `0.8.0-beta.7` is the same code as `0.8.0-beta.6`, cut for `@clorat/tarol` `0.8.0-beta.7`, which ships the licences of what it bundles
 (lockstep; upgrade: none).
+`0.8.0-beta.8` is the same code as `0.8.0-beta.7`; it is the first release meant for nuget.org too (upgrade: none).
+
+### In 0.8.0-beta.8: nuget.org, release notes and a logo
+
+- Releases can go to nuget.org as well as GitHub Packages (RL-11): the same files, by Trusted Publishing, once the owner has set it up
+  (docs/architecture/release.md §2.3).
+- Every package links to the release notes of its version, and the links in the package READMEs work outside the repository.
+- Tarol has a logo (`assets/tarol.svg`), and every package has it as its icon.
 
 ### In 0.8.0-beta.6: the medium findings of the security review
 
