@@ -6,6 +6,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+- Releases can go to nuget.org as well as GitHub Packages (RL-11): the same files, by Trusted Publishing, once the owner has set it up
+  (docs/architecture/release.md §2.3).
+- Every package links to the release notes of its version, and the links in the package READMEs work outside the repository.
+- Tarol has a logo (`assets/tarol.svg`), and every package has it as its icon.
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

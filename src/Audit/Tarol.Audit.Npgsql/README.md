@@ -1,6 +1,6 @@
 # Tarol.Audit.Npgsql
 
-The PostgreSQL store of [Tarol.Audit](../Tarol.Audit/README.md), in the event store's own database.
+The PostgreSQL store of [Tarol.Audit](https://github.com/CLorat/Tarol-Net/blob/main/src/Audit/Tarol.Audit/README.md), in the event store's own database.
 
 ```csharp
 builder.UseNpgsqlStore(dataSource)

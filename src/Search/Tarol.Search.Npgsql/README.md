@@ -1,6 +1,6 @@
 # Tarol.Search.Npgsql
 
-PostgreSQL full-text search for [Tarol.Search](../Tarol.Search/README.md), in the event store's own database: no extra
+PostgreSQL full-text search for [Tarol.Search](https://github.com/CLorat/Tarol-Net/blob/main/src/Search/Tarol.Search/README.md), in the event store's own database: no extra
 server, documents and the index's checkpoint written in one transaction.
 
 ```csharp

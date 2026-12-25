@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Tarol">
+  <title>Tarol</title>
+  <rect width="512" height="512" rx="112" fill="#1c0a2b"/>
+  <rect x="88.44" y="88.44" width="99.4" height="48.28" fill="#8a56b0"/>
+  <rect x="200.62" y="88.44" width="222.94" height="48.28" fill="#e3a53a"/>
+  <rect x="88.44" y="149.5" width="161.17" height="48.28" fill="#e3a53a"/>
+  <rect x="262.39" y="149.5" width="48.28" height="48.28" fill="#8a56b0"/>
+  <rect x="323.45" y="149.5" width="100.11" height="48.28" fill="#8a56b0"/>
+  <rect x="201.33" y="210.56" width="48.28" height="213" fill="#8a56b0"/>
+  <rect x="262.39" y="210.56" width="48.28" height="213" fill="#e3a53a"/>
+</svg>

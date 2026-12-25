@@ -1,6 +1,6 @@
 # Tarol.Search.Typesense
 
-The Typesense adapter of [Tarol.Search](../Tarol.Search/README.md): the same documents, tenant rules, query syntax and contract
+The Typesense adapter of [Tarol.Search](https://github.com/CLorat/Tarol-Net/blob/main/src/Search/Tarol.Search/README.md): the same documents, tenant rules, query syntax and contract
 as the PostgreSQL index, in a Typesense server (the server is GPL-3.0 and runs as a separate process; this package is Tarol's
 own HTTP client).
 

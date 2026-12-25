@@ -50,4 +50,4 @@ public sealed class CloseAuctionRule : ChangeHandler<CloseAuction, Auction>
   `ClaimsPrincipal.IsInRole`.
 * Works without a web host (`AddAuthorizationCore`); Native-AOT ready, no reflection. Handlers are singletons.
 
-Guide: [docs/security/README.md](../../../docs/security/README.md). Design: `docs/architecture/rest.md` §3.
+Guide: [docs/security/README.md](https://github.com/CLorat/Tarol-Net/blob/main/docs/security/README.md). Design: `docs/architecture/rest.md` §3.

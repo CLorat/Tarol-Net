@@ -1,0 +1,2 @@
+# A made-up webhook secret in an AOT smoke test (32 bytes, as MinSecretLength asks); it opens nothing. Only this commit's line.
+b43636e4fcad2aa408b287d327c0a548155912ec:tests/Changes/Tarol.Changes.AspNetCore.AotSmoke/Program.cs:generic-api-key:180

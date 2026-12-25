@@ -115,7 +115,7 @@ Every change reaches `main` through a pull request with **one clear feature**:
   `build`, `aot-smoke`, `integration` (since step 8B). Require a PR, linear history, no force push.
 * **Release** (to add before the first tag): on tag `v*`, `dotnet pack -c Release` (MinVer reads the
   tag), `eng/verify-packages.sh`, push the `.nupkg` (PDBs embedded, RL-2) to the owner's GitHub Packages feed
-  (never nuget.org, D-1), GitHub release notes from `CHANGELOG.md` and the `AnalyzerReleases.Shipped.md` files.
+  (and nuget.org since RL-11), GitHub release notes from `CHANGELOG.md` and the `AnalyzerReleases.Shipped.md` files.
   The repository is public under AGPL-3.0 and so are the packages (RL-1, RL-9).
 * **Dependabot** (`.github/dependabot.yml`): NuGet and GitHub Actions, weekly, grouped.
 * **CodeQL** for C#: `.github/workflows/codeql.yml` (step 17A; the repository is public, RL-1, RL-7).
@@ -137,7 +137,7 @@ Recommendations are applied in the foundation unless marked *open*.
 | D-8 | Meta-package `Tarol` | not now; reconsider when step 9 is done (step 9 design: still not, `Tarol.Sagas` is not the top of the graph until steps 10–11; sagas.md S-11); **decided in step 17 (RL-4)**: `Tarol` = the 17 packages without a specific implementation; generators flow through dependencies (verified) |
 | D-9 | Snapshot tests | keep the in-repo harness from Tarol PR #24; Verify needs a licence/sponsorship MSBuild claim (SC021) that only the owner can make |
 | D-10 | Generator packaging | inside the runtime package (ROADMAP D-10), verified per family |
-| D-11 | Publishing | GitHub Packages only (`GITHUB_TOKEN` with `packages: write`); public like the repository since step 17 (RL-9); nuget.org is not used |
+| D-11 | Publishing | GitHub Packages only (`GITHUB_TOKEN` with `packages: write`); public like the repository since step 17 (RL-9); **changed by the owner (RL-11, 2026-12-25):** nuget.org too, by Trusted Publishing |
 | D-12 | Doc site | plain Markdown in `docs/` for now; DocFX later if API reference pages are wanted |
 | D-13 | Action pinning | **decided in step 17**: full commit SHAs with the tag as a comment, updated by Dependabot (17A) |
 | D-14 | EF Core | **decided by the owner:** not used. EF Core is not Tarol's persistence provider; `Tarol.StronglyTypedId.EntityFrameworkCore` is not migrated. Id mapping for the Npgsql store comes with step 8. |
