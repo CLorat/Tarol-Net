@@ -6,6 +6,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+- Every GitHub release has an SBOM (`tarol-net-<version>.cdx.json`, CycloneDX 1.6): the packages with their hashes and the
+  third-party packages they bring ([docs/architecture/release.md](docs/architecture/release.md) §2.2). Products move to a new
+  version with `tarol upgrade` or the `roll-forward` workflow of Tarol-Language.
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
