@@ -8,6 +8,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Tarol.Kernel;
 using Tarol.Options;
 using Tarol.Persistence;
@@ -118,18 +119,19 @@ public sealed partial class ChangeEndpoints
     /// </summary>
     /// <param name="http">The request.</param>
     /// <param name="body">The request body read so far (part of the key's fingerprint).</param>
-    /// <returns>The context and options, or the refusal (401 tenant, 404 tenant mismatch, 400 malformed header).</returns>
+    /// <returns>The context and options, or the refusal (401 a tenant claim that is no tenant, 403 <see cref="TenantCode"/> or
+    /// <see cref="SubjectCode"/> without one, 404 tenant mismatch, 400 malformed header).</returns>
     public (OperationContext Context, ChangeOptions Options, Violation? Refused) Edge(HttpContext http, ReadOnlySpan<byte> body = default)
     {
         ArgumentNullException.ThrowIfNull(http);
         var user = http.User ?? NoOne;
-        var actor = ActorOf(user);
-        Option<Id<ITenant>> tenant = Option.None;
-        if (user.Identity?.IsAuthenticated == true && user.FindFirst(Options.TenantClaim)?.Value is { } claimed)
+        if (Caller(user, out var actor, out var tenant) is { } unknown)
         {
-            if (!TenantOf(claimed).TryGetValue(out Id<ITenant> parsed))
-                return (null!, default, Error.Unauthorized("Auth.Tenant", "the tenant claim is not a tenant"));
-            tenant = parsed;
+            if (unknown.Type == ErrorType.Forbidden && http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("Tarol.Security.Caller") is { } log)
+                LogCaller(log, unknown.Code, unknown.Code == TenantCode
+                    ? $"it has no claim '{Options.TenantClaim}'. Let the identity provider issue it (ChangeEndpointOptions.TenantClaim, .Tenant), or set ChangeEndpointOptions.RequireTenant = false in an application without tenants"
+                    : $"it has neither the claim '{Options.SubjectClaim}' nor '{Options.ClientClaim}'. Set ChangeEndpointOptions.SubjectClaim or .Actor to say who the caller is");
+            return (null!, default, unknown);
         }
         if (http.Request.RouteValues["tenant"] is string routed
             && !(tenant.TryGetValue(out Id<ITenant> own) && TenantOf(routed).TryGetValue(out Id<ITenant> asked) && own == asked))
@@ -215,32 +217,51 @@ public sealed partial class ChangeEndpoints
         return new Capture(device.Length == 0 ? null : device, captured);
     }
 
-    /// <summary>The actor and tenant of an authenticated caller by the edge's rules (S-15); <see langword="false"/> when the tenant claim is not a tenant.</summary>
-    internal bool TryCaller(ClaimsPrincipal user, out Actor actor, out Option<Id<ITenant>> tenant)
+    /// <summary>The code of an authenticated caller without a tenant (403) or with a tenant claim that is none (401): <c>Auth.Tenant</c>.</summary>
+    public const string TenantCode = "Auth.Tenant";
+
+    /// <summary>The code of an authenticated caller without a subject and without a client id (403): <c>Auth.Subject</c>.</summary>
+    public const string SubjectCode = "Auth.Subject";
+
+    /// <summary>The actor and tenant of a caller by the edge's rules (S-15); <see langword="false"/> when the edge refuses them.</summary>
+    internal bool TryCaller(ClaimsPrincipal user, out Actor actor, out Option<Id<ITenant>> tenant) => Caller(user, out actor, out tenant) is null;
+
+    // 403, not 401, for a token that says too little: signing in again would bring the same token
+    private Error? Caller(ClaimsPrincipal user, out Actor actor, out Option<Id<ITenant>> tenant)
     {
-        actor = ActorOf(user);
+        actor = Actor.Anonymous;
         tenant = Option.None;
-        if (user.Identity?.IsAuthenticated == true && user.FindFirst(Options.TenantClaim)?.Value is { } claimed)
+        if (user.Identity?.IsAuthenticated != true)
+            return null;
+        if (user.FindFirst(Options.TenantClaim)?.Value is { } claimed)
         {
             if (!TenantOf(claimed).TryGetValue(out Id<ITenant> parsed))
-                return false;
+                return Error.Unauthorized(TenantCode, "the tenant claim is not a tenant");
             tenant = parsed;
         }
-        return true;
+        else if (Options.RequireTenant)
+        {
+            return Error.Forbidden(TenantCode, "the sign-in names no tenant");
+        }
+        if (Options.Actor is { } rule)
+        {
+            actor = rule(user);
+            return null;
+        }
+        var client = user.FindFirst(Options.ClientClaim)?.Value;
+        var subject = SubjectOf(user);
+        if (string.IsNullOrEmpty(subject) && string.IsNullOrEmpty(client))
+            return Error.Forbidden(SubjectCode, "the sign-in names no user");            // never one shared 'anonymous' for every user
+        actor = !string.IsNullOrEmpty(subject) && subject != client ? Actor.User(subject) : Actor.Service(client!);
+        return null;
     }
 
-    private Actor ActorOf(ClaimsPrincipal user)
-    {
-        if (user.Identity?.IsAuthenticated != true)
-            return Actor.Anonymous;
-        if (Options.Actor is { } rule)
-            return rule(user);
-        var client = user.FindFirst(Options.ClientClaim)?.Value;
-        var subject = user.FindFirst(Options.SubjectClaim)?.Value;
-        return subject is not null && subject != client ? Actor.User(subject)
-             : client is not null ? Actor.Service(client)
-             : Actor.Anonymous;
-    }
+    /// <summary>The caller's subject: the claim of the options, or what ASP.NET Core's JwtBearer makes of <c>sub</c> by default.</summary>
+    internal string? SubjectOf(ClaimsPrincipal user)
+        => user.FindFirst(Options.SubjectClaim)?.Value ?? (Options.SubjectClaim == "sub" ? user.FindFirst(ClaimTypes.NameIdentifier)?.Value : null);
+
+    [LoggerMessage(EventId = 1009, Level = LogLevel.Warning, Message = "Refused an authenticated caller with 403 {Code}: the token does not say enough, {Remedy}")]
+    private static partial void LogCaller(ILogger logger, string code, string remedy);
 
     private Option<Id<ITenant>> TenantOf(string value)
         => Options.Tenant is { } map ? map(value)

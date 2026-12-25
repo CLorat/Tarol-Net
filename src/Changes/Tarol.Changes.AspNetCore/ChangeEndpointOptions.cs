@@ -13,7 +13,10 @@ public sealed class ChangeEndpointOptions
     /// <c>ValueObjectJson.Resolver</c> first (set by <c>AddEndpoints</c> from <c>AddTarol</c>).</summary>
     public JsonSerializerOptions Json { get; set; } = new(JsonSerializerDefaults.Web);
 
-    /// <summary>The claim of a user's subject (default <c>sub</c>).</summary>
+    /// <summary>
+    /// The claim of a user's subject (default <c>sub</c>). With the default, <see cref="ClaimTypes.NameIdentifier"/> is read too:
+    /// ASP.NET Core's JwtBearer renames <c>sub</c> to it unless <c>MapInboundClaims</c> is <see langword="false"/>.
+    /// </summary>
     public string SubjectClaim { get; set; } = "sub";
 
     /// <summary>The claim of a service's client id (default <c>client_id</c>).</summary>
@@ -23,8 +26,16 @@ public sealed class ChangeEndpointOptions
     /// <see cref="Tenant"/> maps it.</summary>
     public string TenantClaim { get; set; } = "tenant";
 
+    /// <summary>
+    /// Whether an authenticated caller must have a tenant (default <see langword="true"/>): one whose token has no
+    /// <see cref="TenantClaim"/> is refused with 403 <c>Auth.Tenant</c>. Set it to <see langword="false"/> in an application without
+    /// tenants, or where some callers have none on purpose: they then run in no tenant and see the data without a tenant.
+    /// Anonymous callers never have a tenant. A message hub has its own setting (<c>UiPushOptions.RequireTenant</c>).
+    /// </summary>
+    public bool RequireTenant { get; set; } = true;
+
     /// <summary>The application's actor rule, replacing the default (<c>sub</c> → <c>Actor.User</c>; <c>client_id</c> alone or
-    /// equal to <c>sub</c> → <c>Actor.Service</c>). An identity provider whose machine users have their own <c>sub</c> needs
+    /// equal to <c>sub</c> → <c>Actor.Service</c>; a token with neither is refused with 403 <c>Auth.Subject</c>). An identity provider whose machine users have their own <c>sub</c> needs
     /// one (R-16).</summary>
     public Func<ClaimsPrincipal, Actor>? Actor { get; set; }
 

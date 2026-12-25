@@ -1,1 +1,5 @@
 #nullable enable
+Tarol.Changes.AspNetCore.ChangeEndpointOptions.RequireTenant.get -> bool
+Tarol.Changes.AspNetCore.ChangeEndpointOptions.RequireTenant.set -> void
+const Tarol.Changes.AspNetCore.ChangeEndpoints.SubjectCode = "Auth.Subject" -> string!
+const Tarol.Changes.AspNetCore.ChangeEndpoints.TenantCode = "Auth.Tenant" -> string!

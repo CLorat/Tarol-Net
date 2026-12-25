@@ -38,7 +38,7 @@ public static class UsersEndpoint
             [
                 new("id", "string", [], "The user ids (each an Actor.User id, the identity provider's subject)") { Multiple = true, MaxItems = MaxIds },
             ])
-            { Errors = ["Auth.Tenant", "Auth.Required"] });
+            { Errors = [ChangeEndpoints.TenantCode, ChangeEndpoints.SubjectCode, "Auth.Required"] });
         builder.RequireAuthorization();
         return builder;
     }

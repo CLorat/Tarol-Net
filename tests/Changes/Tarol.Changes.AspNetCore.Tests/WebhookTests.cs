@@ -10,7 +10,7 @@ public sealed class WebhookTests : IAsyncLifetime
     private static readonly Caller Sam = new("sam", null, "seller");                    // no tenant: the shared webhook URL's
     private TestApp _app = null!;
 
-    public async ValueTask InitializeAsync() => _app = await Start();
+    public async ValueTask InitializeAsync() => _app = await Start(endpoints: o => o.RequireTenant = false);
 
     public ValueTask DisposeAsync() => _app.DisposeAsync();
 
