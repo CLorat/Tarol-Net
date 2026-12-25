@@ -24,6 +24,8 @@ Tarol.Changes.AspNetCore.ChangeEndpointOptions.CaptureMaxAge.set -> void
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.CaptureSkew.get -> System.TimeSpan
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.CaptureSkew.set -> void
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.ChangeEndpointOptions() -> void
+Tarol.Changes.AspNetCore.ChangeEndpointOptions.Client.get -> System.Func<System.Security.Claims.ClaimsPrincipal!, string?>?
+Tarol.Changes.AspNetCore.ChangeEndpointOptions.Client.set -> void
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.ClientClaim.get -> string!
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.ClientClaim.set -> void
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.Json.get -> System.Text.Json.JsonSerializerOptions!

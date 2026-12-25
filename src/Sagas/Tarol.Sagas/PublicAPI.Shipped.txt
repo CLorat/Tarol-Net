@@ -48,6 +48,8 @@ Tarol.Sagas.ReactionOptions.PurgeEvery.set -> void
 Tarol.Sagas.ReactionOptions.PurgeKeys.get -> System.Func<System.DateTimeOffset, int, System.Threading.CancellationToken, System.Threading.Tasks.Task<int>!>?
 Tarol.Sagas.ReactionOptions.PurgeKeys.set -> void
 Tarol.Sagas.ReactionOptions.ReactionOptions() -> void
+Tarol.Sagas.ReactionOptions.SlowAfter.get -> System.TimeSpan
+Tarol.Sagas.ReactionOptions.SlowAfter.set -> void
 Tarol.Sagas.ReactionOptions.Workers.get -> int
 Tarol.Sagas.ReactionOptions.Workers.set -> void
 Tarol.Sagas.ReactionServiceCollectionExtensions

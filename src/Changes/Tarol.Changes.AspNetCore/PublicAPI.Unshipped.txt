@@ -1,3 +1,1 @@
 #nullable enable
-Tarol.Changes.AspNetCore.ChangeEndpointOptions.Client.get -> System.Func<System.Security.Claims.ClaimsPrincipal!, string?>?
-Tarol.Changes.AspNetCore.ChangeEndpointOptions.Client.set -> void

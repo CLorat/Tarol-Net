@@ -6,12 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-- Every change records the application it came through (`OperationContext.Client`): the client id in the caller's token (`client_id`, else
-  `azp`, else `appid`; `ChangeEndpointOptions.Client` for another rule). The change log shows it (`AuditEntry.Client`, `client` in
-  `MapAudit`'s answer), so a history can say that a person changed something through an assistant. It never decides access. Upgrade:
-  PostgreSQL store schema version 9 and a column in the audit tables, both additive; with `SchemaMode.VerifyOnly` run the scripts first.
-  Changes made before have no application.
-
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
@@ -34,9 +28,10 @@ to create it or the script run first; text that starts with `tdp1.` and the char
 (lockstep; upgrade: none).
 `0.8.0-beta.8` is the same code as `0.8.0-beta.7`; it is the first release meant for nuget.org too (upgrade: none).
 `0.8.0-beta.9` adds to the test kit of reactions what the generated tests of `@clorat/tarol` `0.8.0-beta.9` need (upgrade: none).
-`0.8.0-beta.10` keeps a service that does not answer from holding up the other reactions, effects and timeouts of its host (upgrade: none).
+`0.8.0-beta.10` keeps a service that does not answer from holding up the other reactions, effects and timeouts of its host,
+and records the application a change came through (upgrade: PostgreSQL store schema version 9 and a column in the audit tables, additive).
 
-### In 0.8.0-beta.10: a slow call holds up only itself
+### In 0.8.0-beta.10: a slow call holds up only itself, and the application of a change
 
 - The reaction worker no longer waits for a slow row (Tarol.Sagas). An effect whose service did not answer held back what was claimed
   with it, and four such calls held back every reaction, publication, effect and timeout of the host. A row that takes longer than
@@ -44,6 +39,11 @@ to create it or the script run first; text that starts with `tdp1.` and the char
   of its rows run at once per process and everything else goes on without it. The metric `tarol.reactions.slow` counts them.
 - `IOutbox.Claim(OutboxClaim)` claims one reaction's rows or leaves some out (Tarol.Persistence, both stores). An outbox of your own
   compiles unchanged.
+- Every change records the application it came through (`OperationContext.Client`): the client id in the caller's token (`client_id`, else
+  `azp`, else `appid`; `ChangeEndpointOptions.Client` for another rule). The change log shows it (`AuditEntry.Client`, `client` in
+  `MapAudit`'s answer), so a history can say that a person changed something through an assistant. It never decides access. Upgrade:
+  PostgreSQL store schema version 9 and a column in the audit tables, both additive; with `SchemaMode.VerifyOnly` run the scripts first.
+  Changes made before have no application.
 
 ### In 0.8.0-beta.9: tests of people and of the order of reactions
 
