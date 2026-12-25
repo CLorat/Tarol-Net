@@ -884,7 +884,7 @@ Tests **[verified]**: `SagaIntegrationTests.A_failure_with_U0000_in_its_message_
 
 ## 25. N-52: `ReactionTest` decides access and runs reactions one by one (2026-12-25)
 
-Asked by Tarol-Language (D-81, D-82): a model's test names people whose roles decide their steps, and says what happens between
+Asked by Tarol-Language (D-83, D-84): a model's test names people whose roles decide their steps, and says what happens between
 two reactions. Additions only; an existing call compiles and behaves as before.
 
 | Member | What it does |
