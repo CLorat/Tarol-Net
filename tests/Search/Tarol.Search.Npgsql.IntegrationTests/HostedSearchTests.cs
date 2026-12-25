@@ -44,7 +44,7 @@ public sealed class HostedSearchTests(Postgres postgres)
     }
 
     [Fact]
-    public async Task A_document_the_index_refuses_in_one_tenant_does_not_stop_the_search_of_another()
+    public async Task A_document_above_the_limit_of_a_tsvector_is_found_and_does_not_stop_the_search_of_another_tenant()
     {
         var schema = postgres.Schema();
         var builder = Host.CreateApplicationBuilder();
@@ -59,15 +59,17 @@ public sealed class HostedSearchTests(Postgres postgres)
         var store = host.Services.GetRequiredService<IAggregateStore>();
         var words = string.Join(' ', Enumerable.Range(0, 200_000).Select(static i => $"w{i:x8}"));      // above a tsvector's 1 MB
         _ = await store.Append(Artwork.Create("Before", "boats"), 0, b, Option.None, Ct);
-        _ = await store.Append(Artwork.Create("Refused", words), 0, a, Option.None, Ct);
+        _ = await store.Append(Artwork.Create("Lighthouse", words), 0, a, Option.None, Ct);
         var after = (await store.Append(Artwork.Create("Harbour at dawn", "boats"), 0, b, Option.None, Ct)).GetValueOrThrow();
 
         var passed = await host.Services.GetRequiredService<SearchHost>().WaitFor(after, TimeSpan.FromSeconds(20), Ct);
         var found = (await host.Services.GetRequiredService<ISearch>().Search(new SearchQuery("harbour"), b, Ct)).GetValueOrThrow();
+        var large = (await host.Services.GetRequiredService<ISearch>().Search(new SearchQuery("lighthouse"), a, Ct)).GetValueOrThrow();
         await host.StopAsync(Ct);
 
         passed.ShouldBeTrue("the search index stopped at another tenant's document");
         found.Items.ShouldHaveSingleItem();
+        large.Items.ShouldHaveSingleItem();
     }
 
     private sealed class Captured : ILoggerProvider, ILogger

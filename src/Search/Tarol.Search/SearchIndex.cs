@@ -78,6 +78,15 @@ public static class SearchLimits
 
     /// <summary>The longest query text.</summary>
     public const int MaxText = 256;
+
+    /// <summary>The longest title a document is stored and shown with; the rest is cut (an engine refuses very long keywords).</summary>
+    public const int MaxTitle = 1024;
+
+    /// <summary>
+    /// How much text of one document is indexed (characters over all weights, A first); what follows is cut and not found. More could
+    /// exceed the 1 MB of a PostgreSQL <c>tsvector</c>, and the document would be missing from the search altogether.
+    /// </summary>
+    public const int MaxDocumentText = 256 * 1024;
 }
 
 /// <summary>A hit: the document's type and id, the aggregate it is shown through, its title, score and snippet.</summary>

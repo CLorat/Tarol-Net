@@ -18,6 +18,15 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   `Within` read the rows below once per row above, so an event at the end of a chain of N rows cost about N²/2 rows. It reads each
   row once now, with the same values, and refuses a change more than 10,000 levels deep (its stream is quarantined)
   ([docs/migration/queries.md](docs/migration/queries.md#32-a-hierarchy-rollup-costs-its-tree-once-and-its-depth-is-limited-2026-12-25)).
+- Typesense no longer shows restricted documents to a similar name (Tarol.Search.Typesense): it compared `[SearchAudience]` values
+  without case and punctuation, so `alicesmith` read what was restricted to `alice.smith`, and `admin` what was for `Admin`.
+  New collections hold hashes; the hits of existing ones are compared again exactly, without a rebuild. Replace every process
+  ([docs/migration/search.md](docs/migration/search.md#25-audiences-are-compared-exactly-and-a-very-long-document-is-found-2026-12-25)).
+
+### Fixed
+
+- A document with a very long title or text is found (Tarol.Search): the engine refused it, so it was missing from the search. The title
+  is indexed up to 1,024 characters and the text up to 262,144 (`SearchLimits.MaxTitle`, `MaxDocumentText`).
 
 ## [0.8.0]
 

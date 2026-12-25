@@ -1,1 +1,3 @@
 #nullable enable
+const Tarol.Search.SearchLimits.MaxDocumentText = 262144 -> int
+const Tarol.Search.SearchLimits.MaxTitle = 1024 -> int

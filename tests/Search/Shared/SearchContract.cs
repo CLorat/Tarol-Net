@@ -269,6 +269,50 @@ public abstract class SearchContract
         (await Ok(test, "harbour", A)).Items.Count.ShouldBe(2);
     }
 
+    [Theory]
+    [InlineData("alice.smith", "alicesmith")]
+    [InlineData("alice.smith", "ALICE.SMITH")]
+    [InlineData("alice.smith", "alice smith")]
+    [InlineData("alice.smith", "alice")]
+    [InlineData("alice", "alice.smith")]
+    [InlineData("Admin", "admin")]
+    [InlineData("admin", "ad-min")]
+    [InlineData("ab", "a`b")]
+    [InlineData("a`b", "ab")]
+    [InlineData("jose", "josé")]
+    [InlineData("a,b", "a")]
+    public async Task The_audience_is_compared_exactly(string restricted, string caller)
+    {
+        var test = await Test();
+        var secret = Artwork.Create("Harbour secret", "boats", seller: restricted);
+        var open = Artwork.Create("Harbour public", "boats");
+        test.Given(secret, A).Given(open, A);
+        await Index(test);
+
+        var other = await Ok(test, new SearchQuery("harbour") { Audience = [caller], Counts = true }, A);
+        other.Items.ShouldHaveSingleItem().Id.ShouldBe(open.Id.Value);
+        other.Counts.ShouldNotBeNull()[Artwork.StreamType].ShouldBe(1);
+        (await Ok(test, new SearchQuery("harbour") { Audience = [restricted, caller], Counts = true }, A)).Counts.ShouldNotBeNull()[Artwork.StreamType].ShouldBe(2);
+        (await Ok(test, new SearchQuery("harbuor") { Audience = [caller] }, A)).Items.ShouldHaveSingleItem().Id.ShouldBe(open.Id.Value);      // the typo fallback
+        (await Ok(test, new SearchQuery("harbuor") { Audience = [restricted] }, A)).Items.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_document_larger_than_an_engine_takes_is_found_by_its_first_text()
+    {
+        var test = await Test();
+        var words = string.Join(' ', Enumerable.Range(0, 200_000).Select(static i => $"w{i:x8}"));      // above a tsvector's 1 MB
+        var art = Artwork.Create("Lighthouse " + new string('港', 40_000), "glaciers " + words);          // above a keyword's 32,766 bytes
+        var hidden = Artwork.Create("Lighthouse " + new string('港', 40_000), "glaciers " + words, seller: "ada");
+        test.Given(art, A).Given(hidden, A).Given(Artwork.Create("Harbour", "boats"), A);
+        await Index(test);
+
+        foreach (var text in new[] { "lighthouse", "glaciers", "w00000009" })
+            (await Ok(test, new SearchQuery(text) { Audience = ["bob"] }, A)).Items.ShouldHaveSingleItem().Id.ShouldBe(art.Id.Value);
+        (await Ok(test, "lighthouse", A)).Items.ShouldAllBe(h => h.Title.StartsWith("Lighthouse 港") && h.Title.Length == SearchLimits.MaxTitle);
+        (await Ok(test, "harbour", A)).Items.ShouldHaveSingleItem();
+    }
+
     [Fact]
     public async Task Personal_data_is_found_only_by_its_exact_value_and_never_as_text()
     {

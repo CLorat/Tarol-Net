@@ -945,3 +945,45 @@ projection: queries.md §31 has the rules, the limit and the reports.
   "the search index stopped at another tenant's document"), `OpenSearchTests.A_document_the_engine_refuses…` on OpenSearch
   2.19.1. The Typesense classification is tested on its response lines only: no document it refuses was found.
 * Suppressions: none.
+
+## 25. Audiences are compared exactly, and a very long document is found (2026-12-25)
+
+### 25.1 Typesense compared a normalised audience
+
+Typesense compares a string filter without case and punctuation, and `Quoted` dropped backticks. A caller whose `sub` or role was
+`alicesmith` read the documents restricted to `alice.smith`, `admin` those of `Admin`. The other indexes compare exactly.
+
+* A collection the package creates now stores the audience and the exact tokens as the lowercase hex SHA-256 of their UTF-8 text, and
+  asks for the same. The version's record in `<prefix>_versions` says so (`format: 2`).
+* A collection that exists already keeps its format, so no index version has to be raised and old and new processes can write it side
+  by side. A search in it reads the stored audience back and compares it exactly in the process, for hits, counts and the typo
+  fallback. There is no moment in which a restricted document is shown: a new version answers only when it is current, and until then the
+  old one is compared like this.
+* **What it costs in an old collection**: a search with an audience reads up to 1,000 hits until a page is full; matches below the first
+  1,000 that Typesense finds (its loose filter counts the others too) are not reached. Raise the index version to get the hashes.
+* **Upgrade**: replace every process. One that still runs the old package compares loosely until it stops.
+* **Open for the owner**: refusing to answer from an old collection instead would force a rebuild on every application, with no
+  search until it is done.
+
+### 25.2 The text of a document is bounded
+
+The quarantine (§24) keeps the search running, but a document the engine refuses is not found, or found as it was. The title is now cut
+to `SearchLimits.MaxTitle` (1,024 characters) and the text to `SearchLimits.MaxDocumentText` (262,144 characters over all weights,
+A first), before any index sees it, so every index agrees. The longest `tsvector` found for that much text (hyphenated pairs of CJK
+characters) stays below PostgreSQL's 1,048,575 bytes **[verified]**.
+
+* **Behaviour change**: words after the limit are not found, and a longer title is shown cut. No new index version: a stored document
+  is cut when its stream is indexed again. A stream that is quarantined for its size is released when a new process starts.
+* Exact tokens have a fixed size. A list of audiences is not cut (that would hide the document from some readers): an audience above
+  32,766 bytes is still refused by OpenSearch and quarantined.
+
+### 25.3 Tests
+
+* `SearchContract.The_audience_is_compared_exactly` (11 pairs) and `A_document_larger_than_an_engine_takes_is_found_by_its_first_text`, for
+  the in-memory index, PostgreSQL, OpenSearch 2.19.1 and Typesense 30.2. Before: seven of the pairs failed on Typesense, the large
+  document on all four.
+* `TypesenseTests.A_collection_that_keeps_the_values_themselves_is_compared_exactly_until_a_new_version_answers`.
+* `HostedSearchTests.A_document_above_the_limit_of_a_tsvector_…` replaces the test of a refusal: no text PostgreSQL refuses is left.
+  `OpenSearchTests.A_document_the_engine_refuses…` now uses an oversized audience.
+
+Suppressions: none.
