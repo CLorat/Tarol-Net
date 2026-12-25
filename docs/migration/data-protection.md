@@ -884,7 +884,7 @@ PR 16C builds §6.4 on top of 16B. The new package is the 24th AOT smoke app.
   `Tarol:Retention:<streamType>:Days` (`0` or empty = none).
 * `DataSubjects : IDataSubjects` (with `Participants`), `ErasureIncompleteException`, `PersonalLookupsEraser`.
 * Meter `Tarol.DataProtection`: `tarol.subjects.erased`, `tarol.subjects.exported`, `tarol.retention.streams` (no
-  tenant tag). Logs 16001–16008.
+  tenant tag). Logs 16001–16008 (16009: §23).
 
 Changes to other packages:
 * `Tarol.Persistence`:
@@ -1253,33 +1253,78 @@ deploy the version that answered the queries could be the one that was not clean
 * **Projections** (`IReadModelVersions`, implemented by `NpgsqlReadModels`): the other versions' code is not in this process, so their
   rows cannot be folded again. The rows of the streams are **deleted**: by `id` and `stream_id`, by every other `uuid` or `uuid[]` column
   that names one of the streams (a `[From]` copy belongs to the row it references), and all rows of the tenant that hold a value in a
-  text column this version fills with `[Collect]`, `[Max]` or `[Min]`. A tenant's erasure deletes all its rows. A stored table without
+  column which can hold the subject's without naming the stream: one this version fills with `[Collect]`, `[Max]` or `[Min]`, **of any
+  type** (a birth date as `Max(Birth)` too), when its rows, their copies or their rollups come from a type of the erased streams; and one
+  it copies from a row that itself copies from such a type. A tenant's erasure deletes all its rows. A stored table without
   `tenant` and `id` fails the erasure (`ErasureIncompleteException`) and names `DropVersion`.
+* **A copy of a copy in this process's version**: a ticket copies the guest's name from the booking, which copies it from the member. The
+  ticket names the booking only, so clearing the copies that name the member left the name in the ticket. The eraser now follows the
+  chain: it reads the rows between, takes the values they have without the erased row, and writes those into the copies, whether the
+  bookings' participant ran before or after. A copied member that does not come from the erased row keeps its value.
 * The same statement asks the version's runner for the rows through `projection_quarantine` (0 attempts: no dead letter). A process
   that still runs the version builds them again, without the erased values, within a minute (`QuarantineRecheck`); a version nobody
   runs keeps them deleted. `DropVersion` deletes the requests with the table.
 * **Search** (`ISearchIndexVersions`, implemented by the three indexes): an older version gets the documents as they are now. From a
   newer one, whose code may restrict a document more, they are removed and its runner is asked; without an `IProjectionQuarantine` that is
   not possible and the erasure is reported as incomplete.
-* Retention (`Deleted`) removes from every version in the same way.
+  An older version's runner is asked too for the streams this process has no documents of (quarantined here, or a type it no longer
+  searches), which are emptied there.
+* **Retention** (`Deleted`) removes from every version in the same way. The deleted rows also counted in the rollups of other rows, so it
+  deletes all rows of the tenant with a value in a rollup column over them, `[Count]` and `Within` hierarchies included. It does so
+  once more after the rows the rollup reads were deleted, because a quick runner could have built the rollup from them in between.
+* **A retention that fails is finished later.** The streams are gone before their derived data is, so a participant that threw left that
+  data for good: the participants after it did not run, and no run saw the streams again. `DeleteStreams` now records the streams in its
+  transaction (`deleted_streams`, schema version 8). Every participant runs, whatever another one does. When all succeeded the record
+  goes, otherwise the job fails with their names, deletes nothing more, and its next run starts with these streams.
 
 ### 23.2 Behaviour changes and public API
 
-* New: `IReadModelVersions`, `ISearchIndexVersions`, `ISearchCheckpoints.Versions` (with a default that throws: checkpoints of your own must
-  implement it, until then an erasure is reported as incomplete).
+* New: `IReadModelVersions`, `ISearchIndexVersions`.
+* **Breaking at compile time**: `ISearchCheckpoints.Versions` has no default. Checkpoints of your own must list the versions they hold.
+  A default that throws would have shown the gap only when an erasure or a retention runs, after the data is gone.
+* **Breaking at compile time**: `IDataProtectionStore` gained `UnfinishedDeletions(batch, ct)` and `FinishDeletions(streams, ct)`; both stores of
+  Tarol implement them. A store of your own must remember what `DeleteStreams` deleted, in its transaction.
+* New `IReadModelStore<TRow>.RefreshCopies(referenced, copies, ct)`: computes the copies of the rows that reference given rows again. A default
+  interface member (it reads, applies and replaces); the two stores of Tarol do it in one transaction, and the page cache passes it on.
+* `CachedReadModels` (Tarol.Caching) passes `ReadModels`, `Referencing` and `ClearCopies` on to the store behind it. A projection with `[From]`
+  members behind the page cache (`AddCaching`) did not start before (`InvalidOperationException`: "its store must come from IReadModels").
+* `tarol.retention` runs all participants and fails when one failed (`InvalidOperationException` with their names, log 16009 each).
+  `ErasureParticipant.Deleted` can get the same streams again and must be repeatable. The audit row of a batch has `failed`, with the
+  names, when some failed, and a later run that finished it writes one with `repeated`.
 * For up to a minute after an erasure, a process that runs another version does not show the subject's rows. If the projection gathers
-  text from other rows, that goes for all of the tenant's rows with such a value.
-* No schema change; the table `projection_quarantine` is created when a stored version needs it and it does not exist.
+  values from other rows or copies a copy, that goes for all of the tenant's rows with such a value; after a retention also for
+  the rows with a count over the deleted ones.
+* **Schema version 8** (compatible from 1, additive): the table `deleted_streams`
+  ([persistence.md §38](persistence.md#38-what-a-retention-deleted-is-remembered-until-it-is-forgotten-everywhere-2026-12-25)). The table
+  `projection_quarantine` is created when a stored version needs it and it does not exist.
 
 ### 23.3 Limits
 
 * A projection that was removed from the code has no participant: drop its versions.
-* A `[Collect]`, `[Max]` or `[Min]` text column that only the other version has is not known here: drop old versions once nobody reads them.
+* A rollup, or a copy of a copy, that only the other version has is not known here: drop old versions once nobody reads them. The same goes
+  for a retention's counts there.
+* In a version nobody runs, the rows deleted for a rollup or a copy of a copy stay deleted, the ones that held nothing of the subject too.
+* A retention of a release before this one is not recorded: what a failed participant left then stays. Drop superseded versions.
 * A process of a release before the quarantine (beta.3) that still runs the old version does not build the deleted rows again.
 * A batch another process read before the erasure may still write an old value (§22): run the erasure again if one was cut off.
 * An `ISqlProjection` has no participant of its own, as before: your `ErasureParticipant` must clean all versions of your table.
 
-### 23.4 Tests
+### 23.4 Upgrade
+
+1. With `SchemaMode.VerifyOnly`, run `NpgsqlSchema.UpgradeScript(schema, from: 7)` first.
+2. Implement `ISearchCheckpoints.Versions` and the two members of `IDataProtectionStore` if you have your own.
+3. Run the erasures of the past again: they are repeatable, and they now reach copies of copies in the current version too, and every
+   other version. A subject whose row a `[Max]` or `[Min]` of a superseded version still shows needs it as well.
+4. If a retention ran while two versions were stored, or failed, drop the superseded versions. If the version that is live now was
+   being built then, its rollups may be wrong: raise the projection's `Version`.
+
+### 23.5 Tests
+
+`StoredChainTests` (PostgreSQL 17): a copy of a copy, a count and the maximum of a date, each projection in two stored versions; an erasure
+and a retention, both orders of the participants, with and without a runner of the other version between any two of them; afterwards the other version
+is caught up and is right. `CopyTests.An_erasure_and_a_retention_reach_the_copy_of_a_copy…` is the same in memory. All of them failed
+before. `DataSubjectsTests.A_Failing_Participant…` and `…Behind_The_Page_Cache`, `DataProtectionTests.Deleted_Streams_Are_Remembered…` and
+`SearchContract.The_runner_of_an_older_version_is_asked…` (failed with the call taken out) cover the rest.
 
 `StoredVersionTests` (PostgreSQL 17: a subject with a copied name, both directions of a rolling deploy, a tenant, retention) and
 `SearchContract.An_erasure_and_a_retention_reach_every_stored_version` (PostgreSQL, OpenSearch 2.19.1, Typesense 30.2). They failed before on PostgreSQL; the two

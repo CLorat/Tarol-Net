@@ -909,7 +909,9 @@ the generator refuses a self-reference (TQRY007) and `ProjectionsBuilder.Add<TRo
 delete changes the referenced rows **without** a feed event. The referencing projection's erasure participant therefore clears
 the copies whose reference is an erased or deleted stream of the referenced aggregate (`IReadModelStore.ClearCopies`), whatever
 order the participants run in; a later event of the row or of the referenced stream copies the value again from the referenced
-row as it is then (after erasure, with its erased fields). A re-fold of the referencing rows themselves fills their copies from
+row as it is then (after erasure, with its erased fields). A copy of a copy names the row between, not the erased stream: the participant
+follows the chain and computes it again without the erased row (`IReadModelStore.RefreshCopies`,
+[data-protection.md §23](data-protection.md#23-fix-an-erasure-reaches-every-stored-version-of-a-projection-and-of-the-search-index-2026-12-25)). A re-fold of the referencing rows themselves fills their copies from
 the referenced rows before it replaces them.
 
 **What was chosen against.** (a) Folding the referenced aggregate inside the referencing projection: deterministic at exactly
@@ -2131,6 +2133,12 @@ transaction that applies the events, so two runners never apply them twice.
   once through probe, split and replay with two runners; `DropVersion`; the table created on demand. After the review (each failed
   before): the master key rotation with an old worker that lacks the new key or has a wrong one (5 streams were set aside); a new
   process heals an undecodable event once it decodes; a search record without a checkpoint in the schema counts.
+
+* **Fix (2026-12-25): two runners.** While one runner searched for another stream that works, the other could move the checkpoint. The
+  search is then refused because the place is lost, which was read as "no other stream works": the data error was thrown, logged as
+  a failure of the projection, and the runner waited for its backoff. Nothing was applied twice or lost. The runner now compares the
+  checkpoint first and reads again. The PostgreSQL test with two runners failed about once in a few full runs for this reason;
+  `A_search_for_a_stream_that_works_reads_again_when_another_runner_moved_the_checkpoint` forces it (failed before).
 
 ### 31.5 Skill evaluation checklist (`tarol-queries`, `tarol-queries-npgsql`)
 

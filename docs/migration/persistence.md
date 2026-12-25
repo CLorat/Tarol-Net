@@ -1157,3 +1157,21 @@ Tests **[verified]**: `OutboxContract`, `JobRowsContract` and `StoreSeedContract
 all were red before (`22021: invalid byte sequence for encoding "UTF8": 0x00`, and `InvalidCastException` for the surrogate).
 
 Skill evaluation checklist (`tarol-persistence`, added): a task "write an outbox for another database" passes every reason through `FailureReason.Storable`.
+
+## 38. What a retention deleted is remembered until it is forgotten everywhere (2026-12-25)
+
+**Fix, breaking for a store of your own.** `DeleteStreams` deletes streams, and the retention job then has what was derived from them deleted
+([data-protection.md §23](data-protection.md#23-fix-an-erasure-reaches-every-stored-version-of-a-projection-and-of-the-search-index-2026-12-25)).
+When that failed, nothing knew the streams any more.
+
+* **Schema version 8** (compatible from 1, additive): `CREATE TABLE IF NOT EXISTS <schema>.deleted_streams (tenant uuid, type text, id uuid,
+  deleted_at timestamptz, PRIMARY KEY (tenant, type, id))`. `NpgsqlSchema.Version` is 8 (was 7). `EnsureSchema` in `SchemaMode.Upgrade` adds it;
+  with `SchemaMode.VerifyOnly` run `NpgsqlSchema.UpgradeScript(schema, from: 7)` first. Code of version 7 keeps running on it, and its
+  retentions record nothing.
+* `DeleteStreams` writes the streams there in the statement that deletes them. New `IDataProtectionStore.UnfinishedDeletions(batch, ct)` returns
+  them, the oldest first, and drops a stream that exists again; `FinishDeletions(streams, ct)` removes them. No defaults: a store that forgets
+  them would lose what the job must finish.
+* The table holds ids only and is empty unless a participant failed.
+
+Tests **[verified]** (PostgreSQL 17): `DataProtectionTests.Deleted_Streams_Are_Remembered_Until_Their_Derived_Data_Is_Reported_Gone_Or_They_Exist_Again`.
+Suppressions: none.
