@@ -16,6 +16,8 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 - **Breaking at compile time: TVAL012** (error, Tarol.Validations): a member of an input that JSON sets outside the primary constructor, such as
   `public Zip? Extra { get; init; }` in the body of a nested record, was read without its rules, and nothing said so. Declare it as a
   constructor parameter, or `[JsonIgnore]` it. Members without a check (`bool`, numbers, `string?`) stay as they are.
+- TWEB008 (Tarol.Changes.AspNetCore) finds a `FileRef` that JSON can set anywhere in a nested type: a settable property, a class, a dictionary, a
+  derived type, at any depth ([docs/migration/files.md](docs/migration/files.md)).
 
 #### Added
 

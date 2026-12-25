@@ -7,6 +7,7 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Tarol.Validations.Generators;
 
 namespace Tarol.Changes.AspNetCore.Generators;
 
@@ -209,10 +210,10 @@ internal static class Discovery
                 diagnostics.Add(DiagnosticInfo.Create(Diagnostics.FileMember, location, entry, name, "[File] goes on a FileRef or FileRef? member"));
                 continue;
             }
-            else if (HoldsFileRef(p.Type, 0))
+            else if (HoldsFileRef(p.Type, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default)))
             {
                 diagnostics.Add(DiagnosticInfo.Create(Diagnostics.FileMember, location, entry, name,
-                    "a FileRef is a direct [File] member of the input; in a list, an Option<T> or a nested record it would be read from the request's JSON"));
+                    "a FileRef is a direct [File] member of the input; in a list, an Option<T> or a nested record (its constructor, a settable property) it would be read from the request's JSON"));
                 continue;
             }
             QueryMemberModel? asked = null;
@@ -865,20 +866,31 @@ internal static class Discovery
     /// <summary>A member a file binds to: <c>FileRef</c> or <c>FileRef?</c> (step FI-B).</summary>
     private static bool IsFileRef(ITypeSymbol type) => type.OriginalDefinition.ToDisplayString().TrimEnd('?') == FileRef;
 
-    /// <summary>Whether a <c>FileRef</c> sits inside the member's type (a list, an <c>Option&lt;T&gt;</c>, a record), to a depth of four.</summary>
-    private static bool HoldsFileRef(ITypeSymbol type, int depth)
+    /// <summary>
+    /// Whether JSON can set a <c>FileRef</c> somewhere inside the member's type: in a collection or an <c>Option&lt;T&gt;</c>, in a
+    /// constructor parameter, a settable property (also an inherited one) or a <c>[JsonDerivedType]</c> of a record or class, at any depth.
+    /// </summary>
+    private static bool HoldsFileRef(ITypeSymbol type, HashSet<ITypeSymbol> visited)
     {
-        if (depth > 4)
+        if (type is IArrayTypeSymbol array)
+            return HoldsFileRef(array.ElementType, visited);
+        if (type is not INamedTypeSymbol named || !visited.Add(named))
             return false;
-        var inner = Unwrap(type);
-        if (IsFileRef(inner))
+        if (IsFileRef(named))
             return true;
-        if (inner is not INamedTypeSymbol { IsRecord: true } record || record.ContainingNamespace?.ToDisplayString().StartsWith("System", StringComparison.Ordinal) == true)
-            return false;
-        var ctor = record.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public
-                && !(c.Parameters.Length == 1 && SymbolEqualityComparer.Default.Equals(c.Parameters[0].Type, record)))
-            .OrderByDescending(c => c.Parameters.Length).FirstOrDefault();
-        return ctor is not null && ctor.Parameters.Any(p => HoldsFileRef(p.Type, depth + 1));
+        var ns = named.ContainingNamespace?.ToDisplayString() ?? "";
+        if (ns == "System" || ns.StartsWith("System.", StringComparison.Ordinal) || ns == "Tarol.Options")
+            return named.TypeArguments.Any(t => HoldsFileRef(t, visited));     // a list, a dictionary, T?, Option<T>
+        if (ns == "Tarol.StronglyTypedId")
+            return false;                                                       // Id<Bike> holds no bike
+        var ctor = named.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public && !JsonMembers.IsCopy(c, named))
+            .OrderByDescending(static c => c.Parameters.Length).FirstOrDefault();
+        return named.InstanceConstructors.Where(c => SymbolEqualityComparer.Default.Equals(c, ctor) || JsonMembers.Has(c, "JsonConstructorAttribute"))
+                .SelectMany(static c => c.Parameters).Any(p => HoldsFileRef(p.Type, visited))
+            || JsonMembers.Settable(named).Any(m => HoldsFileRef(m.Type, visited))
+            || named.AllInterfaces.Any(i => i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T && HoldsFileRef(i.TypeArguments[0], visited))
+            || named.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonDerivedTypeAttribute"
+                && a.ConstructorArguments.Length > 0 && a.ConstructorArguments[0].Value is ITypeSymbol derived && HoldsFileRef(derived, visited));
     }
 
     private static (bool Plain, bool Contextual, bool Asking) ViewFroms(INamedTypeSymbol view)
