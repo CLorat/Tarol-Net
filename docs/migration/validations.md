@@ -718,7 +718,7 @@ Public API and behaviour changes of this family in round 3 are listed item by it
 * **Suppressions**: `#pragma warning disable TVAL011` around the two default-mode contexts of `ValueObjectCodecTests`, which
   measure the hazard (as `JsonTests` does for TVAL009).
 
-## One run is bounded (security review, Dec 25, 2026)
+## One run is bounded, and no member JSON sets stays unchecked (security review, Dec 25, 2026)
 
 ### The work of one run
 
@@ -749,3 +749,30 @@ Public API and behaviour changes of this family in round 3 are listed item by it
   ordinary patterns.
 * **Tests**: `BoundedWorkTests` (4 of the first 5 failed on the code before **[verified]**: `Count` with its elements' errors, 50 timeouts, 12,000 errors, `Pattern`
   before `Length`), `ValidationErrorsTests` (the errors kept and counted, the budget, that a spent budget stops nothing before there is an error).
+
+### Members outside the primary constructor: TVAL012
+
+* **Finding** (CWE-20): the generator validates the primary constructor's parameters, but System.Text.Json also sets the settable
+  properties of a record nested in a request. `record Line(Zip A) : IValidatable { public Zip? Extra { get; init; } }` took any text as
+  `Extra`, and a record with `required` init properties only was not validated at all, without a diagnostic.
+* **Change**: **TVAL012** (error) for a member of an `IValidatable` record that JSON can set, that is no parameter of the primary
+  constructor, and that would have a check as one (a value object, an id, an `IValidatable`, a collection of those, a non-nullable reference).
+  Also for inherited members, `[JsonInclude]` members and fields, `[JsonObjectCreationHandling(Populate)]`, get-only properties assigned
+  through the record's own constructor, and the members of a value object that JSON reads as an object (several fields). `TVAL008`
+  (warning) also names such a member when its type cannot be validated at all. A derived input that adds such a member is
+  TVAL002, as one that adds a parameter.
+* **Why an error and not generated checks**: the binder's `Required` for a missing nested member and the rules in the OpenAPI document know
+  constructor parameters only, and a change's own body properties are not bound at all: checking them would refuse every request.
+* **Upgrade**: declare the member as a parameter (`Option<Zip> Extra` or `Zip? Extra = null` keeps it optional; the JSON does not change).
+  Where only code sets it: `[JsonIgnore]` or a private setter. A record with a hand-written `Validate` or its own `[JsonConverter]` is not
+  reported. Stored events do not change: a value object that JSON writes as an object keeps its member names.
+* **Not reported**: members without a check (`bool`, numbers, `string?`), a public field when the JSON options set `IncludeFields`, and get-only
+  collections when the options (not an attribute) say `Populate`: a generator cannot see the options.
+* **Suppressions**: none.
+* **Tests**: `DiagnosticTests.TVAL012_*` (18 shapes reported, 10 not), `TVAL008_Also_…`, `TVAL002_A_Derived_Input_That_Adds_A_Settable_Member`; the reported ones failed before **[verified]**.
+* **Skill**: `tarol-validations` rules 4, 7 and 8. Evaluation, added to the checklist of §13:
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| "order lines get an optional postcode" | `Option<Zip> Postcode` as a parameter of `Line` | `public Zip? Postcode { get; init; }` (TVAL012), or `[JsonIgnore]` on it, which drops the value |
+| "a request takes up to 50 tags" | `[Count(Max = 50)] IReadOnlyList<Tag> Tags` | a list without `[Count]`; a check in the behaviour |

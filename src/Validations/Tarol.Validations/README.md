@@ -53,6 +53,8 @@ What the generator writes for a value object: `Create(…) : Result<T>`, `Check(
   (`ValidationErrors.MaxErrors`), and all patterns of one input share 500 ms (`ValidationErrors.PatternBudget`), after which a
   further value is a `Pattern` error unmatched. In a rule of your own call `errors.Matches(regex, value)`, and end a loop
   over the input when `errors.Stopped`. Without a `[Count]` a list is still as long as the request allows.
+* **Every member JSON can set is a constructor parameter.** An init-only property in the body of an input would be read without
+  its rules, so it does not compile when it would need one (TVAL012).
 * **Constructors trust, factories validate.** `new Quantity(500)` and JSON reading do not validate, so old events and
   snapshots always load under stricter rules; live code calls `Create` or `Validated()` (TVAL006 warns on `new`).
 * **Name by concept, scoped by namespace**: `Bidders.Name` (3–60) and `Experts.Name` (3–120) are two types with plain
@@ -93,6 +95,7 @@ member with the context's own options as `{"value":40}`, and the event cannot be
 | TVAL009 | Warning | same-assembly source-generated context used directly: use `ValueObjectJson.Options` |
 | TVAL010 | Warning | a `[Pattern]` a JavaScript `RegExp` reads differently (`\A`, `\z`, `(?>…)`, `(?i)`, …): browser clients check the same rule from OpenAPI's `x-tarol-rules` |
 | TVAL011 | Warning | same-assembly context with value objects not metadata-only: its fast path writes `{"value":…}`; the code fix sets `GenerationMode = JsonSourceGenerationMode.Metadata` |
+| TVAL012 | Error | a member of an input (or of a value object with several fields) that JSON sets outside the primary constructor (`{ get; init; }` in the body, inherited, `[JsonInclude]`) and that would need a check: declare it as a parameter, or `[JsonIgnore]` it |
 
 ## Not here
 

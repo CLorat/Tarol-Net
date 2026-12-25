@@ -8,7 +8,8 @@ namespace Tarol.Validations;
 ///         Declare it on a <c>partial record</c> and the bundled generator implements <see cref="Validate" /> from the
 ///         primary-constructor parameters: each value object's rules, <c>Id&lt;T&gt;.Empty</c> as <c>Required</c>,
 ///         <c>Option&lt;T&gt;</c> as optional, collections element by element, nested inputs, and rule attributes on
-///         primitive parameters. A hand-written implementation is allowed; then the generator does nothing.
+///         primitive parameters. A member JSON could set outside that constructor is TVAL012. A hand-written
+///         implementation is allowed; then the generator does nothing.
 ///     </para>
 ///     <para>Call it through <see cref="ValidatableExtensions.Validated{T}(T)" />.</para>
 /// </remarks>

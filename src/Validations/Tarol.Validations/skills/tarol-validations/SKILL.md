@@ -4,7 +4,7 @@ description: >-
   Use when writing input validation or value objects with Tarol.Validations: declaring a rule once on a
   readonly partial record struct ([Range], [Length], [Pattern], [Email], [NotEmpty], [Count], [Scale], a custom static Validate),
   validating commands/queries with IValidatable and Validated(), reading Invalid/FieldError paths, Option/Id/collection
-  members, JSON of value objects (ValueObjectJson), and fixing TVAL001-TVAL011. Do not hand-write validators per DTO,
+  members, JSON of value objects (ValueObjectJson), and fixing TVAL001-TVAL012. Do not hand-write validators per DTO,
   use DataAnnotations or FluentValidation on Tarol inputs, validate in constructors, or decompile/web-search: the old
   [GenerateValidation], ValidateValues(), [Invariant] bool rules and IPrerequisite no longer exist.
 ---
@@ -20,6 +20,7 @@ description: >-
    `record SearchAuctions([Length(Max = 100)] string Text, [Range(1, 50)] int PageSize) : IValidatable`.
 4. **Inputs** are `sealed partial record X(…) : IValidatable`. Call `x.Validated()` → `Result<X>`: the input, or one
    `Invalid` with every field error (`Lines[1].Quantity: Range "1..100"`). Validate **before** loading the aggregate.
+   Declare every member as a **constructor parameter**: `{ get; init; }` in the body is read from JSON but never validated (TVAL012).
 5. **Create live, trust on load.** Live code: `Title.Create(raw)` → `Result<Title>`. `new Title(…)` and JSON reading do
    not validate (old events must load); `new` outside the type is TVAL006 (except in a static `[OnEvent<T>]` factory of an
    `IValidatable` change, whose result the pipeline validates).
@@ -31,15 +32,15 @@ description: >-
    (blank, `Guid.Empty`, `Id.Empty`); `[Count(1, 50)]` on arrays/`IReadOnlyList<T>`; `[Scale(2)]` on a `decimal` (at most two
    digits after the point, code `Scale`, detail `2`; schema `multipleOf: 0.01`). Codes: `ValidationCodes`. One error per
    value: the first failing rule.
-   **Money:** a value object per currency, `readonly partial record struct Euro([Range(Min = 0), Scale(2)] decimal Value)`;
    **Bound every list with `[Count]`**: a list that fails it is refused without looking at its elements. A run keeps 100 errors, and all
    patterns of one input share 500 ms; then further values are `Pattern` errors.
+   **Money:** a value object per currency, `readonly partial record struct Euro([Range(Min = 0), Scale(2)] decimal Value)`;
    it stays a JSON number. Round computed amounts yourself before `Create` (`decimal.Round(v, 2, MidpointRounding.AwayFromZero)`),
    never in the client.
 8. **Custom rule**: `private static void Validate(string value, ref ValidationErrors errors) { if (…) errors.Add("Iban.Checksum"); }`
    inside the value object; it runs after the attribute rules passed. Parameter type: the field (one field) or the value object.
-8b. **A rule across an input's members** (N-17): `private static void Validate(Handover value, ref ValidationErrors errors)` in
    A regular expression in it: `errors.Matches(regex, value)`, not `regex.IsMatch`; a loop over the input's elements ends when `errors.Stopped`.
+8b. **A rule across an input's members** (N-17): `private static void Validate(Handover value, ref ValidationErrors errors)` in
    an `IValidatable` record runs after its members' own rules. Report at a member with `errors.AddAt("Person", ValidationCodes.Required)`;
    nested in another input the path is `PickedUpBy.Person`.
 9. **Arithmetic** works on the field (implicit conversion): `int sum = a + b;` gives an `int`; back into the domain only
@@ -90,6 +91,7 @@ Quantity.Create(0).ShouldBe(Invalid.Field("", ValidationCodes.Range, "1..100"));
 | `JsonSerializer.Serialize(e, ShopJson.Default.OrderPlaced)` with a same-assembly value object | TVAL009: it writes `{"value":40}` |
 | a same-assembly context without `GenerationMode = JsonSourceGenerationMode.Metadata` | TVAL011: `{"value":…}` even through `ValueObjectJson.Options`; stored events do not load (`JsonException`) |
 | `[Pattern(@"\Aabc\z")]` or `[Pattern("(?i)abc")]` | TVAL010: use `^…$` and `IgnoreCase = true`, so a browser checks the same rule |
+| `{ get; init; }` for a value object, id, list or required text in the body (or a base record) of an input | TVAL012: make it a parameter, optional with `Option<T>` or `= null`; `[JsonIgnore]` when only code sets it |
 | validating in a constructor, an `On(event)` handler or a JSON converter | old events stop loading; validate in `Create` / `Validated()` only |
 | a rule that needs "now" or a read (end time in the future, artwork verified) | not a value rule: a guard in the behaviour (`now` parameter) or the handler |
 

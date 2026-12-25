@@ -93,8 +93,17 @@ internal static class Diagnostics
         Category, DiagnosticSeverity.Warning, isEnabledByDefault: true,
         description: "With the default GenerationMode a JsonSerializerContext also generates a serialization fast path. System.Text.Json takes it even for options built with ValueObjectJson.Options(context) when the value object is reached through a type the context resolves itself (an Option<T>, a list, …), and the fast path serializes that member with the context's own options, which cannot see the value object's generated converter. The event is stored as {\"value\":…} and cannot be read back. A metadata-only context has no fast path. A [JsonSerializable] entry that sets its own GenerationMode overrides the context's.");
 
+    /// <summary>TVAL012: a member that JSON sets and nothing validates, because it is not a primary-constructor parameter.</summary>
+    public static readonly DiagnosticDescriptor MemberOutsideConstructor = new(
+        "TVAL012",
+        "Settable member is not validated",
+        "JSON can set '{0}' of '{1}', but nothing validates it: only parameters of the primary constructor are checked. Declare '{0}' as a parameter, or keep JSON from setting it ([JsonIgnore] or a private setter).",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
+        description: "System.Text.Json also sets the init-only and settable properties of a record that is nested in a request (declared in its body or inherited), [JsonInclude] members, and get-only properties through a constructor of your own. It reads value objects without their rules, so an invalid value would reach the domain and its events. The binder's Required and the rules in the OpenAPI document know constructor parameters only, too. Reported when the member would have a check as a parameter; a bool, a number or a nullable string has none. A record with a hand-written IValidatable.Validate or its own [JsonConverter] is not reported.");
+
     public static DiagnosticDescriptor ById(string id) => id switch
     {
+        "TVAL012" => MemberOutsideConstructor,
         "TVAL010" => NotEcmaScript,
         "TVAL001" => NotPartial,
         "TVAL002" => Unsupported,

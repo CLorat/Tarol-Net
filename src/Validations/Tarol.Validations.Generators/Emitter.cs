@@ -32,7 +32,7 @@ internal sealed class Emitter
 
     public EquatableArray<DiagnosticInfo> Diagnostics => new(_diagnostics.ToImmutable());
 
-    public bool HasErrors => _diagnostics.Any(static d => d.Id is not ("TVAL008" or "TVAL010"));
+    public bool HasErrors => _diagnostics.Any(static d => d.Id is not ("TVAL008" or "TVAL010" or "TVAL012"));
 
     private string TypeName => _type.Name;
 
@@ -92,6 +92,8 @@ internal sealed class Emitter
             }
         }
 
+        CheckOtherMembers();
+
         // N-17: a rule across the input's members, after the members' own rules (errors at a member: errors.AddAt("person", …))
         if (custom is not null)
             body.Append("        ").Append(SyntaxNames.FullName(_type)).Append(".Validate(this, ref errors);\n");
@@ -116,6 +118,9 @@ internal sealed class Emitter
         var check = new StringBuilder();
         if (!isStruct)
             check.Append("        if (value is null)\n        {\n            errors.Add(\"Required\");\n            return;\n        }\n\n");
+
+        if (single is null || JsonAccess(single.Type) is null)                 // else its converter reads the one value only
+            CheckOtherMembers();
 
         if (custom is not null)
             check.Append("        var before = errors.Count;\n");
@@ -258,6 +263,49 @@ internal sealed class Emitter
     }
 
     // ---------------------------------------------------------------- members
+
+    /// <summary>
+    ///     TVAL012: a member JSON sets although no constructor parameter names it (an init-only property, an inherited one) and
+    ///     that would have a check as a parameter; TVAL008 when it cannot be validated at all.
+    /// </summary>
+    private void CheckOtherMembers()
+    {
+        if (HasJsonConverterAttribute())
+            return;
+
+        foreach (var (member, type) in JsonMembers.Settable(_type))
+        {
+            _ct.ThrowIfCancellationRequested();
+            var location = member.Locations.FirstOrDefault(static l => l.IsInSource) ?? _type.Locations.FirstOrDefault();
+            if (Unchecked(member, type, location))
+                Report("TVAL012", location, member.Name, _type.Name);
+        }
+    }
+
+    /// <summary>Whether a derived input declares a settable member that its base's generated <c>Validate</c> cannot know.</summary>
+    public bool AddsUncheckedMembers()
+    {
+        var reported = _diagnostics.Count;
+        var adds = JsonMembers.Settable(_type)
+            .Any(m => SymbolEqualityComparer.Default.Equals(m.Member.ContainingType, _type) && Unchecked(m.Member, m.Type, null));
+        while (_diagnostics.Count > reported)
+            _diagnostics.RemoveAt(_diagnostics.Count - 1);
+        return adds;
+    }
+
+    private bool Unchecked(ISymbol member, ITypeSymbol type, Location? location)
+    {
+        var reported = _diagnostics.Count;
+        var body = new StringBuilder();
+        EmitValue(body, string.Empty, member.Name, type, type.NullableAnnotation, ImmutableArray<AttributeData>.Empty,
+            member.Name, location, isInput: true, depth: 0, singleField: false);
+        if (body.Length == 0)
+            return false;
+
+        while (_diagnostics.Count > reported)                                    // one diagnostic per member
+            _diagnostics.RemoveAt(_diagnostics.Count - 1);
+        return true;
+    }
 
     /// <summary>Emits the checks of one member (input parameter or value-object field).</summary>
     private void EmitMember(StringBuilder sb, string indent, string expression, IParameterSymbol parameter, bool enter, bool isInput)
@@ -403,6 +451,12 @@ internal sealed class Emitter
             return;
         }
 
+        // a failed [Count] refuses the list: its elements, as many as the sender likes, are not looked at
+        var guarded = chain.Count > 0;
+        var outer = indent;
+        if (guarded)
+            indent += "    ";
+
         var index = Temp();
         var body = new StringBuilder();
         var annotation = element.NullableAnnotation;
@@ -411,12 +465,16 @@ internal sealed class Emitter
         if (body.Length == 0)
             return;
 
+        if (guarded)
+            sb.Append(outer).Append("else\n").Append(outer).Append("{\n");
         sb.Append(indent).Append("for (var ").Append(index).Append(" = 0; ").Append(index).Append(" < ").Append(value).Append('.').Append(countProperty)
             .Append(" && !errors.Stopped; ").Append(index).Append("++)\n").Append(indent).Append("{\n");
         sb.Append(indent).Append("    errors.EnterIndex(").Append(index).Append(");\n");
         sb.Append(body);
         sb.Append(indent).Append("    errors.Exit();\n");
         sb.Append(indent).Append("}\n");
+        if (guarded)
+            sb.Append(outer).Append("}\n");
     }
 
     // ---------------------------------------------------------------- rules on leaves
@@ -425,6 +483,7 @@ internal sealed class Emitter
         string member, string typeText, bool singleField)
     {
         var chain = new List<RuleCheck>();
+        var last = new List<RuleCheck>();                                       // a [Pattern] runs on a text of the right length, in any attribute order
         var isString = type.SpecialType == SpecialType.System_String;
         var numeric = NumericKind(type);
 
@@ -451,12 +510,6 @@ internal sealed class Emitter
                     if (IntBounds(rule, member, out var min, out var max))
                     {
                         chain.Add(BoundsCheck(value + ".Length", min, max, "Length"));
-        // a failed [Count] refuses the list: its elements, as many as the sender likes, are not looked at
-        var guarded = chain.Count > 0;
-        var outer = indent;
-        if (guarded)
-            indent += "    ";
-
                         AddConstants(member, singleField, "Length", type: null,
                             min > 0 ? min.ToString(CultureInfo.InvariantCulture) : null,
                             max < int.MaxValue ? max.ToString(CultureInfo.InvariantCulture) : null);
@@ -465,16 +518,12 @@ internal sealed class Emitter
                     break;
                 case "Scale" when numeric == "decimal":
                     if (rule.ConstructorArguments.Length == 1 && rule.ConstructorArguments[0].Value is int digits && digits is >= 0 and <= 28)
-        if (guarded)
-            sb.Append(outer).Append("else\n").Append(outer).Append("{\n");
                     {
                         var text = digits.ToString(CultureInfo.InvariantCulture);
                         chain.Add(new RuleCheck("!" + RulesType + ".Scale(" + value + ", " + text + ")", "Scale", text));
                     }
                     else
                         Report("TVAL005", Where(rule), "Scale", member, "digits must be 0 to 28");
-        if (guarded)
-            sb.Append(outer).Append("}\n");
                     break;
                 case "Email" when isString:
                     chain.Add(new RuleCheck("!" + RulesType + ".Email(" + value + ")", "Email", ""));
@@ -483,7 +532,6 @@ internal sealed class Emitter
                     if (PatternField(rule, member) is { } field)
                         last.Add(new RuleCheck("!errors.Matches(" + field + ", " + value + ")", "Pattern", ""));
                     break;
-        var last = new List<RuleCheck>();                                       // a [Pattern] runs on a text of the right length, in any attribute order
                 case "NotEmpty" when isString:
                     chain.Insert(0, new RuleCheck("!" + RulesType + ".NotBlank(" + value + ")", "Required", ""));
                     break;
@@ -496,6 +544,7 @@ internal sealed class Emitter
             }
         }
 
+        chain.AddRange(last);
         AppendChain(sb, indent, chain);
     }
 
@@ -544,7 +593,6 @@ internal sealed class Emitter
             else if (named.Key == "Max" && named.Value.Value is int namedMax)
                 max = namedMax;
         }
-        chain.AddRange(last);
 
         var name = Symbols.RuleName(rule)!;
         if (min < 0 || max < 0)

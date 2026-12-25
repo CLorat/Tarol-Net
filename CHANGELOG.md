@@ -12,7 +12,10 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   elements, a run keeps its first 100 errors (`ValidationErrors.MaxErrors`), and all `[Pattern]`s of an input share 500 ms
   (`ValidationErrors.PatternBudget`). Before, each element could use a pattern's whole timeout, so 1 KB of JSON kept a core busy
   for seconds. `[Pattern]` now runs after the value's other rules in any attribute order. Rebuild the application: the fix is in the generated code
-  ([docs/migration/validations.md](docs/migration/validations.md#one-run-is-bounded-security-review-dec-25-2026)).
+  ([docs/migration/validations.md](docs/migration/validations.md#one-run-is-bounded-and-no-member-json-sets-stays-unchecked-security-review-dec-25-2026)).
+- **Breaking at compile time: TVAL012** (error, Tarol.Validations): a member of an input that JSON sets outside the primary constructor, such as
+  `public Zip? Extra { get; init; }` in the body of a nested record, was read without its rules, and nothing said so. Declare it as a
+  constructor parameter, or `[JsonIgnore]` it. Members without a check (`bool`, numbers, `string?`) stay as they are.
 
 #### Added
 

@@ -62,10 +62,10 @@ public sealed class ValidationGenerator : IIncrementalGenerator
             return null;
 
         var constructor = Symbols.PrimaryConstructor(type);
-        // an input that derives from an input without naming IValidatable again is still one: with parameters of its own it
-        // is reported (TVAL002), since the inherited Validate would not check them; without, it inherits the base's
+        // an input that derives from an input without naming IValidatable again is still one: with parameters or settable
+        // members of its own it is reported (TVAL002), since the inherited Validate would not check them; without, it inherits the base's
         var isInput = type.Interfaces.Any(Symbols.IsValidatableInterface)
-            || (type.BaseType is { } baseType && Symbols.ImplementsValidatable(baseType) && AddsParameters(constructor, baseType));
+            || (type.BaseType is { } baseType && Symbols.ImplementsValidatable(baseType) && (AddsParameters(constructor, baseType) || new Emitter(type, ct).AddsUncheckedMembers()));
         var single = constructor is { Parameters.Length: 1 } ? constructor.Parameters[0].Type : null;
         var hasRules = constructor is not null && constructor.Parameters.Any(static p => p.GetAttributes().Any(Symbols.IsRule));
         var custom = isInput ? null : Symbols.CustomRule(type, single);
