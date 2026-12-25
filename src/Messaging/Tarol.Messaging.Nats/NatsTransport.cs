@@ -12,7 +12,7 @@ public sealed record NatsTransportOptions
     /// <summary>The server, e.g. <c>nats://localhost:4222</c>; required.</summary>
     public required string Url { get; init; }
 
-    /// <summary>The user this system connects as (subject permissions per user decide who may publish under a prefix).</summary>
+    /// <summary>The user this system connects as (subject permissions per user decide who may publish under a prefix; the README has the template).</summary>
     public string? Username { get; init; }
 
     /// <summary>The user's password.</summary>
@@ -39,6 +39,22 @@ public sealed record NatsTransportOptions
     /// publish on is dropped by the server and ends in this timeout (docs/migration/messaging.md §5 item 7).</summary>
     public TimeSpan PublishTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// Whether <see cref="NatsTransport.Prepare"/> creates and updates streams and durable consumers (default
+    /// <see langword="true"/>). That needs the JetStream API, and whoever may update a stream, even only its own, can write under
+    /// every system's subjects: leave it on only where all systems of the account trust each other. <see langword="false"/> =
+    /// <see cref="NatsTransport.Prepare"/> only checks this system's consumers; an administrator's user declares the topology
+    /// with the same method as a deployment step.
+    /// </summary>
+    public bool EnsureTopology { get; init; } = true;
+
+    /// <summary>
+    /// The prefix of the subjects this connection receives answers and deliveries on; <see langword="null"/> (default) =
+    /// <c>_INBOX</c>. Give each system its own (<c>_INBOX_billing</c>) and let its user subscribe only below it: whoever may
+    /// subscribe to another's inbox reads its deliveries.
+    /// </summary>
+    public string? InboxPrefix { get; init; }
+
     /// <summary>The connection's name shown by the server (default <c>tarol</c>).</summary>
     public string ClientName { get; init; } = "tarol";
 
@@ -47,6 +63,8 @@ public sealed record NatsTransportOptions
         ArgumentException.ThrowIfNullOrWhiteSpace(Url);
         if (Prefix is { } prefix && (prefix.Length == 0 || prefix.Any(static c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))))
             throw new ArgumentException($"The prefix '{prefix}' is letters, digits, '-' and '_'.", nameof(Prefix));
+        if (InboxPrefix is { } inbox && (inbox.Length == 0 || inbox.Any(static c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))))
+            throw new ArgumentException($"The inbox prefix '{inbox}' is letters, digits, '-' and '_'.", nameof(InboxPrefix));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(DuplicateWindow, TimeSpan.Zero, nameof(DuplicateWindow));
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxAge, TimeSpan.Zero, nameof(MaxAge));
         if (MaxAge != TimeSpan.Zero && MaxAge < DuplicateWindow)
@@ -91,6 +109,7 @@ public sealed partial class NatsTransport : IMessageTransport, IAsyncDisposable
             Url = options.Url,
             Name = options.ClientName,
             RequestTimeout = options.PublishTimeout,
+            InboxPrefix = options.InboxPrefix ?? NatsOpts.Default.InboxPrefix,
             AuthOpts = options.Username is null ? NatsAuthOpts.Default : NatsAuthOpts.Default with { Username = options.Username, Password = options.Password },
         });
         _connection.ServerError += OnServerError;
@@ -112,19 +131,28 @@ public sealed partial class NatsTransport : IMessageTransport, IAsyncDisposable
     }
 
     /// <inheritdoc />
-    /// <remarks>Creates or updates the stream of every source involved and one durable consumer per subscription.</remarks>
+    /// <remarks>
+    /// Creates or updates the stream of every source in <paramref name="topics"/> and one durable consumer per subscription. The
+    /// stream of a source that is only subscribed belongs to its publisher: it is created when it is missing, never updated.
+    /// With <see cref="NatsTransportOptions.EnsureTopology"/> off it declares nothing and checks the consumers.
+    /// </remarks>
     /// <exception cref="ArgumentException">A subscription receives contracts of two sources (one stream per consumer).</exception>
+    /// <exception cref="InvalidOperationException">With <see cref="NatsTransportOptions.EnsureTopology"/> off: a consumer does not exist, may not be read by this user, or does not receive every topic of its subscription.</exception>
     public async Task Prepare(IReadOnlyList<string> topics, IReadOnlyList<Subscription> subscriptions, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(topics);
         ArgumentNullException.ThrowIfNull(subscriptions);
-        foreach (var source in topics.Concat(subscriptions.SelectMany(static s => s.Topics)).Select(Message.SystemOf).Distinct(StringComparer.Ordinal))
-            await _js.CreateOrUpdateStreamAsync(new StreamConfig(StreamOf(source + ".x"), [_prefix + source + ".>"])
-            {
-                Storage = StreamConfigStorage.File,
-                DuplicateWindow = _options.DuplicateWindow,
-                MaxAge = _options.MaxAge,
-            }, cancellationToken).ConfigureAwait(false);
+        if (!_options.EnsureTopology)
+        {
+            foreach (var subscription in subscriptions)
+                await CheckConsumer(subscription, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        var own = topics.Select(Message.SystemOf).ToHashSet(StringComparer.Ordinal);
+        foreach (var source in own)
+            await _js.CreateOrUpdateStreamAsync(StreamFor(source), cancellationToken).ConfigureAwait(false);
+        foreach (var source in subscriptions.SelectMany(static s => s.Topics).Select(Message.SystemOf).Where(s => !own.Contains(s)).Distinct(StringComparer.Ordinal))
+            await CreateForeignStream(StreamFor(source), cancellationToken).ConfigureAwait(false);
         foreach (var subscription in subscriptions)
         {
             var stream = StreamOfSubscription(subscription);
@@ -137,6 +165,57 @@ public sealed partial class NatsTransport : IMessageTransport, IAsyncDisposable
                 DeliverPolicy = ConsumerConfigDeliverPolicy.All,
             }, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private StreamConfig StreamFor(string source) => new(StreamOf(source + ".x"), [_prefix + source + ".>"])
+    {
+        Storage = StreamConfigStorage.File,
+        DuplicateWindow = _options.DuplicateWindow,
+        MaxAge = _options.MaxAge,
+    };
+
+    /// <summary>Another source's stream: created when its publisher was not deployed yet, otherwise left as its publisher configured it.</summary>
+    private async Task CreateForeignStream(StreamConfig config, CancellationToken cancellationToken)
+    {
+        try
+        {
+            _ = await _js.GetStreamAsync(config.Name!, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        catch (NatsJSApiException e) when (e.Error.Code == 404)
+        {
+        }
+        try
+        {
+            _ = await _js.CreateStreamAsync(config, cancellationToken).ConfigureAwait(false);
+        }
+        catch (NatsJSApiException e) when (e.Error.ErrCode == StreamNameInUse)
+        {
+            // its publisher created it meanwhile
+        }
+    }
+
+    private const int StreamNameInUse = 10058;
+
+    private async Task CheckConsumer(Subscription subscription, CancellationToken cancellationToken)
+    {
+        var stream = StreamOfSubscription(subscription);
+        var name = Durable(subscription);
+        const string Declare = "An administrator's user declares it: run NatsTransport.Prepare with it as a deployment step (or set NatsTransportOptions.EnsureTopology).";
+        ConsumerConfig config;
+        try
+        {
+            config = (await _js.GetConsumerAsync(stream, name, cancellationToken).ConfigureAwait(false)).Info.Config;
+        }
+        catch (Exception e) when (e is NatsJSException or NatsNoReplyException or NatsNoRespondersException or TimeoutException)
+        {
+            throw new InvalidOperationException($"The durable consumer {name} of the stream {stream} does not exist, or this user may not read it ($JS.API.CONSUMER.INFO.{stream}.{name}). {Declare}", e);
+        }
+        // a consumer that receives more is fine: the new version's topology is declared before its instances run
+        var received = config.FilterSubjects?.ToArray() ?? (config.FilterSubject is { Length: > 0 } one ? [one] : []);
+        var missing = subscription.Topics.Where(t => received.Length > 0 && !received.Contains(_prefix + t, StringComparer.Ordinal)).ToArray();
+        if (missing.Length > 0)
+            throw new InvalidOperationException($"The durable consumer {name} of the stream {stream} does not receive {string.Join(", ", missing)}. {Declare}");
     }
 
     /// <inheritdoc />

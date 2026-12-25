@@ -5,8 +5,8 @@ namespace Tarol.Messaging.Npgsql;
 
 /// <summary>
 /// The SQL of the in-database bus (docs/architecture/messaging.md §6): the versioned scripts of the bus schema every system
-/// reaches and of the consumer's <c>messages_dead</c> table, and the row-level-security policy that binds a publisher's role
-/// to its contract prefix. <see cref="NpgsqlBus.EnsureSchema(CancellationToken)"/> and
+/// reaches and of the consumer's <c>messages_dead</c> table, and the row-level-security policies that bind a role to its
+/// contract prefix and its own subscriptions. <see cref="NpgsqlBus.EnsureSchema(CancellationToken)"/> and
 /// <see cref="NpgsqlMessageDeadLetters.EnsureSchema(CancellationToken)"/> apply them under an advisory lock
 /// (<see cref="NpgsqlSchemaUpgrader"/>, operations.md §4); a migration tool runs <see cref="UpgradeScript"/> and
 /// <see cref="DeadLettersUpgradeScript"/>.
@@ -155,10 +155,13 @@ public static partial class NpgsqlBusSchema
     }
 
     /// <summary>
-    /// Row-level security for the bus (docs/migration/messaging.md §3.2): every role may read and acknowledge, but a role
-    /// inserts only messages whose contract prefix is its own name (policy <c>publish_own_prefix</c>), so <c>billing</c>
-    /// cannot publish <c>artflow.*</c> (SQLSTATE 42501). Run it as the schema's owner, once; give each system a login role
-    /// named like its prefix and the grants of <see cref="GrantScript"/>.
+    /// Row-level security for the bus (docs/migration/messaging.md §3.2, §38). A role inserts only messages whose contract prefix,
+    /// source and publisher are its own name (policy <c>publish_own_prefix</c>), so <c>billing</c> cannot publish <c>artflow.*</c>
+    /// (SQLSTATE 42501), and sees and changes only the subscriptions and deliveries of <c>&lt;role&gt;.*</c> (policies
+    /// <c>own_subscriptions</c>, <c>own_deliveries</c>); the trigger <c>fan_out</c> delivers a message to every other subscription
+    /// with the owner's rights. Every role may read every message. Run it as the schema's owner, again after an upgrade of this
+    /// package (it is idempotent, and running publishers of any version keep working); give each system a login role named like
+    /// its prefix and its application, and the grants of <see cref="GrantScript"/>.
     /// </summary>
     /// <param name="schema">The bus schema.</param>
     /// <returns>The SQL.</returns>
@@ -167,15 +170,39 @@ public static partial class NpgsqlBusSchema
     {
         Validate(schema);
         return $"""
+            -- a publisher sees only its own subscriptions, so the deliveries of the others are the owner's work; the publish statement
+            -- adds those of its own as before, whichever version it is, hence ON CONFLICT
+            CREATE OR REPLACE FUNCTION {schema}.fan_out() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fan_out$
+            BEGIN
+              INSERT INTO {schema}.deliveries (subscription, message_id, type, version, due_at)
+              SELECT sub.name, NEW.id, NEW.type, NEW.version, NEW.published_at FROM {schema}.subscriptions sub WHERE sub.topic = NEW.type
+              ORDER BY sub.name
+              ON CONFLICT (subscription, message_id, type, version) DO NOTHING;
+              RETURN NULL;
+            END $fan_out$;
+            REVOKE ALL ON FUNCTION {schema}.fan_out() FROM PUBLIC;
+            CREATE OR REPLACE TRIGGER fan_out AFTER INSERT ON {schema}.messages FOR EACH ROW EXECUTE FUNCTION {schema}.fan_out();
             ALTER TABLE {schema}.messages ENABLE ROW LEVEL SECURITY;
             DROP POLICY IF EXISTS publish_own_prefix ON {schema}.messages;
-            CREATE POLICY publish_own_prefix ON {schema}.messages FOR INSERT WITH CHECK (split_part(type, '.', 1) = session_user);
+            CREATE POLICY publish_own_prefix ON {schema}.messages FOR INSERT
+              WITH CHECK (split_part(type, '.', 1) = session_user AND source = session_user AND publisher = session_user);
             DROP POLICY IF EXISTS read_all ON {schema}.messages;
             CREATE POLICY read_all ON {schema}.messages FOR SELECT USING (true);
+            ALTER TABLE {schema}.subscriptions ENABLE ROW LEVEL SECURITY;
+            DROP POLICY IF EXISTS own_subscriptions ON {schema}.subscriptions;
+            CREATE POLICY own_subscriptions ON {schema}.subscriptions USING (starts_with(name, session_user || '.'));
+            ALTER TABLE {schema}.deliveries ENABLE ROW LEVEL SECURITY;
+            DROP POLICY IF EXISTS own_deliveries ON {schema}.deliveries;
+            CREATE POLICY own_deliveries ON {schema}.deliveries USING (starts_with(subscription, session_user || '.'));
+
             """;
     }
 
-    /// <summary>The grants a system's role needs on the bus (publish, subscribe, consume).</summary>
+    /// <summary>
+    /// The grants a system's role needs on the bus (publish, subscribe, consume). It may not write <c>messages.publisher</c>, which
+    /// the database stamps; the script takes back the grant on the whole table that earlier versions gave. Only
+    /// <see cref="RowLevelSecurityScript"/> limits a role to its own prefix and its own deliveries.
+    /// </summary>
     /// <param name="role">The system's login role, named like its contract prefix (e.g. <c>billing</c>).</param>
     /// <param name="schema">The bus schema.</param>
     /// <returns>The SQL.</returns>
@@ -186,9 +213,13 @@ public static partial class NpgsqlBusSchema
         Validate(role);
         return $"""
             GRANT USAGE ON SCHEMA {schema} TO {role};
-            GRANT SELECT, INSERT ON {schema}.messages, {schema}.subscriptions TO {role};
+            REVOKE INSERT ON {schema}.messages FROM {role};
+            GRANT INSERT (id, type, version, source, headers, data, published_at) ON {schema}.messages TO {role};
+            GRANT SELECT ON {schema}.messages TO {role};
+            GRANT SELECT, INSERT ON {schema}.subscriptions TO {role};
             GRANT SELECT, INSERT, UPDATE, DELETE ON {schema}.deliveries TO {role};
             GRANT SELECT ON {schema}.schema_version TO {role};
+
             """;
     }
 

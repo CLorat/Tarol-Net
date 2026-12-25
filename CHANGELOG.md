@@ -55,6 +55,33 @@ with Zitadel also `ZitadelOptions.RequireOrganisation`, with a message hub `UiPu
 
 - `FailureReason.Storable` and `FailureReason.MaxLength` (Tarol.Persistence): what an `IOutbox`, `IJobRows` or `IMessageDeadLetters` of your own needs for the same.
 
+### Security
+
+- A message can no longer escape `MaxAttempts` (Tarol.Messaging, Tarol.Messaging.Npgsql). A blank actor in `ce-actor`, or U+0000 in
+  a header of a message that had to be buried, failed for ever without a dead letter, and on NATS it stopped its subscription. A blank
+  actor is ignored now, a control character in `ce-type` or `ce-source` is `Messaging.Malformed`, U+0000 in the other text headers
+  reads as U+FFFD, and `messages_dead` takes text the database cannot store. An outage of the dead-letter store still loses nothing:
+  the message comes back until the store takes it. Upgrade: none
+  ([docs/migration/messaging.md](docs/migration/messaging.md#36-fix-every-message-reaches-the-dead-letters-at-the-attempt-limit-2026-12-25)).
+- RabbitMQ (Tarol.Messaging.RabbitMq): with `StampUserId = true` (default) a message without a `user_id` is refused as
+  `Messaging.SourceMismatch` (`authenticated user:(none)`). Before, it skipped the source check, and with the documented permissions any
+  system could publish it into any other's queue as any trusted source. **Upgrade: every publisher must stamp first** (`StampUserId =
+  true`, also your own clients and bridges), let the queues run empty, then upgrade the consumers. One shared broker user keeps
+  `StampUserId = false` ([docs/migration/messaging.md](docs/migration/messaging.md#37-fix-a-rabbitmq-message-without-a-user_id-is-refused-2026-12-25)).
+- PostgreSQL bus (Tarol.Messaging.Npgsql): a system's role can no longer write another publisher into `bus.messages`, nor see, delete or
+  replay the deliveries of other systems. `GrantScript` leaves out the column `publisher`, `RowLevelSecurityScript` also covers
+  `subscriptions` and `deliveries`, and a trigger delivers to other systems. **Upgrade: run `RowLevelSecurityScript` and `GrantScript`
+  for every role again as the schema's owner** (idempotent; running systems of either version keep working, PostgreSQL 14 or
+  newer); until then a consumer with `Roles` warns (11104). An application must be named like its role. On every transport a message
+  whose `ce-type` is not the topic it arrived on is `Messaging.SourceMismatch`
+  ([docs/migration/messaging.md](docs/migration/messaging.md#38-fix-a-role-of-the-postgresql-bus-acts-only-for-itself-2026-12-25)).
+- NATS (Tarol.Messaging.Nats): the documented permissions (`$JS.API.>`) let any system publish as, read and purge every other. The README
+  has a least-privilege template now, and `NatsTransportOptions.EnsureTopology = false` with `InboxPrefix` makes it possible: an
+  administrator declares streams and consumers with the same `Prepare`, a system only checks its own. By default a consumer creates another
+  source's stream when it is missing, but no longer updates it (**its `MaxAge` and `DuplicateWindow` are the publisher's**). Upgrade: none
+  needed; **replace the permissions where systems do not trust each other**, and use a server that refuses a reply to `$JS.API.>` (2.14.11
+  does, 2.11.17 does not) ([docs/migration/messaging.md](docs/migration/messaging.md#39-least-privilege-nats-users-a-consumer-leaves-another-sources-stream-alone-2026-12-25)).
+
 #### Security
 
 - The value rules of one input do a bounded amount of work (Tarol.Validations): a list that fails its `[Count]` is refused without looking at its

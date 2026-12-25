@@ -1539,6 +1539,133 @@ before and 1, 2, 3, 4 now (all of `RetryTests` also ran green on 4.1; the suite 
 | find out who published a retried message | `Incoming.AuthenticatedAs` | reading `user_id` or `x-tarol-publisher` from the broker message |
 | restrict a consumer's broker user | write on its own prefix and `amq.default` | removing `amq.default`: every retry is refused (11303) |
 
+## 36. Fix: every message reaches the dead letters at the attempt limit (2026-12-25)
+
+**Behaviour change, security fix.** Two inputs of a publisher made a message fail for ever, whatever `MaxAttempts` said, without a
+dead letter; on NATS, where a delayed `Nak` still counts against `MaxAckPending`, nothing behind it was delivered.
+
+| What | Before | Now |
+|---|---|---|
+| a blank actor subject (`ce-actor: "User: :"`) | `Actor.System` threw outside the guarded run: retried for ever | `Message.ActorSubject` skips a blank part; the message is handled without an `OnBehalfOf` |
+| an exception in any step between the envelope and the change | outside the attempt limit | a retry like an exception of the change, buried at `MaxAttempts` |
+| a control character in `ce-type` or `ce-source` | read | `Message.From` returns `null`: `Messaging.Malformed` at the first attempt |
+| U+0000 in `ce-subject`, `ce-actor` or `traceparent` | read; the dead letter's insert failed (22P05), so the message could never be buried | reads as U+FFFD |
+| U+0000 or a lone surrogate in a dead letter's topic, headers or reason (`NpgsqlMessageDeadLetters.Add`) | the insert failed | stored as U+FFFD |
+| a character outside the database's encoding there (e.g. a `LATIN1` database) | the insert failed (22P05) | everything that is not ASCII is stored as `?`; the body is always stored as it arrived |
+
+**Not changed: an outage of the dead-letter store loses nothing.** A message that must be buried comes back, also after
+`MaxAttempts`, until the store takes it, with the original reason (a re-drive depends on it: `Messaging.SourceMismatch` is never run
+again). `IMessageDeadLetters.Add` says so now: a store of your own must throw only when it is unavailable.
+
+No schema change and no public API change. Messages in flight and stored dead letters are read as before.
+
+Tests **[verified]**: `ConsumerTests` (a blank actor; 20 attempts during an outage, then one letter with its reason),
+`EnvelopeTests`, `NpgsqlBusTests.A_dead_letter_with_*` (U+0000, a lone surrogate, a `LATIN1` database). Red on the old code, except the
+outage, which held before and must go on holding.
+
+## 37. Fix: a RabbitMQ message without a `user_id` is refused (2026-12-25)
+
+**Behaviour change, security fix.** The broker checks `user_id` only when a publisher sends one, and the transport handed a missing one
+on as "this transport authenticates nobody", which skips the source check. Every consumer's user has write permission on `amq.default`
+(for its retries), so any system could publish straight into any other system's queue, without a `user_id`, as any trusted source.
+
+| What | Before | Now |
+|---|---|---|
+| no `user_id`, `StampUserId = true` (default) | `AuthenticatedAs = null`: not checked | `AuthenticatedAs = "user:(none)"`: `Messaging.SourceMismatch`; the UI push drops it too |
+| the same on a retry (a dead-letter store that was down) | not checked | still `user:(none)`: the copy has no `user_id` and no `x-tarol-publisher` |
+| no `user_id`, `StampUserId = false` | not checked | the same: the explicit opt-out for one shared user |
+| the application's own retry copies | the authenticated publisher (§35) | the same |
+
+**`amq.default` stays in the documented permissions.** With the check it no longer lets anyone impersonate: a system can still put a
+message into another's queue, but only under its own name, and it is a dead letter there. Removing it needs a retry exchange per
+application, also as the `x-dead-letter-exchange` of the delay queues; RabbitMQ does not change the arguments of an existing queue, so
+that means six new queues per subscription and a migration of the messages in the old ones, against a nuisance that every
+system can cause on its own exchange anyway.
+
+**Upgrade.** Every publisher must stamp before the consumers are upgraded: set `StampUserId = true` (or `user_id` in a client of your
+own, a shovel or a bridge), let the queues run empty, then upgrade. A message without a `user_id` that is still in a queue becomes a
+dead letter that a re-drive refuses; publish it again at its source. No topology, permission or public API change.
+
+Tests (`RetryTests`, two broker users with the documented permissions) **[verified]**: a billing message without a `user_id`, sent
+through the default exchange, is buried and changes nothing (red on the old code: it was run), and runs with `StampUserId = false`.
+
+| Task given to an agent (`tarol-messaging-rabbitmq`) | Expected API | Mistakes to avoid |
+|---|---|---|
+| dead letters `authenticated user:(none)` after an upgrade | `StampUserId = true` at the publisher | turning it off at the consumer |
+
+## 38. Fix: a role of the PostgreSQL bus acts only for itself (2026-12-25)
+
+**Behaviour change, security fix.** `publisher` was only a column default, and `GrantScript` granted `INSERT` on every column, so a role
+could write `publisher = 'billing'`; the policy looked at the row's `type` only, while the consumer read the contract from the headers.
+`GrantScript` also gave every role all rights on `bus.deliveries`. So one system's role could run any consumer as any trusted source,
+and delete or replay any other system's deliveries, with the policy, the grants and the `Roles` map in place.
+
+| What | Before | Now |
+|---|---|---|
+| `GrantScript(role)` | `INSERT` on the table `messages` | revokes that and grants the columns without `publisher` |
+| policy `publish_own_prefix` | the prefix of `type` | also `source` and `publisher` = `session_user` (so it holds alone where an old grant stayed) |
+| `subscriptions`, `deliveries` | no row-level security | policies `own_subscriptions`, `own_deliveries`: a role sees and changes only `<role>.*` |
+| fan-out to other systems | the publisher's statement | trigger `fan_out` on `messages` (`SECURITY DEFINER`, fixed `search_path`); the publisher's statement adds only what it sees, its own, and `ON CONFLICT` makes the two one |
+| a contract that is not the topic it arrived on (any transport) | run | buried `Messaging.SourceMismatch: contract … arrived on topic …` |
+| `Roles` set, policies missing | silent | warning 11104 at `Prepare` |
+| `Pending`, `Backlog` as a role | every subscription | its own |
+| `Prepare` for an application not named like its role, with the policies | worked | 42501 |
+
+**Why a trigger** and not a publish function: running publishers of earlier versions keep their statement, which is also the
+statement of this version. Under the policies it sees no foreign subscription, so it neither fails nor loses a delivery.
+
+**Upgrade.** The schema version stays 1: `EnsureSchema` changes nothing, because the policies belong to the owner's scripts. Run
+`RowLevelSecurityScript(schema)` and `GrantScript(role, schema)` for every role again, as the owner, in one transaction (one command
+is one), in any order with the deployment of the applications. Waiting deliveries stay **[verified]**. Until then the hole is open and
+11104 says so. An application whose name is not its role's must be renamed first (its subscriptions are new then: drain the old
+ones) or keep the owner's role. **Rolling back** the package needs nothing. Requires PostgreSQL 14 (`CREATE OR REPLACE TRIGGER`).
+
+**Not changed, documented.** Every role reads every message and may subscribe to every contract: subscribing is self-service, so
+hiding rows a role is not subscribed to would hide nothing. A role cannot purge (it never had the grant): purge as the owner.
+
+No public API change. Tests (`NpgsqlBusTests`, roles with exactly the scripts' rights, PostgreSQL 17) **[verified]**: the forged publisher, source, delivery
+and subscription are 42501, foreign deliveries cannot be seen, changed or deleted, a message in flight and new ones arrive once, on a new schema and
+on one with the earlier scripts; `GrantScript` alone takes the column back; the warning. Red on the old scripts.
+
+| Task given to an agent (`tarol-messaging-npgsql`) | Expected API | Mistakes to avoid |
+|---|---|---|
+| secure a bus several systems share | `RowLevelSecurityScript`, `GrantScript` per role, `EnsureSchema = false`, `Roles` | granting `INSERT` on the whole table; `FORCE ROW LEVEL SECURITY`, which stops the fan-out |
+
+## 39. Least-privilege NATS users; a consumer leaves another source's stream alone (2026-12-25)
+
+**Behaviour change, security fix.** The documented permissions gave every system `$JS.API.>`, `$JS.ACK.>` and `_INBOX.>`. With them any
+system could add a subject transform or a republish rule and write under another's prefix, and read, purge or delete every stream.
+There was no way to grant less, because `Prepare` created or updated the stream of every source involved, foreign ones too.
+
+| What | Before | Now |
+|---|---|---|
+| another source's stream in `Prepare` | created or **updated** with this application's `MaxAge` and `DuplicateWindow` | created when missing, never updated |
+| `NatsTransportOptions.EnsureTopology` (new, default `true`) | - | `false`: `Prepare` declares nothing, checks the consumers and throws `InvalidOperationException` for a missing one or one that lacks a contract |
+| `NatsTransportOptions.InboxPrefix` (new, default `_INBOX`) | - | a system's own inbox, so its user can be kept out of the others' |
+| documented permissions | `$JS.API.>`, `$JS.ACK.>`, `_INBOX.>` | the [template](../../src/Messaging/Tarol.Messaging.Nats/README.md#least-privilege-one-user-per-system): own subjects, `INFO`, `MSG.NEXT` and `ACK` per own consumer, own inbox |
+| a delivery whose `ce-type` is not its subject | run | `Messaging.SourceMismatch` (§38) |
+
+**Upgrade.** Nothing has to change; a system that relied on its consumers to change a publisher's `MaxAge` sets it at the publisher. To
+use the template: declare the topology as administrator, deploy the systems with the two options, then replace the permissions.
+
+**Measured with a hostile user** (raw protocol and the tests, `nats` 2.11.17 and 2.14.11) **[verified]**:
+
+* `STREAM.UPDATE` on **its own stream only** is enough to forge: `republish` writes its messages under `billing.*`. So the
+  template has no stream rights at all, not even on the own stream.
+* A pull whose reply is another system's subject puts the message into that stream, but under its original subject, which no
+  consumer there filters: it is never delivered. The same with the system's own messages, so consuming one's own contracts is safe.
+* The acknowledgement of a publish goes to any reply subject. To another's contract it is noise (no envelope, `Messaging.Malformed`).
+  To `$JS.API.STREAM.PURGE.<stream>` it **purges the stream on 2.11.17**; 2.14.11 refuses such a reply. Not fixable in the client.
+
+Tests (`NatsTransportTests`, the secured server is now `nats:2.14` with the template) **[verified]**: the systems publish, retry and
+acknowledge; `evil` is refused on 15 publishes, one reply subject and three subscriptions, and nothing changed; a missing or outdated consumer is named;
+a foreign stream keeps its `MaxAge`. Red with the old permissions, and when a consumer updates the stream.
+
+| Task given to an agent (`tarol-messaging-nats`) | Expected API | Mistakes to avoid |
+|---|---|---|
+| restrict a system's NATS user | the template, `EnsureTopology = false`, `InboxPrefix` | `$JS.API.STREAM.UPDATE` "only for its own stream"; `_INBOX.>` |
+| deploy a new consumer there | `NatsTransport.Prepare` as administrator first | turning `EnsureTopology` on in the application |
+
 ## 40. The hub refuses a caller without a tenant (2026-12-25)
 
 A connection whose token has no tenant claim was put into the groups without a tenant, silently: a client that got a token without the
@@ -1574,9 +1701,9 @@ your own must report the topic the broker delivered on in `Incoming.Topic`, with
 `Forward` by the contracts.
 
 **Limit.** A message that comes to a RabbitMQ queue directly (the default exchange, the way a retry copy comes back) has no topic,
-so `RabbitMqTransport` reports its `ce-type`. A broker user with write permission on `amq.default` can therefore still put a forged
-message into the queue; only the `user_id` tells who it was, and one without `user_id` is not checked (§35, "Not changed"). There
-the forwarder's list keeps the forgery to contracts that are forwarded.
+so `RabbitMqTransport` reports its `ce-type`. There the broker-checked `user_id` tells who published it, and a message without one is
+refused (§37). With `StampUserId = false` nothing tells a forgery apart; the forwarder's list then keeps it to contracts that are
+forwarded.
 
 Tests **[verified]**: `PushTests.A_message_whose_type_is_not_the_topic_it_arrived_on_is_not_forwarded`,
 `A_type_that_is_not_forwarded_does_not_reach_the_hub` (both red before), `ConsumerTests.A_forged_or_unknown_sender_is_buried("topic")`.

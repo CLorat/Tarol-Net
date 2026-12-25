@@ -40,7 +40,10 @@ public sealed record DeadMessage(long Id, string Subscription, string Topic, Gui
 /// <summary>Where a consumer keeps the messages it gave up: in-memory here, <c>messages_dead</c> in <c>Tarol.Messaging.Npgsql</c>.</summary>
 public interface IMessageDeadLetters
 {
-    /// <summary>Keeps one.</summary>
+    /// <summary>
+    /// Keeps one. An exception means that the store is unavailable: the message is delivered again until this call succeeds,
+    /// whatever the attempt limit says, so a store must keep every message it can reach its storage for.
+    /// </summary>
     /// <param name="subscription">The consumer's subscription.</param>
     /// <param name="incoming">The delivery.</param>
     /// <param name="reason">Why it is given up, kept as <see cref="FailureReason.Storable"/> says.</param>

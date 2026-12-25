@@ -161,8 +161,9 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Invoice>())
 ### Who may publish under a prefix
 
 One login role per system, named like its prefix. The schema's owner runs `NpgsqlBusSchema.Script()`,
-`RowLevelSecurityScript()` (policy `publish_own_prefix`: `split_part(type, '.', 1) = session_user`) and
-`GrantScript(role)` for each system. Each system connects as its role with `EnsureSchema = false` and maps roles to sources:
+`RowLevelSecurityScript()` (a role publishes only its own prefix as itself, and sees only its own subscriptions and
+deliveries; a trigger delivers to the others) and `GrantScript(role)` for each system, both again after an upgrade from
+0.8.0-beta.4 or earlier. Every role reads every message. Each system connects as its role with `EnsureSchema = false` and maps roles to sources:
 `Roles = { ["artflow"] = "artflow", ["billing"] = "billing" }`. A foreign prefix is refused by the database (SQLSTATE
 42501); without the policy, the consumer sees the stamped role as `Incoming.AuthenticatedAs` and buries a message whose
 role is not its prefix (`Messaging.SourceMismatch`). An unknown role arrives as `role:<name>` and is never a source.
@@ -181,13 +182,13 @@ role is not its prefix (`Messaging.SourceMismatch`). An unknown role arrives as 
 | durable publish | the stream's acknowledgement | the publisher confirm |
 | a republish | dropped by `Nats-Msg-Id` = (event, contract, version); counted as success | delivered; the consumer's key replays it |
 | retry after a delay | `Nak(delay)` | ack + a copy into the retry queue with a TTL that dead-letters back |
-| who may publish under a prefix | subject permissions per user | write permission on the exchange per user; `user_id` validated → `AuthenticatedAs` |
+| who may publish under a prefix | subject permissions per user, without `$JS.API.>` (`EnsureTopology = false`, [template](../../src/Messaging/Tarol.Messaging.Nats/README.md#least-privilege-one-user-per-system)) | write permission on the exchange per user; `user_id` validated → `AuthenticatedAs`; without one refused |
 | forbidden publish | a timeout (the permission error is logged) | `ACCESS_REFUSED` |
 | a contract nobody subscribes | stored | returned, logged, counted as delivered |
 | native size (over `Tarol.Messaging` alone, measured 11D) | +5.7 MB | +2.0 MB |
 
 Both take a `Prefix` (a namespace in front of every name) for environments that share a server. With RabbitMQ name each
-system's user like its prefix, or set `StampUserId = false` when all systems share one user.
+system's user like its prefix, or set `StampUserId = false` when all systems share one user (then nothing checks who published).
 
 ## The UI push (`Tarol.Messaging.SignalR`)
 

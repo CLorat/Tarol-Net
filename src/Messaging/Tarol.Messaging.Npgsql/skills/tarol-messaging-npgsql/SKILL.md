@@ -20,8 +20,9 @@ description: >-
 3. **Publications still need the reaction worker** (`AddReactionWorker()`): the bus is only where they land.
 4. **Order**: one subscription with `Concurrency = 1` (the default) receives one stream's messages in publish order.
    Higher concurrency trades order for throughput.
-5. **Who may publish**: one login role per system, named like its contract prefix; the owner runs
-   `NpgsqlBusSchema.Script`, `RowLevelSecurityScript` and `GrantScript(role)`; systems connect with
+5. **Who may publish**: one login role per system, named like its contract prefix **and** its application; the owner runs
+   `NpgsqlBusSchema.Script`, `RowLevelSecurityScript` and `GrantScript(role)`, the last two again after upgrading from
+   0.8.0-beta.4 or earlier. A role changes only its own subscriptions and deliveries, but reads every message. Systems connect with
    `EnsureSchema = false` and `Roles = { [role] = source }`. A foreign prefix fails with SQLSTATE 42501; a stamped role
    that disagrees with the prefix is buried by the consumer.
 6. **`Notify = true`** makes deliveries arrive in milliseconds instead of at the next poll; it serializes publishers'
@@ -51,7 +52,7 @@ services.AddTarol(ContractJson.Default, codec => codec.Add<Auction>().Add<Invoic
         })
         .UseNpgsqlDeadLetters());
 
-// once, as the schema's owner, for row-level security
+// as the schema's owner, for row-level security (idempotent; run it again after an upgrade)
 var sql = NpgsqlBusSchema.Script() + NpgsqlBusSchema.RowLevelSecurityScript() + NpgsqlBusSchema.GrantScript("billing");
 ```
 
@@ -63,6 +64,9 @@ var sql = NpgsqlBusSchema.Script() + NpgsqlBusSchema.RowLevelSecurityScript() + 
 | consumers without any dead-letter store | `AddMessaging` throws "Choose where dead letters go" |
 | restricted roles with `EnsureSchema = true` | permission denied on `CREATE SCHEMA`: let the owner run the script |
 | `Roles` map missing a publishing role | its messages arrive as `role:<name>` and are buried `Messaging.SourceMismatch` |
+| `Roles` without the current policies (log 11104) | a role can still touch other systems' deliveries: run `RowLevelSecurityScript` and `GrantScript` |
+| `AddMessaging("shop", …)` connected as role `billing` | 42501 on `subscriptions` at `Prepare`: name both alike |
+| the purge job as a system's role | permission denied on `messages`: purge as the owner |
 | a schema name with capitals or dashes | `ArgumentException`: plain identifiers only |
 | expecting order with `Concurrency > 1` | inversions within a stream |
 
