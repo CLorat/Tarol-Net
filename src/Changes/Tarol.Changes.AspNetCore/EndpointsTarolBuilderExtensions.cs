@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Tarol.Persistence;
 using Tarol.Validations;
 
@@ -44,7 +46,8 @@ public static class EndpointsTarolBuilderExtensions
                 services.Remove(result);
             services.AddSingleton<IAuthorizationMiddlewareResultHandler, RequestIdResultHandler>();
         }
-        services.AddOptions<WebhookOptions>();
+        services.AddOptions<WebhookOptions>().ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<WebhookOptions>, WebhookOptionsValidator>());
         services.AddOptions<FileLinkOptions>();
         services.AddSingleton<Webhooks>();
         services.Configure<JsonOptions>(o =>

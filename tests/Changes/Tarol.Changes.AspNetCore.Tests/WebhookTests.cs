@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
 using Tarol.Kernel;
 using static Tarol.Changes.AspNetCore.Tests.TestApp;
 
@@ -20,7 +21,7 @@ public sealed class WebhookTests : IAsyncLifetime
     private static string V2(string auction, decimal amount = 150, string payment = "pay_1")
         => $$"""{"paymentId":"{{payment}}","reference":"{{auction}}","amount":{{amount}},"currency":"EUR"}""";
 
-    private Task<Answer> Deliver(string body, string secret = "whsec_new", long? at = null, string path = "/webhooks/payments")
+    private Task<Answer> Deliver(string body, string secret = "whsec_new_0123456789_0123456789_0123", long? at = null, string path = "/webhooks/payments")
         => _app.Post(path, body, Nobody, Sign(body, secret, at));
 
     private async Task<string> Closed(Caller seller)
@@ -62,7 +63,7 @@ public sealed class WebhookTests : IAsyncLifetime
     public async Task The_previous_secret_is_accepted_during_a_rotation()
     {
         var id = await Closed(Sam);
-        (await Deliver(Envelope("evt_old", "2", V2(id)), "whsec_old")).Status.ShouldBe(HttpStatusCode.OK);
+        (await Deliver(Envelope("evt_old", "2", V2(id)), "whsec_old_0123456789_0123456789_0123")).Status.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -120,14 +121,60 @@ public sealed class WebhookTests : IAsyncLifetime
         var id = await Closed(Carol);
         var body = Envelope("evt_b", "2", V2(id, payment: "pay_b"));
 
-        var inTenant = await Deliver(body, "whsec_b", path: $"/webhooks/payments/{TenantB}");
+        var inTenant = await Deliver(body, "whsec_b_0123456789_0123456789_0123", path: $"/webhooks/payments/{TenantB}");
         var sharedSecret = await Deliver(body, path: $"/webhooks/payments/{TenantB}");
-        var unknownTenant = await Deliver(body, "whsec_b", path: $"/webhooks/payments/{Guid.CreateVersion7()}");
+        var unknownTenant = await Deliver(body, "whsec_b_0123456789_0123456789_0123", path: $"/webhooks/payments/{Guid.CreateVersion7()}");
         var sharedUrl = await Deliver(Envelope("evt_b2", "2", V2(id, payment: "pay_b")));
 
         inTenant.Status.ShouldBe(HttpStatusCode.OK);
         sharedSecret.Status.ShouldBe(HttpStatusCode.Unauthorized);
         unknownTenant.Status.ShouldBe(HttpStatusCode.NotFound);
         sharedUrl.Status.ShouldBe(HttpStatusCode.ServiceUnavailable);                      // tenant B's auction is not visible there
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("short")]
+    public async Task An_empty_or_short_secret_stops_the_start_also_in_a_rotation_slot(string slot)
+    {
+        var failed = await Should.ThrowAsync<Microsoft.Extensions.Options.OptionsValidationException>(async () =>
+        {
+            await using var app = await Start(services: s => s.Configure<WebhookOptions>(o =>
+                o.Senders["payments"] = new WebhookSender { Secrets = { "a good and strong secret of the payment provider", slot } }));
+        });
+
+        failed.Message.ShouldContain("Webhooks:Senders:payments:Secrets:1");
+        if (slot.Length > 0)
+            failed.Message.ShouldNotContain($"'{slot}'");                                 // never the secret itself
+    }
+
+    [Fact]
+    public async Task A_sender_that_dictates_a_shorter_secret_says_so_but_an_empty_one_is_never_accepted()
+    {
+        WebhookSender Sender(string secret) => new() { Secrets = { secret }, MinSecretLength = 0 };
+        await using (var app = await Start(services: s => s.Configure<WebhookOptions>(o => o.Senders["payments"] = Sender("short"))))
+        {
+            var body = Envelope("evt_1", "2", V2(Guid.CreateVersion7().ToString()));
+            (await app.Post("/webhooks/payments", body, Nobody, Sign(body, "short"))).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);   // read; no such auction
+        }
+
+        await Should.ThrowAsync<Microsoft.Extensions.Options.OptionsValidationException>(async () =>
+        {
+            await using var app = await Start(services: s => s.Configure<WebhookOptions>(o => o.Senders["payments"] = Sender("")));
+        });
+    }
+
+    [Fact]
+    public async Task A_per_tenant_sender_without_its_tenant_stops_the_start()
+    {
+        var failed = await Should.ThrowAsync<Microsoft.Extensions.Options.OptionsValidationException>(async () =>
+        {
+            await using var app = await Start(services: s => s.Configure<WebhookOptions>(o =>
+                o.Senders[$"payments/{TenantA}"] = new WebhookSender { Secrets = { "a good and strong secret of the payment provider" } }));
+        });
+
+        failed.Message.ShouldContain($"payments/{TenantA}");
+        failed.Message.ShouldContain("Tenant");
     }
 }

@@ -90,8 +90,8 @@ internal sealed class TestApp : IAsyncDisposable
             builder.Services.AddProblemDetails();
         builder.Services.Configure<WebhookOptions>(o =>
         {
-            o.Senders["payments"] = new WebhookSender { Secrets = { "whsec_new", "whsec_old" } };
-            o.Senders[$"payments/{TenantB}"] = new WebhookSender { Secrets = { "whsec_b" }, Tenant = TenantB };
+            o.Senders["payments"] = new WebhookSender { Secrets = { "whsec_new_0123456789_0123456789_0123", "whsec_old_0123456789_0123456789_0123" } };
+            o.Senders[$"payments/{TenantB}"] = new WebhookSender { Secrets = { "whsec_b_0123456789_0123456789_0123" }, Tenant = TenantB };
         });
         builder.Services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, HeaderScheme>("test", null);
         builder.Services.AddAuthorizationBuilder()
@@ -179,7 +179,7 @@ internal sealed class TestApp : IAsyncDisposable
     }
 
     /// <summary>Signs a webhook body like the provider: HMAC-SHA256(secret, timestamp + "." + body).</summary>
-    public static Action<HttpRequestHeaders> Sign(string body, string secret = "whsec_new", long? at = null) => h =>
+    public static Action<HttpRequestHeaders> Sign(string body, string secret = "whsec_new_0123456789_0123456789_0123", long? at = null) => h =>
     {
         var ts = (at ?? TimeProvider.System.GetUtcNow().ToUnixTimeSeconds()).ToString(System.Globalization.CultureInfo.InvariantCulture);
         h.Add("Webhook-Timestamp", ts);
