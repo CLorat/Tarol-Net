@@ -15,13 +15,15 @@ and that the API may still change before 1.0. The first pre-release is `0.8.0-be
 the lease of a running reaction, and checks the caller's grant before it reads the request (upgrade: PostgreSQL store schema
 version 7, additive, the table `seeds`; a caller without a grant gets 403 where a broken request got 400, 404 or 422; a seed
 that stopped half-way is refused at the next start; `/health/tarol` has the entry `tarol-store`).
-`0.8.0-beta.3` closes five security findings of high severity. **Upgrade every application**, and read this first:
+`0.8.0-beta.3` is the same code as `0.8.0-beta.2`, cut for tarol-svelte `0.8.0-beta.3` (the outbox sends a change stored while
+a send is running, CLorat/Tarol-Svelte#141) and `@clorat/tarol` of the same version (lockstep; upgrade: none).
+`0.8.0-beta.4` closes five security findings of high severity. **Upgrade every application**, and read this first:
 rebuild it, because part of the fixes is in generated code (a row endpoint that was not rebuilt answers 500); stop the old
 instances of an application that consumes from RabbitMQ before the new ones start; `MapChanges` now throws when a registered
 row rule can never run; the projection hosts create the table `projection_quarantine`, so their database role needs the right
 to create it or the script run first; text that starts with `tdp1.` and the character U+0000 are refused with 400.
 
-### In 0.8.0-beta.3: the fixes of the security review
+### In 0.8.0-beta.4: the fixes of the security review
 
 #### Security
 

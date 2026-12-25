@@ -45,7 +45,7 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Invoice>())
   `x-tarol-publisher`, which is read only on this application's own copies (a producer that sets it gains nothing). A
   copy the broker refuses is logged (11303), held for its backoff (1 s to 1 min) and requeued: it counts as an attempt, and
   meanwhile it occupies one of the subscription's `Concurrency` slots.
-* **Upgrading from 0.8.0-beta.2 or earlier**: stop the old instances of a consuming application before the new ones start. An
+* **Upgrading from 0.8.0-beta.3 or earlier**: stop the old instances of a consuming application before the new ones start. An
   old instance does not know `x-tarol-publisher` and buries a new retry copy as `Messaging.SourceMismatch`. Copies that old
   instances left in the retry queues are read as before. Before rolling back, keep the new version running until the
   `.retry.*` queues are empty (a copy waits up to 1 h), otherwise the old version buries those copies.
