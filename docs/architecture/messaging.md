@@ -72,7 +72,7 @@ public sealed partial record IssueInvoice(Guid Auction, string Buyer, Amount Amo
   `OnBehalfOf` only on a System actor **[verified]** (`Actor.cs:36` refused `Service(artflow) for alice`). The actor is
   recorded, never authorized: consumers pass no principal (R-6).
 * **Trust** (M-13): the contract's prefix is the source (`billing.invoice-paid` → `billing`). The consumer buries
-  `Messaging.SourceMismatch` (a `ce-source` or an authenticated publisher that disagrees), `Messaging.UnknownSource`
+  `Messaging.SourceMismatch` (a `ce-type` that is not the topic it arrived on, a `ce-source` or an authenticated publisher that disagrees), `Messaging.UnknownSource`
   and `Messaging.TenantNotAllowed` (a tenant outside the source's allow-list; default none, `AnyTenant` per source)
   **[verified]**. A forged `ce-actor` is only ever recorded as the "for" of the consumer **[verified]**; trusting it as
   the actor (what not to do) recorded `User:admin` **[verified]**.

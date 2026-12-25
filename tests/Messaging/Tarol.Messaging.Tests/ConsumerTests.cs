@@ -255,6 +255,7 @@ public sealed class ConsumerTests
     [InlineData("tenant", "Messaging.TenantNotAllowed")]
     [InlineData("source", "Messaging.SourceMismatch")]
     [InlineData("authenticated", "Messaging.SourceMismatch")]
+    [InlineData("topic", "Messaging.SourceMismatch: contract billing.invoice-paid arrived on evil.news")]
     [InlineData("unknown", "Messaging.UnknownSource")]
     public async Task A_forged_or_unknown_sender_is_buried(string forged, string reason)
     {
@@ -265,6 +266,7 @@ public sealed class ConsumerTests
         {
             "tenant" => new Incoming(message with { Tenant = TenantB }, 1, null, message.Data, message.Type),          // billing may act for A only
             "source" => new Incoming(message with { Source = "artflow" }, 1, null, message.Data, message.Type),       // ce-source ≠ the contract's prefix
+            "topic" => new Incoming(message, 1, null, message.Data, "evil.news"),                                      // evil's own topic, billing's type
             "authenticated" => new Incoming(message, 1, "artflow", message.Data, message.Type),                       // the transport saw artflow publish it
             _ => new Incoming(message with { Type = "payments.invoice-paid", Source = "payments" }, 1, null, message.Data, "payments.invoice-paid"),
         };

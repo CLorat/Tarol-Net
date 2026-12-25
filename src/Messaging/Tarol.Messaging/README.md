@@ -82,7 +82,7 @@ One durable subscription per consumer (`<application>.<consumer>`). For each del
 | Check / answer | Verdict |
 |---|---|
 | no CloudEvents headers, data that does not match the contract record | buried (`Messaging.Malformed`) |
-| `ce-source` or the transport's publisher ≠ the contract's prefix; a source you do not trust; a tenant it may not name | buried (`Messaging.SourceMismatch`, `UnknownSource`, `TenantNotAllowed`) |
+| `ce-type` ≠ the topic it arrived on; `ce-source` or the transport's publisher ≠ the contract's prefix; a source you do not trust; a tenant it may not name | buried (`Messaging.SourceMismatch`, `UnknownSource`, `TenantNotAllowed`) |
 | a known contract in a version no factory reads | buried (`Messaging.UnknownVersion`) |
 | a contract the consumer does not read | dropped |
 | the pipeline commits, or the key replays the first outcome | done |

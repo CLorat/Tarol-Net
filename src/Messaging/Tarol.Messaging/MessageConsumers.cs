@@ -235,7 +235,12 @@ public sealed partial class MessageConsumers
         activity?.SetTag("tarol.consumer", consumer);
         activity?.SetTag("tarol.attempt", incoming.Attempt);
 
-        // M-13: the contract's prefix is the source; the envelope and the transport must agree with it
+        // M-13: the type is the publisher's word, the topic is where the broker let it publish: they are the same, or somebody
+        // writes in another system's name (the broker's permissions are per topic)
+        if (!string.Equals(incoming.Topic, message.Type, StringComparison.Ordinal))
+            return await Bury(consumer, subscription, incoming, $"{SourceMismatch}: contract {message.Type} arrived on {incoming.Topic}", activity, cancellationToken)
+                .ConfigureAwait(false);
+        // the contract's prefix is the source; the envelope and the transport must agree with it
         var source = Message.SystemOf(message.Type);
         if (source.Length == 0 || !string.Equals(message.Source, source, StringComparison.Ordinal)
             || (incoming.AuthenticatedAs is { } who && !string.Equals(who, source, StringComparison.Ordinal)))
