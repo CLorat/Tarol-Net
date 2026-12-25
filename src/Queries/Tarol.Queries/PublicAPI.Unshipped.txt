@@ -1,7 +1,9 @@
 #nullable enable
+Tarol.Queries.IReadModelStore<TRow>.RefreshCopies(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! referenced, Tarol.Queries.ProjectionCopies<TRow!>! copies, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Queries.IReadModelVersions
 Tarol.Queries.IReadModelVersions.RemoveStreams(string! projection, System.Collections.Generic.IReadOnlyCollection<int>! hosted, string! streamType, System.Collections.Generic.IReadOnlyCollection<Tarol.Persistence.StreamRef>! streams, System.Collections.Generic.IReadOnlyCollection<string!>! gathered, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<(int Version, int Rows)>!>
 Tarol.Queries.IReadModelVersions.RemoveTenant(string! projection, System.Collections.Generic.IReadOnlyCollection<int>! hosted, string! streamType, System.Guid tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<(int Version, int Rows)>!>
+Tarol.Queries.InMemoryReadModelStore<TRow>.RefreshCopies(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.RowKey>! referenced, Tarol.Queries.ProjectionCopies<TRow!>! copies, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Queries.RollupValues.Lift(System.Collections.Generic.IReadOnlyCollection<(Tarol.Queries.RowKey Outer, Tarol.Queries.RowKey Inner)>! inside, Tarol.Queries.ColumnType type, Tarol.Queries.RollupKind kind) -> void
 const Tarol.Queries.ProjectionRollups<TRow>.MaxDepth = 10000 -> int
 static Tarol.Queries.ProjectionRollups<TRow>.CheckDepth(System.Collections.Generic.IEnumerable<Tarol.Queries.RowKey>! keys, System.Func<Tarol.Queries.RowKey, TRow?>! find) -> void

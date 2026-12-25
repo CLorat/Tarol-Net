@@ -175,6 +175,9 @@ public abstract class ProjectionRollup<TRow> : IRollupSource
     /// <summary>§29: whether the chain of rollups read by rollups from this one reaches the projection <paramref name="name"/> (a cycle); <paramref name="path"/> names it.</summary>
     internal abstract bool Reaches(string name, int version, List<string> path, HashSet<object> seen);
 
+    /// <summary>The stream types whose data the value may hold: the referencing projection's own, those it copies from, and those its rollups read (§29).</summary>
+    internal abstract void StreamTypes(HashSet<string> types, HashSet<Type> seen);
+
     /// <summary>Registers this rollup at the referencing projection, whose writes recompute it.</summary>
     internal abstract void Register();
 
@@ -575,6 +578,16 @@ public abstract class ProjectionRollup<TRow, TFrom> : ProjectionRollup<TRow>
             into.Add(rollup);
             rollup.Upstream(into, seen);
         }
+    }
+
+    internal override void StreamTypes(HashSet<string> types, HashSet<Type> seen)
+    {
+        if (!seen.Add(typeof(TFrom)))
+            return;
+        types.Add(TFrom.StreamType);
+        types.UnionWith(ProjectionCopies<TFrom>.StreamTypes);
+        foreach (var rollup in TFrom.Rollups)
+            rollup.StreamTypes(types, seen);
     }
 
     internal override bool Reaches(string name, int version, List<string> path, HashSet<object> seen)

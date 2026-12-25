@@ -45,7 +45,8 @@ A failing participant does not stop the others. The erasure then throws `Erasure
   plus the state of the subject's own streams. It is audited.
 * `[Retention(Days = n)]` on an aggregate, or `Tarol:Retention:<streamType>:Days`, makes the system job `tarol.retention`
   (hourly, with `AddJobs`) delete whole streams n days after their last event, 500 per statement. Streams with pending
-  reactions are skipped, and projections drop their rows.
+  reactions are skipped, and projections drop their rows. A participant that fails does not stop the others: the job fails, and its
+  next run gives every participant the same streams again before it deletes more.
 
 ## What it cannot reach
 
@@ -55,7 +56,7 @@ other services, and contracts you published (contracts carry ids, not personal d
 `docs/data-protection/README.md` in the repository.
 
 Meter `Tarol.DataProtection` (`tarol.subjects.erased`, `tarol.subjects.exported`, `tarol.retention.streams`); logs
-16001–16008.
+16001–16009.
 
 ## Links
 

@@ -152,6 +152,53 @@ public sealed class DataSubjectsTests
     }
 
     [Fact]
+    public async Task A_Failing_Participant_Does_Not_Stop_The_Others_In_A_Retention_And_The_Next_Run_Gives_It_The_Same_Streams()
+    {
+        var failing = new Failing();
+        await using var app = new App(o => o.Retention["order"] = 10, more: services => services.Insert(0, ServiceDescriptor.Singleton<ErasureParticipant>(failing)));
+        var (_, order, _) = await Seed(app);
+        app.Time.Advance(TimeSpan.FromDays(11));
+        var task = app.Services.GetServices<MaintenanceTask>().Single(static t => t.Name == "tarol.retention");
+
+        var incomplete = await Should.ThrowAsync<InvalidOperationException>(() => task.Run(app.Services, app.Time.GetUtcNow(), Ct));
+
+        incomplete.Message.ShouldContain("failing failed");
+        (await app.Store.Load(order.Id, app.Context, Ct)).IsNone.ShouldBeTrue();
+        (await app.Row<OrderRow>(order.Id.Value)).ShouldBeNull();                   // the others ran
+        app.Memory.AuditRows.ShouldHaveSingleItem().Detail!.ShouldContain("\"failed\":[\"failing\"]");
+
+        app.Time.Advance(TimeSpan.FromDays(20));                                    // the customers expire: they stay while it fails
+        await Should.ThrowAsync<InvalidOperationException>(() => task.Run(app.Services, app.Time.GetUtcNow(), Ct));
+        (await app.Row<CustomerRow>(order.Customer)).ShouldNotBeNull();
+        failing.Works = true;
+        (await task.Run(app.Services, app.Time.GetUtcNow(), Ct)).ShouldBe(2);
+
+        failing.Streams.Take(3).ShouldAllBe(s => s.Id == order.Id.Value);
+        failing.Streams.Count.ShouldBe(5);                                          // the order three times, then the customers
+        (await app.Memory.UnfinishedDeletions(10, Ct)).ShouldBeEmpty();
+        app.Memory.AuditRows.Select(static a => a.Detail).ShouldContain("{\"streams\":1,\"repeated\":true}");
+    }
+
+    [Fact]
+    public async Task An_Erasure_And_A_Retention_Clear_A_Copied_Name_Behind_The_Page_Cache()
+    {
+        await using var app = new App(o => o.Retention["order"] = 100);
+        var (ada, order, bob) = await Seed(app);
+        var second = Order.Place(Id<Order>.New(), bob.Id.Value, "x", 1m);
+        await app.Commit(second);
+        await app.Project();
+        (await app.Row<LabelsRow>(order.Id.Value))!.Recipient.ShouldBe("Ada");
+
+        await app.Subjects.EraseSubject(app.Tenant, ada.Id.Value, "operator", Ct);
+
+        (await app.Row<LabelsRow>(order.Id.Value))!.Recipient.ShouldBeNull();
+        (await app.Row<LabelsRow>(second.Id.Value))!.Recipient.ShouldBe("Bob");
+        app.Time.Advance(TimeSpan.FromDays(31));
+        await app.Services.GetServices<MaintenanceTask>().Single(static t => t.Name == "tarol.retention").Run(app.Services, app.Time.GetUtcNow(), Ct);
+        (await app.Row<LabelsRow>(second.Id.Value))!.Recipient.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Configuration_Overrides_The_Retention_And_Turns_It_Off()
     {
         await using var app = new App(configuration: new Dictionary<string, string?>
@@ -220,5 +267,15 @@ public sealed class DataSubjectsTests
 
         public override ValueTask Forget(Guid tenant, Guid subject, IReadOnlyList<StreamRef> streams, CancellationToken cancellationToken)
             => throw new InvalidOperationException("down");
+
+        public bool Works { get; set; }
+
+        public List<StreamRef> Streams { get; } = [];
+
+        public override ValueTask Deleted(IReadOnlyList<StreamRef> streams, CancellationToken cancellationToken)
+        {
+            Streams.AddRange(streams);
+            return Works ? ValueTask.CompletedTask : throw new InvalidOperationException("down");
+        }
     }
 }

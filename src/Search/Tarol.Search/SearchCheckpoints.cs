@@ -40,9 +40,7 @@ public interface ISearchCheckpoints
     /// <summary>Every version with a checkpoint: an erasure has to reach all of them.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The versions, ascending.</returns>
-    /// <exception cref="NotSupportedException">The implementation does not list them; an erasure is then reported as incomplete.</exception>
-    ValueTask<IReadOnlyList<int>> Versions(CancellationToken cancellationToken)
-        => throw new NotSupportedException($"{GetType().Name} does not implement ISearchCheckpoints.Versions, so an erasure cannot reach the stored index versions: implement it.");
+    ValueTask<IReadOnlyList<int>> Versions(CancellationToken cancellationToken);
 }
 
 /// <summary>Checkpoints in memory (tests; a restarted process rebuilds its engine index from the start of the feed).</summary>

@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Tarol.DataProtection;
 
-/// <summary>The log events of Tarol.DataProtection (16001–16008). They carry ids and counts, never personal values.</summary>
+/// <summary>The log events of Tarol.DataProtection (16001–16009). They carry ids and counts, never personal values.</summary>
 internal static partial class DataProtectionLog
 {
     [LoggerMessage(EventId = 16001, Level = LogLevel.Information, Message = "Erased subject {Subject} of tenant {Tenant} by {Actor}: {Streams} stream(s), {Participants} participant(s)")]
@@ -28,4 +28,7 @@ internal static partial class DataProtectionLog
 
     [LoggerMessage(EventId = 16008, Level = LogLevel.Warning, Message = "Retention of {StreamType} skipped {Count} stream(s) with pending reactions")]
     public static partial void RetentionSkipped(ILogger logger, string streamType, int count);
+
+    [LoggerMessage(EventId = 16009, Level = LogLevel.Error, Message = "The participant {Participant} failed to drop what it derived from {Count} stream(s) the retention deleted; the next run tries again")]
+    public static partial void RetentionParticipantFailed(ILogger logger, Exception exception, string participant, int count);
 }

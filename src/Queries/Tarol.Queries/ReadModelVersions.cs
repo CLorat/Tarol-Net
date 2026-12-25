@@ -19,8 +19,8 @@ public interface IReadModelVersions
     /// <param name="streamType">The stream type of the projection's rows.</param>
     /// <param name="streams">The streams (of any type).</param>
     /// <param name="gathered">
-    /// Columns that hold text gathered from other rows (a <c>[Collect]</c> of names): nothing says from which, so every row of the tenant
-    /// that has a value in one of them is removed too.
+    /// Columns that hold values of rows the row does not name: a <c>[Collect]</c>, <c>[Max]</c> or <c>[Min]</c>, of any type, a copy of a copy,
+    /// after a retention also a <c>[Count]</c>. Nothing says whose, so every row of the tenant that has a value in one of them is removed too.
     /// </param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The other stored versions and how many rows each lost.</returns>

@@ -668,8 +668,33 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
                     _lookups.Remove((key.Tenant, key.Type, lookup, value));
                 _recorded.RemoveAll(e => e.Tenant == key.Tenant && e.Event.StreamType == key.Type && e.Event.Event.StreamId == key.Id);
             }
-            return Task.FromResult<IReadOnlyList<StreamRef>>([.. expired.Select(static s => new StreamRef(s.Key.Tenant, s.Key.Type, s.Key.Id))]);
+            StreamRef[] deleted = [.. expired.Select(static s => new StreamRef(s.Key.Tenant, s.Key.Type, s.Key.Id))];
+            _deleted.RemoveAll(deleted.Contains);
+            _deleted.AddRange(deleted);
+            return Task.FromResult<IReadOnlyList<StreamRef>>(deleted);
         }
+    }
+
+    private readonly List<StreamRef> _deleted = [];                                    // until their derived data is gone
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<StreamRef>> UnfinishedDeletions(int batch, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batch);
+        lock (_gate)
+        {
+            _deleted.RemoveAll(s => _streams.ContainsKey(new StreamKey(s.Tenant, s.StreamType, s.Id)));
+            return Task.FromResult<IReadOnlyList<StreamRef>>([.. _deleted.Take(batch)]);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task FinishDeletions(IReadOnlyCollection<StreamRef> streams, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(streams);
+        lock (_gate)
+            _deleted.RemoveAll(streams.Contains);
+        return Task.CompletedTask;
     }
 
     /// <inheritdoc />

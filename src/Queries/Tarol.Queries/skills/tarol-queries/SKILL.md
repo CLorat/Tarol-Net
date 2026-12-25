@@ -68,7 +68,7 @@ public sealed partial record ComponentRow(Guid Id, [Sort] string Name, Guid Syst
   the referenced projection, so **host both** (`p.Add<SystemRow>().Add<ComponentRow>()`); a row whose referenced projection is
   hosted nowhere stays at the start. `ProjectionTest<ComponentRow>` hosts `SystemRow` itself.
 * Chains work (a link copying `ComponentRow.SystemName`). A cycle throws at `Add<TRow>()`.
-* An erasure or retention of a referenced stream clears the copy. Adding a `[From]` member needs a new `Version`.
+* An erasure or retention of a referenced stream clears the copy, and copies of that copy. Adding a `[From]` member needs a new `Version`.
 * The reverse (how many components a system has, which components need this one, the highest rating) is a rollup:
   `[Count<TRow>]`, `[Collect<TRow>]`, `[Max<TRow>]`, `[Min<TRow>]`, skill `tarol-queries-rollups`. A copy of a rollup is TQRY007.
 

@@ -133,7 +133,10 @@ public abstract class ErasureParticipant
     {
     }
 
-    /// <summary>Retention deleted <paramref name="streams"/> (DP-7): drop what was derived from them. The default does nothing.</summary>
+    /// <summary>
+    /// Retention deleted <paramref name="streams"/> (DP-7): drop what was derived from them. When a participant throws, the others still
+    /// run and all of them get the same streams again in the next run, so it must be repeatable. The default does nothing.
+    /// </summary>
     /// <param name="streams">The deleted streams.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>A task.</returns>

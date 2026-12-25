@@ -472,6 +472,35 @@ public abstract class SearchContract
         (await second.Documents(TenantA.Value, all, CancellationToken.None)).ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task The_runner_of_an_older_version_is_asked_for_the_documents_the_erasing_version_does_not_have()
+    {
+        var test = await Test(keys: true);
+        var (ada, lear) = (Artwork.Create("Portrait one", "a portrait", owner: "Ada Lovelace"), Artist.Create("Edward Lear", "a poet"));
+        var note = Note.Write("no version searches it");
+        test.Given(ada, A).Given(lear, A).Given(note, A);
+        await Index(test);                                                          // version 1, which still answers somewhere
+        if (Another() is not { } second || Another() is not { } first)
+            return;
+        var quarantine = new InMemoryProjectionQuarantine();
+        // version 2 cannot apply the artwork, and does not search artists any more
+        var newer = new SearchHost(new SearchRegistry { Version = 2, Loaders = 1 }.Add<Artwork>(), second, test.Store, test.Store, test.Tokens) { Quarantine = quarantine };
+        await newer.CatchUp(CancellationToken.None);
+        var art = new StreamRef(TenantA.Value, Artwork.StreamType, ada.Id.Value);
+        await quarantine.Save(new QuarantineEntry("search", 2, art, GlobalPosition.Start, Guid.NewGuid(), 1, "refused", TimeProvider.System.GetUtcNow()), CancellationToken.None);
+        await _keys!.EraseSubject(TenantA.Value, ada.Id.Value, CancellationToken.None);
+
+        await newer.Reindex([art, new StreamRef(TenantA.Value, Artist.StreamType, lear.Id.Value), new StreamRef(TenantA.Value, Note.StreamType, note.Id.Value)], CancellationToken.None);
+        await Settle(first);
+        Guid[] both = [ada.Id.Value, lear.Id.Value];
+        var older = new SearchHost(new SearchRegistry { Version = 1, Loaders = 1 }.Add<Artwork>().Add<Artist>(), first, test.Store, test.Store, test.Tokens) { Quarantine = quarantine };
+        await older.CatchUp(CancellationToken.None);
+        await Settle(first);
+
+        (await first.Documents(TenantA.Value, both, CancellationToken.None)).Select(static d => d.Aggregate).Order().ShouldBe(both.Order());
+        (await quarantine.Load("search", 1, CancellationToken.None)).ShouldBeEmpty();
+    }
+
     private sealed class Services(params object[] all) : IServiceProvider
     {
         public object? GetService(Type serviceType) => Array.Find(all, serviceType.IsInstanceOfType);

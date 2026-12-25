@@ -43,7 +43,11 @@ internal sealed class ErasureSignals(IKeyStore keys, IEnumerable<ErasureParticip
     }
 }
 
-/// <summary>The system job <c>tarol.retention</c> (DP-7): deletes the expired streams of every stream type with a retention.</summary>
+/// <summary>
+/// The system job <c>tarol.retention</c> (DP-7): deletes the expired streams of every stream type with a retention. The store keeps the
+/// deleted streams until every participant dropped what it derived from them: a run starts with those an earlier one left, and deletes
+/// nothing more while a participant fails.
+/// </summary>
 internal sealed class Retention(IDataProtectionStore store, RetentionPolicy policy, IEnumerable<ErasureParticipant> participants, int batch, DataProtectionMetrics? metrics,
     ILogger? logger)
 {
@@ -53,6 +57,16 @@ internal sealed class Retention(IDataProtectionStore store, RetentionPolicy poli
 
     public async Task<int> Run(DateTimeOffset at, CancellationToken cancellationToken)
     {
+        while (await store.UnfinishedDeletions(batch, cancellationToken).ConfigureAwait(false) is { Count: > 0 } left)
+        {
+            var failed = await Forget(left, cancellationToken).ConfigureAwait(false);
+            if (failed.Count > 0)
+                throw Incomplete(left.Count, failed);
+            await store.FinishDeletions(left, cancellationToken).ConfigureAwait(false);
+            foreach (var type in left.GroupBy(static s => s.StreamType, StringComparer.Ordinal))
+                await Audit(type.Key, new RetentionBatch(type.Count(), null, null, true), cancellationToken).ConfigureAwait(false);
+        }
+
         var total = 0;
         foreach (var (streamType, days) in policy.Days)
         {
@@ -63,12 +77,14 @@ internal sealed class Retention(IDataProtectionStore store, RetentionPolicy poli
                 var streams = await store.DeleteStreams(streamType, cutoff, batch, cancellationToken).ConfigureAwait(false);
                 if (streams.Count == 0)
                     break;
-                foreach (var participant in _participants)
-                    await participant.Deleted(streams, cancellationToken).ConfigureAwait(false);
-                await store.Audit("system:" + JobName, "retention", $"stream-type:{streamType}",
-                    System.Text.Json.JsonSerializer.Serialize(new RetentionBatch(streams.Count, cutoff), DataProtectionJson.Default.RetentionBatch), cancellationToken).ConfigureAwait(false);
-                deleted += streams.Count;
                 metrics?.RetentionStreams.Add(streams.Count);
+                var failed = await Forget(streams, cancellationToken).ConfigureAwait(false);
+                await Audit(streamType, new RetentionBatch(streams.Count, cutoff, failed.Count > 0 ? [.. failed.Select(static f => f.Participant)] : null, null), cancellationToken)
+                    .ConfigureAwait(false);
+                if (failed.Count > 0)
+                    throw Incomplete(streams.Count, failed);
+                await store.FinishDeletions(streams, cancellationToken).ConfigureAwait(false);
+                deleted += streams.Count;
                 if (streams.Count < batch)
                     break;
             }
@@ -80,11 +96,40 @@ internal sealed class Retention(IDataProtectionStore store, RetentionPolicy poli
 
         return total;
     }
+
+    // every participant runs, whatever another one does
+    private async Task<List<(string Participant, Exception Error)>> Forget(IReadOnlyList<StreamRef> streams, CancellationToken cancellationToken)
+    {
+        var failed = new List<(string, Exception)>();
+        foreach (var participant in _participants)
+        {
+            try
+            {
+                await participant.Deleted(streams, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                failed.Add((participant.Name, e));
+                if (logger is not null)
+                    DataProtectionLog.RetentionParticipantFailed(logger, e, participant.Name, streams.Count);
+            }
+        }
+        return failed;
+    }
+
+    private static InvalidOperationException Incomplete(int streams, List<(string Participant, Exception Error)> failed)
+        => new($"The retention deleted {streams} stream(s), but what was derived from them is not gone everywhere: {string.Join(", ", failed.Select(static f => f.Participant))} failed "
+            + $"(log 16009 says why). The store keeps the list of these streams: the next run of {JobName} forgets them first and deletes nothing more until that succeeds.", failed[0].Error);
+
+    private Task Audit(string streamType, RetentionBatch detail, CancellationToken cancellationToken)
+        => store.Audit("system:" + JobName, "retention", $"stream-type:{streamType}",
+            System.Text.Json.JsonSerializer.Serialize(detail, DataProtectionJson.Default.RetentionBatch), cancellationToken);
 }
 
-internal sealed record RetentionBatch(int Streams, DateTimeOffset Cutoff);
+/// <summary>The audit of one batch: what was deleted and which participants failed, or (<paramref name="Repeated"/>) that a later run finished it.</summary>
+internal sealed record RetentionBatch(int Streams, DateTimeOffset? Cutoff, IReadOnlyList<string>? Failed, bool? Repeated);
 
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(RetentionBatch))]
 internal sealed partial class DataProtectionJson : JsonSerializerContext;

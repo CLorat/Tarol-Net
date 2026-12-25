@@ -404,6 +404,31 @@ public sealed class DataProtectionTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task Deleted_Streams_Are_Remembered_Until_Their_Derived_Data_Is_Reported_Gone_Or_They_Exist_Again()
+    {
+        var (store, _) = await Sealed(new StoreLookups());
+        var context = NewTenant();
+        var first = Patron.Register(Id<Patron>.New(_time), "One", "one@example.org", "x", "y", "DE");
+        var second = Patron.Register(Id<Patron>.New(_time), "Two", "two@example.org", "x", "y", "DE");
+        await Commit(store, first, context);
+        await Commit(store, second, context);
+        _time.Advance(TimeSpan.FromDays(31));
+        (await store.UnfinishedDeletions(10, Ct)).ShouldBeEmpty();
+        var one = new StreamRef(TenantOf(context), "patron", first.Id.Value);
+        var two = new StreamRef(TenantOf(context), "patron", second.Id.Value);
+
+        (await store.DeleteStreams("patron", _time.GetUtcNow().AddDays(-30), 500, Ct)).ShouldBe([one, two], ignoreOrder: true);
+
+        (await store.UnfinishedDeletions(10, Ct)).ShouldBe([one, two], ignoreOrder: true);
+        (await store.UnfinishedDeletions(1, Ct)).Count.ShouldBe(1);
+        await Commit(store, Patron.Register(second.Id, "Two again", "again@example.org", "x", "y", "DE"), context);
+        (await store.UnfinishedDeletions(10, Ct)).ShouldBe([one]);
+        await store.FinishDeletions([one], Ct);
+        (await store.UnfinishedDeletions(10, Ct)).ShouldBeEmpty();
+        (await postgres.Scalar($"SELECT count(*) FROM {store.Schema}.deleted_streams")).ShouldBe(0L);
+    }
+
+    [Fact]
     public async Task Aggregates_Without_Personal_Data_Are_Stored_Byte_Identically()
     {
         var schema = postgres.NewSchema();
@@ -434,7 +459,7 @@ public sealed class DataProtectionTests(Postgres postgres)
     {
         var schema = postgres.NewSchema();
         var plain = new NpgsqlAggregateStore(postgres.DataSource, Codec(), _time, new NpgsqlStoreOptions { Schema = schema });
-        (await plain.EnsureSchema(SchemaMode.Upgrade, Ct)).ShouldBe(new SchemaState(NpgsqlSchema.Version, 1, 13));
+        (await plain.EnsureSchema(SchemaMode.Upgrade, Ct)).ShouldBe(new SchemaState(NpgsqlSchema.Version, 1, 14));
         // older code (version 2) still runs on the version 3 schema of a store that does not seal
         await Version2Code(schema).Ensure(SchemaMode.VerifyOnly, Ct);
 
@@ -488,7 +513,7 @@ public sealed class DataProtectionTests(Postgres postgres)
         await stop.CancelAsync();
         await Task.WhenAll(writers);
 
-        state.ShouldBe(new SchemaState(NpgsqlSchema.Version, 1, 10));
+        state.ShouldBe(new SchemaState(NpgsqlSchema.Version, 1, 11));
         errors.ShouldBe(0);
         (await postgres.Scalar($"SELECT indisvalid FROM pg_index WHERE indexrelid = '{schema}.events_subjects'::regclass")).ShouldBe(true);
     }

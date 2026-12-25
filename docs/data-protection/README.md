@@ -114,6 +114,8 @@ the same events read as `null`. The export is audited.
 * The system job `tarol.retention` (hourly, with a job host) deletes whole streams that many days after their last event:
   events, state and lookups, 500 streams per statement. Streams with pending reactions are skipped until they are done.
   Projections drop the rows of deleted streams, and each batch is audited.
+* If a participant fails, the others still run, the job fails with its name (log 16009) and deletes nothing more. The table
+  `deleted_streams` keeps the streams, and the next run gives them to every participant again, so `Deleted` must be repeatable.
 * The bus: the PostgreSQL bus purges after 7 days, NATS streams keep messages 7 days (`NatsTransportOptions.MaxAge`), and
   dead letters go when `OperationsOptions.DeadRetention` is set. Set `DeadRetention` when error texts or messages may hold
   personal data.
@@ -128,7 +130,8 @@ the same events read as `null`. The export is audited.
   step 16 refuse to start instead of reading envelopes as values. Roll out the new version everywhere, then turn keys on.
 * **Backups** older than the erasure, until they expire.
 * **A projection you removed from the code.** An erasure cleans every stored version of a projection and of the search index, also those
-  the process does not run: old rows are deleted, and a process that still runs that version builds them again. A name no code
+  the process does not run: old rows are deleted, and a process that still runs that version builds them again. A rollup or a copy of
+  a copy that only the other version has is not known to the process that erases. A name no code
   registers any more has nobody who cleans it: `DropVersion` its versions. Drop superseded versions too, once nobody reads them.
 * **Logs.** Tarol's logs carry ids and counts, never field values. Yours must do the same: log the change and the stream
   id, never the payload or a personal value.
@@ -141,7 +144,7 @@ the same events read as `null`. The export is audited.
 * Logs:
   * 8006–8008 (`NpgsqlKeyStore`, Debug): keys created, a key erased, keys evicted; 8009 (Warning): the connection that hears
     erasures was lost (it reconnects by itself);
-  * 16001–16008 (`Tarol.DataProtection`): erased, tenant erased, exported, retention deleted, a participant failed
-    (Error), evicted, erased again, retention skipped.
+  * 16001–16009 (`Tarol.DataProtection`): erased, tenant erased, exported, retention deleted, a participant failed
+    (Error), evicted, erased again, retention skipped, a participant failed in a retention (Error).
 * Meter `Tarol.DataProtection`: `tarol.subjects.erased`, `tarol.subjects.exported`, `tarol.retention.streams`. There is no
   tenant or subject tag.
