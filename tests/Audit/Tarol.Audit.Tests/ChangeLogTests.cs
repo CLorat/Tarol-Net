@@ -168,6 +168,45 @@ public sealed class ChangeLogTests
     }
 
     [Fact]
+    public async Task Plain_text_that_looks_like_a_sealed_value_stays_text_in_the_log()
+    {
+        // an older version stored such text: "tdp1." is what a sealed value starts with, the group is not personal
+        var f = new Fixture();
+        var child = Child.Register(NewChild(f.Time), "Mia", "Bären");
+        await f.Commit(child);
+        var raw = new byte[Envelope.HeadSize + 12];                                             // well-formed, for the child's own key
+        child.Id.Value.TryWriteBytes(raw);
+        raw[19] = 1;
+        var forged = "tdp1." + System.Buffers.Text.Base64Url.EncodeToString(raw);
+        var feed = new Rewritten(f.Events, ["tdp1.x", forged]);
+        var host = new AuditHost(new AuditRegistry().Add<Child>(), f.Store, feed, f.Codec, f.Keys, f.Time);
+
+        await host.CatchUp(Ct);
+        var page = (await new AuditLog(host, f.Keys).Query(new AuditQuery { Field = "group" }, f.As("reader"), Ct)).GetValueOrThrow();
+
+        page.Items.Select(r => (r.Before, r.After)).ShouldBe([("\"tdp1.x\"", $"\"{forged}\""), (null, "\"tdp1.x\"")]);
+    }
+
+    /// <summary>The first event of a store, then the moves to <paramref name="groups"/>, as a feed that already holds them.</summary>
+    private sealed class Rewritten(IEventFeed inner, string[] groups) : IEventFeed
+    {
+        public async IAsyncEnumerable<PositionedEvent> ReadAll(GlobalPosition after, int limit, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            if (after != GlobalPosition.Start)
+                yield break;
+            await foreach (var first in inner.ReadAll(after, 1, cancellationToken))
+            {
+                yield return first with { Event = first.Event with { Event = first.Event.Event with { Event = new Child.Registered("Mia", groups[0], "sum") } } };
+                yield return first with
+                {
+                    Position = new GlobalPosition(first.Position.Transaction + 1, first.Position.Position + 1),
+                    Event = first.Event with { EventId = Guid.CreateVersion7(), RecordedAt = first.Event.RecordedAt.AddMinutes(1), Event = first.Event.Event with { Version = 2, Event = new Child.Moved(groups[1], first.Event.RecordedAt) } },
+                };
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_rename_to_the_same_name_is_no_row_although_the_seal_differs()
     {
         var f = new Fixture();

@@ -26,6 +26,12 @@ namespace Tarol.Changes.AspNetCore;
 /// </summary>
 public sealed partial class ChangeEndpoints
 {
+    /// <summary>
+    /// The most field errors a 400 lists (100). The binder stops reading the input once it has collected that many, and
+    /// <see cref="Problem"/> writes only the first ones of a longer <c>Invalid</c>: a small body can hold thousands of mistakes.
+    /// </summary>
+    public const int MaxErrors = 100;
+
     private static readonly ClaimsPrincipal NoOne = new(new ClaimsIdentity());
     private readonly TimeProvider _time;
     private readonly IChangeAuthorization _authorization;
@@ -315,7 +321,8 @@ public sealed partial class ChangeEndpoints
     /// <summary>
     /// Adds <c>Required</c> for every member missing in a nested record of the body (TN-23, Tatalu FB-F02.1-3, FB-F03.9-1):
     /// System.Text.Json reads a missing <c>DateOnly</c> as 0001-01-01 and a missing enum as its first value. The top-level
-    /// members are the binder's own; called by generated code with the tree of the input's nested records.
+    /// members are the binder's own; called by generated code with the tree of the input's nested records. Stops at
+    /// <see cref="MaxErrors"/>.
     /// </summary>
     /// <param name="bytes">The body.</param>
     /// <param name="members">The top-level members that hold records, with their records' members.</param>
@@ -328,10 +335,13 @@ public sealed partial class ChangeEndpoints
         if (document.RootElement.ValueKind != JsonValueKind.Object)
             return;
         foreach (var member in members)
-            if (Property(document.RootElement, member) is { } value && member.Members is { } inner)
+            if (!Full(errors) && Property(document.RootElement, member) is { } value && member.Members is { } inner)
                 Nested(value, member.Name, member.List, inner, ref errors);
     }
 
+    private static bool Full(List<FieldError>? errors) => errors is { Count: >= MaxErrors };
+
+    // visits every path once, so an error needs no search for an earlier one at its path
     private void Nested(JsonElement value, string path, bool list, RequiredMember[] members, ref List<FieldError>? errors)
     {
         if (list)
@@ -340,17 +350,23 @@ public sealed partial class ChangeEndpoints
                 return;
             var i = 0;
             foreach (var item in value.EnumerateArray())
+            {
+                if (Full(errors))
+                    return;
                 Nested(item, string.Create(CultureInfo.InvariantCulture, $"{path}[{i++}]"), false, members, ref errors);
+            }
             return;
         }
         if (value.ValueKind != JsonValueKind.Object)
             return;
         foreach (var member in members)
         {
+            if (Full(errors))
+                return;
             var field = path + "." + member.Name;
             if (Property(value, member) is not { } inner)
             {
-                if (!member.Optional && errors?.Exists(f => f.Field == field) != true)
+                if (!member.Optional)
                     (errors ??= []).Add(new FieldError(field, ValidationCodes.Required));
                 continue;
             }
@@ -468,7 +484,8 @@ public sealed partial class ChangeEndpoints
     }
 
     /// <summary>
-    /// RFC 9457 problem details: <c>Invalid</c> → 400 with <c>errors</c> keyed by JSON-cased input paths; an <c>Error</c> →
+    /// RFC 9457 problem details: <c>Invalid</c> → 400 with <c>errors</c> keyed by JSON-cased input paths (the first
+    /// <see cref="MaxErrors"/>); an <c>Error</c> →
     /// <c>ToHttpStatusCode()</c> with <c>code</c> (and <c>detail</c>). 401 has no body (the scheme's challenge belongs there).
     /// Through <c>IProblemDetailsService</c> when registered, else written directly (no <c>ProblemDetails</c> metadata needed).
     /// </summary>
@@ -479,6 +496,8 @@ public sealed partial class ChangeEndpoints
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(violation);
+        if (violation is Invalid { Errors.Count: > MaxErrors } many)
+            violation = new Invalid([.. many.Errors.Take(MaxErrors)]);          // the value rules may refuse every item of a list
         var status = violation.ToHttpStatusCode();
         var requestId = StampRequestId(http);
         http.Response.StatusCode = status;

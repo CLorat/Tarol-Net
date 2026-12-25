@@ -190,6 +190,11 @@ public sealed class OpenSearchIndex : ISearchIndex
 
     private static string Key(Guid tenant, SearchDocument d) => tenant.ToString("N") + ":" + d.Type + ":" + d.Id.ToString("N");
 
+    // 400 is about the document (a term above 32,766 bytes, a value of the wrong type); 429 and 5xx pass
+    private static bool RefusedForGood(JsonElement bulk)
+        => bulk.TryGetProperty("items", out var items) && items.EnumerateArray().Select(static i => i.EnumerateObject().First().Value)
+            .Where(static i => i.TryGetProperty("error", out _)).All(static i => i.TryGetProperty("status", out var status) && status.TryGetInt32(out var code) && code == 400);
+
     /// <summary>Indexes the new documents, then deletes the streams' documents that are not among them (a removed entity, a gone stream).</summary>
     private async Task Apply(IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
     {
@@ -217,7 +222,10 @@ public sealed class OpenSearchIndex : ISearchIndex
                     }
             }), cancellationToken).ConfigureAwait(false);
             if (bulk.RootElement.GetProperty("errors").GetBoolean())
-                throw new HttpRequestException("OpenSearch refused documents: " + bulk.RootElement.GetRawText()[..Math.Min(500, bulk.RootElement.GetRawText().Length)]);
+            {
+                var message = "OpenSearch refused documents: " + bulk.RootElement.GetRawText()[..Math.Min(500, bulk.RootElement.GetRawText().Length)];
+                throw RefusedForGood(bulk.RootElement) ? new ProjectionDataException(message) : new HttpRequestException(message);
+            }
         }
         // stale documents become visible to delete_by_query only after a refresh
         using (var _ = await EngineJson.Send(_http, HttpMethod.Post, "/" + index + "/_refresh", null, cancellationToken).ConfigureAwait(false))

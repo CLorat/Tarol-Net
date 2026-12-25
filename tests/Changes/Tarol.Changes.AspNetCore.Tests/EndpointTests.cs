@@ -56,6 +56,18 @@ public sealed class EndpointTests : IAsyncLifetime
         details.GetProperty("reserve")[0].GetProperty("detail").GetString().ShouldBe("1..1000000");
     }
 
+    [Theory]
+    [InlineData("Sun\\u0000flowers", "Text.Nul")]
+    [InlineData("tdp1.x", "Text.Reserved")]
+    public async Task Text_the_event_store_cannot_keep_is_400_on_its_member(string title, string code)
+    {
+        var refused = await _app.Post("/auctions", Auction(title), Alice);
+
+        refused.Status.ShouldBe(HttpStatusCode.BadRequest, refused.Body);
+        refused.Body.ShouldContain($"\"title\":[\"{code}\"]");
+        _app.Store.Recorded.ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task A_factory_guard_on_an_input_field_is_400_on_that_field()
         => (await _app.Post("/auctions", $$"""{"title":"Irises","reserve":10,"endsAt":"{{TimeProvider.System.GetUtcNow().AddHours(1):O}}"}""", Alice))

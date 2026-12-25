@@ -188,6 +188,19 @@ public sealed class FileEndpointTests
     }
 
     [Fact]
+    public async Task Many_unknown_parts_Should_stop_the_reading_at_a_hundred_errors()
+    {
+        await using var app = await Start();
+        var parts = Enumerable.Range(0, 300).Select(i => new Part($"p{i}", [1]));
+
+        var answer = await app.Post("/bikes", Ann, [new Part("photo", Samples.Jpeg(), "image/jpeg"), .. parts, new Part("input", "{}"u8.ToArray(), "text/plain")]);
+
+        answer.Status.ShouldBe(HttpStatusCode.BadRequest);                  // the last part, a 415, is not reached
+        Errors(answer).EnumerateObject().Count().ShouldBe(100);
+        app.Blobs.Count.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task A_photo_sent_as_json_Should_not_become_a_file()
     {
         await using var app = await Start();

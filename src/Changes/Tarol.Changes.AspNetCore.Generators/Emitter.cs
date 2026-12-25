@@ -168,10 +168,19 @@ internal static class Emitter
             sb.Append("                    FileLink = names + \"TarolFileLink\",\n");
         if (e.Kind is EntryKind.Creation or EntryKind.Change or EntryKind.View or EntryKind.File)
             sb.Append("                    Aggregate = ").Append(Literal(IdAggregate(e.Aggregate))).Append(",\n");
-        if (e.Query is { } scoped && e.Kind == EntryKind.List)
+        if (e.Query is { } scoped)
             sb.Append("                    Scoped = ").Append(Web).Append(".HasScope<").Append(e.FullName).Append(">(app.ServiceProvider, ")
               .Append(scoped.RequiresScope ? "true" : "false").Append("),\n");
         sb.Append("                });\n");
+        // a row rule that can never run (no aggregate is loaded, or another one) stops the start
+        if (e.Kind == EntryKind.List)
+            sb.Append("            ").Append(Web).Append(".RequireListRules(app.ServiceProvider, typeof(").Append(e.FullName).Append("));\n");
+        else if (e.Kind is EntryKind.View or EntryKind.File)
+            sb.Append("            ").Append(Web).Append(".RequireViewRules(app.ServiceProvider, typeof(global::Tarol.Security.Read<").Append(e.Aggregate)
+              .Append(">), typeof(").Append(e.FullName).Append("));\n");
+        else if (e.Kind == EntryKind.Row)
+            sb.Append("            ").Append(Web).Append(".RequireRowRules<").Append(e.FullName).Append(", ").Append(e.Query!.Row)
+              .Append(">(app.ServiceProvider, typeof(global::Tarol.Security.Read<").Append(e.Aggregate).Append(">));\n");
         if (e.HasFiles || e.Kind == EntryKind.File)
             sb.Append("            ").Append(Web).Append(".RequireFiles(app.ServiceProvider, ").Append(Literal(e.Name)).Append(");   // FI-B: fail at startup without AddFiles\n");
         if (e.Operation?.Services.Where(static s => !s.Optional).ToArray() is { Length: > 0 } needed)
@@ -225,7 +234,7 @@ internal static class Emitter
         sb.Append("            return;\n        }\n");
     }
 
-    // a row (TN-54): the list's access, then the one row of the route's id or of the caller's tenant
+    // a row (TN-54): the row of the route's id or of the caller's tenant; access, scope and row rules are Row's
     private static void Row(StringBuilder sb, EntryModel e)
     {
         var id = e.Members.FirstOrDefault();
@@ -233,10 +242,9 @@ internal static class Emitter
         sb.Append("        var web = ").Append(Web).Append(".Of(http);\n");
         if (id is not null)
             Route(sb, id);
-        sb.Append("        if (await web.ListAccess<").Append(e.Aggregate).Append(">(http, ").Append(Scope(e)).Append(") is not { } tenant)\n            return;\n");
-        var key = id is null ? "tenant" : id.RouteKind == "id" ? "route_" + id.Name + ".Value" : "route_" + id.Name;
-        sb.Append("        await web.Row<").Append(e.Query!.Row).Append(">(http, tenant, ").Append(key).Append(", ")
-          .Append(Literal(e.Aggregate.Substring(e.Aggregate.LastIndexOf('.') + 1) + ".NotFound")).Append(");\n    }\n");
+        var key = id is null ? "null" : id.RouteKind == "id" ? "route_" + id.Name + ".Value" : "route_" + id.Name;
+        sb.Append("        await web.Row<").Append(e.FullName).Append(", ").Append(e.Aggregate).Append(", ").Append(e.Query!.Row).Append(">(http, ").Append(key).Append(", ")
+          .Append(Scope(e)).Append(", requiresScope: ").Append(e.Query.RequiresScope ? "true" : "false").Append(");\n    }\n");
     }
 
     // an operation (N-47): bind, the edge, the rules and the role map, its [Read] aggregates, then the class with the request's services
@@ -472,6 +480,8 @@ internal static class Emitter
         sb.Append("        }\n");
     }
 
+    private const string Refused = "        if (refused is not null)\n        {\n            await web.Problem(http, refused);\n            return;\n        }\n";
+
     private static void Change(StringBuilder sb, EntryModel e)
     {
         var route = e.Members.Where(m => m.RouteKind is not null).ToArray();
@@ -503,20 +513,20 @@ internal static class Emitter
         {
             sb.Append("        var (bytes, status) = await web.ReadJson(http);\n");
             sb.Append("        if (bytes is null)\n        {\n            http.Response.StatusCode = status;                          // 413, 415\n            return;\n        }\n");
+            if (e.Capability)                                               // the token first: a stranger's body is not bound
+                sb.Append("        var (context, options, refused) = await web.CapabilityEdge(http, ").Append(Literal(e.Name)).Append(", typeof(").Append(e.FullName).Append("), bytes);\n").Append(Refused);
             sb.Append("        var invalid = Bind_").Append(Key(e)).Append("(web, bytes").Append(string.Concat(route.Select(m => ", route_" + m.Name))).Append(", out var input);\n");
             sb.Append("        if (invalid is not null)\n        {\n            await web.Problem(http, invalid);\n            return;\n        }\n");
-            sb.Append(e.Capability
-                ? "        var (context, options, refused) = await web.CapabilityEdge(http, " + Literal(e.Name) + ", typeof(" + e.FullName + "), bytes);\n"
-                : "        var (context, options, refused) = web.Edge(http, bytes);\n");
+            if (!e.Capability)
+                sb.Append("        var (context, options, refused) = web.Edge(http, bytes);\n").Append(Refused);
         }
         else
         {
             sb.Append("        var input = new ").Append(e.FullName).Append('(').Append(string.Join(", ", e.Members.Select(m => "route_" + m.Name))).Append(");\n");
             sb.Append(e.Capability
                 ? "        var (context, options, refused) = await web.CapabilityEdge(http, " + Literal(e.Name) + ", typeof(" + e.FullName + "));\n"
-                : "        var (context, options, refused) = web.Edge(http);\n");
+                : "        var (context, options, refused) = web.Edge(http);\n").Append(Refused);
         }
-        sb.Append("        if (refused is not null)\n        {\n            await web.Problem(http, refused);\n            return;\n        }\n");
         sb.Append("        var result = await web.Pipeline.Run(input").Append(e.HasBody ? "!" : "").Append(", context, options, http.RequestAborted);\n");
         sb.Append("        await web.Write(http, result, created: ").Append(e.Kind == EntryKind.Creation ? "true" : "false").Append(");\n    }\n");
         if (e.HasBody)
@@ -566,6 +576,8 @@ internal static class Emitter
             sb.Append("                        reader.Skip();\n                    }\n                }\n");
         }
         sb.Append(body.Length > 0 ? "                else\n" : "").Append("                {\n                    reader.Read();\n                    reader.Skip();                             // a member the input does not have (or a route member)\n                }\n");
+        if (body.Length > 0)                                                    // the same mistyped member again and again
+            sb.Append("                if (errors is { Count: >= ").Append(Web).Append(".MaxErrors })\n                    return new global::Tarol.Results.Invalid(errors);\n");
         sb.Append("            }\n        }\n");
         sb.Append("        catch (global::System.Text.Json.JsonException)\n        {\n            return global::Tarol.Results.Invalid.Field(\"\", \"Json\");\n        }\n");
         foreach (var m in body.Where(m => !m.Optional))

@@ -180,7 +180,7 @@ The owner's answer of 2026-12-19: a refused file stays **400 with a field error*
 | a file change with a body that is not `multipart/form-data` | 415 |
 | the `input` part larger than `ChangeEndpointOptions.MaxBody` | 413 |
 | a file too large, of a type not allowed, or whose declared type disagrees with the content, or empty | **400**, the code (`File.TooLarge`, `File.TypeNotAllowed`, `File.TypeMismatch`, `File.Empty`) at the member's JSON path (owner, 2026-12-19) |
-| an unknown or repeated part | 400 `Unknown` / `Multiple` at the part's name |
+| an unknown or repeated part | 400 `Unknown` / `Multiple` at the part's name; no part is read after 100 errors ([rest.md](rest.md) §23) |
 | a required file missing | 400 `Required` at the member |
 | the tenant's keys erased | 409 `File.TenantErased` |
 | a valid request | as any change: 204, 201 (creation, `Location`), 200 for a replayed key |

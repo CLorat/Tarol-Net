@@ -2,7 +2,7 @@ using Tarol.Results;
 
 namespace Tarol.Persistence;
 
-/// <summary>The failures an <see cref="IAggregateStore"/> append returns (all <see cref="ErrorType.Conflict"/>, HTTP 409).</summary>
+/// <summary>The failures an <see cref="IAggregateStore"/> append returns: <see cref="ErrorType.Conflict"/> (HTTP 409), or <see cref="InvalidText"/> (HTTP 400).</summary>
 public static class StoreErrors
 {
     /// <summary>The code of a version conflict.</summary>
@@ -16,6 +16,23 @@ public static class StoreErrors
 
     /// <summary>The code of <see cref="KeyReused"/>.</summary>
     public const string KeyReusedCode = "Idempotency.KeyReused";
+
+    /// <summary>The code of text with the character U+0000 (<see cref="InvalidText"/>).</summary>
+    public const string NulTextCode = "Text.Nul";
+
+    /// <summary>The code of text that starts like a sealed field (<see cref="InvalidText"/>).</summary>
+    public const string ReservedTextCode = "Text.Reserved";
+
+    /// <summary>
+    /// The refusal (400) of text a store must not commit, with the JSON path of each member. A store calls it for every event
+    /// payload and for the state, before it seals them: afterwards the text would be hidden.
+    /// <see cref="NulTextCode"/>: PostgreSQL stores no U+0000, and sealed it would fail later, in every projection.
+    /// <see cref="ReservedTextCode"/>: text that starts with <see cref="Envelope.Prefix"/> would read as a sealed field.
+    /// </summary>
+    /// <param name="json">The payload or the state as the serializer wrote it.</param>
+    /// <param name="state">Whether it is a state: it may hold reserved text of events an older version stored, so only U+0000 is refused.</param>
+    /// <returns>The violation, or <see langword="null"/> when the text can be stored.</returns>
+    public static Invalid? InvalidText(ReadOnlySpan<byte> json, bool state = false) => StoredText.Check(json, reserved: !state);
 
     /// <summary>Someone else committed to the stream first (or it exists, for an expected version of 0).</summary>
     /// <param name="expected">The expected version.</param>

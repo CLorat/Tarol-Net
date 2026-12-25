@@ -52,6 +52,13 @@ public static class Envelope
         return true;
     }
 
+    /// <summary>Whether a string value can be an envelope at all: the prefix, base64url and room for the head. It says nothing about who wrote it.</summary>
+    internal static bool IsWellFormed(ReadOnlySpan<byte> utf8, out Guid subject)
+    {
+        subject = Guid.Empty;
+        return IsEnvelope(utf8) && Base64Url.IsValid(utf8[Prefix.Length..], out var length) && length >= HeadSize && TryReadSubject(utf8, out subject);
+    }
+
     /// <summary>Seals <paramref name="plaintext"/> (a JSON value) with <paramref name="key"/> and writes the envelope's UTF-8 chars.</summary>
     /// <param name="key">The subject's data key.</param>
     /// <param name="plaintext">The member's JSON value.</param>

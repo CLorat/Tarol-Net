@@ -60,6 +60,13 @@ public sealed class ProjectionHost<TRow> : ProjectionHost
             : ValueTask.FromResult<ProjectionCheckpoint?>(null);
 
     /// <inheritdoc />
+    protected override bool Reads(string streamType) => streamType == TRow.StreamType || ProjectionCopies<TRow>.StreamTypes.Contains(streamType);
+
+    private protected override bool SkipsApplied => true;                              // by the row's version
+
+    private protected override bool CopiesFrom(string projection, int version) => ProjectionCopies<TRow>.Sources.Contains((projection, version));
+
+    /// <inheritdoc />
     protected override ValueTask<ProjectionCheckpoint> LoadCheckpoint(CancellationToken cancellationToken) => _store.Checkpoint(cancellationToken);
 
     /// <inheritdoc />

@@ -51,6 +51,12 @@ public static class OperationsSignals
     /// <summary>A projection's lag in seconds (feed head time − checkpoint time), tagged <c>tarol.projection</c>.</summary>
     public const string ProjectionsLag = "tarol.projections.lag";
 
+    /// <summary>
+    /// Streams a projection set aside because their data cannot be applied (<c>{stream}</c>), tagged <c>tarol.projection</c>: they
+    /// are missing or outdated in that projection until re-driven (dead letters of kind <see cref="DeadLetterKinds.Projections"/>).
+    /// </summary>
+    public const string ProjectionsQuarantined = "tarol.projections.quarantined";
+
     /// <summary>Dead messages (<c>{message}</c>).</summary>
     public const string MessagesDead = "tarol.messages.dead";
 
@@ -127,6 +133,12 @@ public static class DeadLetterKinds
 
     /// <summary>Dead consumer messages (<c>messages_dead</c>).</summary>
     public const string Messages = "messages";
+
+    /// <summary>
+    /// Streams a projection cannot apply (<c>projection_quarantine</c>). A re-drive makes the projection apply the whole stream
+    /// again; a discard only stops reporting it: the stream stays set aside until a re-drive or a new process can apply it.
+    /// </summary>
+    public const string Projections = "projections";
 }
 
 /// <summary>
@@ -135,7 +147,7 @@ public static class DeadLetterKinds
 /// </summary>
 public interface IDeadLetterSource
 {
-    /// <summary>The kind: <see cref="DeadLetterKinds.Reactions"/>, <see cref="DeadLetterKinds.Jobs"/>, <see cref="DeadLetterKinds.Messages"/>, ….</summary>
+    /// <summary>The kind: <see cref="DeadLetterKinds.Reactions"/>, <see cref="DeadLetterKinds.Jobs"/>, <see cref="DeadLetterKinds.Messages"/>, <see cref="DeadLetterKinds.Projections"/>, ….</summary>
     string Kind { get; }
 
     /// <summary>One page.</summary>

@@ -46,7 +46,12 @@ public sealed class ProjectionsBuilder
             provider.GetService<IFeedSignal>(),
             provider.GetService<IProjectionGate>(),
             provider.GetService<IMeterFactory>())
-        { Observers = [.. provider.GetServices<IProjectionObserver>()], Concurrency = provider.GetService<ProjectionConcurrency>() });
+        {
+            Observers = [.. provider.GetServices<IProjectionObserver>()],
+            Concurrency = provider.GetService<ProjectionConcurrency>(),
+            Quarantine = provider.GetService<IProjectionQuarantine>(),
+            Siblings = provider.GetServices<ProjectionHost>,
+        });
         Services.AddSingleton<ProjectionHost>(static provider => provider.GetRequiredService<ProjectionHost<TRow>>());
         Services.AddSingleton<IHostedService>(static provider => provider.GetRequiredService<ProjectionHost<TRow>>());
         Services.AddSingleton<ErasureParticipant>(static provider => new ProjectionEraser<TRow>(provider));   // step 16C (DP-5)
@@ -159,7 +164,12 @@ public sealed class ProjectionsBuilder
                     provider.GetService<IFeedSignal>(),
                     provider.GetService<IProjectionGate>(),
                     provider.GetService<IMeterFactory>())
-                { Observers = [.. provider.GetServices<IProjectionObserver>()], Concurrency = provider.GetService<ProjectionConcurrency>() };
+                {
+                    Observers = [.. provider.GetServices<IProjectionObserver>()],
+                    Concurrency = provider.GetService<ProjectionConcurrency>(),
+                    Quarantine = provider.GetService<IProjectionQuarantine>(),
+                    Siblings = provider.GetServices<ProjectionHost>,
+                };
         }
     }
 }
@@ -178,7 +188,33 @@ public static class QueriesTarolBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.TryAddSingleton<InMemoryReadModels>();
         builder.Services.TryAddSingleton<IReadModels>(static provider => provider.GetRequiredService<InMemoryReadModels>());
+        if (!builder.Services.Any(static d => d.ServiceType == typeof(IProjectionQuarantine)))
+            builder.UseProjectionQuarantine(static _ => new InMemoryProjectionQuarantine());
         return builder.AddProjectionPositions();
+    }
+
+    /// <summary>
+    /// Where the projections and the search index hosted here set streams aside whose data they cannot apply
+    /// (<see cref="ProjectionHost.Quarantine"/>), with its dead letters (<see cref="DeadLetterKinds.Projections"/>) and the signal
+    /// <see cref="OperationsSignals.ProjectionsQuarantined"/>. The read stores call it; call it yourself only with a read store of
+    /// your own. The last call wins.
+    /// </summary>
+    /// <param name="builder">The builder.</param>
+    /// <param name="quarantine">Creates the quarantine.</param>
+    /// <returns>The builder.</returns>
+    public static TarolBuilder UseProjectionQuarantine(this TarolBuilder builder, Func<IServiceProvider, IProjectionQuarantine> quarantine)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(quarantine);
+        var first = !builder.Services.Any(static d => d.ServiceType == typeof(IProjectionQuarantine));
+        builder.Services.RemoveAll<IProjectionQuarantine>();
+        builder.Services.AddSingleton(quarantine);
+        if (!first)
+            return builder;
+        builder.Services.AddSingleton<IDeadLetterSource>(static provider => provider.GetRequiredService<IProjectionQuarantine>());
+        builder.Services.AddSingleton(new OperationsSignal(OperationsSignals.Meter, OperationsSignals.ProjectionsQuarantined, "{stream}",
+            "Streams the projections set aside because their data cannot be applied.", static (provider, ct) => provider.GetRequiredService<IProjectionQuarantine>().Count(ct)));
+        return builder;
     }
 
     /// <summary>

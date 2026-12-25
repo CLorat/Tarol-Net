@@ -63,4 +63,10 @@ public sealed class TypesenseTests(Engine engine)
         index.Problem.ShouldNotBeNull().ShouldContain("did not answer");
         Index().Problem.ShouldBeNull();
     }
+
+    [Theory]
+    [InlineData("{\"success\":true}\n{\"code\":400,\"document\":\"…\",\"error\":\"Field `title` must be a string.\",\"success\":false}", true)]
+    [InlineData("{\"success\":true}\n{\"code\":503,\"error\":\"Not Ready or Lagging\",\"success\":false}", false)]
+    [InlineData("{\"code\":400,\"error\":\"x\",\"success\":false}\n{\"error\":\"x\",\"success\":false}", false)]
+    public void Only_a_document_refused_with_400_is_refused_for_good(string lines, bool forGood) => TypesenseIndex.RefusedForGood(lines).ShouldBe(forGood);
 }

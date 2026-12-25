@@ -109,7 +109,14 @@ public sealed class InMemoryKeyStore : IKeyStore
         {
             if (row.Wrapped is null)
                 return false;
-            _master.Unwrap(row.KeyId!, row.Wrapped, KeyBinding.Tenant(tenant), material);
+            try
+            {
+                _master.Unwrap(row.KeyId!, row.Wrapped, KeyBinding.Tenant(tenant), material);
+            }
+            catch (CryptographicException e) when (e is not MasterKeyException)
+            {
+                throw new MasterKeyException($"The key of tenant {tenant} does not open with the master key '{row.KeyId}'.", e);
+            }
             return true;
         }
 

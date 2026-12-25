@@ -27,6 +27,13 @@ Tarol.Queries.Npgsql.NpgsqlProjectionPositions.NpgsqlProjectionPositions(Npgsql.
 Tarol.Queries.Npgsql.NpgsqlProjectionPositions.PollInterval.get -> System.TimeSpan
 Tarol.Queries.Npgsql.NpgsqlProjectionPositions.PollInterval.init -> void
 Tarol.Queries.Npgsql.NpgsqlProjectionPositions.WaitFor<TRow>(Tarol.Persistence.GlobalPosition position, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Queries.Npgsql.NpgsqlProjectionQuarantine
+Tarol.Queries.Npgsql.NpgsqlProjectionQuarantine.Count(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SignalValue>!>!
+Tarol.Queries.Npgsql.NpgsqlProjectionQuarantine.Load(string! projection, int version, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Queries.QuarantineEntry!>!>
+Tarol.Queries.Npgsql.NpgsqlProjectionQuarantine.NpgsqlProjectionQuarantine(Npgsql.NpgsqlDataSource! dataSource, string! schema = "tarol", System.TimeProvider? time = null) -> void
+Tarol.Queries.Npgsql.NpgsqlProjectionQuarantine.Release(Tarol.Queries.QuarantineEntry! stream, System.Data.Common.DbTransaction? transaction, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Queries.Npgsql.NpgsqlProjectionQuarantine.Save(Tarol.Queries.QuarantineEntry! stream, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Queries.Npgsql.NpgsqlProjectionQuarantine.Schema.get -> string!
 Tarol.Queries.Npgsql.NpgsqlQueriesTarolBuilderExtensions
 Tarol.Queries.Npgsql.NpgsqlReadModelOptions
 Tarol.Queries.Npgsql.NpgsqlReadModelOptions.<Clone>$() -> Tarol.Queries.Npgsql.NpgsqlReadModelOptions!
@@ -85,6 +92,7 @@ const Tarol.Queries.Npgsql.NpgsqlReadModelStore<TRow>.NotPreparedCode = "Project
 override Tarol.Queries.Npgsql.NpgsqlReadModelOptions.Equals(object? obj) -> bool
 override Tarol.Queries.Npgsql.NpgsqlReadModelOptions.GetHashCode() -> int
 override Tarol.Queries.Npgsql.NpgsqlReadModelOptions.ToString() -> string!
+static Tarol.Queries.Npgsql.NpgsqlQueriesTarolBuilderExtensions.UseNpgsqlProjectionQuarantine(this Tarol.Persistence.TarolBuilder! builder, string? schema = null, System.Func<System.IServiceProvider!, Npgsql.NpgsqlDataSource!>? dataSource = null) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Queries.Npgsql.NpgsqlQueriesTarolBuilderExtensions.UseNpgsqlReadModels(this Tarol.Persistence.TarolBuilder! builder, Tarol.Queries.Npgsql.NpgsqlReadModelOptions? options = null, System.Func<System.IServiceProvider!, Npgsql.NpgsqlDataSource!>? dataSource = null) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Queries.Npgsql.NpgsqlReadModelOptions.operator !=(Tarol.Queries.Npgsql.NpgsqlReadModelOptions? left, Tarol.Queries.Npgsql.NpgsqlReadModelOptions? right) -> bool
 static Tarol.Queries.Npgsql.NpgsqlReadModelOptions.operator ==(Tarol.Queries.Npgsql.NpgsqlReadModelOptions? left, Tarol.Queries.Npgsql.NpgsqlReadModelOptions? right) -> bool

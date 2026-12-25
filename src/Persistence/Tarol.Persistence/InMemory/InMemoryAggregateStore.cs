@@ -168,17 +168,18 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
         Interlocked.Increment(ref _loads);
         var tenant = TenantOf(context.Tenant);
         byte[]? state;
+        IReadOnlyCollection<Guid> sealedFor;
         Stream? stream;
         lock (_gate)
         {
             if (!_streams.TryGetValue(new StreamKey(tenant, T.StreamType, id.Value), out stream))
                 return Option.None;
-            state = stream.State;
+            (state, sealedFor) = (stream.State, stream.StateSubjects);
         }
         if (state is not null && _stateOptions is not null)
         {
-            if (_keyStore is not null && EventCodec.IsSealed(state))
-                state = await OpenState(tenant, state, cancellationToken).ConfigureAwait(false);
+            if (sealedFor.Count > 0)
+                state = await OpenState(tenant, T.StreamType, state, sealedFor, cancellationToken).ConfigureAwait(false);
             if (ReadState(id, state, _stateOptions).TryGetValue(out T? stored))
             {
                 Interlocked.Increment(ref _stateLoads);
@@ -209,14 +210,11 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
         return T.Rehydrate(id, history.AsSpan(0, (int)version));
     }
 
-    private async ValueTask<byte[]> OpenState(Guid tenant, byte[] state, CancellationToken cancellationToken)
+    private async ValueTask<byte[]> OpenState(Guid tenant, string streamType, byte[] state, IReadOnlyCollection<Guid> subjects, CancellationToken cancellationToken)
     {
-        var subjects = new List<Guid>();
-        EventCodec.SealedSubjects(state, subjects);
         var keys = await _keyStore!.Keys(tenant, subjects, create: false, cancellationToken).ConfigureAwait(false);
         var opened = new ArrayBufferWriter<byte>(state.Length);
-        EventCodec.OpenState(state, keys, opened);
-        return opened.WrittenSpan.ToArray();
+        return _codec!.OpenState(streamType, state, keys, subjects, opened) ? opened.WrittenSpan.ToArray() : state;
     }
 
     /// <summary>A copy of a stream's events, opened with the current keys when they are sealed.</summary>
@@ -241,10 +239,8 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
 
     private async ValueTask<DomainEvent> Decode(Guid tenant, string streamType, SealedEvent payload)
     {
-        var subjects = new List<Guid>();
-        EventCodec.SealedSubjects(payload.Payload, subjects);
-        var keys = await _keyStore!.Keys(tenant, subjects, create: false, CancellationToken.None).ConfigureAwait(false);
-        return _codec!.Decode(streamType, payload.Type, payload.Payload, keys);
+        var keys = await _keyStore!.Keys(tenant, payload.Subjects, create: false, CancellationToken.None).ConfigureAwait(false);
+        return _codec!.Decode(streamType, payload.Type, payload.Payload, keys, payload.Subjects);
     }
 
     private async ValueTask<PositionedEvent> Opened(Entry entry)
@@ -294,6 +290,8 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
         ArgumentNullException.ThrowIfNull(aggregate);
         ArgumentNullException.ThrowIfNull(context);
         cancellationToken.ThrowIfCancellationRequested();
+        if (InvalidText(aggregate) is { } invalid)
+            return invalid;
         var lookups = _lookupDefinitions.KeysOf(aggregate);
         if (_lookupDefinitions.HasPersonal<T>() && aggregate.UncommittedChanges.Length > 0)
         {
@@ -312,6 +310,27 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
         var sealing = await Seal(aggregate, TenantOf(context.Tenant), cancellationToken).ConfigureAwait(false);
         return sealing.TryGetValue(out Sealing? sealedData) ? Commit(aggregate, expectedVersion, context, key, sealedData, lookups)
             : sealing.TryGetValue(out Violation? violation) ? violation : throw new InvalidOperationException("unreachable");
+    }
+
+    /// <summary>The refusal of text the Npgsql store cannot keep either; without a codec only the state is JSON, and checked.</summary>
+    private Invalid? InvalidText<T>(T aggregate)
+        where T : AggregateRoot<T>, IAggregateRoot<T>
+    {
+        if (aggregate.UncommittedChanges.Length == 0)
+            return null;
+        if (_codec is not null)
+        {
+            var buffer = new ArrayBufferWriter<byte>(256);
+            foreach (var change in aggregate.UncommittedChanges)
+            {
+                buffer.ResetWrittenCount();
+                _codec.Encode<T>(change.Event, buffer);
+                if (StoreErrors.InvalidText(buffer.WrittenSpan) is { } invalid)
+                    return invalid;
+            }
+        }
+
+        return _stateOptions is not null && T.StateSchema != 0 ? StoreErrors.InvalidText(AggregateState.Write(aggregate, _stateOptions), state: true) : null;
     }
 
     private IKeyStore PersonalKeys()
@@ -347,27 +366,30 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
     {
         var codec = _codec!;
         var changes = aggregate.UncommittedChanges.ToArray();
-        var plain = new (EventType Type, byte[] Payload)[changes.Length];
+        var plain = new (EventType Type, byte[] Payload, List<Guid> Subjects)[changes.Length];
         var subjects = new List<Guid>();
         var buffer = new ArrayBufferWriter<byte>(256);
         for (var i = 0; i < changes.Length; i++)
         {
             buffer.ResetWrittenCount();
             var type = codec.Encode<T>(changes[i].Event, buffer);
-            plain[i] = (type, buffer.WrittenSpan.ToArray());
-            codec.SubjectsOf<T>(type, plain[i].Payload, aggregate.Id.Value, subjects);
+            plain[i] = (type, buffer.WrittenSpan.ToArray(), []);
+            codec.SubjectsOf<T>(type, plain[i].Payload, aggregate.Id.Value, plain[i].Subjects);
+            subjects.AddRange(plain[i].Subjects);
         }
         var state = _stateOptions is not null && T.StateSchema != 0 ? AggregateState.Write(aggregate, _stateOptions) : null;
+        var stateSubjects = new List<Guid>();
         if (state is not null)
-            codec.StateSubjectsOf<T>(state, aggregate.Id.Value, subjects);
-        var keys = await _keyStore!.Keys(tenant, subjects, create: true, cancellationToken).ConfigureAwait(false);
+            codec.StateSubjectsOf<T>(state, aggregate.Id.Value, stateSubjects);
+        subjects.AddRange(stateSubjects);
+        var keys = await _keyStore!.Keys(tenant, [.. subjects.Distinct()], create: true, cancellationToken).ConfigureAwait(false);
         try
         {
             var payloads = new SealedEvent?[changes.Length];
             for (var i = 0; i < changes.Length; i++)
             {
                 buffer.ResetWrittenCount();
-                payloads[i] = new SealedEvent(plain[i].Type, codec.Seal<T>(plain[i].Type, plain[i].Payload, aggregate.Id.Value, keys, buffer) ? buffer.WrittenSpan.ToArray() : plain[i].Payload);
+                payloads[i] = new SealedEvent(plain[i].Type, codec.Seal<T>(plain[i].Type, plain[i].Payload, aggregate.Id.Value, keys, buffer) ? buffer.WrittenSpan.ToArray() : plain[i].Payload, plain[i].Subjects);
             }
             byte[]? sealedState = null;
             if (state is not null)
@@ -375,7 +397,7 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
                 buffer.ResetWrittenCount();
                 sealedState = codec.SealState<T>(state, aggregate.Id.Value, keys, buffer) ? buffer.WrittenSpan.ToArray() : state;
             }
-            return new Sealing(payloads, sealedState) { Keys = keys };
+            return new Sealing(payloads, sealedState, stateSubjects) { Keys = keys };
         }
         catch (SubjectErasedException e)
         {
@@ -441,6 +463,7 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
             _outbox?.Write([.. _recorded.GetRange(first, changes.Length).Select(static e => e.Event)]);
             stream.UpdatedAt = at;
             stream.State = state;
+            stream.StateSubjects = sealing?.StateSubjects ?? [];
             foreach (var (lookup, newKey) in keys)
             {
                 if (stream.Lookups.Remove(lookup, out var old))
@@ -463,7 +486,7 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
         var streamType = codec.StreamTypeOf<T>();
         var copies = new StreamEvent[changes.Length];
         for (var i = 0; i < changes.Length; i++)
-            copies[i] = changes[i] with { Event = codec.Decode(streamType, sealing.Payloads[i]!.Type, sealing.Payloads[i]!.Payload, sealing.Keys) };
+            copies[i] = changes[i] with { Event = codec.Decode(streamType, sealing.Payloads[i]!.Type, sealing.Payloads[i]!.Payload, sealing.Keys, sealing.Payloads[i]!.Subjects) };
         return copies;
     }
 
@@ -504,6 +527,32 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
         {
             cancellationToken.ThrowIfCancellationRequested();
             yield return await Opened(e).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public async IAsyncEnumerable<PositionedEvent> ReadAll(GlobalPosition after, int limit, ICollection<UnreadableEvent> unreadable,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+        ArgumentNullException.ThrowIfNull(unreadable);
+        Entry[] page;
+        lock (_gate)
+            page = [.. _recorded.Where(e => e.Event.Position > after).Take(limit)];
+        foreach (var e in page)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            PositionedEvent opened;
+            try
+            {
+                opened = await Opened(e).ConfigureAwait(false);
+            }
+            catch (Exception error) when (UnreadableEvent.Is(error))
+            {
+                unreadable.Add(new UnreadableEvent(e.Event.Position, new StreamRef(e.Tenant, e.Event.StreamType, e.Event.Event.StreamId), e.Event.Event.EventId, error));
+                continue;
+            }
+            yield return opened;
         }
     }
 
@@ -558,11 +607,9 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
         for (var i = 0; i < entries.Length; i++)
         {
             var payload = entries[i].Payload!;
-            var subjects = new List<Guid>();
-            EventCodec.SealedSubjects(payload.Payload, subjects);
-            var keys = await OnlySubject(tenant, subject, subjects, cancellationToken).ConfigureAwait(false);
+            var keys = await OnlySubject(tenant, subject, payload.Subjects, cancellationToken).ConfigureAwait(false);
             var e = entries[i].Event;
-            events[i] = e with { Event = e.Event with { Event = e.Event.Event with { Event = _codec!.Decode(e.StreamType, payload.Type, payload.Payload, keys) } } };
+            events[i] = e with { Event = e.Event with { Event = e.Event.Event with { Event = _codec!.Decode(e.StreamType, payload.Type, payload.Payload, keys, payload.Subjects) } } };
         }
         return events;
     }
@@ -571,29 +618,20 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
     public async Task<byte[]?> StateOf(StreamRef stream, Guid subject, CancellationToken cancellationToken)
     {
         byte[]? state;
+        IReadOnlyCollection<Guid> subjects;
         lock (_gate)
-            state = _streams.TryGetValue(new StreamKey(stream.Tenant, stream.StreamType, stream.Id), out var row) ? row.State : null;
-        if (state is null || _keyStore is null || !EventCodec.IsSealed(state))
+            (state, subjects) = _streams.TryGetValue(new StreamKey(stream.Tenant, stream.StreamType, stream.Id), out var row) ? (row.State, row.StateSubjects) : (null, []);
+        if (state is null || subjects.Count == 0)
             return state;
-        var subjects = new List<Guid>();
-        EventCodec.SealedSubjects(state, subjects);
         var keys = await OnlySubject(stream.Tenant, subject, subjects, cancellationToken).ConfigureAwait(false);
         var opened = new ArrayBufferWriter<byte>(state.Length);
-        EventCodec.OpenState(state, keys, opened);
-        return opened.WrittenSpan.ToArray();
+        return _codec!.OpenState(stream.StreamType, state, keys, subjects, opened) ? opened.WrittenSpan.ToArray() : state;
     }
 
     private IEnumerable<Entry> EntriesOf(Guid tenant, Guid subject)
-        => _recorded.Where(e =>
-        {
-            if (e.Tenant != tenant || e.Payload is null)
-                return false;
-            var subjects = new List<Guid>();
-            EventCodec.SealedSubjects(e.Payload.Payload, subjects);
-            return subjects.Contains(subject);
-        });
+        => _recorded.Where(e => e.Tenant == tenant && e.Payload?.Subjects.Contains(subject) == true);
 
-    private async Task<KeyRing> OnlySubject(Guid tenant, Guid subject, List<Guid> subjects, CancellationToken cancellationToken)
+    private async Task<KeyRing> OnlySubject(Guid tenant, Guid subject, IReadOnlyCollection<Guid> subjects, CancellationToken cancellationToken)
     {
         var found = await _keyStore!.Keys(tenant, subjects.Contains(subject) ? [subject] : [], create: false, cancellationToken).ConfigureAwait(false);
         var ring = new KeyRing(tenant);
@@ -744,9 +782,10 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
     /// <summary>A recorded event; <paramref name="Payload"/> is its sealed payload when its aggregate has personal data.</summary>
     private sealed record Entry(PositionedEvent Event, Guid Tenant, SealedEvent? Payload);
 
-    private sealed record SealedEvent(EventType Type, byte[] Payload);
+    /// <summary>A stored payload and the subjects its personal members are sealed for (the <c>subjects</c> column of the Npgsql store).</summary>
+    private sealed record SealedEvent(EventType Type, byte[] Payload, IReadOnlyCollection<Guid> Subjects);
 
-    private sealed record Sealing(SealedEvent?[] Payloads, byte[]? State)
+    private sealed record Sealing(SealedEvent?[] Payloads, byte[]? State, IReadOnlyCollection<Guid> StateSubjects)
     {
         public KeyRing Keys { get; init; } = null!;
     }
@@ -759,6 +798,9 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
         public List<SealedEvent?>? Sealed { get; set; }
 
         public byte[]? State { get; set; }
+
+        /// <summary>The subjects the state's personal members are sealed for; empty when nothing of it is sealed.</summary>
+        public IReadOnlyCollection<Guid> StateSubjects { get; set; } = [];
 
         public Dictionary<string, string> Lookups { get; } = [];
 

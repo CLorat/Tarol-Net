@@ -60,6 +60,7 @@ durations are histograms in seconds, tags have low cardinality and **never the t
 | `tarol.reactions.oldest_due` | `s` | **yes**: the age of the oldest due reaction row (30 s Degraded, 5 min Unhealthy) |
 | `tarol.reactions.backlog` | `{row}` | no: an estimate (`reltuples`, 0 before the first `ANALYZE`) |
 | `tarol.reactions.dead`, `tarol.jobs.dead`, `tarol.messages.dead` | `{row}` … | yes: a human has work (> 0 Degraded) |
+| `tarol.projections.quarantined` (tag `tarol.projection`) | `{stream}` | yes: rows are missing or outdated until re-driven (> 0 Degraded) |
 | `tarol.jobs.overdue` | `s` | yes: 1 min / 10 min |
 | `tarol.projections.lag` (tag `tarol.projection`) | `s` | yes: 30 s / 5 min |
 | `tarol.messages.backlog` (tag `tarol.subscription`) | `{message}` | the PostgreSQL bus only |
@@ -92,7 +93,7 @@ readinessProbe: { httpGet: { path: /health/ready, port: 8080 }, periodSeconds: 5
 | Method | Path | Answer |
 |---|---|---|
 | GET | `dead` | the dead-letter kinds (`["jobs","reactions",…]`) |
-| GET | `dead/{kind}?after=&limit=&tenant=&name=` | a page (`items`, `next`): `kind` is `reactions`, `jobs` or `messages`; `limit` ≤ 200 |
+| GET | `dead/{kind}?after=&limit=&tenant=&name=` | a page (`items`, `next`): `kind` is `reactions`, `jobs`, `messages` or `projections`; `limit` ≤ 200 |
 | POST | `dead/{kind}/{id}/redrive` | 204, 404 |
 | POST | `dead/{kind}/redrive?tenant=&name=&max=` | `{ "redriven": n }`, at most 1,000 per call |
 | DELETE | `dead/{kind}/{id}` | 204, 404 |
@@ -144,6 +145,7 @@ Sample by parent (`ParentBasedSampler`) so a reaction's commands follow its deci
 | 7001–7003 | `Tarol.Changes` | an error result (Warning), a conflict (Debug), an exception (Error) |
 | 8001–8005 | `Tarol.Persistence.Npgsql` | schema step applied, retried after a lock timeout, invalid index dropped, newer compatible schema, refused |
 | 8006–8008 | `Tarol.Persistence.Npgsql` (`NpgsqlKeyStore`) | data keys created, a key erased, cached keys evicted (Debug; the tenant id, never a subject or a value) |
+| 12005–12007 | `Tarol.Queries` | a stream was set aside (Error), released, failed again (Warning); with stream, tenant and event id |
 | 12010, 12011 | `Tarol.Queries` | this host is a projection's runner; it lost the gate |
 | 15001–15005 | `Tarol.Operations` | re-drive, re-drive by filter, discard, drop (with the actor); a failed poll |
 | 16001–16008 | `Tarol.DataProtection` | subject erased, tenant erased, subject exported, retention deleted streams (with the actor or job), a failed erasure participant (Error), in-memory eviction (Debug), an erasure run again, streams skipped for pending reactions; ids and counts, never personal values |

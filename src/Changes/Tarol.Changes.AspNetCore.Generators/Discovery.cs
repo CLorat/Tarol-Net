@@ -50,7 +50,7 @@ internal static class Discovery
         if (type.AllInterfaces.FirstOrDefault(i => i.OriginalDefinition.ToDisplayString() == "Tarol.Queries.IRowQuery<TRow>") is { } rowQuery)
             return Row(type, attribute, verb, pattern, placeholders, (INamedTypeSymbol)rowQuery.TypeArguments[0], location, ct);
         if (attribute.NamedArguments.Any(n => n.Key == "RequiresScope" && n.Value.Value is true))
-            return Fail(Diagnostics.NotAnEntry, type.Name, "RequiresScope applies to list queries (IQuery<TRow>) only");
+            return Fail(Diagnostics.NotAnEntry, type.Name, "RequiresScope applies to list and row queries (IQuery<TRow>, IRowQuery<TRow>) only");
         if (type.AllInterfaces.FirstOrDefault(static i => i.OriginalDefinition.ToDisplayString() is OperationName or SilentOperationName) is { } operation)
             return Operation(type, operation, attribute, verb, pattern, placeholders, location, context.SemanticModel.Compilation, ct);
         if (attribute.NamedArguments.Any(static n => n.Key is "Raises" or "Produces"))
@@ -544,7 +544,8 @@ internal static class Discovery
         var model = new EntryModel(type.Name, type.ToDisplayString(Fq), EntryKind.Row, aggregate, verb, pattern, policy, anonymous,
             new EquatableArray<Member>(members.ToImmutableArray()), location,
             new QueryModel(row.ToDisplayString(Fq), new EquatableArray<FilterModel>(ImmutableArray<FilterModel>.Empty), null,
-                new EquatableArray<SortModel>(ImmutableArray<SortModel>.Empty), null, false))
+                new EquatableArray<SortModel>(ImmutableArray<SortModel>.Empty), null,
+                attribute.NamedArguments.Any(static n => n.Key == "RequiresScope" && n.Value.Value is true), HasAggregate(row)))
         {
             Errors = Codes(EntryKind.Row, aggregate, placeholders.Contains("tenant"), type, null, ct),
             Restricted = attribute.NamedArguments.Any(static n => n.Key == "Restricted" && n.Value.Value is true),
@@ -920,6 +921,11 @@ internal static class Discovery
         return null;
     }
 
+    /// <summary>Whether an aggregate backs a projection's row (its own, or its entity's): not an SQL projection's (TN-54).</summary>
+    private static bool HasAggregate(INamedTypeSymbol row)
+        => !row.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "Tarol.Queries.ProjectionAttribute"
+            && a.NamedArguments.Any(static n => n.Key == "Sql" && n.Value.Value is true));
+
     private static bool IsAggregateRoot(INamedTypeSymbol type)
     {
         for (var current = type.BaseType; current is not null; current = current.BaseType)
@@ -1176,7 +1182,7 @@ internal static class Discovery
     /// <summary>
     /// A row rule (<c>ChangeHandler&lt;TChange, TAggregate&gt;</c> or <c>ViewHandler&lt;TView, TAggregate&gt;</c>, skill
     /// tarol-security) and the constant codes it <c>Deny</c>s with, for the <c>x-tarol-errors</c> of the entries it guards:
-    /// its change, or every view of the aggregate for a <c>Read&lt;T&gt;</c> rule, or its one view.
+    /// its change, or every view and row query of the aggregate for a <c>Read&lt;T&gt;</c> rule, or its one view or row query.
     /// </summary>
     internal static DenyModel? Denies(GeneratorSyntaxContext ctx, CancellationToken ct)
     {
@@ -1240,7 +1246,8 @@ internal static class Discovery
             return entries;
         return entries.Select(e =>
         {
-            var extra = denies.Where(d => d.Target == e.FullName || (d.Aggregate is not null && e.Kind is EntryKind.View or EntryKind.File && d.Aggregate == e.Aggregate))
+            var extra = denies.Where(d => d.Target == e.FullName || (d.Aggregate is not null && d.Aggregate == e.Aggregate
+                    && (e.Kind is EntryKind.View or EntryKind.File || (e.Kind == EntryKind.Row && e.Query!.AggregateRow))))
                 .SelectMany(static d => d.Codes).ToArray();
             if (extra.Length == 0)
                 return e;

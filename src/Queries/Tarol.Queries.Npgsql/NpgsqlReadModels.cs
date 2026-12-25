@@ -112,6 +112,14 @@ public sealed partial class NpgsqlReadModels : IReadModels, ISqlProjectionStore,
                             forget.Parameters.Add(new NpgsqlParameter { Value = version });
                             await forget.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                         }
+                        await using (var known = new NpgsqlCommand($"SELECT to_regclass('{Schema}.projection_quarantine') IS NOT NULL", connection, transaction))
+                            if (await known.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true)
+                                await using (var release = new NpgsqlCommand($"DELETE FROM {Schema}.projection_quarantine WHERE name = $1 AND version = $2", connection, transaction))
+                                {
+                                    release.Parameters.Add(new NpgsqlParameter { Value = name });
+                                    release.Parameters.Add(new NpgsqlParameter { Value = version });
+                                    await release.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                                }
                         if (actor is not null)
                             await using (var audit = new NpgsqlCommand($"""
                                 {NpgsqlSchema.AuditScript(Schema)};
