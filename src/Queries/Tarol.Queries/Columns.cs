@@ -347,7 +347,7 @@ public static class ColumnValues
         return type switch
         {
             ColumnType.Uuid => CompareIds((Guid)left, (Guid)right),
-            ColumnType.Text => string.CompareOrdinal((string)left, (string)right),
+            ColumnType.Text => CompareText((string)left, (string)right),
             ColumnType.Boolean => ((bool)left).CompareTo((bool)right),
             ColumnType.Int2 => ((short)left).CompareTo((short)right),
             ColumnType.Int4 => ((int)left).CompareTo((int)right),
@@ -359,6 +359,15 @@ public static class ColumnValues
             ColumnType.Time => ((TimeOnly)left).CompareTo((TimeOnly)right),
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
         };
+    }
+
+    // PostgreSQL's "C" order is that of the UTF-8 bytes, so of the code points: a surrogate pair comes after U+E000 to U+FFFF
+    private static int CompareText(string left, string right)
+    {
+        var at = left.AsSpan().CommonPrefixLength(right);
+        if (at == left.Length || at == right.Length)
+            return left.Length - right.Length;
+        return char.IsSurrogate(left[at]) == char.IsSurrogate(right[at]) ? left[at] - right[at] : char.IsSurrogate(left[at]) ? 1 : -1;
     }
 
     /// <summary>Compares two ids as PostgreSQL orders <c>uuid</c>s: by their 16 bytes in RFC 9562 order.</summary>

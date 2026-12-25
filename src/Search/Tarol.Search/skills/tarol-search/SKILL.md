@@ -18,13 +18,13 @@ description: >-
 * `[PersonalData]` members are searchable **only** as `[Searchable(Exact = true)]`: the whole normalised value is a blind token;
   a part of it does not match. Personal data never lands in the index as text.
 * `[SearchAudience]` (string, Guid or a collection) on the aggregate restricts its documents to callers whose subject or roles
-  are in it; `[SearchLanguage]` gives the documents' language (ISO 639-1).
+  are in it, compared exactly (case and punctuation count); `[SearchLanguage]` gives the documents' language (ISO 639-1).
 * Register once: `builder.AddSearch(s => s.Add<Artwork>().Add<Artist>())` plus an index (`UseInMemorySearch()` in tests,
   `UseNpgsqlSearch()` from Tarol.Search.Npgsql in production).
 * **Change a searchable member, weight or flag → raise `s.Version`.** The host compares a generated fingerprint and refuses to
   start otherwise; the new version builds from the start of the feed while the old one keeps answering.
 * An aggregate whose document the index refuses is set aside (log 12005, dead letters of kind `projections`) and keeps its last
-  documents; the others go on. Limit very long texts in the aggregate.
+  documents; the others go on. A title is indexed up to 1,024 characters, a document's text up to 262,144.
 * The tenant always comes from the `OperationContext`; `SearchQuery` has no tenant.
 
 ## Example

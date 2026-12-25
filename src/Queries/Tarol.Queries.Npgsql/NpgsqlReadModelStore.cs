@@ -361,7 +361,7 @@ public sealed partial class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
                     }
                 }
                 if (dependents)
-                    await Touch(changes, became, connection, transaction, cancellationToken).ConfigureAwait(false);
+                    await Touch(changes, became, true, connection, transaction, cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
                 return true;
             }
@@ -419,7 +419,7 @@ public sealed partial class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
                 var cleared = referencing.Select(r => ProjectionCopies<TRow>.Clear(r, set)).Where((r, i) => !ReferenceEquals(r, referencing[i])).ToList();
                 await ReplaceIn(cleared, connection, transaction, cancellationToken).ConfigureAwait(false);
                 var stored = referencing.ToDictionary(static r => r.Key);
-                await Touch([.. cleared.Select(r => (r.Key.Tenant, (TRow?)stored[r.Key].Row, (TRow?)r.Row))], false, connection, transaction, cancellationToken).ConfigureAwait(false);
+                await Touch([.. cleared.Select(r => (r.Key.Tenant, (TRow?)stored[r.Key].Row, (TRow?)r.Row))], false, false, connection, transaction, cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
                 return cleared.Count;
             }

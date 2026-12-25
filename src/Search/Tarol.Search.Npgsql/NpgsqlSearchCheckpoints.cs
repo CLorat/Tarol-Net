@@ -73,6 +73,17 @@ public sealed class NpgsqlSearchCheckpoints : ISearchCheckpoints
         return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? (reader.GetInt32(3), Read(reader, 0)) : null;
     }
 
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<int>> Versions(CancellationToken cancellationToken)
+    {
+        await using var command = _db.CreateCommand($"SELECT version FROM {Schema}.projections WHERE name = '{SearchIndexDefinition.Name}' ORDER BY version");
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var versions = new List<int>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            versions.Add(reader.GetInt32(0));
+        return versions;
+    }
+
     private static ProjectionCheckpoint Read(NpgsqlDataReader reader, int at)
         => new(new GlobalPosition(ulong.Parse(reader.GetString(at), CultureInfo.InvariantCulture), reader.GetInt64(at + 1)),
             reader.GetString(at + 2) == "current" ? ProjectionState.Current : ProjectionState.Building);

@@ -36,6 +36,13 @@ public interface ISearchCheckpoints
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The version and its checkpoint, or <see langword="null"/>.</returns>
     ValueTask<(int Version, ProjectionCheckpoint Checkpoint)?> NewestCurrent(int version, CancellationToken cancellationToken);
+
+    /// <summary>Every version with a checkpoint: an erasure has to reach all of them.</summary>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The versions, ascending.</returns>
+    /// <exception cref="NotSupportedException">The implementation does not list them; an erasure is then reported as incomplete.</exception>
+    ValueTask<IReadOnlyList<int>> Versions(CancellationToken cancellationToken)
+        => throw new NotSupportedException($"{GetType().Name} does not implement ISearchCheckpoints.Versions, so an erasure cannot reach the stored index versions: implement it.");
 }
 
 /// <summary>Checkpoints in memory (tests; a restarted process rebuilds its engine index from the start of the feed).</summary>
@@ -69,6 +76,13 @@ public sealed class InMemorySearchCheckpoints : ISearchCheckpoints
             _checkpoints[version] = new ProjectionCheckpoint(through, state);
             return ValueTask.FromResult(true);
         }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<int>> Versions(CancellationToken cancellationToken)
+    {
+        lock (_gate)
+            return ValueTask.FromResult<IReadOnlyList<int>>([.. _checkpoints.Keys.Order()]);
     }
 
     /// <inheritdoc />

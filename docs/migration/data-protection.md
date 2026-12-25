@@ -1194,3 +1194,95 @@ Known limits, both for an envelope forged for the row's own subject before the u
 ### 21.6 Suppressions and analyzer configuration
 
 None.
+
+## 22. Fix: a process that does not hear an erasure (2026-12-25)
+
+**Security fix.** The key cache was evicted by `NOTIFY` only, and its idle time slides with every use. When the `LISTEN` connection of
+a process died without a reset (a NAT or load balancer that drops idle connections), or a transaction pooler took the session, that
+process read an erased subject's data for as long as it was used, and accepted new personal data for the subject.
+
+### 22.1 What changed
+
+* **A maximum age.** `NpgsqlKeyStoreOptions.MaxAge` (5 minutes) counts from the read of a key and is not extended by use. A key found
+  erased when it is read again raises `Erased`, so the page caches of the process drop the tenant too. Tombstones do not age.
+* **A listener that proves it is alive.** After `ListenerCheck` (30 s) without a notification it asks its session for
+  `pg_listening_channels()`, with a command timeout of 10 s. No answer, or no channel, ends the connection; the new one clears the
+  cache as before and now also reads the tombstones written since the last proof (minus 5 minutes for clock differences) and raises
+  `Erased` for each. So a page cached before the reconnect goes too; before, it stayed until the next commit to its projection.
+* **The commit checks the tombstones.** `Append` of personal data asks `subject_keys` and `tenant_keys` in the commit's batch and
+  answers `DataProtection.SubjectErased`, when the key store is an `NpgsqlKeyStore` on the store's own data source. A key store in
+  another database cannot be asked there; `MaxAge` bounds it.
+
+### 22.2 Behaviour changes
+
+* One key query per key in use and `MaxAge`; a query per process and `ListenerCheck`; one more statement in the batch of a commit
+  that seals personal data. Reading a cached key costs the same: 0.57–0.63 µs before, 0.65 µs after (Debug build on a busy machine; the
+  spread between runs is as large as the difference) **[verified]**.
+* When the database cannot be reached, reads of personal data now fail once their keys are older than `MaxAge`; before, a cached key
+  worked on (the events themselves come from the same database).
+* `KeyErasedEventArgs` may be raised for an erasure the process heard already (after a reconnect). Eviction is idempotent.
+* A reconnect reads `subject_keys` by `erased_at`, which has no index: a sequential scan of that table.
+* New log 8009 (Warning): the connection that hears erasures was lost.
+
+New public API: `NpgsqlKeyStoreOptions.MaxAge`, `NpgsqlKeyStoreOptions.ListenerCheck`.
+
+### 22.3 Upgrade
+
+No schema step. Behind a transaction pooler give the store a direct data source; with one, log 8009 comes back every 30 seconds.
+
+**Known limit.** A projection or search host that was cut off may write a row with the old key inside the window (about 40 seconds for
+a dead connection, `MaxAge` behind a pooler). Nothing re-folds that row by itself: run the erasure again.
+
+### 22.4 Tests **[verified]**
+
+`MissedErasureTests` (PostgreSQL 17; all four fail on the code before): a key in constant use, an erased tenant, a commit with a stale
+key, and a listener behind a TCP proxy that silently drops its connection. Not run: a real PgBouncer.
+
+### 22.5 Suppressions and analyzer configuration
+
+None.
+
+## 23. Fix: an erasure reaches every stored version of a projection and of the search index (2026-12-25)
+
+A new version of a projection gets its own table, and the old one stays until somebody drops it (QR-3). `ProjectionEraser` and
+`SearchEraser` cleaned only the version of the process that ran the erasure. The old table kept the plain values for ever, and in a rolling
+deploy the version that answered the queries could be the one that was not cleaned. The erasure reported success.
+
+### 23.1 Design
+
+* **Projections** (`IReadModelVersions`, implemented by `NpgsqlReadModels`): the other versions' code is not in this process, so their
+  rows cannot be folded again. The rows of the streams are **deleted**: by `id` and `stream_id`, by every other `uuid` or `uuid[]` column
+  that names one of the streams (a `[From]` copy belongs to the row it references), and all rows of the tenant that hold a value in a
+  text column this version fills with `[Collect]`, `[Max]` or `[Min]`. A tenant's erasure deletes all its rows. A stored table without
+  `tenant` and `id` fails the erasure (`ErasureIncompleteException`) and names `DropVersion`.
+* The same statement asks the version's runner for the rows through `projection_quarantine` (0 attempts: no dead letter). A process
+  that still runs the version builds them again, without the erased values, within a minute (`QuarantineRecheck`); a version nobody
+  runs keeps them deleted. `DropVersion` deletes the requests with the table.
+* **Search** (`ISearchIndexVersions`, implemented by the three indexes): an older version gets the documents as they are now. From a
+  newer one, whose code may restrict a document more, they are removed and its runner is asked; without an `IProjectionQuarantine` that is
+  not possible and the erasure is reported as incomplete.
+* Retention (`Deleted`) removes from every version in the same way.
+
+### 23.2 Behaviour changes and public API
+
+* New: `IReadModelVersions`, `ISearchIndexVersions`, `ISearchCheckpoints.Versions` (with a default that throws: checkpoints of your own must
+  implement it, until then an erasure is reported as incomplete).
+* For up to a minute after an erasure, a process that runs another version does not show the subject's rows. If the projection gathers
+  text from other rows, that goes for all of the tenant's rows with such a value.
+* No schema change; the table `projection_quarantine` is created when a stored version needs it and it does not exist.
+
+### 23.3 Limits
+
+* A projection that was removed from the code has no participant: drop its versions.
+* A `[Collect]`, `[Max]` or `[Min]` text column that only the other version has is not known here: drop old versions once nobody reads them.
+* A process of a release before the quarantine (beta.3) that still runs the old version does not build the deleted rows again.
+* A batch another process read before the erasure may still write an old value (§22): run the erasure again if one was cut off.
+* An `ISqlProjection` has no participant of its own, as before: your `ErasureParticipant` must clean all versions of your table.
+
+### 23.4 Tests
+
+`StoredVersionTests` (PostgreSQL 17: a subject with a copied name, both directions of a rolling deploy, a tenant, retention) and
+`SearchContract.An_erasure_and_a_retention_reach_every_stored_version` (PostgreSQL, OpenSearch 2.19.1, Typesense 30.2). They failed before on PostgreSQL; the two
+engines were not run without the fix.
+
+Suppressions: none.

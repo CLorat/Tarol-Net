@@ -27,15 +27,32 @@ public sealed record NpgsqlKeyStoreOptions
 
     /// <summary>How long an unused key stays cached (default 1 hour).</summary>
     public TimeSpan IdleTime { get; init; } = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// How long a cached key is used before it is read again, however often it is used (default 5 minutes): the longest time a
+    /// process that never hears an erasure's <c>NOTIFY</c> can still open the erased subject's data. It costs one key query per
+    /// key and period.
+    /// </summary>
+    public TimeSpan MaxAge { get; init; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// How often the listener asks the database whether its session still listens (default 30 seconds). A connection that
+    /// died without a reset, or that a pooler gave to somebody else, is replaced, and the erasures it missed are reported.
+    /// </summary>
+    public TimeSpan ListenerCheck { get; init; } = TimeSpan.FromSeconds(30);
 }
 
 /// <summary>
 /// The <see cref="IKeyStore"/> on tables in the store's database (DP-1, schema version 3): <c>tenant_keys</c> holds each
 /// tenant's key wrapped by the master key, <c>subject_keys</c> each subject's data key wrapped by its tenant key. Keys are
-/// cached per process, unwrapped (bounded, with an idle time); a load that finds its keys cached adds no round trip
-/// (data-protection.md §4.3). An erasure writes the tombstone and a <c>NOTIFY</c> in one statement, and every process that
-/// listens evicts the key (<see cref="StartListening"/>; a lost connection clears the whole cache).
+/// cached per process, unwrapped (bounded, with an idle time and a maximum age); a load that finds its keys cached adds no
+/// round trip (data-protection.md §4.3). An erasure writes the tombstone and a <c>NOTIFY</c> in one statement, and every process
+/// that listens evicts the key (<see cref="StartListening"/>; a lost connection clears the whole cache).
 /// </summary>
+/// <remarks>
+/// The listener needs a database session of its own: a pooler that shares sessions between transactions loses the
+/// <c>LISTEN</c>, and then only <see cref="NpgsqlKeyStoreOptions.MaxAge"/> bounds how long an erased key stays in use.
+/// </remarks>
 public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
 {
     private readonly NpgsqlDataSource _db;
@@ -55,6 +72,15 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Lock _listenGate = new();
     private Task? _listener;
+
+    // the last time (_time) every erasure before it had been heard: what a new LISTEN has to catch up from
+    private DateTimeOffset _heardUntil;
+
+    // between the clocks of the processes that write erased_at; hearing an erasure twice is harmless
+    private static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(5);
+
+    // a check that is not answered in this time means the connection is gone
+    private const int CheckTimeoutSeconds = 10;
     private TaskCompletionSource _listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>Creates a key store.</summary>
@@ -62,7 +88,7 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
     /// <param name="master">The master key.</param>
     /// <param name="time">The clock for creation and erasure times and the cache's idle time.</param>
     /// <param name="options">Schema and cache bounds.</param>
-    /// <param name="logger">Logs 8006–8008 (Debug); <see langword="null"/> = none.</param>
+    /// <param name="logger">Logs 8006–8008 (Debug) and 8009 (Warning: the listener was lost); <see langword="null"/> = none.</param>
     public NpgsqlKeyStore(NpgsqlDataSource dataSource, IKeyEncryptionKey master, TimeProvider time, NpgsqlKeyStoreOptions? options = null, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
@@ -73,6 +99,9 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
         _time = time;
         _options = options ?? new NpgsqlKeyStoreOptions();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(_options.MaxCachedKeys);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_options.MaxAge, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_options.ListenerCheck, TimeSpan.Zero);
+        _heardUntil = time.GetUtcNow();
         _log = logger;
         Channel = _options.Schema + "_erased";
     }
@@ -120,7 +149,7 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
         {
             if (ring.Contains(subject))
                 continue;
-            if (Fresh(_keys, (tenant, subject), now) is { } cached)
+            if (Fresh((tenant, subject), now) is { } cached)
                 ring.Add(cached);
             else
                 (missing ??= []).Add(subject);
@@ -153,8 +182,10 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
             if (found.TryGetValue(subject, out var key))
             {
                 ring.Add(key);
-                Put(_keys, (tenant, subject), key, now);
-                if (Volatile.Read(ref _evictions) != evictions)
+                if (key.IsErased && _keys.TryGetValue((tenant, subject), out var old) && !old.Value.IsErased)
+                    Forget(tenant, subject);                                           // erased, and this process never heard it
+                Put((tenant, subject), key, now);
+                if (!key.IsErased && Volatile.Read(ref _evictions) != evictions)
                     _keys.TryRemove((tenant, subject), out _);                         // an erasure may have come in meanwhile
             }
             else
@@ -226,7 +257,7 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
     private async Task<byte[]?> TenantKey(Guid tenant, bool create, CancellationToken cancellationToken)
     {
         var now = _time.GetTimestamp();
-        if (_tenants.TryGetValue(tenant, out var cached) && !Idle(cached, now) && (cached.Value is not null || !create || cached.Erased))
+        if (_tenants.TryGetValue(tenant, out var cached) && !Idle(cached, now) && (cached.Erased || (!Aged(cached, now) && (cached.Value is not null || !create))))
         {
             cached.Touch(now);
             return cached.Value;
@@ -257,6 +288,8 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
                 return null; // never sealed anything (not cached: it may be created later)
             if (reader.IsDBNull(1))
             {
+                if (cached is { Erased: false })
+                    Forget(tenant, null);                                              // erased, and this process never heard it
                 _tenants[tenant] = new Cached<byte[]?>(null, now) { Erased = true };
                 return null;
             }
@@ -401,11 +434,27 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
             LogEvicted(_log, count, reason);
     }
 
+    /// <summary>An erasure this process did not hear about but found in the tables: evicts the keys and raises <see cref="Erased"/>.</summary>
+    /// <param name="tenant">The tenant.</param>
+    /// <param name="subject">The subject; <see langword="null"/> for the tenant.</param>
+    internal void Forget(Guid tenant, Guid? subject)
+    {
+        Evict(tenant, subject, "erased elsewhere, unheard");
+        Erased?.Invoke(this, new KeyErasedEventArgs(tenant, subject));
+    }
+
+    /// <summary>Whether the key tables can be read in a statement of a store on <paramref name="dataSource"/>.</summary>
+    internal bool IsOn(NpgsqlDataSource dataSource) => ReferenceEquals(_db, dataSource);
+
+    /// <summary>The schema of the key tables.</summary>
+    internal string Schema => S;
+
     // ------------------------------------------------------------------------------------------------------- listener
 
     private async Task Listen(CancellationToken stop)
     {
         var delay = TimeSpan.FromMilliseconds(250);
+        var listening = false;
         while (!stop.IsCancellationRequested)
         {
             try
@@ -419,8 +468,17 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
                     ClearCache(); // anything cached before this LISTEN may have missed an erasure
                     _listening.TrySetResult();
                     delay = TimeSpan.FromMilliseconds(250);
+                    listening = true;
+                    var now = _time.GetUtcNow();
+                    await CatchUp(connection, stop).ConfigureAwait(false);
                     while (!stop.IsCancellationRequested)
-                        await connection.WaitAsync(stop).ConfigureAwait(false);
+                    {
+                        _heardUntil = now;
+                        var heard = await connection.WaitAsync(_options.ListenerCheck, stop).ConfigureAwait(false);
+                        now = _time.GetUtcNow();
+                        if (!heard)
+                            await CheckListening(connection, stop).ConfigureAwait(false);
+                    }
                 }
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
@@ -430,6 +488,9 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
             catch (Exception e) when (e is NpgsqlException or InvalidOperationException or IOException or TimeoutException)
             {
                 ClearCache();
+                if (listening && _log is not null)
+                    LogListenerLost(_log, e);
+                listening = false;
                 if (_listening.Task.IsCompleted)
                     _listening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 try
@@ -444,6 +505,40 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
                 delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, TimeSpan.FromSeconds(30).Ticks));
             }
         }
+    }
+
+    /// <summary>Reports the erasures committed while nobody listened: the keys are cleared already, the page caches are not.</summary>
+    private async Task CatchUp(NpgsqlConnection connection, CancellationToken stop)
+    {
+        var missed = new List<(Guid Tenant, Guid? Subject)>();
+        try
+        {
+            await using var command = new NpgsqlCommand($"""
+                SELECT tenant, subject FROM {S}.subject_keys WHERE erased_at >= $1
+                UNION ALL SELECT tenant, NULL FROM {S}.tenant_keys WHERE erased_at >= $1
+                """, connection);
+            command.Parameters.Add(new NpgsqlParameter { Value = _heardUntil.ToUniversalTime() - ClockSkew });
+            var reader = await command.ExecuteReaderAsync(stop).ConfigureAwait(false);
+            await using (reader.ConfigureAwait(false))
+                while (await reader.ReadAsync(stop).ConfigureAwait(false))
+                    missed.Add((reader.GetGuid(0), reader.IsDBNull(1) ? null : reader.GetGuid(1)));
+        }
+        catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName)
+        {
+            return;                                                                     // the schema is not there yet: nothing was erased
+        }
+
+        foreach (var (tenant, subject) in missed)
+            Forget(tenant, subject);
+    }
+
+    /// <summary>Asks the session itself: an answer proves the connection, the channel that no pooler gave the session away.</summary>
+    private async Task CheckListening(NpgsqlConnection connection, CancellationToken stop)
+    {
+        await using var command = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM pg_listening_channels() AS c WHERE c = $1)", connection) { CommandTimeout = CheckTimeoutSeconds };
+        command.Parameters.Add(new NpgsqlParameter { Value = Channel });
+        if (await command.ExecuteScalarAsync(stop).ConfigureAwait(false) is not true)
+            throw new InvalidOperationException($"The session does not listen on '{Channel}' any more. The key store needs a direct session connection, not a transaction pooler.");
     }
 
     private void OnNotification(object sender, NpgsqlNotificationEventArgs e)
@@ -477,34 +572,40 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
 
     // ----------------------------------------------------------------------------------------------------------- cache
 
-    private SubjectKey? Fresh(ConcurrentDictionary<(Guid, Guid), Cached<SubjectKey>> cache, (Guid, Guid) key, long now)
+    private SubjectKey? Fresh((Guid, Guid) key, long now)
     {
-        if (!cache.TryGetValue(key, out var entry))
+        if (!_keys.TryGetValue(key, out var entry))
             return null;
         if (Idle(entry, now))
         {
-            cache.TryRemove(key, out _);
+            _keys.TryRemove(key, out _);
             return null;
         }
+
+        if (Aged(entry, now) && !entry.Value.IsErased)
+            return null;                                                                // read again; the entry stays until then: it tells an unheard erasure
 
         entry.Touch(now);
         return entry.Value;
     }
 
-    private void Put(ConcurrentDictionary<(Guid, Guid), Cached<SubjectKey>> cache, (Guid, Guid) key, SubjectKey value, long now)
+    private void Put((Guid, Guid) key, SubjectKey value, long now)
     {
-        cache[key] = new Cached<SubjectKey>(value, now);
-        if (cache.Count <= _options.MaxCachedKeys)
+        _keys[key] = new Cached<SubjectKey>(value, now);
+        if (_keys.Count <= _options.MaxCachedKeys)
             return;
         // over the bound: drop the least recently used tenth (of a snapshot: other threads keep adding meanwhile)
-        var drop = cache.ToArray().OrderBy(static e => e.Value.LastUsed).Take(Math.Max(1, _options.MaxCachedKeys / 10)).Select(static e => e.Key).ToArray();
+        var drop = _keys.ToArray().OrderBy(static e => e.Value.LastUsed).Take(Math.Max(1, _options.MaxCachedKeys / 10)).Select(static e => e.Key).ToArray();
         foreach (var k in drop)
-            cache.TryRemove(k, out _);
+            _keys.TryRemove(k, out _);
         if (_log is not null)
             LogEvicted(_log, drop.Length, "cache bound");
     }
 
     private bool Idle<T>(Cached<T> entry, long now) => _time.GetElapsedTime(entry.LastUsed, now) > _options.IdleTime;
+
+    // counted from before the read, and never extended by use; a tombstone is final and does not age
+    private bool Aged<T>(Cached<T> entry, long now) => _time.GetElapsedTime(entry.ReadAt, now) > _options.MaxAge;
 
     private static async Task<int> Rows(NpgsqlCommand command, CancellationToken cancellationToken)
     {
@@ -516,9 +617,11 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
         return rows;
     }
 
-    private sealed class Cached<T>(T value, long lastUsed)
+    private sealed class Cached<T>(T value, long readAt)
     {
-        private long _lastUsed = lastUsed;
+        private long _lastUsed = readAt;
+
+        public long ReadAt { get; } = readAt;
 
         public T Value { get; } = value;
 
@@ -537,4 +640,8 @@ public sealed partial class NpgsqlKeyStore : IKeyStore, IAsyncDisposable
 
     [LoggerMessage(EventId = 8008, Level = LogLevel.Debug, Message = "Evicted {Count} cached key(s): {Reason}")]
     private static partial void LogEvicted(ILogger logger, int count, string reason);
+
+    [LoggerMessage(EventId = 8009, Level = LogLevel.Warning,
+        Message = "The connection that hears erasures was lost; the cached keys are cleared, and it reconnects and reports what it missed")]
+    private static partial void LogListenerLost(ILogger logger, Exception exception);
 }

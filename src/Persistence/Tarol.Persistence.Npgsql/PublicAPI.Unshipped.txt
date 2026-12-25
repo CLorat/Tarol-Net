@@ -1,1 +1,5 @@
 #nullable enable
+Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.ListenerCheck.get -> System.TimeSpan
+Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.ListenerCheck.init -> void
+Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.MaxAge.get -> System.TimeSpan
+Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.MaxAge.init -> void

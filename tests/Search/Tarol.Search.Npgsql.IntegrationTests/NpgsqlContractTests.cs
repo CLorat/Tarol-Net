@@ -6,5 +6,13 @@ namespace Tarol.Search.Npgsql.IntegrationTests;
 [Trait("Category", "Integration")]
 public sealed class NpgsqlContractTests(Postgres postgres) : SearchContract
 {
-    protected override Task<ISearchIndex> NewIndex() => Task.FromResult<ISearchIndex>(new NpgsqlSearchIndex(postgres.DataSource, postgres.Schema()));
+    private string _schema = "";
+
+    protected override Task<ISearchIndex> NewIndex()
+    {
+        _schema = postgres.Schema();
+        return Task.FromResult(Another()!);
+    }
+
+    protected override ISearchIndex? Another() => new NpgsqlSearchIndex(postgres.DataSource, _schema);
 }

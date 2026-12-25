@@ -336,6 +336,118 @@ public sealed class WithinTests(Postgres postgres)
         (await Rows(rebuild.Models)).ShouldBe(await Rows(setup.ReadModels));
     }
 
+    [Fact]
+    public async Task A_long_chain_costs_its_length_not_its_square()
+    {
+        const int Length = 2500;
+        var setup = await postgres.Create();
+        var site = new Base(setup, setup.ReadModels, new ProjectionOptions { Batch = 1000 });
+        var chain = new List<Deck>(Length);
+        for (var i = 0; i < Length; i++)
+            chain.Add(Deck.Create($"d{i}", i == 0 ? null : chain[^1].Id.Value));
+        await site.Given(chain.ToArray());
+        await site.Given(Post.Create(chain[^1].Id.Value, Grade.Internal, Day, chain[^1].Id.Value));
+        await site.CatchUp();
+        await site.Given(Post.Create(chain[^1].Id.Value, Grade.TopSecret, Day.AddDays(-1), chain[^1].Id.Value));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await site.CatchUp();
+        watch.Stop();
+
+        (await site.Shown(chain[0])).ShouldBe("d0: grade=TopSecret own=null due=2027-02-28 shared=TopSecret");
+        TestContext.Current.SendDiagnosticMessage($"one post below {Length} decks: {watch.ElapsedMilliseconds} ms");
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(15));                                  // a walk per deck above took a minute
+    }
+
+    /// <summary>
+    /// The rollups of random forests (deep chains, loops, retired rows, moves) after every batch of changes, against the definition
+    /// computed naively: for each row a walk of its own through everything below it (§32: the store visits each row once).
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task Random_forests_give_the_values_of_a_walk_per_row(int seed)
+    {
+#pragma warning disable CA5394 // a seeded test, not security
+        var random = new Random(seed);
+        var decks = new List<Deck>();
+        var posts = new List<Post>();
+        var setup = await postgres.Create();
+        var site = new Base(setup, setup.ReadModels, new ProjectionOptions { Batch = 7 });
+        Guid Any() => decks[random.Next(decks.Count)].Id.Value;
+        for (var i = 0; i < 60; i++)
+        {
+            // every other row below the one before it, so there are chains, not only bushes
+            Guid? parent = i == 0 || random.Next(8) == 0 ? null : random.Next(2) == 0 ? decks[^1].Id.Value : Any();
+            decks.Add(Deck.Create($"z{i}", parent));
+        }
+        for (var i = 0; i < 40; i++)
+            posts.Add(Post.Create(Any(), (Grade)random.Next(4), Day.AddDays(random.Next(300)), [.. Enumerable.Range(0, random.Next(3)).Select(_ => Any())]));
+        await site.Given(decks.ToArray());
+        await site.Given(posts.ToArray());
+        await site.CatchUp();
+        await Check();
+
+        for (var round = 0; round < 6; round++)
+        {
+            foreach (var row in decks.Where(_ => random.Next(6) == 0).ToList())
+            {
+                if (random.Next(5) == 0)
+                    row.Retire().IsSuccess.ShouldBeTrue();
+                else
+                    row.Move(random.Next(10) == 0 ? null : Any()).IsSuccess.ShouldBeTrue();            // also below itself: loops
+            }
+            foreach (var row in posts.Where(_ => random.Next(6) == 0).ToList())
+            {
+                switch (random.Next(3))
+                {
+                    case 0:
+                        row.Move(Any()).IsSuccess.ShouldBeTrue();
+                        break;
+                    case 1:
+                        row.Rate((Grade)random.Next(4)).IsSuccess.ShouldBeTrue();
+                        break;
+                    default:
+                        row.Close().IsSuccess.ShouldBeTrue();
+                        break;
+                }
+            }
+            await site.Given(decks.Where(static d => !d.UncommittedChanges.IsEmpty).ToArray());
+            await site.Given(posts.Where(static p => !p.UncommittedChanges.IsEmpty).ToArray());
+            await site.CatchUp();
+            await Check();
+        }
+#pragma warning restore CA5394
+
+        async Task Check()
+        {
+            var rows = await setup.ReadModels.Store<DeckRow>().All(Query(TenantA));
+            var read = await setup.ReadModels.Store<PostRow>().All(Query(TenantA));
+            foreach (var row in rows)
+            {
+                var active = Below(row.Id, rows.Where(static r => r.IsActive));
+                var all = Below(row.Id, rows);
+                row.Grade.ShouldBe(read.Where(w => w.IsOpen && active.Contains(w.Deck)).Max(static w => (Grade?)w.Grade));
+                row.NextDue.ShouldBe(read.Where(w => all.Contains(w.Deck)).Min(static w => (DateOnly?)w.Due));
+                row.Shared.ShouldBe(read.Where(w => w.Shared.Any(active.Contains)).Max(static w => (Grade?)w.Grade));
+            }
+        }
+
+        static HashSet<Guid> Below(Guid root, IEnumerable<DeckRow> entered)
+        {
+            var inside = entered.ToLookup(static r => r.Parent);
+            var below = new HashSet<Guid> { root };
+            var queue = new Queue<Guid>([root]);
+            while (queue.TryDequeue(out var id))
+                foreach (var row in inside[id])
+                    if (below.Add(row.Id))
+                        queue.Enqueue(row.Id);
+            return below;
+        }
+    }
+
     /// <summary>A tree with posts, then a deck moved, one retired, a loop made, posts moved and closed: every host current, small batches.</summary>
     private static async Task History(Setup setup)
     {

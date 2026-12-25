@@ -736,7 +736,8 @@ public sealed partial class ChangeEndpoints
         }
         var etag = $"\"{aggregate.Version - aggregate.UncommittedChanges.Length}\"";      // "0" for a started, unstored one
         http.Response.Headers.ETag = etag;
-        if (EntityTags.Matches(http.Request.Headers.IfNoneMatch, etag))
+        // an erasure changes the view without a version: the copy the caller holds may show the erased values
+        if (!ErasedValues.In(aggregate) && EntityTags.Matches(http.Request.Headers.IfNoneMatch, etag))
         {
             http.Response.StatusCode = StatusCodes.Status304NotModified;
             return null;

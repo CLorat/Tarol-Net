@@ -7,10 +7,15 @@ namespace Tarol.Search.Typesense.IntegrationTests;
 [Trait("Category", "Integration")]
 public sealed class TypesenseContractTests(Engine engine) : SearchContract
 {
+    private int _n;
+
     protected override Task<ISearchIndex> NewIndex()
     {
-        var n = engine.Next();
-        return Task.FromResult<ISearchIndex>(new TypesenseIndex(engine.Client(), new NpgsqlSearchCheckpoints(engine.DataSource, $"ts{n}_{Environment.ProcessId}"),
-            new TypesenseOptions { CollectionPrefix = $"contract_{n}_{Environment.ProcessId}" }));
+        _n = engine.Next();
+        return Task.FromResult(Another()!);
     }
+
+    protected override ISearchIndex? Another()
+        => new TypesenseIndex(engine.Client(), new NpgsqlSearchCheckpoints(engine.DataSource, $"ts{_n}_{Environment.ProcessId}"),
+            new TypesenseOptions { CollectionPrefix = $"contract_{_n}_{Environment.ProcessId}" });
 }

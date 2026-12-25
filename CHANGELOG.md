@@ -10,6 +10,36 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 with Zitadel also `ZitadelOptions.RequireOrganisation`, with a message hub `UiPushOptions.RequireTenant`, all `= false`); an
 `ICapabilityCheck` must be changed to compile; empty or short webhook secrets stop the start.
 
+### Security
+
+- A process that does not hear an erasure stops reading the erased data (Tarol.Persistence.Npgsql). Its key cache was evicted by
+  `NOTIFY` only: with a `LISTEN` connection that had died silently, or behind a transaction pooler, it opened an erased subject's
+  data without limit. A cached key is now read again after 5 minutes (`NpgsqlKeyStoreOptions.MaxAge`), the listener checks its
+  session every 30 seconds (`ListenerCheck`), reconnects and reports what it missed (log 8009), and a commit of personal data looks at
+  the tombstones itself. The key store needs a direct database session, not a transaction pooler
+  ([docs/migration/data-protection.md](docs/migration/data-protection.md#22-fix-a-process-that-does-not-hear-an-erasure-2026-12-25)).
+- A deep hierarchy no longer holds up a projection for every tenant (Tarol.Queries, Tarol.Queries.Npgsql): a `[Max]` or `[Min]` with
+  `Within` read the rows below once per row above, so an event at the end of a chain of N rows cost about N²/2 rows. It reads each
+  row once now, with the same values, and refuses a change more than 10,000 levels deep (its stream is quarantined)
+  ([docs/migration/queries.md](docs/migration/queries.md#32-a-hierarchy-rollup-costs-its-tree-once-and-its-depth-is-limited-2026-12-25)).
+- Typesense no longer shows restricted documents to a similar name (Tarol.Search.Typesense): it compared `[SearchAudience]` values
+  without case and punctuation, so `alicesmith` read what was restricted to `alice.smith`, and `admin` what was for `Admin`.
+  New collections hold hashes; the hits of existing ones are compared again exactly, without a rebuild. Replace every process
+  ([docs/migration/search.md](docs/migration/search.md#25-audiences-are-compared-exactly-and-a-very-long-document-is-found-2026-12-25)).
+- An erasure and a retention reach every stored version of a projection and of the search index (Tarol.Queries, Tarol.Search and their
+  stores). The table of a superseded version kept the erased values, and in a rolling deploy the version that answered could be the
+  one that was not cleaned. Run the erasures of the past again, or drop superseded versions. New `IReadModelVersions`,
+  `ISearchIndexVersions` and `ISearchCheckpoints.Versions`, which checkpoints of your own must implement
+  ([docs/migration/data-protection.md](docs/migration/data-protection.md#23-fix-an-erasure-reaches-every-stored-version-of-a-projection-and-of-the-search-index-2026-12-25)).
+- After an erasure, a conditional request no longer gets 304 for an answer that held the erased values
+  (Tarol.Changes.AspNetCore): views and rows whose version did not change, lists (their `ETag` is now a hash of the answer) and files that
+  were deleted ([docs/migration/rest.md](docs/migration/rest.md#29-no-304-for-an-answer-that-held-erased-values-2026-12-25)).
+
+### Fixed
+
+- A document with a very long title or text is found (Tarol.Search): the engine refused it, so it was missing from the search. The title
+  is indexed up to 1,024 characters and the text up to 262,144 (`SearchLimits.MaxTitle`, `MaxDocumentText`).
+
 #### Security
 
 - The value rules of one input do a bounded amount of work (Tarol.Validations): a list that fails its `[Count]` is refused without looking at its

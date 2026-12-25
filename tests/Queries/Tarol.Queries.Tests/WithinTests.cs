@@ -294,6 +294,91 @@ public sealed class WithinTests
         Rows(rebuild.Models.Store<ZoneRow>()).ShouldBe(Rows(site.Models.Store<ZoneRow>()));
     }
 
+    /// <summary>
+    /// The rollups of random forests (deep chains, loops, retired rows, moves) after every batch of changes, against the definition
+    /// computed naively: for each row a walk of its own through everything below it (§32: the store visits each row once).
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task Random_forests_give_the_values_of_a_walk_per_row(int seed)
+    {
+        var random = new Random(seed);
+        var zones = new List<Zone>();
+        var wards = new List<Ward>();
+        var site = new Site(new ProjectionOptions { Batch = 7 });
+        Guid Any() => zones[random.Next(zones.Count)].Id.Value;
+        for (var i = 0; i < 60; i++)
+        {
+            // every other row below the one before it, so there are chains, not only bushes
+            Guid? parent = i == 0 || random.Next(8) == 0 ? null : random.Next(2) == 0 ? zones[^1].Id.Value : Any();
+            zones.Add(Zone.Create($"z{i}", parent));
+        }
+        for (var i = 0; i < 40; i++)
+            wards.Add(Ward.Create(Any(), (Clearance)random.Next(4), Day.AddDays(random.Next(300)), [.. Enumerable.Range(0, random.Next(3)).Select(_ => Any())]));
+        site.Given([.. zones.Where(static z => !z.UncommittedChanges.IsEmpty)]).Given([.. wards.Where(static w => !w.UncommittedChanges.IsEmpty)]);
+        await site.CatchUp();
+        await Check();
+
+        for (var round = 0; round < 6; round++)
+        {
+            foreach (var row in zones.Where(_ => random.Next(6) == 0).ToList())
+            {
+                if (random.Next(5) == 0)
+                    row.Retire().IsSuccess.ShouldBeTrue();
+                else
+                    row.Move(random.Next(10) == 0 ? null : Any()).IsSuccess.ShouldBeTrue();            // also below itself: loops
+            }
+            foreach (var row in wards.Where(_ => random.Next(6) == 0).ToList())
+            {
+                switch (random.Next(3))
+                {
+                    case 0:
+                        row.Move(Any()).IsSuccess.ShouldBeTrue();
+                        break;
+                    case 1:
+                        row.Rate((Clearance)random.Next(4)).IsSuccess.ShouldBeTrue();
+                        break;
+                    default:
+                        row.Close().IsSuccess.ShouldBeTrue();
+                        break;
+                }
+            }
+            site.Given([.. zones.Where(static z => !z.UncommittedChanges.IsEmpty)]).Given([.. wards.Where(static w => !w.UncommittedChanges.IsEmpty)]);
+            await site.CatchUp();
+            await Check();
+        }
+
+        async Task Check()
+        {
+            await Task.Yield();
+            var rows = site.Models.Store<ZoneRow>().Rows.Select(static r => r.Row).ToList();
+            var read = site.Models.Store<WardRow>().Rows.Select(static r => r.Row).ToList();
+            foreach (var row in rows)
+            {
+                var active = Below(row.Id, rows.Where(static r => r.IsActive));
+                var all = Below(row.Id, rows);
+                row.Level.ShouldBe(read.Where(w => w.IsOpen && active.Contains(w.Zone)).Max(static w => (Clearance?)w.Level));
+                row.NextDue.ShouldBe(read.Where(w => all.Contains(w.Zone)).Min(static w => (DateOnly?)w.Due));
+                row.Shared.ShouldBe(read.Where(w => w.Shared.Any(active.Contains)).Max(static w => (Clearance?)w.Level));
+            }
+        }
+
+        static HashSet<Guid> Below(Guid root, IEnumerable<ZoneRow> entered)
+        {
+            var inside = entered.ToLookup(static r => r.Parent);
+            var below = new HashSet<Guid> { root };
+            var queue = new Queue<Guid>([root]);
+            while (queue.TryDequeue(out var id))
+                foreach (var row in inside[id])
+                    if (below.Add(row.Id))
+                        queue.Enqueue(row.Id);
+            return below;
+        }
+    }
+
     /// <summary>A tree with needs, then a zone moved, one retired, a loop made and needs moved and closed: every host current, small batches.</summary>
     private static async Task<Site> History()
     {

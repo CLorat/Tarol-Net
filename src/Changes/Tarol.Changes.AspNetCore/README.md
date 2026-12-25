@@ -43,7 +43,7 @@ app.MapChanges();
 * **Capability links** (`Capability = true`): `ICapabilityCheck` answers with `CapabilityGrant.For(actor, id)`, the aggregate the
   token was made for; a request for another one is 404.
 * **Views**: `[Endpoint("GET /auctions/{auction}")]` on a record implementing `IView<Auction, TSelf>` (`static TSelf
-  From(Auction)`): load, `Read<Auction>` authorization, `ETag`, 304 on `If-None-Match`
+  From(Auction)`): load, `Read<Auction>` authorization, `ETag`, 304 on `If-None-Match` (never once a value of it was erased)
   (RFC 9110 weak comparison, a list of tags or `*`: the same matcher for views, lists and search).
 * **Files** (step FI-B, with `Tarol.Files`): a change member `[File(Types = [FileTypes.Jpeg], MaxBytes = …)] FileRef Photo`
   (or `FileRef?`) makes the body `multipart/form-data`: the part `input` (the other members' JSON) and one part per file. Each
