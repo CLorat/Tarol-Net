@@ -95,6 +95,141 @@ public sealed class NpgsqlBusTests(Postgres postgres)
             .Single().AuthenticatedAs.ShouldBe("role:billing");
     }
 
+    /// <summary>The scripts of 0.8.0-beta.4 and earlier: the publisher only a default, and nothing on deliveries and subscriptions.</summary>
+    private static string Beta4(string s, params string[] roles) => $"""
+        ALTER TABLE {s}.messages ENABLE ROW LEVEL SECURITY;
+        CREATE POLICY publish_own_prefix ON {s}.messages FOR INSERT WITH CHECK (split_part(type, '.', 1) = session_user);
+        CREATE POLICY read_all ON {s}.messages FOR SELECT USING (true);
+        """ + string.Concat(roles.Select(r => $"""
+        GRANT USAGE ON SCHEMA {s} TO {r};
+        GRANT SELECT, INSERT ON {s}.messages, {s}.subscriptions TO {r};
+        GRANT SELECT, INSERT, UPDATE, DELETE ON {s}.deliveries TO {r};
+        GRANT SELECT ON {s}.schema_version TO {r};
+        """));
+
+    private async Task<NpgsqlDataSource> Role(string name)
+    {
+        await postgres.Execute($"""
+            SELECT pg_advisory_lock(hashtext('tarol.test.roles'));
+            DO $$ BEGIN
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{name}') THEN CREATE ROLE {name} LOGIN PASSWORD '{name}'; END IF;
+            END $$;
+            SELECT pg_advisory_unlock(hashtext('tarol.test.roles'));
+            """);
+        return new NpgsqlSlimDataSourceBuilder(new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Username = name, Password = name }.ConnectionString).Build();
+    }
+
+    private static async Task<int> As(NpgsqlDataSource role, string sql)
+    {
+        await using var command = role.CreateCommand(sql);
+        return await command.ExecuteNonQueryAsync(Ct);
+    }
+
+    private static string Forge(string schema, string columns, string values)
+        => $"INSERT INTO {schema}.messages (id, type, version, headers, data, published_at, {columns}) VALUES (gen_random_uuid(), 'evil.x', 1, jsonb_build_object(), '', now(), {values})";
+
+    [Theory]
+    [InlineData(true)]                                                                          // the scripts of an earlier version ran before
+    [InlineData(false)]
+    public async Task A_role_can_neither_name_another_publisher_nor_touch_another_systems_deliveries(bool upgraded)
+    {
+        var schema = Postgres.NewSchema();
+        await Bus(schema).EnsureSchema(Ct);
+        await using var artflowDb = await Role("artflow");
+        await using var billingDb = await Role("billing");
+        await using var evilDb = await Role("evil");
+        var options = new NpgsqlBusOptions
+        {
+            Schema = schema,
+            EnsureSchema = false,
+            PollInterval = TimeSpan.FromMilliseconds(20),
+            Roles = new Dictionary<string, string> { ["artflow"] = "artflow", ["billing"] = "billing" },
+        };
+        var artflow = new NpgsqlBus(artflowDb, TimeProvider.System, options);
+        var billing = new NpgsqlBus(billingDb, TimeProvider.System, options);
+        var subscription = new Subscription("artflow.RecordPayment", ["billing.invoice-paid"]);
+        var waiting = Raw("billing.invoice-paid");
+        if (upgraded)
+        {
+            await postgres.Execute(Beta4(schema, "artflow", "billing", "evil"));
+            await artflow.Prepare([], [subscription], Ct);
+            await billing.Publish(waiting, Ct);                                                 // in flight during the upgrade
+        }
+        await postgres.Execute(NpgsqlBusSchema.RowLevelSecurityScript(schema) + NpgsqlBusSchema.GrantScript("artflow", schema)
+            + NpgsqlBusSchema.GrantScript("billing", schema) + NpgsqlBusSchema.GrantScript("evil", schema));
+        await artflow.Prepare([], [subscription], Ct);
+        await billing.Prepare([], [new Subscription("billing.Own", ["billing.invoice-paid"])], Ct);
+        var sent = Raw("billing.invoice-paid");
+        await billing.Publish(sent, Ct);                                                        // the statement is that of earlier versions
+        await billing.Publish(sent, Ct);                                                        // a republish is still dropped
+
+        async Task Refused(string sql) => (await Should.ThrowAsync<PostgresException>(() => As(evilDb, sql))).SqlState.ShouldBe("42501");
+        await Refused(Forge(schema, "source, publisher", "'evil', 'billing'"));
+        await Refused($"INSERT INTO {schema}.deliveries (subscription, message_id, type, version, due_at) VALUES ('artflow.RecordPayment', gen_random_uuid(), 'evil.x', 1, now())");
+        await Refused($"INSERT INTO {schema}.subscriptions (topic, name) VALUES ('evil.x', 'artflow.RecordPayment')");
+        await postgres.Execute($"GRANT INSERT ON {schema}.messages TO evil");                   // a grant of an earlier version that stayed
+        await Refused(Forge(schema, "source, publisher", "'evil', 'billing'"));                 // the policy holds alone
+        await Refused(Forge(schema, "source", "'billing'"));
+        (await As(evilDb, Forge(schema, "source", "'evil'"))).ShouldBe(1);                      // its own
+        (await As(evilDb, $"DELETE FROM {schema}.deliveries")).ShouldBe(0);
+        (await As(evilDb, $"UPDATE {schema}.deliveries SET due_at = 'infinity'")).ShouldBe(0);
+        (await new NpgsqlBus(evilDb, TimeProvider.System, options).Pending("artflow.RecordPayment", Ct)).ShouldBe(0);
+
+        // and the system itself consumes as its role: the fan-out reached both subscriptions once
+        (await billing.Pending("billing.Own", Ct)).ShouldBe(1);
+        Guid[] expected = upgraded ? [waiting.Id, sent.Id] : [sent.Id];
+        (await artflow.Pending(subscription.Name, Ct)).ShouldBe(expected.Length);
+        var seen = await Collect(artflow, subscription, expected.Length + 1, i => Task.FromResult(
+            i.Attempt == 1 && i.Message!.Id == sent.Id ? new Handled(Ack.Retry, TimeSpan.FromMilliseconds(100)) : new Handled(Ack.Ack)));
+        seen.Select(i => i.Message!.Id).ShouldBe([.. expected, sent.Id]);
+        seen.ShouldAllBe(i => i.AuthenticatedAs == "billing");
+        (await artflow.Pending(subscription.Name, Ct)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task GrantScript_alone_takes_the_publisher_column_back()
+    {
+        var schema = Postgres.NewSchema();
+        await Bus(schema).EnsureSchema(Ct);
+        await using var evil = await Role("evil");
+        await postgres.Execute($"GRANT USAGE ON SCHEMA {schema} TO evil; GRANT SELECT, INSERT ON {schema}.messages TO evil");
+        (await As(evil, Forge(schema, "source, publisher", "'evil', 'billing'"))).ShouldBe(1);           // what earlier versions granted
+
+        await postgres.Execute(NpgsqlBusSchema.GrantScript("evil", schema));
+
+        (await Should.ThrowAsync<PostgresException>(() => As(evil, Forge(schema, "source, publisher", "'evil', 'billing'")))).SqlState.ShouldBe("42501");
+        (await As(evil, Forge(schema, "source", "'evil'"))).ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Mapped_roles_without_the_current_policies_are_a_warning(bool secured)
+    {
+        var schema = Postgres.NewSchema();
+        await Bus(schema).EnsureSchema(Ct);
+        await postgres.Execute(secured ? NpgsqlBusSchema.RowLevelSecurityScript(schema) : Beta4(schema));
+        var log = new EventLog();
+
+        await new NpgsqlBus(postgres.DataSource, TimeProvider.System, new NpgsqlBusOptions { Schema = schema, Roles = new Dictionary<string, string>() }, log)
+            .Prepare([], [new Subscription("artflow.One", ["t.one"])], Ct);
+
+        log.Events.Count(e => e == 11104).ShouldBe(secured ? 0 : 1);
+    }
+
+    private sealed class EventLog : Microsoft.Extensions.Logging.ILogger
+    {
+        public ConcurrentQueue<int> Events { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Events.Enqueue(eventId.Id);
+    }
+
     [Fact]
     public async Task A_delivery_that_outlives_its_lease_is_claimed_again_and_the_late_answer_changes_nothing()
     {

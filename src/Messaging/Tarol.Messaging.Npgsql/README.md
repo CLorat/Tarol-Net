@@ -61,9 +61,21 @@ Give each system a login role named like its prefix, and let the schema's owner 
 
 ```csharp
 NpgsqlBusSchema.Script("bus")                       // the tables
-NpgsqlBusSchema.RowLevelSecurityScript("bus")       // policy publish_own_prefix: split_part(type, '.', 1) = session_user
+NpgsqlBusSchema.RowLevelSecurityScript("bus")       // the policies and the fan-out trigger
 NpgsqlBusSchema.GrantScript("billing", "bus")       // per system
 ```
+
+**Run both scripts again after upgrading from 0.8.0-beta.4 or earlier** (they are idempotent): the earlier ones let a role write
+`publisher` itself and change every system's deliveries. Publishers and consumers of either version keep running meanwhile, and
+waiting deliveries stay. With `Roles` set, a consumer warns at its start (event 11104) while the policies are missing.
+
+| A role `billing` | |
+|---|---|
+| publishes | only `billing.*` with source `billing`; `publisher` is stamped, it has no right to write the column |
+| subscriptions and deliveries | sees, adds, acknowledges and deletes only `billing.*`: so name the application (`AddMessaging("billing", …)`) like the role |
+| delivers to other systems | through the trigger `fan_out`, which runs with the owner's rights |
+| messages | **reads every system's messages**, and may subscribe to every contract: put nothing on the bus that a system must not see |
+| retention | cannot purge: run `PurgeMessages` (or the job host) as the owner |
 
 Then `billing` inserting an `artflow.*` message fails with SQLSTATE 42501. Connect each system as its role with
 `EnsureSchema = false` and map the roles to sources, so consumers check the stamped role too:
@@ -72,7 +84,6 @@ Then `billing` inserting an `artflow.*` message fails with SQLSTATE 42501. Conne
 new NpgsqlBusOptions { EnsureSchema = false, Roles = new Dictionary<string, string> { ["artflow"] = "artflow", ["billing"] = "billing" } }
 ```
 
-With the map, a message whose role is not its contract's prefix is buried (`Messaging.SourceMismatch`), with or without
-the policy; an unknown role is never a source. Without the map (all systems as one role) the stamp proves nothing.
+With the map, a message whose role is not its contract's prefix is buried (`Messaging.SourceMismatch`); an unknown role is never a source. Without the map (all systems as one role) the stamp proves nothing.
 
 Design: docs/architecture/messaging.md §6. Licence: AGPL-3.0-only, see LICENSE; a commercial licence is available from the owner (NOTICE).

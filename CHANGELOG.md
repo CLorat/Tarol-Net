@@ -19,6 +19,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   system could publish it into any other's queue as any trusted source. **Upgrade: every publisher must stamp first** (`StampUserId =
   true`, also your own clients and bridges), let the queues run empty, then upgrade the consumers. One shared broker user keeps
   `StampUserId = false` ([docs/migration/messaging.md](docs/migration/messaging.md#37-fix-a-rabbitmq-message-without-a-user_id-is-refused-2026-12-25)).
+- PostgreSQL bus (Tarol.Messaging.Npgsql): a system's role can no longer write another publisher into `bus.messages`, nor see, delete or
+  replay the deliveries of other systems. `GrantScript` leaves out the column `publisher`, `RowLevelSecurityScript` also covers
+  `subscriptions` and `deliveries`, and a trigger delivers to other systems. **Upgrade: run `RowLevelSecurityScript` and `GrantScript`
+  for every role again as the schema's owner** (idempotent; running systems of either version keep working, PostgreSQL 14 or
+  newer); until then a consumer with `Roles` warns (11104). An application must be named like its role. On every transport a message
+  whose `ce-type` is not the topic it arrived on is `Messaging.SourceMismatch`
+  ([docs/migration/messaging.md](docs/migration/messaging.md#38-fix-a-role-of-the-postgresql-bus-acts-only-for-itself-2026-12-25)).
 
 ## [0.8.0]
 

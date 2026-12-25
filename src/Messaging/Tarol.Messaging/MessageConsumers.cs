@@ -274,6 +274,9 @@ public sealed partial class MessageConsumers
         if (source.Length == 0 || !string.Equals(message.Source, source, StringComparison.Ordinal)
             || (incoming.AuthenticatedAs is { } who && !string.Equals(who, source, StringComparison.Ordinal)))
             return new(Verdict.Bury, $"{SourceMismatch}: contract {message.Type}, ce-source {message.Source}, authenticated {incoming.AuthenticatedAs ?? "-"}");
+        // the transport's permissions are per topic (a prefix a role or user may publish), so the envelope must not name another contract
+        if (!string.Equals(incoming.Topic, message.Type, StringComparison.Ordinal))
+            return new(Verdict.Bury, $"{SourceMismatch}: contract {message.Type} arrived on topic {incoming.Topic}");
         if (!_options.Sources.TryGetValue(source, out var trust))
             return new(Verdict.Bury, "Messaging.UnknownSource: " + source);
         if (!trust.Allows(message.Tenant))

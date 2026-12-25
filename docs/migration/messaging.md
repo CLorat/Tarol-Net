@@ -1593,6 +1593,44 @@ through the default exchange, is buried and changes nothing (red on the old code
 |---|---|---|
 | dead letters `authenticated user:(none)` after an upgrade | `StampUserId = true` at the publisher | turning it off at the consumer |
 
+## 38. Fix: a role of the PostgreSQL bus acts only for itself (2026-12-25)
+
+**Behaviour change, security fix.** `publisher` was only a column default, and `GrantScript` granted `INSERT` on every column, so a role
+could write `publisher = 'billing'`; the policy looked at the row's `type` only, while the consumer read the contract from the headers.
+`GrantScript` also gave every role all rights on `bus.deliveries`. So one system's role could run any consumer as any trusted source,
+and delete or replay any other system's deliveries, with the policy, the grants and the `Roles` map in place.
+
+| What | Before | Now |
+|---|---|---|
+| `GrantScript(role)` | `INSERT` on the table `messages` | revokes that and grants the columns without `publisher` |
+| policy `publish_own_prefix` | the prefix of `type` | also `source` and `publisher` = `session_user` (so it holds alone where an old grant stayed) |
+| `subscriptions`, `deliveries` | no row-level security | policies `own_subscriptions`, `own_deliveries`: a role sees and changes only `<role>.*` |
+| fan-out to other systems | the publisher's statement | trigger `fan_out` on `messages` (`SECURITY DEFINER`, fixed `search_path`); the publisher's statement adds only what it sees, its own, and `ON CONFLICT` makes the two one |
+| a contract that is not the topic it arrived on (any transport) | run | buried `Messaging.SourceMismatch: contract … arrived on topic …` |
+| `Roles` set, policies missing | silent | warning 11104 at `Prepare` |
+| `Pending`, `Backlog` as a role | every subscription | its own |
+| `Prepare` for an application not named like its role, with the policies | worked | 42501 |
+
+**Why a trigger** and not a publish function: running publishers of earlier versions keep their statement, which is also the
+statement of this version. Under the policies it sees no foreign subscription, so it neither fails nor loses a delivery.
+
+**Upgrade.** The schema version stays 1: `EnsureSchema` changes nothing, because the policies belong to the owner's scripts. Run
+`RowLevelSecurityScript(schema)` and `GrantScript(role, schema)` for every role again, as the owner, in one transaction (one command
+is one), in any order with the deployment of the applications. Waiting deliveries stay **[verified]**. Until then the hole is open and
+11104 says so. An application whose name is not its role's must be renamed first (its subscriptions are new then: drain the old
+ones) or keep the owner's role. **Rolling back** the package needs nothing. Requires PostgreSQL 14 (`CREATE OR REPLACE TRIGGER`).
+
+**Not changed, documented.** Every role reads every message and may subscribe to every contract: subscribing is self-service, so
+hiding rows a role is not subscribed to would hide nothing. A role cannot purge (it never had the grant): purge as the owner.
+
+No public API change. Tests (`NpgsqlBusTests`, roles with exactly the scripts' rights, PostgreSQL 17) **[verified]**: the forged publisher, source, delivery
+and subscription are 42501, foreign deliveries cannot be seen, changed or deleted, a message in flight and new ones arrive once, on a new schema and
+on one with the earlier scripts; `GrantScript` alone takes the column back; the warning. Red on the old scripts.
+
+| Task given to an agent (`tarol-messaging-npgsql`) | Expected API | Mistakes to avoid |
+|---|---|---|
+| secure a bus several systems share | `RowLevelSecurityScript`, `GrantScript` per role, `EnsureSchema = false`, `Roles` | granting `INSERT` on the whole table; `FORCE ROW LEVEL SECURITY`, which stops the fan-out |
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

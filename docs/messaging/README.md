@@ -161,8 +161,9 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Invoice>())
 ### Who may publish under a prefix
 
 One login role per system, named like its prefix. The schema's owner runs `NpgsqlBusSchema.Script()`,
-`RowLevelSecurityScript()` (policy `publish_own_prefix`: `split_part(type, '.', 1) = session_user`) and
-`GrantScript(role)` for each system. Each system connects as its role with `EnsureSchema = false` and maps roles to sources:
+`RowLevelSecurityScript()` (a role publishes only its own prefix as itself, and sees only its own subscriptions and
+deliveries; a trigger delivers to the others) and `GrantScript(role)` for each system, both again after an upgrade from
+0.8.0-beta.4 or earlier. Every role reads every message. Each system connects as its role with `EnsureSchema = false` and maps roles to sources:
 `Roles = { ["artflow"] = "artflow", ["billing"] = "billing" }`. A foreign prefix is refused by the database (SQLSTATE
 42501); without the policy, the consumer sees the stamped role as `Incoming.AuthenticatedAs` and buries a message whose
 role is not its prefix (`Messaging.SourceMismatch`). An unknown role arrives as `role:<name>` and is never a source.
