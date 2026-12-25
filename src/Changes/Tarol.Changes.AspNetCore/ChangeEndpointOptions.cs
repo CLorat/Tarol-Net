@@ -42,6 +42,13 @@ public sealed class ChangeEndpointOptions
     /// machine users have their own <c>sub</c> needs one (R-16).</summary>
     public Func<ClaimsPrincipal, Actor>? Actor { get; set; }
 
+    /// <summary>
+    /// The application's rule for the client id recorded with every change (<c>OperationContext.Client</c>): which application the
+    /// caller used, e.g. the web application or an assistant. Absent: <see cref="ClientClaim"/>, else <c>azp</c> (OpenID Connect,
+    /// Entra ID v2.0), else <c>appid</c> (Entra ID v1.0). Read it from the token only: a header is the caller's own word.
+    /// </summary>
+    public Func<ClaimsPrincipal, string?>? Client { get; set; }
+
     /// <summary>Maps the tenant claim's value to the tenant (R-16), e.g. an identity provider's numeric organisation id;
     /// <c>None</c> refuses the request (401 <c>Auth.Tenant</c>); the empty id is no tenant (<see cref="RequireTenant"/>). Absent: the value must parse as an <c>Id&lt;ITenant&gt;</c>.</summary>
     public Func<string, Option<Id<ITenant>>>? Tenant { get; set; }

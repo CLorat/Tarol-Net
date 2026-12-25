@@ -505,6 +505,24 @@ Tests: `HolidayRulesTests` (14; the subdivision tests fail without the country f
 Skill checklist addition (`tarol-kernel`): "Holidays differ between Bavaria and Berlin" → `HolidayRules` with `"DE"` and
 `"DE-BY"`, registered as `IHolidayProvider`; must not hard-code dates in a change or call the provider from `Execute`.
 
+## 16. The application an operation came through: `OperationContext.Client` (2026-12-25)
+
+**Need** (Tarol Workbook W-41): Claude and Copilot change data through an MCP server as the signed-in user. The history named the user,
+and nothing said that the change came through an assistant.
+
+* **Public API**: `OperationContext.Client` (`string?`, init): the client id of the caller's token. `CausedBy` and `AsSystem` keep it, so what
+  a change causes names the same application. JSON: `"client"` after `"capture"`, absent when `null`; older readers skip it.
+* **Not in `Actor`**: the actor's equality decides ownership rules and idempotency scopes; the same person through another application is
+  the same actor. No role or scope is added (K-6 stands).
+* **Not carried**: a message on a bus (`ce-actor` is a wire format), a capability link and a webhook (no token). `null` there.
+* The rest of the path: [rest.md §31](rest.md), [persistence.md §39](persistence.md), [audit.md](audit.md).
+
+Tests **[verified]**: `KernelJsonTests.Context_Should_CarryTheClient`, `OperationContextTests.CausedBy_And_AsSystem_Should_KeepTheClient`,
+`FindingTests.K6_Context_Should_HoldNoRoles` (names the new property). Suppressions: none.
+
+Skill checklist addition (`tarol-kernel`): "show that a change came through the assistant" → `context.Client`; must not put it into the
+actor's id, or refuse a change by it.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

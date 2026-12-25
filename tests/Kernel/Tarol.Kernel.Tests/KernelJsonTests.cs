@@ -58,6 +58,19 @@ public partial class KernelJsonTests
         JsonSerializer.Deserialize(json.Replace("\"device\":\"tab-7\",", "", StringComparison.Ordinal), Info(mode))!.Capture!.Device.ShouldBeNull();
     }
 
+    [Theory] // the application the token names: part of the contract when present, absent otherwise
+    [MemberData(nameof(Modes))]
+    public void Context_Should_CarryTheClient(string mode)
+    {
+        var named = Anonymous with { Client = "assistant" };
+
+        var json = JsonSerializer.Serialize(named, Info(mode));
+
+        json.ShouldEndWith(""","causationId":null,"client":"assistant"}""");
+        JsonSerializer.Deserialize(json, Info(mode)).ShouldBe(named);
+        JsonSerializer.Deserialize(json.Replace("\"assistant\"", "null", StringComparison.Ordinal), Info(mode)).ShouldBe(Anonymous);
+    }
+
     [Fact] // the case that broke with Option<Id<…>> metadata: the context nested in an app type, app context only
     public void Context_InsideAnAppType_Should_NeedNoExtraMetadata()
     {

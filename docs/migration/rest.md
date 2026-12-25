@@ -1132,3 +1132,19 @@ answered 304 without looking whether its content still existed.
 | Task | Expected | Mistakes to avoid |
 |---|---|---|
 | an operation that takes a postcode | `sealed partial record QuoteFor(Zip Zip) : IValidatable` | a plain `record`; a check of `input.Zip` in `Run` |
+
+## 31. The caller's application is recorded: `ChangeEndpointOptions.Client` (2026-12-25)
+
+* **Behaviour**: the edge sets `OperationContext.Client` ([kernel.md §16](kernel.md)) for an authenticated caller from `ClientClaim` (`client_id`),
+  else `azp` (OpenID Connect, Entra ID v2.0), else `appid` (Entra ID v1.0); a blank value is none. It reads the token only, no header.
+  Actor, tenant, access, idempotency scope and answers are unchanged.
+* **Public API**: `ChangeEndpointOptions.Client` (`Func<ClaimsPrincipal, string?>?`) replaces the rule.
+* **Limit**: applications that share one registration at the identity provider have one client id. Give each its own.
+* **Suppressions**: none.
+* **Tests** **[verified]**: `CallerTests.The_application_the_token_names_is_recorded_with_the_change` (5 tokens),
+  `The_applications_own_client_rule_decides_and_no_header_does`.
+* **Skill**: `tarol-endpoints` rule 4. Evaluation:
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| record which app a change came from | nothing to do, or `ChangeEndpointOptions.Client` | a request header, a member on every event |

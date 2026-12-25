@@ -38,9 +38,9 @@ public sealed class ChangeLogTests
         public OperationContext As(string user, Id<ITenant>? tenant = null)
             => OperationContext.Start(Actor.User(user), tenant ?? TenantA, Time);
 
-        public async Task Commit(Child child, string user = "anna", Id<ITenant>? tenant = null, Capture? capture = null)
+        public async Task Commit(Child child, string user = "anna", Id<ITenant>? tenant = null, Capture? capture = null, string? client = null)
         {
-            var context = As(user, tenant);
+            var context = As(user, tenant) with { Client = client };
             if (capture is not null)
                 context = context with { Capture = capture };
             (await Events.Append(child, child.Version - child.UncommittedChanges.Length, context, Option.None, Ct)).IsSuccess.ShouldBeTrue();
@@ -101,6 +101,21 @@ public sealed class ChangeLogTests
         rows.Single(r => r.Field == "group" && r.Kind == AuditKind.Changed).CapturedAt.ShouldBe(Start.AddHours(-2));   // the member wins
         rows.Single(r => r.Field == "firstName").CapturedAt.ShouldBe(Start.AddMinutes(-30));
         rows.ShouldAllBe(r => r.Device == "tab-7");
+    }
+
+    [Fact]
+    public async Task Each_row_names_the_application_the_change_came_through()
+    {
+        var f = new Fixture();
+        var child = Child.Register(NewChild(f.Time), "Mia", "Bären");
+        await f.Commit(child, client: "assistant");
+        child.Rename("Mila").ShouldBe(Result.Success());
+        await f.Commit(child);
+
+        var rows = await f.All();
+
+        rows.Where(r => r.Kind == AuditKind.Created).ShouldAllBe(r => r.Client == "assistant" && r.Actor.Id == "anna");
+        rows.Single(r => r.Kind == AuditKind.Changed).Client.ShouldBeNull();
     }
 
     [Fact]

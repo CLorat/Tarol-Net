@@ -6,6 +6,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+- Every change records the application it came through (`OperationContext.Client`): the client id in the caller's token (`client_id`, else
+  `azp`, else `appid`; `ChangeEndpointOptions.Client` for another rule). The change log shows it (`AuditEntry.Client`, `client` in
+  `MapAudit`'s answer), so a history can say that a person changed something through an assistant. It never decides access. Upgrade:
+  PostgreSQL store schema version 9 and a column in the audit tables, both additive; with `SchemaMode.VerifyOnly` run the scripts first.
+  Changes made before have no application.
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

@@ -19,7 +19,7 @@ namespace Tarol.Audit.Npgsql;
 /// </summary>
 public sealed partial class NpgsqlAuditStore : IAuditStore
 {
-    private const string Columns = "id, tenant, at, kind, actor_kind, actor_id, on_behalf_of, stream_type, target, stream, event, field, before, after, captured_at, device, view, code";
+    private const string Columns = "id, tenant, at, kind, actor_kind, actor_id, on_behalf_of, stream_type, target, stream, event, field, before, after, captured_at, device, view, code, client";
     private readonly NpgsqlDataSource _db;
     private readonly HashSet<int> _versions = [];
     private readonly Lock _gate = new();
@@ -64,9 +64,21 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
             CREATE TABLE IF NOT EXISTS {s}.audit_access ({Table()});
             CREATE INDEX IF NOT EXISTS audit_access_tenant_at ON {s}.audit_access (tenant, at DESC, id DESC);
             CREATE INDEX IF NOT EXISTS audit_access_purge ON {s}.audit_access (at);
+            {AddClient($"audit_rows_v{v}")}
+            {AddClient("audit_access")}
             """;
     }
 
+    // tables created before the column: altered once only, because ALTER TABLE locks out readers even when the column exists
+    private string AddClient(string table) => $"""
+        DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = '{Schema}.{table}'::regclass AND attname = 'client' AND NOT attisdropped) THEN
+                ALTER TABLE {Schema}.{table} ADD COLUMN IF NOT EXISTS client text NULL;
+            END IF;
+        END $$;
+        """;
+
+    // no comment on the last column: the closing bracket follows it on its line
     private static string Table() => """
         id           uuid        PRIMARY KEY,           -- derived from the event and the field: a rebuild writes the same rows
         tenant       uuid        NOT NULL,
@@ -85,7 +97,8 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
         captured_at  timestamptz NULL,
         device       text        NULL,
         view         text        NULL,
-        code         text        NULL
+        code         text        NULL,
+        client       text        NULL
         """;
 
     /// <inheritdoc />
@@ -192,7 +205,7 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
         await using var insert = new NpgsqlCommand($"""
             INSERT INTO {Schema}.{table} ({Columns})
             SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::timestamptz[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::uuid[],
-                                 $10::uuid[], $11::text[], $12::text[], $13::text[], $14::text[], $15::timestamptz[], $16::text[], $17::text[], $18::text[])
+                                 $10::uuid[], $11::text[], $12::text[], $13::text[], $14::text[], $15::timestamptz[], $16::text[], $17::text[], $18::text[], $19::text[])
             ON CONFLICT (id) DO NOTHING
             """, connection, transaction);
         insert.Parameters.Add(new() { Value = rows.Select(static r => r.Id).ToArray() });
@@ -217,6 +230,7 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
         Text(insert, rows.Select(static r => r.Device));
         Text(insert, rows.Select(static r => r.View));
         Text(insert, rows.Select(static r => r.Code));
+        Text(insert, rows.Select(static r => r.Client));
         await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
         static void Text(NpgsqlCommand command, IEnumerable<string?> values)
@@ -284,6 +298,7 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
                 Device = Text(15),
                 View = Text(16),
                 Code = Text(17),
+                Client = Text(18),
             });
         }
         return found;

@@ -147,6 +147,28 @@ public sealed class NpgsqlStoreTests(Postgres postgres)
         (await postgres.Scalar($"SELECT device FROM tarol.events WHERE stream_id = '{offline.Id.Value}'")).ShouldBe("tab-7");
     }
 
+    [Theory]                                                                                 // every shape of the INSERT, on create and append
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    public async Task The_application_a_commit_came_through_is_stored_and_read_back(bool captured, bool named, bool sealing)
+    {
+        var store = sealing ? postgres.SealedStore(_time) : postgres.Store(_time);
+        var context = NewTenant() with { Capture = captured ? new Capture("tab-7", null) : null, Client = named ? "assistant" : null };
+        var member = Member.Join(Id<Member>.New(_time), "client@x");
+        await Committed(store, member, context);
+        member.ChangeEmail("other@x");
+        (await store.Append(member, 1, context, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+
+        (await postgres.Scalar($"SELECT string_agg(coalesce(client, '-') || ' ' || coalesce(device, '-'), ',' ORDER BY version) FROM tarol.events WHERE stream_id = '{member.Id.Value}'"))
+            .ShouldBe(string.Join(',', Enumerable.Repeat($"{(named ? "assistant" : "-")} {(captured ? "tab-7" : "-")}", 2)));
+    }
+
     [Fact]
     public async Task Stream_ids_list_one_type_without_erased_tenants()                       // TN-56
     {

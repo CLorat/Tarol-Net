@@ -51,6 +51,8 @@ Labels and probes as in [time.md](time.md). Authorization is in [security.md](se
    `Actor` is `(ActorKind Kind, string Id, Option<string> OnBehalfOf)` with kinds `Anonymous`, `User`, `Service`,
    `System`. The id is the **identity provider's subject** (`sub`), a string: providers issue non-GUID subjects, and
    `Id<T>` is a `Guid` **[verified by reading `Id.cs`]**.
+   The application the caller used (`Client`, the token's client id) is recorded next to the actor since 2026-12-25: it says
+   through what, never who, and decides no access ([kernel.md §16](../migration/kernel.md)).
 2. **Provision through DI, explicit at the edges**: the edge (web filter, message consumer, saga engine, test) builds the
    value; handlers receive it (scoped service or parameter); the unit of work receives it at commit. No `AsyncLocal`:
    the same reasons as in [time.md](time.md) §5 (hosted workers capture context at start; async-setup traps in tests)

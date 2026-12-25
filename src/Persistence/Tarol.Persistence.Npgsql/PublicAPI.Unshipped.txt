@@ -1,2 +1,3 @@
 #nullable enable
 Tarol.Persistence.Npgsql.NpgsqlOutbox.Claim(Tarol.Persistence.OutboxClaim! claim, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.OutboxRow!>!>!
+const Tarol.Persistence.Npgsql.NpgsqlSchema.Version = 9 -> int

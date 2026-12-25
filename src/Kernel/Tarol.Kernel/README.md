@@ -34,7 +34,7 @@ var test = new OperationContext(Actor.User("alice"), Option.None, Id<ICorrelatio
 | Type | What |
 |---|---|
 | `Actor` | `Kind` (`Anonymous`, `User`, `Service`, `System`), `Id` (the identity provider's subject, a client id or a component name), `OnBehalfOf` (only for `System`). No personal data: events are immutable. |
-| `OperationContext` | `Actor`, `Tenant` (`Option<Id<ITenant>>`, `None` = single-tenant or host-level), `CorrelationId` (`Id<ICorrelation>`), `CausationId` (`Option<Id<ICausation>>`); `Start`, `CausedBy`, `AsSystem` |
+| `OperationContext` | `Actor`, `Tenant` (`Option<Id<ITenant>>`, `None` = single-tenant or host-level), `CorrelationId` (`Id<ICorrelation>`), `CausationId` (`Option<Id<ICausation>>`), `Client` (the application the caller used, the client id of the token; `null` if unknown); `Start`, `CausedBy`, `AsSystem` |
 | `ITenant`, `ICorrelation`, `ICausation` | phantom types for `Id<T>` (interfaces, so they never clash with your own `Tenant` aggregate) |
 | `KernelJsonContext` | source-generated metadata to serialize the Kernel types on their own |
 

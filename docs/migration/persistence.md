@@ -1176,7 +1176,18 @@ When that failed, nothing knew the streams any more.
 Tests **[verified]** (PostgreSQL 17): `DataProtectionTests.Deleted_Streams_Are_Remembered_Until_Their_Derived_Data_Is_Reported_Gone_Or_They_Exist_Again`.
 Suppressions: none.
 
-## 39. A claim can leave reactions out or ask for one (2026-12-25)
+## 39. The application a commit came through (2026-12-25)
+
+* **Schema version 9** (compatible from 1, additive): `ALTER TABLE <schema>.events ADD COLUMN IF NOT EXISTS client text NULL`.
+  `NpgsqlSchema.Version` is 9 (was 8). `EnsureSchema` in `SchemaMode.Upgrade` adds it; with `SchemaMode.VerifyOnly` run
+  `NpgsqlSchema.UpgradeScript(schema, from: 8)` first. Code of version 8 keeps running on it and writes no application.
+* A commit whose context names an application ([kernel.md §16](kernel.md)) writes the column; every read of the feed and the outbox returns it.
+  The client id is an application's, not a person's; it is not sealed and stays when a person is erased, as the actor does.
+
+Tests **[verified]** (PostgreSQL 17): `NpgsqlStoreTests.The_application_a_commit_came_through_is_stored_and_read_back` (with and without a
+capture, an application and sealing: each is its own statement). Suppressions: none.
+
+## 40. A claim can leave reactions out or ask for one (2026-12-25)
 
 **Public API addition**, for the reaction worker ([sagas.md §26](sagas.md#26-fix-a-slow-row-holds-up-only-itself-tarol-lens-2026-12-25)):
 `IOutbox.Claim(OutboxClaim, ct)` with `OutboxClaim(Max, Lease) { Only, Except }`, in the Npgsql and the in-memory outbox. The claim of

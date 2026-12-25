@@ -42,6 +42,10 @@ public sealed record AuditRow(Guid Id, DateTimeOffset At, AuditKind Kind, AuditA
     /// <summary>The device that captured it, if any.</summary>
     public string? Device { get; init; }
 
+    /// <summary>The application the change came through (<c>OperationContext.Client</c>: the client id of the caller's token), if known;
+    /// not recorded for a read or denial.</summary>
+    public string? Client { get; init; }
+
     /// <summary>The view, list or row query of a read or denial.</summary>
     public string? View { get; init; }
 
