@@ -1282,6 +1282,7 @@ deploy the version that answered the queries could be the one that was not clean
 ### 23.4 Tests
 
 `StoredVersionTests` (PostgreSQL 17: a subject with a copied name, both directions of a rolling deploy, a tenant, retention) and
-`SearchContract.An_erasure_and_a_retention_reach_every_stored_version` (PostgreSQL, OpenSearch 2.19.1, Typesense 30.2). They failed before.
+`SearchContract.An_erasure_and_a_retention_reach_every_stored_version` (PostgreSQL, OpenSearch 2.19.1, Typesense 30.2). They failed before on PostgreSQL; the two
+engines were not run without the fix.
 
 Suppressions: none.
