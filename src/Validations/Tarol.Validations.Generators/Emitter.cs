@@ -103,6 +103,8 @@ internal sealed class Emitter
         members.Append("    public void Validate(ref ").Append(Errors).Append(" errors)\n    {\n");
         members.Append(body);
         members.Append("    }\n");
+        foreach (var field in _fields)
+            members.Append('\n').Append(field);
         return Wrap(members.ToString(), attributes: null);
     }
 

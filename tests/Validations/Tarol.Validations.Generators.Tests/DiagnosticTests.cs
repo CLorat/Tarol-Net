@@ -150,6 +150,13 @@ public class DiagnosticTests
         => Of("TVAL002", Zip + "public partial record BaseCmd(string A) : IValidatable; public sealed partial record Derived(string A) : BaseCmd(A) { public Zip? Extra { get; init; } }")
             .ShouldHaveSingleItem();
 
+    [Theory]
+    [InlineData("public sealed partial record Line([Pattern(\"^[0-9]{4}$\")] string Zip, [Pattern(\"^[A-Z]+$\")] string? Code = null) : IValidatable;")]
+    [InlineData("public sealed partial record Line([Length(2, 10)] string Street, [Pattern(\"^[0-9]{4}$\")] Option<string> Zip) : IValidatable; public sealed partial record Place(Line Line, IReadOnlyList<Line> More) : IValidatable;")]
+    [InlineData("public static partial class Outer { public sealed partial record Line([Pattern(\"^[0-9]{4}$\", IgnoreCase = true)] string Zip) : IValidatable; }")]
+    public void A_Pattern_On_An_Input_Compiles(string source)                             // CS0103 TarolPattern_…: only value objects got the field
+        => GeneratorTestHost.Diagnose([Usings + source]).ShouldBeEmpty();
+
     private const string Json = "using System.Text.Json.Serialization;\n";
 
     [Fact]
