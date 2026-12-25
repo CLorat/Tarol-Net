@@ -6,6 +6,15 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Security
+
+- A process that does not hear an erasure stops reading the erased data (Tarol.Persistence.Npgsql). Its key cache was evicted by
+  `NOTIFY` only: with a `LISTEN` connection that had died silently, or behind a transaction pooler, it opened an erased subject's
+  data without limit. A cached key is now read again after 5 minutes (`NpgsqlKeyStoreOptions.MaxAge`), the listener checks its
+  session every 30 seconds (`ListenerCheck`), reconnects and reports what it missed (log 8009), and a commit of personal data looks at
+  the tombstones itself. The key store needs a direct database session, not a transaction pooler
+  ([docs/migration/data-protection.md](docs/migration/data-protection.md#22-fix-a-process-that-does-not-hear-an-erasure-2026-12-25)).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

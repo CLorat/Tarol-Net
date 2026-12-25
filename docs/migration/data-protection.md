@@ -1194,3 +1194,50 @@ Known limits, both for an envelope forged for the row's own subject before the u
 ### 21.6 Suppressions and analyzer configuration
 
 None.
+
+## 22. Fix: a process that does not hear an erasure (2026-12-25)
+
+**Security fix.** The key cache was evicted by `NOTIFY` only, and its idle time slides with every use. When the `LISTEN` connection of
+a process died without a reset (a NAT or load balancer that drops idle connections), or a transaction pooler took the session, that
+process read an erased subject's data for as long as it was used, and accepted new personal data for the subject.
+
+### 22.1 What changed
+
+* **A maximum age.** `NpgsqlKeyStoreOptions.MaxAge` (5 minutes) counts from the read of a key and is not extended by use. A key found
+  erased when it is read again raises `Erased`, so the page caches of the process drop the tenant too. Tombstones do not age.
+* **A listener that proves it is alive.** After `ListenerCheck` (30 s) without a notification it asks its session for
+  `pg_listening_channels()`, with a command timeout of 10 s. No answer, or no channel, ends the connection; the new one clears the
+  cache as before and now also reads the tombstones written since the last proof (minus 5 minutes for clock differences) and raises
+  `Erased` for each. So a page cached before the reconnect goes too; before, it stayed until the next commit to its projection.
+* **The commit checks the tombstones.** `Append` of personal data asks `subject_keys` and `tenant_keys` in the commit's batch and
+  answers `DataProtection.SubjectErased`, when the key store is an `NpgsqlKeyStore` on the store's own data source. A key store in
+  another database cannot be asked there; `MaxAge` bounds it.
+
+### 22.2 Behaviour changes
+
+* One key query per key in use and `MaxAge`; a query per process and `ListenerCheck`; one more statement in the batch of a commit
+  that seals personal data. Reading a cached key costs the same: 0.57–0.63 µs before, 0.65 µs after (Debug build on a busy machine; the
+  spread between runs is as large as the difference) **[verified]**.
+* When the database cannot be reached, reads of personal data now fail once their keys are older than `MaxAge`; before, a cached key
+  worked on (the events themselves come from the same database).
+* `KeyErasedEventArgs` may be raised for an erasure the process heard already (after a reconnect). Eviction is idempotent.
+* A reconnect reads `subject_keys` by `erased_at`, which has no index: a sequential scan of that table.
+* New log 8009 (Warning): the connection that hears erasures was lost.
+
+New public API: `NpgsqlKeyStoreOptions.MaxAge`, `NpgsqlKeyStoreOptions.ListenerCheck`.
+
+### 22.3 Upgrade
+
+No schema step. Behind a transaction pooler give the store a direct data source; with one, log 8009 comes back every 30 seconds.
+
+**Known limit.** A projection or search host that was cut off may write a row with the old key inside the window (about 40 seconds for
+a dead connection, `MaxAge` behind a pooler). Nothing re-folds that row by itself: run the erasure again.
+
+### 22.4 Tests **[verified]**
+
+`MissedErasureTests` (PostgreSQL 17; all four fail on the code before): a key in constant use, an erased tenant, a commit with a stale
+key, and a listener behind a TCP proxy that silently drops its connection. Not run: a real PgBouncer.
+
+### 22.5 Suppressions and analyzer configuration
+
+None.

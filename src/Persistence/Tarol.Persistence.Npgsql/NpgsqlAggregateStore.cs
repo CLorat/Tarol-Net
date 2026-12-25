@@ -379,6 +379,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         if (stateBytes is not null && StoreErrors.InvalidText(stateBytes, state: true) is { } invalidState)
             return invalidState;
 
+        Guid[] sealedFor = [];
         if (plain is not null)
         {
             // DP-2: seal after the serializer, with the keys of every subject (created when new: before the commit, so a
@@ -395,7 +396,8 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
             if (stateBytes is not null)
                 _codec.StateSubjectsOf<T>(stateBytes, id, stateList);
             all.AddRange(stateList);
-            var ring = await _keys!.Keys(tenant, [.. all.Distinct()], create: true, cancellationToken).ConfigureAwait(false);
+            sealedFor = [.. all.Distinct()];
+            var ring = await _keys!.Keys(tenant, sealedFor, create: true, cancellationToken).ConfigureAwait(false);
             try
             {
                 for (var i = 0; i < changes.Length; i++)
@@ -475,6 +477,12 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
             if (_notifyFeed)
                 _ = Command(batch, _sql.NotifyOutbox, FeedChannel, eventIds[0]);
 
+            // a cached key may be older than an erasure this process has not heard of: the tombstones decide (the key tables of a
+            // key store elsewhere cannot be asked here; its maximum age bounds it)
+            var tombstones = sealedFor.Length > 0 && _keys is NpgsqlKeyStore stored && stored.IsOn(_db) ? stored : null;
+            if (tombstones is not null)
+                _ = Command(batch, _sql.ErasedSubjects(tombstones.Schema), tenant, sealedFor);
+
             // 3. the version after these statements (ours, or the winner's after a lost race: read committed), and this
             //    commit's position: its transaction and the position of its last event (read-your-writes, QR-5)
             _ = Command(batch, _sql.CommitPosition, tenant, type, id, expectedVersion);
@@ -489,6 +497,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                     batch.Transaction = transaction;
                     long actual = 0;
                     var position = GlobalPosition.Start;
+                    Guid? erased = null;
                     try
                     {
                         var reader = await batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -498,6 +507,11 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                             {
                                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                                 {
+                                    if (reader.FieldCount == 2)
+                                    {
+                                        erased = reader.GetGuid(1);
+                                        continue;
+                                    }
                                     actual = reader.GetInt64(0);
                                     if (reader.FieldCount == 3 && !reader.IsDBNull(2))
                                         position = new GlobalPosition(ulong.Parse(reader.GetString(1), CultureInfo.InvariantCulture), reader.GetInt64(2));
@@ -512,7 +526,10 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                         return await UniqueViolation(e, expectedVersion, key, tenant, type, id, cancellationToken).ConfigureAwait(false);
                     }
 
-                    Violation? refused = events.RecordsAffected != changes.Length ? StoreErrors.VersionConflict(expectedVersion, actual)
+                    if (erased is { } subject)
+                        tombstones!.Forget(tenant, subject);
+                    Violation? refused = erased is { } gone ? DataProtectionErrors.SubjectErased(gone)
+                        : events.RecordsAffected != changes.Length ? StoreErrors.VersionConflict(expectedVersion, actual)
                         : keyCommand is { RecordsAffected: not 1 } ? StoreErrors.DuplicateKey(idempotency)
                         : lookupCommands.FirstOrDefault(static l => l.Command.RecordsAffected != 1) is { Command: not null } taken
                             ? StoreLookups.Taken<T>(taken.Lookup, taken.Key)
@@ -1195,6 +1212,15 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                        WHERE tenant = $1 AND type = $2 AND id = $3 AND version = $21
                        RETURNING 1)
             {Events(capture)}
+            """;
+
+        private string? _erasedSubjects;
+
+        // two columns, so the reader loop tells it from the statements that end with a version
+        public string ErasedSubjects(string keySchema) => _erasedSubjects ??= $"""
+            SELECT 0::bigint, s FROM unnest($2::uuid[]) AS s
+            WHERE EXISTS (SELECT 1 FROM {keySchema}.subject_keys k WHERE k.tenant = $1 AND k.subject = s AND k.erased_at IS NOT NULL)
+               OR EXISTS (SELECT 1 FROM {keySchema}.tenant_keys t WHERE t.tenant = $1 AND t.erased_at IS NOT NULL)
             """;
 
         public string StoreKey => field ??= $"""

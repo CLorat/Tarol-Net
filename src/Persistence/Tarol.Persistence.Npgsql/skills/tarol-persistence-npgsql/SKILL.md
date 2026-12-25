@@ -87,6 +87,8 @@ _ = await store.PurgeKeys(TimeProvider.System.GetUtcNow() - TimeSpan.FromDays(7)
   `[PersonalData]` on `Append` and opens it in `Load`, `ReadAll`, the outbox and `ReadStream`. It records the subjects in
   `events.subjects` / `streams.subjects`, and opens only what those columns name: never clear or copy rows without them. A
   personal lookup keeps a blind index.
+* The key store hears erasures through `LISTEN`, so it needs a direct session: not a pooler in transaction mode (log 8009 every
+  30 s; an erased key then stays in use for up to `NpgsqlKeyStoreOptions.MaxAge`, 5 minutes).
 * A sealing store raises `compatible_from` to `NpgsqlSchema.SealingVersion` (3) on `EnsureSchema`, so pods from before
   sealing refuse the schema instead of reading envelopes as values. A store without keys writes exactly what it wrote
   before; loading needs schema version 3.

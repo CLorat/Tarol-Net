@@ -59,8 +59,14 @@ master key   IKeyEncryptionKey: Tarol:DataProtection:MasterKey (a KMS such as In
        └─ data key   tarol.subject_keys (one row per tenant and subject; a tombstone after erasure)
 ```
 
-* Unwrapped keys are cached per process (`NpgsqlKeyStoreOptions.MaxCachedKeys`, `IdleTime`). A load with a cached key costs
-  nothing measurable, and a cold key costs one round trip.
+* Unwrapped keys are cached per process (`NpgsqlKeyStoreOptions.MaxCachedKeys`, `IdleTime`, `MaxAge`). A load with a cached key
+  costs nothing measurable, and a cold key costs one round trip. However often it is used, a key is read again after `MaxAge`
+  (5 minutes): the longest time a process that missed an erasure can still open the subject's data.
+* **The key store needs a direct database session.** Every process hears erasures through `LISTEN`; a pooler in transaction mode
+  (PgBouncer) loses it, and then only `MaxAge` bounds a cached key. The listener asks every 30 seconds (`ListenerCheck`) whether its
+  session still listens; when the connection died silently it reconnects, clears its keys, reports the erasures it missed to the
+  page caches and logs 8009. If a process was cut off while you erased somebody, run the erasure again afterwards: in that window
+  its projection hosts may have written rows with the old key, and the forgetting is idempotent.
 * **Rotation** of the master key:
   1. set the new key as `MasterKey` with a new `MasterKeyId`, and the old one under `Tarol:DataProtection:PreviousKeys:<id>`;
   2. deploy, then call `IKeyStore.Rewrap()`, which re-wraps the tenant keys (no event and no data key is touched);
@@ -77,7 +83,8 @@ master key   IKeyEncryptionKey: Tarol:DataProtection:MasterKey (a KMS such as In
 
 `IDataSubjects.EraseSubject(tenant, subject, actor)`, or `POST /tarol/admin/subjects/{id}/erase?tenant=<id>`, does:
 1. writes the tombstone and a `NOTIFY`; every process evicts the key, and new personal data for the subject is refused
-   (`DataProtection.SubjectErased`, 409) — a returning person is a new subject;
+   (`DataProtection.SubjectErased`, 409; the commit itself looks at the tombstone, whatever the process has cached) — a returning
+   person is a new subject;
 2. finds the subject's streams through `events.subjects`;
 3. runs the participants:
    * every projection re-folds those streams;
@@ -129,7 +136,8 @@ the same events read as `null`. The export is audited.
 ## Logs and metrics
 
 * Logs:
-  * 8006–8008 (`NpgsqlKeyStore`, Debug): keys created, a key erased, keys evicted;
+  * 8006–8008 (`NpgsqlKeyStore`, Debug): keys created, a key erased, keys evicted; 8009 (Warning): the connection that hears
+    erasures was lost (it reconnects by itself);
   * 16001–16008 (`Tarol.DataProtection`): erased, tenant erased, exported, retention deleted, a participant failed
     (Error), evicted, erased again, retention skipped.
 * Meter `Tarol.DataProtection`: `tarol.subjects.erased`, `tarol.subjects.exported`, `tarol.retention.streams`. There is no
