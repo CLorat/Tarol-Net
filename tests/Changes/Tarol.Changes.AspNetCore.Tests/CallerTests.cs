@@ -65,6 +65,24 @@ public sealed class CallerTests
         (await app.Get($"/auctions/{id}", Alice)).Status.ShouldBe(HttpStatusCode.NotFound);     // another tenant's caller
     }
 
+    [Fact]
+    public async Task The_empty_id_is_no_tenant()                                          // the stores keep the data without a tenant under it
+    {
+        var empty = new Caller("sam", Guid.Empty, "seller bidder reader");
+        await using var app = await Start();
+        await using var mapped = await Start(endpoints: o => o.Tenant = static _ => default(Tarol.StronglyTypedId.Id<ITenant>));
+        await using var without = await Start(endpoints: o => o.RequireTenant = false);
+
+        foreach (var refused in new[] { await app.Post("/auctions", Auction(), empty), await app.Get("/me", empty), await mapped.Get("/me", Alice) })
+        {
+            refused.Status.ShouldBe(HttpStatusCode.Forbidden, refused.Body);
+            refused.Body.ShouldContain("Auth.Tenant");
+        }
+        app.Store.Recorded.ShouldBeEmpty();
+        await without.Created(empty);
+        without.Store.Recorded[^1].Context.Tenant.IsSome.ShouldBeFalse();
+    }
+
     // the application of the tarol-endpoints skill with real tokens; AddJwtBearer keeps ASP.NET Core's defaults
     private static async Task<WebApplication> Bearer(Action<Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerOptions>? jwt = null)
     {

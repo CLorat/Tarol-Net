@@ -238,12 +238,11 @@ public sealed partial class ChangeEndpoints
         {
             if (!TenantOf(claimed).TryGetValue(out Id<ITenant> parsed))
                 return Error.Unauthorized(TenantCode, "the tenant claim is not a tenant");
-            tenant = parsed;
+            if (parsed.Value != Guid.Empty)                                                   // the stores keep the data without a tenant under the empty id
+                tenant = parsed;
         }
-        else if (Options.RequireTenant)
-        {
+        if (Options.RequireTenant && !tenant.IsSome)
             return Error.Forbidden(TenantCode, "the sign-in names no tenant");
-        }
         if (Options.Actor is { } rule)
         {
             actor = rule(user);

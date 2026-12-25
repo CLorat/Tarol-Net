@@ -118,4 +118,16 @@ public sealed class CapabilityTests : IAsyncLifetime
         var document = await _app.Get("/openapi/v1.json", Nobody);
         document.Body.ShouldContain("/links/{tenant}/{token}/close");
     }
+
+    [Fact]
+    public async Task In_an_application_without_tenants_the_routes_tenant_is_the_empty_id()
+    {
+        await using var app = await Start(endpoints: o => o.RequireTenant = false);
+        var auction = await app.Created(new Caller("sam", null, "seller"));
+        ((LinkCheck)app.App.Services.GetRequiredService<ICapabilityCheck>()).Opens = (Tarol.StronglyTypedId.Id<Auction>)Guid.Parse(auction);
+
+        var closed = await app.Post($"/links/{Guid.Empty}/open-sesame/close", $$"""{"auction":"{{auction}}"}""", Nobody);
+
+        closed.Status.ShouldBe(HttpStatusCode.NoContent, closed.Body);
+    }
 }

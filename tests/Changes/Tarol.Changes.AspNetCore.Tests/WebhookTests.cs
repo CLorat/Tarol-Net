@@ -177,4 +177,18 @@ public sealed class WebhookTests : IAsyncLifetime
         failed.Message.ShouldContain($"payments/{TenantA}");
         failed.Message.ShouldContain("Tenant");
     }
+
+    [Theory]
+    [InlineData("payments")]
+    [InlineData("payments/00000000-0000-0000-0000-000000000000")]
+    public async Task A_sender_whose_tenant_is_the_empty_id_stops_the_start(string key)
+    {
+        var failed = await Should.ThrowAsync<Microsoft.Extensions.Options.OptionsValidationException>(async () =>
+        {
+            await using var app = await Start(services: s => s.Configure<WebhookOptions>(o =>
+                o.Senders[key] = new WebhookSender { Secrets = { "a good and strong secret of the payment provider" }, Tenant = Guid.Empty }));
+        });
+
+        failed.Message.ShouldContain($"Webhooks:Senders:{key}:Tenant");
+    }
 }

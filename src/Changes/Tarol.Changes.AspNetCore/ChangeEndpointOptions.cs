@@ -23,7 +23,7 @@ public sealed class ChangeEndpointOptions
     public string ClientClaim { get; set; } = "client_id";
 
     /// <summary>The claim of the tenant (default <c>tenant</c>); its value must be an <c>Id&lt;ITenant&gt;</c> unless
-    /// <see cref="Tenant"/> maps it.</summary>
+    /// <see cref="Tenant"/> maps it. The empty id is no tenant, as a missing claim (<see cref="RequireTenant"/>).</summary>
     public string TenantClaim { get; set; } = "tenant";
 
     /// <summary>
@@ -40,7 +40,7 @@ public sealed class ChangeEndpointOptions
     public Func<ClaimsPrincipal, Actor>? Actor { get; set; }
 
     /// <summary>Maps the tenant claim's value to the tenant (R-16), e.g. an identity provider's numeric organisation id;
-    /// <c>None</c> refuses the request (401 <c>Auth.Tenant</c>). Absent: the value must parse as an <c>Id&lt;ITenant&gt;</c>.</summary>
+    /// <c>None</c> refuses the request (401 <c>Auth.Tenant</c>); the empty id is no tenant (<see cref="RequireTenant"/>). Absent: the value must parse as an <c>Id&lt;ITenant&gt;</c>.</summary>
     public Func<string, Option<Id<ITenant>>>? Tenant { get; set; }
 
     /// <summary>The largest body read (bytes); larger requests get 413. Default 64 KiB.</summary>

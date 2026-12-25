@@ -29,7 +29,8 @@ public sealed class WebhookSender
     /// </summary>
     public int MinSecretLength { get; set; } = DefaultMinSecretLength;
 
-    /// <summary>The tenant this sender entry delivers for (a per-tenant URL <c>/webhooks/{sender}/{tenant}</c>); absent: none.
+    /// <summary>The tenant this sender entry delivers for (a per-tenant URL <c>/webhooks/{sender}/{tenant}</c>); absent: none
+    /// (the empty id stops the start).
     /// Required for an entry keyed by sender and tenant.</summary>
     public Guid? Tenant { get; set; }
 }
@@ -65,6 +66,11 @@ internal sealed class WebhookOptionsValidator : IValidateOptions<WebhookOptions>
                     (failures ??= []).Add($"Webhooks:Senders:{key}:Secrets:{i} is empty, so anyone could sign a delivery. Set the secret, or remove the entry (an empty rotation slot too).");
                 else if (Encoding.UTF8.GetByteCount(sender.Secrets[i]) < sender.MinSecretLength)
                     (failures ??= []).Add($"Webhooks:Senders:{key}:Secrets:{i} is shorter than {sender.MinSecretLength} bytes. Use a longer random secret; when the sender dictates a shorter one, set MinSecretLength of the entry.");
+            }
+            if (sender.Tenant == Guid.Empty)
+            {
+                (failures ??= []).Add($"Webhooks:Senders:{key}:Tenant is the empty id, which is no tenant. Set the tenant, or remove it from the entry of a sender without one.");
+                continue;
             }
             if (key.Split('/', 2) is not [_, var routed])
                 continue;
