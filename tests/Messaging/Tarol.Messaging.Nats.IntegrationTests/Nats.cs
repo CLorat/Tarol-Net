@@ -60,8 +60,14 @@ public sealed class Nats : IAsyncLifetime
         await Task.WhenAll(_open.StartAsync(), _secured.StartAsync());
         // the deployment step: the topology of every system, declared by the administrator
         await using var admin = new NatsTransport(new NatsTransportOptions { Url = SecuredUrl, Username = "admin", Password = "admin" });
-        await admin.Prepare(["artflow.auction-settled", "billing.invoice-paid", "evil.x"], [IssueInvoice, RecordPayment, Listen], CancellationToken.None);
+        await admin.Prepare(["artflow.auction-settled", "billing.invoice-paid", "evil.x"], [.. SkillExample, RecordPayment, Listen], CancellationToken.None);
     }
+
+    /// <summary>
+    /// What the skill example's administrator declares, IssueInvoice among it. It is here before the tests start, because that test runs
+    /// beside the one that compares the consumers of the stream BILLING before and after the attacks.
+    /// </summary>
+    private static IEnumerable<Subscription> SkillExample => GeneratedConsumers.Set.Consumers.Select(static c => new Subscription("billing." + c.Name, c.Topics));
 
     public static Subscription IssueInvoice => new("billing.IssueInvoice", ["artflow.auction-settled"]);
 

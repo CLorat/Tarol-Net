@@ -25,13 +25,15 @@ public sealed record NatsTransportOptions
     /// </summary>
     public string? Prefix { get; init; }
 
-    /// <summary>The streams' duplicate window (default 2 minutes, JetStream's default): a republish within it is dropped.</summary>
+    /// <summary>The streams' duplicate window (default 2 minutes, JetStream's default): a republish within it is dropped. Set
+    /// by whoever declares the stream: without <see cref="EnsureTopology"/> the administrator's value counts, not this system's.</summary>
     public TimeSpan DuplicateWindow { get; init; } = TimeSpan.FromMinutes(2);
 
     /// <summary>
     /// How long a stream keeps its messages (JetStream <c>MaxAge</c>): 7 days by default, the bus retention (DP-5, step 16C).
     /// Before step 16 streams kept them for ever. <see cref="TimeSpan.Zero"/> = for ever (a contract must then carry no
-    /// personal data).
+    /// personal data). Set by whoever declares the stream: without <see cref="EnsureTopology"/> the administrator's value counts, not
+    /// this system's, and lowering it deletes the messages that are older.
     /// </summary>
     public TimeSpan MaxAge { get; init; } = TimeSpan.FromDays(7);
 
@@ -44,7 +46,8 @@ public sealed record NatsTransportOptions
     /// <see langword="true"/>). That needs the JetStream API, and whoever may update a stream, even only its own, can write under
     /// every system's subjects: leave it on only where all systems of the account trust each other. <see langword="false"/> =
     /// <see cref="NatsTransport.Prepare"/> only checks this system's consumers; an administrator's user declares the topology
-    /// with the same method as a deployment step.
+    /// with the same method as a deployment step, with <c>options with { … }</c> of this system's options, because this system's
+    /// <see cref="MaxAge"/> and <see cref="DuplicateWindow"/> then reach no stream, and the <see cref="Prefix"/> must be the same.
     /// </summary>
     public bool EnsureTopology { get; init; } = true;
 
