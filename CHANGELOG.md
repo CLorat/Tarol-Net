@@ -15,6 +15,8 @@ and that the API may still change before 1.0. The first pre-release is `0.8.0-be
 the lease of a running reaction, and checks the caller's grant before it reads the request (upgrade: PostgreSQL store schema
 version 7, additive, the table `seeds`; a caller without a grant gets 403 where a broken request got 400, 404 or 422; a seed
 that stopped half-way is refused at the next start; `/health/tarol` has the entry `tarol-store`).
+`0.8.0-beta.3` is the same code as `0.8.0-beta.2`, cut for tarol-svelte `0.8.0-beta.3` (the outbox sends a change stored while
+a send is running, CLorat/Tarol-Svelte#141) and `@clorat/tarol` of the same version (lockstep; upgrade: none).
 
 ### In 0.8.0-beta.2: seeds that run once, the store outside Development, leases, the grant before the input
 
