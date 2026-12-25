@@ -432,7 +432,7 @@ was red before (a new API's test did not compile before), and the Tatalu file wh
 * **VA-B, new API:** `ReadScope(Type View, bool Restricted)` (`Tarol.Changes`), scoped overloads of `IChangeAuthorization.Check`/
   `CheckList` (defaults call the old ones), `ChangeRequirement.View`, `RoleGrants.MayRead<TAggregate, TView>()`,
   `ChangeRoles.Grants(user, read, scope)`, `ViewHandler<TView, TAggregate>`, `[Endpoint(…, Restricted = true)]`. A restricted view,
-  list or row query is granted only by `MayRead`; `Read<T>` row rules still run (a restricted view narrows, never widens).
+  list or row query is granted only by `MayRead` (or a `ViewHandler` that succeeds, [rest.md](rest.md) §25); `Read<T>` row rules still run (a restricted view narrows, never widens).
   Correction: until [rest.md](rest.md) §24 no row rule ran on a row query, and none runs on a list.
 * **VA-C, behaviour change:** `IChangeAuthorization.MayBeGranted(intent, scope)` (default `null`: cannot tell);
   `ChangeAuthorization` answers from the role map and the registered `ChangeHandler`/`ViewHandler` rules (new constructor with
@@ -493,8 +493,8 @@ was red before (a new API's test did not compile before), and the Tatalu file wh
 * **Tests [verified]:** `HostTests.UseStoreTenants_lists_the_streams_of_a_per_tenant_aggregate_and_refuses_another`,
   `NpgsqlStoreTests.Stream_ids_list_one_type_without_erased_tenants`.
 * **Tatalu:** `backend/src/Tatalu.Host/TenantDirectory.cs` (reads the whole feed for `ChildDayCare.Opened`).
-* **Not built (TN-62 and the rest of TM-*):** the tenant per request, the register, `RequireSecondFactor`, refusing tenant-less
-  calls, Zitadel provisioning.
+* **Not built (TN-62 and the rest of TM-*):** the tenant per request, the register, `RequireSecondFactor`, Zitadel
+  provisioning. Refusing tenant-less calls is built since: [rest.md](rest.md) §26.
 
 ### TN-60 Device and capture time (FB-F17.3-6, FB-F13.2-4)
 
@@ -617,7 +617,7 @@ the other pipeline tests.
   Tenant, Token)`, `ChangeEndpoints.CapabilityInvalidCode`; for the generated code `ChangeEndpoints.CapabilityEdge` and
   `RequireCapabilityCheck` (hidden from IntelliSense).
 * **Behaviour:** a capability entry is anonymous (`AllowAnonymous`, no grant check at startup). Its edge takes the tenant from
-  `{tenant}` (mapped like the claim, `ChangeEndpointOptions.Tenant`) and the token from `{token}` (1 to 512 characters; otherwise
+  `{tenant}` (since 2026-12-25 the check also names the one aggregate the token opens, [rest.md](rest.md) §28) (mapped like the claim, `ChangeEndpointOptions.Tenant`) and the token from `{token}` (1 to 512 characters; otherwise
   404 `Capability.Invalid`), asks `ICapabilityCheck.Check`, and runs the change as the actor it returns, in the route's tenant,
   with no principal: the pipeline does not ask the role map (the token is the authorization). A refusal of the check is the
   answer. `Idempotency-Key` is scoped to `capability:<entry>:<method> <path>`; `If-Match`, `Tarol-Confirm` and the capture headers

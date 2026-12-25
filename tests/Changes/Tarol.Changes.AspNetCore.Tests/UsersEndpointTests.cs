@@ -116,7 +116,7 @@ public sealed class UsersEndpointTests
         schema.GetProperty("required").EnumerateArray().Select(r => r.GetString()).ShouldBe(["items"]);
         schema.GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("required").EnumerateArray().Select(r => r.GetString())
             .ShouldBe(["id", "name"], ignoreOrder: true);
-        get.GetProperty("responses").EnumerateObject().Select(r => r.Name).ShouldBe(["200", "400", "401"], ignoreOrder: true);
+        get.GetProperty("responses").EnumerateObject().Select(r => r.Name).ShouldBe(["200", "400", "401", "403"], ignoreOrder: true);
     }
 
     [Fact]

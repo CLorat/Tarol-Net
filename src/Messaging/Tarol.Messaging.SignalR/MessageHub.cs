@@ -214,8 +214,15 @@ public sealed partial class MessageHub : Hub
 
     private Option<Id<ITenant>> Tenant()
     {
-        if (_options.TenantClaim is not { } claim || Context.User?.FindFirst(claim)?.Value is not { Length: > 0 } claimed)
+        if (_options.TenantClaim is not { } claim)
             return Option.None;
+        if (Context.User?.FindFirst(claim)?.Value is not { Length: > 0 } claimed)
+        {
+            if (!_options.RequireTenant)
+                return Option.None;
+            NoTenant(_log, claim);
+            throw HubErrors.Exception(HubErrors.Tenant, "the sign-in names no tenant");
+        }
         if (_options.Tenant is { } map)
             return map(claimed).TryGetValue(out Id<ITenant> mapped) ? mapped : throw HubErrors.Exception(HubErrors.Tenant, "the tenant claim is not known");
         return Guid.TryParse(claimed, out var id) ? (Id<ITenant>)id : throw HubErrors.Exception(HubErrors.Tenant, "the tenant claim is not a tenant id");
@@ -232,6 +239,9 @@ public sealed partial class MessageHub : Hub
         if (!UiKeys.Valid(key))
             throw HubErrors.Exception(HubErrors.Key, "a key is 1 to 200 characters without control characters");
     }
+
+    [LoggerMessage(EventId = 11406, Level = LogLevel.Warning, Message = "The message hub refused a caller whose token has no claim '{Claim}'. Let the identity provider issue it, or set UiPushOptions.RequireTenant = false in an application without tenants")]
+    private static partial void NoTenant(ILogger logger, string claim);
 
     [LoggerMessage(EventId = 11401, Level = LogLevel.Warning, Message = "The message hub refused {Subject}: {Operation} {Topic}")]
     private static partial void Refused(ILogger logger, string subject, TopicOperation operation, string topic);
@@ -306,7 +316,7 @@ public static class HubErrors
     /// <summary>The topic is not <c>&lt;system&gt;.&lt;name&gt;</c> of at most 200 characters.</summary>
     public const string Topic = "Hub.Topic";
 
-    /// <summary>The caller's tenant claim is not a tenant (as the HTTP entries' <c>Auth.Tenant</c>).</summary>
+    /// <summary>The caller has no tenant claim, or one that is not a tenant (as the HTTP entries' <c>Auth.Tenant</c>).</summary>
     public const string Tenant = "Auth.Tenant";
 
     /// <summary>A keyed topic without a key, a key for a topic that is not keyed, or a key that is not 1 to 200 characters

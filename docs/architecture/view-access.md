@@ -84,7 +84,7 @@ public sealed class ConfidentialRule : ViewHandler<HealthView, ChildHealth> { โ€
 
 * `ChangeRequirement.View` (`Type?`): the view or query record type for reads, `null` for changes. `ChangeRoles.Grants` grants a read when
   the view is not restricted and `Read<T>` is granted, or when `MayRead<T, TView>` is granted. A `Read<T>` row rule still runs for every view
-  (a restricted view narrows, it never widens).
+  (a restricted view narrows, it never widens): its denial counts, its success does not ([migration/rest.md](../migration/rest.md) ยง25).
 * `IChangeAuthorization.Check`/`CheckList` gain an overload with the view type; generated endpoints pass `typeof(TView)`/`typeof(TQuery)`.
 * `ViewHandler<TView, TAggregate>` mirrors `ChangeHandler` and matches on `requirement.View == typeof(TView)`. It judges a loaded
   aggregate: a view, or a row query by id. For a list, a row computed in SQL, or a view of another aggregate, `MapChanges` refuses it

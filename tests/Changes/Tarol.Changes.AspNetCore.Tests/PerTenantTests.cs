@@ -185,10 +185,13 @@ public sealed class PerTenantTests : IAsyncLifetime
     [Fact]
     public async Task Without_a_tenant_the_house_is_refused()
     {
+        await using var app = await TestApp.Start(endpoints: o => o.RequireTenant = false);          // the edge lets it in, the house does not
         var anonymousTenant = new Caller("sam", null, "seller");
 
-        (await Put("/house/name", """{"name":"x"}""", anonymousTenant)).Status.ShouldBe(HttpStatusCode.Forbidden);
-        (await _app.Get("/house", anonymousTenant)).Status.ShouldBe(HttpStatusCode.Forbidden);
+        var renamed = await app.Send(HttpMethod.Put, "/house/name", """{"name":"x"}""", anonymousTenant);
+        renamed.Status.ShouldBe(HttpStatusCode.Forbidden);
+        renamed.Body.ShouldContain("Tenant.Required");
+        (await app.Get("/house", anonymousTenant)).Status.ShouldBe(HttpStatusCode.Forbidden);
     }
 
     [Fact]

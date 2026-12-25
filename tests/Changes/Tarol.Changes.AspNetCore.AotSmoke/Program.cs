@@ -65,7 +65,7 @@ builder.Services.AddSingleton<IAuthorizationHandler, NoRowsForSam>();
 builder.Services.AddSingleton<ICapabilityCheck, LinkCheck>();                              // TN-50: the capability link's check
 builder.Services.AddSingleton<Appraiser>();                                                // N-47: an operation's service
 builder.Services.AddProblemDetails();
-builder.Services.Configure<WebhookOptions>(o => o.Senders["payments"] = new WebhookSender { Secrets = { "whsec" } });
+builder.Services.Configure<WebhookOptions>(o => o.Senders["payments"] = new WebhookSender { Secrets = { "whsec_0123456789_0123456789_0123" } });
 builder.Services.AddAuthentication("smoke").AddScheme<AuthenticationSchemeOptions, SmokeScheme>("smoke", null);
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("auctions:read", p => p.RequireAuthenticatedUser())
@@ -177,7 +177,7 @@ Check("close by the seller: 204", close.Status == HttpStatusCode.NoContent, clos
 var anonymous = await Send(HttpMethod.Post, "/auctions", auction, null);
 Check("anonymous: 401", anonymous.Status == HttpStatusCode.Unauthorized, anonymous.Status);
 
-string Signed(string body, out Action<HttpRequestHeaders> sign, string secret = "whsec")
+string Signed(string body, out Action<HttpRequestHeaders> sign, string secret = "whsec_0123456789_0123456789_0123")
 {
     var ts = TimeProvider.System.GetUtcNow().ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
     var signature = "sha256=" + Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(ts + "." + body)));
@@ -215,10 +215,14 @@ Check("OpenAPI natively: x-tarol-topics with the contract's version, stream and 
 
 // TN-50: a capability link, anonymous, in the route's tenant, as the check's actor; an unknown token runs nothing
 var forLink = await Send(HttpMethod.Post, "/auctions", auction.Replace("Sunflowers", "Lilies", StringComparison.Ordinal), "alice");
-var linkBody = $$"""{"auction":"{{JsonElement.Parse(forLink.Body).GetProperty("id").GetString()}}"}""";
+var linked = JsonElement.Parse(forLink.Body).GetProperty("id").GetGuid();
+((LinkCheck)app.Services.GetRequiredService<ICapabilityCheck>()).Opens = (Tarol.StronglyTypedId.Id<Auction>)linked;
+var linkBody = $$"""{"auction":"{{linked}}"}""";
+var foreignLink = await Send(HttpMethod.Post, "/links/0193a000-0000-7000-8000-00000000000a/open-sesame/close", $$"""{"auction":"{{id}}"}""", null);
 var unknownLink = await Send(HttpMethod.Post, "/links/0193a000-0000-7000-8000-00000000000a/used/close", linkBody, null);
 var openLink = await Send(HttpMethod.Post, "/links/0193a000-0000-7000-8000-00000000000a/open-sesame/close", linkBody, null);
-Check("capability link natively: unknown 404, open 204 without sign-in (TN-50)",
+Check("capability link natively: unknown 404, another auction 404, open 204 without sign-in (TN-50)",
+    foreignLink.Status == HttpStatusCode.NotFound &&
     unknownLink.Status == HttpStatusCode.NotFound && unknownLink.Body.Contains("Link.NotFound", StringComparison.Ordinal) && openLink.Status == HttpStatusCode.NoContent,
     $"{unknownLink.Status} {unknownLink.Body} / {openLink.Status} {openLink.Body}");
 await app.StopAsync();

@@ -64,7 +64,7 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>().Add<Pay
             zitadel.ClockSkew = TimeSpan.Parse(skew, System.Globalization.CultureInfo.InvariantCulture);
     });
 builder.Services.AddSingleton<IAuthorizationHandler, SettleOwnAuction>();
-builder.Services.Configure<WebhookOptions>(o => o.Senders["payments"] = new WebhookSender { Secrets = { builder.Configuration["Webhooks:Payments"] ?? "whsec_sample" } });
+builder.Services.Configure<WebhookOptions>(o => o.Senders["payments"] = new WebhookSender { Secrets = { builder.Configuration["Webhooks:Payments"] ?? "whsec_sample_0123456789_0123456789_0123" } });
 builder.Services.AddAuthorizationBuilder().AddPolicy("tarol-admin", p => p.RequireRole("tarol-admin"));   // operators (a Zitadel project role)
 builder.Services.AddOpenApi(o => o.AddTarolEndpoints());
 // BC-1: the browser client's dev server (Vite) on another origin may send Tarol's request headers and read ETag, Location,

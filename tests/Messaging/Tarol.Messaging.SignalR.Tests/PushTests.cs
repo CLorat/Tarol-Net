@@ -148,6 +148,7 @@ public sealed class PushTests
             {
                 o.Headers["X-User"] = "alice";
                 o.Headers["X-Roles"] = "member";
+                o.Headers["X-Tenant"] = PushHost.TenantA.Value.ToString("D");
             })
             .AddJsonProtocol(static o => o.PayloadSerializerOptions.TypeInfoResolverChain.Insert(0, SignalRJson.Default))
             .Build();
@@ -177,6 +178,7 @@ public sealed class PushTests
             {
                 o.Headers["X-User"] = "alice";
                 o.Headers["X-Roles"] = "member";
+                o.Headers["X-Tenant"] = PushHost.TenantA.Value.ToString("D");
             })
             .AddJsonProtocol(static o => o.PayloadSerializerOptions.TypeInfoResolverChain.Insert(0, SignalRJson.Default))
             .Build();
@@ -208,6 +210,7 @@ public sealed class PushTests
             {
                 o.Headers["X-User"] = "alice";
                 o.Headers["X-Roles"] = "member";
+                o.Headers["X-Tenant"] = PushHost.TenantA.Value.ToString("D");
                 o.HttpMessageHandlerFactory = inner => new FailingNegotiate(negotiate) { InnerHandler = inner };   // one per connection attempt
             })
             .AddJsonProtocol(static o => o.PayloadSerializerOptions.TypeInfoResolverChain.Insert(0, SignalRJson.Default))
@@ -358,6 +361,21 @@ public sealed class PushTests
             m => m.Revision.ShouldBe(3), m => m.Position.ShouldBe("7341.1000412"));
         System.Text.Json.JsonSerializer.Deserialize("{\"topic\":\"t.x\",\"id\":\"01a1dfee-4770-7f95-b718-26961f92af46\",\"version\":1,\"time\":\"2026-11-21T10:00:00Z\",\"sender\":\"s\",\"data\":{}}",
             SignalRJson.Default.PushedMessage)!.Revision.ShouldBeNull();                         // an older server's message still reads
+    }
+
+    [Fact]
+    public async Task A_caller_without_a_tenant_is_refused()
+    {
+        await using var host = await PushHost.Start();
+        await using var client = host.Client("alice", tenant: null, "member");
+        await client.Start(Ct);
+
+        foreach (var attempt in new Func<Task>[]
+                 {
+                     () => client.Subscribe("artflow.chat", (_, _) => ValueTask.CompletedTask, Ct),
+                     () => client.Publish("artflow.chat", Json.Of("{}"), Ct),
+                 })
+            HubErrors.CodeOf((await Should.ThrowAsync<HubException>(attempt)).Message).ShouldBe(HubErrors.Tenant);
     }
 
     [Fact]

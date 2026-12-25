@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Tarol.Changes.AspNetCore;
 using Tarol.Persistence;
@@ -33,7 +34,8 @@ public static class ZitadelTarolBuilderExtensions
             ?? throw new InvalidOperationException("Call AddEndpoints() before AddZitadel(…): it sets the HTTP entries' actor rule.");
         endpoints.Actor ??= ZitadelTenants.Actors(options.ServiceRole);
         builder.Services.AddSingleton(options);
-        builder.Services.AddSingleton<IClaimsTransformation>(new ZitadelClaimsTransformation(options));
+        builder.Services.AddSingleton<IClaimsTransformation>(static provider => new ZitadelClaimsTransformation(
+            provider.GetRequiredService<ZitadelOptions>(), provider.GetRequiredService<ILogger<ZitadelClaimsTransformation>>()));
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(jwt =>
         {
             jwt.Authority = options.Authority;

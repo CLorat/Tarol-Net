@@ -21,7 +21,7 @@ public sealed class SkillExampleTests
         probe.Start();
         var baseUrl = $"http://127.0.0.1:{((IPEndPoint)probe.LocalEndpoint).Port}";
         probe.Stop();
-        var token = "alice";
+        var token = $"alice@{tenantA.Value:D}";
         var cancellationToken = TestContext.Current.CancellationToken;
         var shown = new ConcurrentQueue<System.Text.Json.JsonElement>();
         void Show(System.Text.Json.JsonElement data) => shown.Enqueue(data);
@@ -52,7 +52,7 @@ public sealed class SkillExampleTests
         await using var settled = await push.Subscribe("artflow.auction-settled", (m, ct) => { Show(m.Data); return ValueTask.CompletedTask; }, cancellationToken);
         await push.Start(cancellationToken);
 
-        await app.Services.GetRequiredService<IMessageTransport>().Publish(PushHost.Envelope("artflow.auction-settled", Tarol.Options.Option.None), TestContext.Current.CancellationToken);
+        await app.Services.GetRequiredService<IMessageTransport>().Publish(PushHost.Envelope("artflow.auction-settled", tenantA), TestContext.Current.CancellationToken);
         var waited = System.Diagnostics.Stopwatch.StartNew();
         while (shown.IsEmpty && waited.Elapsed < TimeSpan.FromSeconds(15))
             await Task.Delay(20, TestContext.Current.CancellationToken);
@@ -82,6 +82,7 @@ public sealed class SkillExampleTests
             e.Keyed<SessionChanged>("session-changed").Event<LandscapeReloaded>("landscape-reloaded")
              .Presence("session-presence", of: "session-changed");
             e.Rules.Subscribe("atlas.*", "viewer", "editor");
+            e.Hub.RequireTenant = false;                           // this application has no tenants
         });
         builder.Services.AddScoped<ITopicKeyAuthorizer, SessionAccess>();
 

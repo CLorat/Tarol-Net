@@ -148,6 +148,7 @@ public sealed class UiEventsRegistrationTests
                 {
                     o.Forward("artflow.auction-settled");
                     o.Rules.Subscribe("artflow.auction-settled");
+                    o.RequireTenant = false;
                 }));
         if (!eventsFirst)
             Events();

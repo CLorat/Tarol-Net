@@ -884,7 +884,7 @@ internal static class OpenApiEmitter
                     if (metadata.Kind == "operation" && metadata.BodyMembers.Count == 0 && status == "415")
                         continue;
                     var description = metadata.Files.Count > 0 && status == "415" ? "The body is not multipart/form-data, or its input part is not application/json" : given;
-                    if (metadata.Kind == "me" && status != "401" && !(status == "400" && metadata.Query is { Count: > 0 }))
+                    if (metadata.Kind == "me" && status is not ("401" or "403") && !(status == "400" && metadata.Query is { Count: > 0 }))
                         continue;
                     operation.Responses[status] = new global::Microsoft.OpenApi.OpenApiResponse
                     {

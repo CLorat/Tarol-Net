@@ -199,7 +199,8 @@ public sealed partial record RecordPayment(Id<Auction> Auction, Amount Amount, s
   authentication. Raw body first (size limit → 413), `HMAC-SHA256(secret, timestamp + "." + body)` compared with
   `FixedTimeEquals` against every configured secret (rotation: new and old), `Webhook-Timestamp` within ±5 minutes of the
   `TimeProvider` → else 401; then the envelope `{id, type, version?, data}` with `Utf8JsonReader`.
-* Secrets and windows from `IOptionsMonitor<WebhookOptions>` (configuration), one entry per sender or per sender/tenant;
+* Secrets and windows from `IOptionsMonitor<WebhookOptions>` (configuration), one entry per sender or per sender/tenant, checked
+  at the start (at least 32 bytes each, never empty);
   the tenant is bound to the entry, so a sender cannot address another tenant (another tenant's URL with the shared
   secret → 401; the shared URL cannot see tenant B's auction → 404 → 503).
 * Context `Actor.Service("webhook:<sender>")`, key `(tenant, "webhook:<sender>", delivery id)`; no permission check

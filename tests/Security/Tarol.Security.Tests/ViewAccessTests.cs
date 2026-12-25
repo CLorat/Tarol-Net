@@ -64,6 +64,73 @@ public sealed class ViewAccessTests
         closed.ShouldBe(Error.Forbidden("Auction.AccountsClosed"));
         (await Read(authorization, reader, typeof(AuctionCard), restricted: false, Sunday)).IsSuccess.ShouldBeTrue();   // another view
     }
+
+    /// <summary>The ownership grant of rest.md §3: the seller may read their own auction without a role; <c>nightly</c> refuses.</summary>
+    private sealed class ReadOwn : ChangeHandler<Read<Auction>, Auction>
+    {
+        protected override Task Handle(AuthorizationHandlerContext context, ChangeRequirement requirement, Read<Auction> change, Auction aggregate)
+        {
+            if (context.User.FindFirst("sub")?.Value == "nightly")
+                Deny(context, "Auction.Night");
+            else if (context.User.FindFirst("sub")?.Value == aggregate.Seller)
+                context.Succeed(requirement);
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>The same grant, for the accounts view by name.</summary>
+    private sealed class OwnAccounts : ViewHandler<AuctionAccounts, Auction>
+    {
+        protected override Task HandleView(AuthorizationHandlerContext context, ChangeRequirement requirement, Auction aggregate)
+        {
+            if (context.User.FindFirst("sub")?.Value == aggregate.Seller)
+                context.Succeed(requirement);
+            return Task.CompletedTask;
+        }
+    }
+
+    private static ServiceProvider Accounts(params IAuthorizationHandler[] rules)
+    {
+        var services = new ServiceCollection();
+        services.AddTarol(ShopJson.Default, codec => codec.Add<Auction>()).UseInMemoryStore()
+            .AddSecurity(roles => roles.Role("accountant").MayRead<Auction, AuctionAccounts>());
+        foreach (var rule in rules)
+            services.AddSingleton(rule);
+        return services.BuildServiceProvider();
+    }
+
+    [Fact]
+    public async Task A_rule_that_grants_every_read_does_not_grant_a_restricted_view()
+    {
+        await using var provider = Accounts(new ReadOwn());
+        var authorization = provider.GetRequiredService<IChangeAuthorization>();
+
+        (await Read(authorization, User("alice"), typeof(AuctionCard), restricted: false, Monday)).IsSuccess.ShouldBeTrue();      // the ownership grant
+        (await Read(authorization, User("alice"), typeof(AuctionAccounts), restricted: true, Monday)).ShouldBe(Result.Failure(Error.Forbidden("Auth.Forbidden")));
+        (await Read(authorization, User("alice", "accountant"), typeof(AuctionAccounts), restricted: true, Monday)).IsSuccess.ShouldBeTrue();
+        // its denial still counts, also over MayRead
+        (await Read(authorization, User("nightly", "accountant"), typeof(AuctionAccounts), restricted: true, Monday)).ShouldBe(Result.Failure(Error.Forbidden("Auction.Night")));
+    }
+
+    [Fact]
+    public async Task A_rule_for_the_restricted_view_itself_may_grant_it()
+    {
+        await using var provider = Accounts(new OwnAccounts());
+        var authorization = provider.GetRequiredService<IChangeAuthorization>();
+
+        (await Read(authorization, User("alice"), typeof(AuctionAccounts), restricted: true, Monday)).IsSuccess.ShouldBeTrue();
+        (await Read(authorization, User("bob"), typeof(AuctionAccounts), restricted: true, Monday)).IsSuccess.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_rule_of_every_read_does_not_cover_a_restricted_view_for_the_startup_check()
+    {
+        await using var provider = Accounts(new ReadOwn());
+        var authorization = provider.GetRequiredService<IChangeAuthorization>();
+
+        authorization.MayBeGranted(typeof(Read<Auction>), new ReadScope(typeof(AuctionCard), false)).ShouldBe(true);
+        authorization.MayBeGranted(typeof(Read<Auction>), new ReadScope(typeof(AuctionCard), true)).ShouldBe(false);
+    }
 }
 
 /// <summary>TN-43 (VA-3): whether anything could grant an intent, asked once per endpoint at startup.</summary>
