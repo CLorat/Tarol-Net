@@ -6,6 +6,13 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+- `ReactionTest` decides access and runs reactions one by one (Tarol.Sagas): `At(now, reactions, ReactionTestOptions)` with an
+  `Authorization`, and `When(change, actor, ChangeOptions)` for a change by a principal, as `ChangeTest` has them; `Waiting()` lists
+  the rows that are due and have not run, and `Run("IssueInvoice")` runs one reaction's due rows and leaves the others, and what it
+  causes, waiting. The generated tests of `@clorat/tarol` use them for `person`, `then waits` and `then runs`.
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

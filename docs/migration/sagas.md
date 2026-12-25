@@ -881,3 +881,27 @@ before the row ran, so burying at the claim would give up rows that never ran.
 Tests **[verified]**: `SagaIntegrationTests.A_failure_with_U0000_in_its_message_is_retried_and_buried_and_holds_no_other_tenant_up` (PostgreSQL 17),
 `WorkerTests.A_reason_the_outbox_cannot_keep_neither_ends_the_batch_nor_keeps_the_row_from_its_dead_letter` (both red before),
 `An_outbox_that_records_no_verdict_at_all_still_ends_the_batch`.
+
+## 25. N-52: `ReactionTest` decides access and runs reactions one by one (2026-12-25)
+
+Asked by Tarol-Language (D-83, D-84): a model's test names people whose roles decide their steps, and says what happens between
+two reactions. Additions only; an existing call compiles and behaves as before.
+
+| Member | What it does |
+|---|---|
+| `ReactionTestOptions` (record) | `StateOptions`, `Policy`, `Authorization` |
+| `ReactionTest.At(now, reactions, options)` | the test with them; the overload with `stateOptions` and `policy` stays |
+| `When(change \| creation, actor, ChangeOptions)` | a change with a principal (or a key, …); a principal without an authorization throws, as in `ChangeTest`, instead of answering 403 |
+| `Waiting()` | the rows due and not run: the next one per stream and reaction, without the given history; looking is no attempt (`IOutbox.Release`) |
+| `Run(reaction)` | the due rows of one reaction, stream by stream in order; what they cause waits, also when it is the same reaction; an unknown name throws and lists the known ones |
+
+The reactions themselves run without a principal, as in the worker. Not done: services for a reading reaction (N-46).
+
+Tests **[verified]**: `SagaTests.One_reaction_runs_alone_and_the_others_wait`, `Running_one_reaction_leaves_what_it_causes_waiting`,
+`Given_history_neither_waits_nor_runs_and_an_unknown_reaction_is_named`, `A_principal_is_checked_and_the_reactions_run_without_one`.
+The generated tests of Tarol-Language's example (98, with four that failed on wrong expectations put in on purpose) ran against a pack of this change.
+
+Skill evaluation checklist (`tarol-sagas`, added): a task "test that the invoice is still missing before its reaction runs" uses
+`Waiting()` and `Run("IssueInvoice")`; it does not claim rows from `test.Outbox` by hand.
+
+No suppressions, no analyzer configuration, no new dependency.

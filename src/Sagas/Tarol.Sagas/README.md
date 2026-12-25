@@ -85,6 +85,10 @@ await test.Later(TimeSpan.FromDays(3)).Drain();           // timeouts, retries
 var dead = await test.DeadLetters();
 ```
 
+`Waiting()` lists what is due and has not run, and `Run("MarkPayoutDue")` runs one reaction alone, for a test of what happens in
+between. `ReactionTest.At(start, set, new ReactionTestOptions { Authorization = … })` decides a change that names a principal
+(`When(change, actor, new ChangeOptions { Principal = … })`); reactions run without one.
+
 ## Operations
 
 * Tracing: `ActivitySource` `"Tarol.Sagas"` (`ReactionWorker.ActivitySourceName`); one Consumer activity per row, linked
