@@ -7,12 +7,17 @@ namespace Tarol.Search.OpenSearch.IntegrationTests;
 [Trait("Category", "Integration")]
 public sealed class OpenSearchContractTests(Engine engine) : SearchContract
 {
+    private int _n;
+
     protected override Task<ISearchIndex> NewIndex()
     {
-        var n = engine.Next();
-        return Task.FromResult<ISearchIndex>(new OpenSearchIndex(engine.Client(), new NpgsqlSearchCheckpoints(engine.DataSource, $"os{n}_{Environment.ProcessId}"),
-            new OpenSearchOptions { IndexPrefix = $"contract-{n}-{Environment.ProcessId}", Replicas = 0 }));
+        _n = engine.Next();
+        return Task.FromResult(Another()!);
     }
+
+    protected override ISearchIndex? Another()
+        => new OpenSearchIndex(engine.Client(), new NpgsqlSearchCheckpoints(engine.DataSource, $"os{_n}_{Environment.ProcessId}"),
+            new OpenSearchOptions { IndexPrefix = $"contract-{_n}-{Environment.ProcessId}", Replicas = 0 });
 
     protected override async Task Settle(ISearchIndex index)
     {

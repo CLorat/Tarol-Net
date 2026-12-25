@@ -127,6 +127,9 @@ the same events read as `null`. The export is audited.
 * **A rolling deploy into sealing**: a store with keys raises the schema's `compatible_from` to 3, so pods from before
   step 16 refuse to start instead of reading envelopes as values. Roll out the new version everywhere, then turn keys on.
 * **Backups** older than the erasure, until they expire.
+* **A projection you removed from the code.** An erasure cleans every stored version of a projection and of the search index, also those
+  the process does not run: old rows are deleted, and a process that still runs that version builds them again. A name no code
+  registers any more has nobody who cleans it: `DropVersion` its versions. Drop superseded versions too, once nobody reads them.
 * **Logs.** Tarol's logs carry ids and counts, never field values. Yours must do the same: log the change and the stream
   id, never the payload or a personal value.
 * **Other services.** Contracts are the public language of a service and stay in the bus and in the receivers' stores.

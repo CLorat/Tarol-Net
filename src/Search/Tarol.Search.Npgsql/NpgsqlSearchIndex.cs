@@ -27,7 +27,7 @@ public sealed record NpgsqlSearchOptions
 /// led by the tenant, a tenant-led trigram index on the weight-A text (titles and names), exact tokens and audience as arrays. The checkpoint is the row
 /// (<c>search</c>, n) of <c>projections</c>; a batch moves it and replaces the streams' documents in one transaction.
 /// </summary>
-public sealed class NpgsqlSearchIndex : ISearchIndex
+public sealed class NpgsqlSearchIndex : ISearchIndex, ISearchIndexVersions
 {
     private readonly NpgsqlDataSource _db;
     private readonly NpgsqlSearchOptions _options;
@@ -131,7 +131,7 @@ public sealed class NpgsqlSearchIndex : ISearchIndex
                     if (await guard.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) != 1)
                         return false;
                 }
-                await Apply(connection, tx, batch.Streams, cancellationToken).ConfigureAwait(false);
+                await Apply(connection, tx, Schema, _table, batch.Streams, cancellationToken).ConfigureAwait(false);
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
                 return true;
             }
@@ -139,7 +139,50 @@ public sealed class NpgsqlSearchIndex : ISearchIndex
     }
 
     /// <inheritdoc />
-    public async ValueTask Replace(IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
+    public ValueTask Replace(IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken) => Replace(_table, streams, cancellationToken);
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<int>> Versions(CancellationToken cancellationToken)
+    {
+        // by the tables: an old one whose checkpoint is gone holds documents all the same
+        await using var command = _db.CreateCommand("SELECT substr(relname, 9)::integer FROM pg_class WHERE relnamespace = to_regnamespace($1) AND relkind = 'r' AND relname ~ '^search_v[0-9]{1,9}$' ORDER BY 1");
+        command.Parameters.Add(new() { Value = Schema });
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var versions = new List<int>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            versions.Add(reader.GetInt32(0));
+        return versions;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask Replace(int version, IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Replace(Schema + "." + NpgsqlSearchSchema.TableOf(version), streams, cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UndefinedTable)
+        {
+            // dropped meanwhile
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask RemoveTenant(int version, Guid tenant, CancellationToken cancellationToken)
+    {
+        await using var command = _db.CreateCommand($"DELETE FROM {Schema}.{NpgsqlSearchSchema.TableOf(version)} WHERE tenant = $1");
+        command.Parameters.Add(new() { Value = tenant });
+        try
+        {
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UndefinedTable)
+        {
+            // dropped meanwhile
+        }
+    }
+
+    private async ValueTask Replace(string table, IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(streams);
         if (streams.Count == 0)
@@ -150,18 +193,18 @@ public sealed class NpgsqlSearchIndex : ISearchIndex
             var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             await using (tx.ConfigureAwait(false))
             {
-                await Apply(connection, tx, streams, cancellationToken).ConfigureAwait(false);
+                await Apply(connection, tx, Schema, table, streams, cancellationToken).ConfigureAwait(false);
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
         }
     }
 
-    private async Task Apply(NpgsqlConnection connection, NpgsqlTransaction tx, IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
+    private static async Task Apply(NpgsqlConnection connection, NpgsqlTransaction tx, string schema, string table, IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
     {
         if (streams.Count == 0)
             return;
         await using (var delete = new NpgsqlCommand($"""
-            DELETE FROM {_table} d USING unnest($1::uuid[], $2::uuid[]) k(t, a) WHERE d.tenant = k.t AND d.aggregate = k.a
+            DELETE FROM {table} d USING unnest($1::uuid[], $2::uuid[]) k(t, a) WHERE d.tenant = k.t AND d.aggregate = k.a
             """, connection, tx))
         {
             delete.Parameters.Add(new() { Value = streams.Select(static s => s.Tenant).ToArray() });
@@ -172,7 +215,7 @@ public sealed class NpgsqlSearchIndex : ISearchIndex
         if (rows.Count == 0)
             return;
         await using var insert = new NpgsqlCommand($"""
-            INSERT INTO {_table} (tenant, type, id, aggregate, version, title, a, b, c, d, exact, audience, lang)
+            INSERT INTO {table} (tenant, type, id, aggregate, version, title, a, b, c, d, exact, audience, lang)
             SELECT x.tenant, x.type, x.id, x.aggregate, x.version, x.title, x.a, x.b, x.c, x.d,
                    coalesce(string_to_array(nullif(x.exact, ''), chr(31)), ARRAY[]::text[]), coalesce(string_to_array(nullif(x.audience, ''), chr(31)), ARRAY[]::text[]),
                    x.lang::regconfig
@@ -193,7 +236,7 @@ public sealed class NpgsqlSearchIndex : ISearchIndex
         insert.Parameters.Add(Texts(rows.Select(static r => r.Document.D)));
         insert.Parameters.Add(new() { Value = rows.Select(static r => string.Join('\u001f', r.Document.Exact)).ToArray() });
         insert.Parameters.Add(new() { Value = rows.Select(static r => string.Join('\u001f', r.Document.Audience)).ToArray() });
-        insert.Parameters.Add(new() { Value = rows.Select(r => NpgsqlSearchSchema.Configuration(Schema, r.Document.Language)).ToArray() });
+        insert.Parameters.Add(new() { Value = rows.Select(r => NpgsqlSearchSchema.Configuration(schema, r.Document.Language)).ToArray() });
         await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 

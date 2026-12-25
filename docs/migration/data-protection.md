@@ -1241,3 +1241,47 @@ key, and a listener behind a TCP proxy that silently drops its connection. Not r
 ### 22.5 Suppressions and analyzer configuration
 
 None.
+
+## 23. Fix: an erasure reaches every stored version of a projection and of the search index (2026-12-25)
+
+A new version of a projection gets its own table, and the old one stays until somebody drops it (QR-3). `ProjectionEraser` and
+`SearchEraser` cleaned only the version of the process that ran the erasure. The old table kept the plain values for ever, and in a rolling
+deploy the version that answered the queries could be the one that was not cleaned. The erasure reported success.
+
+### 23.1 Design
+
+* **Projections** (`IReadModelVersions`, implemented by `NpgsqlReadModels`): the other versions' code is not in this process, so their
+  rows cannot be folded again. The rows of the streams are **deleted**: by `id` and `stream_id`, by every other `uuid` or `uuid[]` column
+  that names one of the streams (a `[From]` copy belongs to the row it references), and all rows of the tenant that hold a value in a
+  text column this version fills with `[Collect]`, `[Max]` or `[Min]`. A tenant's erasure deletes all its rows. A stored table without
+  `tenant` and `id` fails the erasure (`ErasureIncompleteException`) and names `DropVersion`.
+* The same statement asks the version's runner for the rows through `projection_quarantine` (0 attempts: no dead letter). A process
+  that still runs the version builds them again, without the erased values, within a minute (`QuarantineRecheck`); a version nobody
+  runs keeps them deleted. `DropVersion` deletes the requests with the table.
+* **Search** (`ISearchIndexVersions`, implemented by the three indexes): an older version gets the documents as they are now. From a
+  newer one, whose code may restrict a document more, they are removed and its runner is asked; without an `IProjectionQuarantine` that is
+  not possible and the erasure is reported as incomplete.
+* Retention (`Deleted`) removes from every version in the same way.
+
+### 23.2 Behaviour changes and public API
+
+* New: `IReadModelVersions`, `ISearchIndexVersions`, `ISearchCheckpoints.Versions` (with a default that throws: checkpoints of your own must
+  implement it, until then an erasure is reported as incomplete).
+* For up to a minute after an erasure, a process that runs another version does not show the subject's rows. If the projection gathers
+  text from other rows, that goes for all of the tenant's rows with such a value.
+* No schema change; the table `projection_quarantine` is created when a stored version needs it and it does not exist.
+
+### 23.3 Limits
+
+* A projection that was removed from the code has no participant: drop its versions.
+* A `[Collect]`, `[Max]` or `[Min]` text column that only the other version has is not known here: drop old versions once nobody reads them.
+* A process of a release before the quarantine (beta.3) that still runs the old version does not build the deleted rows again.
+* A batch another process read before the erasure may still write an old value (§22): run the erasure again if one was cut off.
+* An `ISqlProjection` has no participant of its own, as before: your `ErasureParticipant` must clean all versions of your table.
+
+### 23.4 Tests
+
+`StoredVersionTests` (PostgreSQL 17: a subject with a copied name, both directions of a rolling deploy, a tenant, retention) and
+`SearchContract.An_erasure_and_a_retention_reach_every_stored_version` (PostgreSQL, OpenSearch 2.19.1, Typesense 30.2). They failed before.
+
+Suppressions: none.

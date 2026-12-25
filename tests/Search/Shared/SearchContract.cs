@@ -23,6 +23,9 @@ public abstract class SearchContract
     /// <summary>A fresh, empty index.</summary>
     protected abstract Task<ISearchIndex> NewIndex();
 
+    /// <summary>Another process's index on the same storage as the last <see cref="NewIndex"/>; <see langword="null"/>: the index keeps one version.</summary>
+    protected virtual ISearchIndex? Another() => null;
+
     /// <summary>Waits until the index shows what was written (an engine's refresh); in-memory and PostgreSQL: nothing.</summary>
     protected virtual Task Settle(ISearchIndex index) => Task.CompletedTask;
 
@@ -343,6 +346,75 @@ public abstract class SearchContract
 
         (await Ok(test, "ada lovelace", A)).Items.ShouldBeEmpty();
         (await Ok(test, "portrait", A)).Items.ShouldHaveSingleItem();          // the rest stays searchable
+    }
+
+    [Fact]
+    public async Task An_erasure_and_a_retention_reach_every_stored_version()
+    {
+        var test = await Test(keys: true);
+        var (ada, bob, eve) = (Artwork.Create("Portrait one", "a portrait", owner: "Ada Lovelace"), Artwork.Create("Portrait two", "a portrait", owner: "Bob Hope"),
+            Artwork.Create("Portrait three", "a portrait", owner: "Eve Black"));
+        test.Given(ada, A).Given(bob, A).Given(eve, A);
+        await Index(test);
+        if (Another() is not { } second || Another() is not { } first)
+            return;
+        var quarantine = new InMemoryProjectionQuarantine();
+        SearchRegistry Registry(int version) => new SearchRegistry { Version = version, Loaders = 1 }.Add<Artwork>().Add<Artist>();
+        SearchHost Host(ISearchIndex index, int version, IProjectionQuarantine? set = null)
+            => new(Registry(version), index, test.Store, test.Store, test.Tokens) { Quarantine = set };
+        async Task<Guid[]> Find(SearchHost host, string text, int version)
+        {
+            await Settle(host.Index);
+            var token = await test.Tokens.Token(TenantA.Value, text, create: false, CancellationToken.None);
+            var page = (await host.Index.Search(new SearchRequest(TenantA.Value, text) { ExactToken = token }, CancellationToken.None)).GetValueOrThrow();
+            page.Version.ShouldBe(version);
+            return [.. page.Items.Select(static h => h.Id).Order()];
+        }
+        async Task<IReadOnlyList<StreamRef>> Erase(Artwork art)
+        {
+            await _keys!.EraseSubject(TenantA.Value, art.Id.Value, CancellationToken.None);
+            return await test.Store.StreamsOf(TenantA.Value, art.Id.Value, CancellationToken.None);
+        }
+        Guid[] all = [.. new[] { ada.Id.Value, bob.Id.Value, eve.Id.Value }.Order()];
+
+        // version 2 is built by the process that erases: version 1 answers meanwhile
+        var newer = Host(second, 2, quarantine);
+        await second.Prepare(Registry(2).Definition(), CancellationToken.None);
+        (await Find(newer, "ada lovelace", 1)).ShouldBe([ada.Id.Value]);
+        await newer.Reindex(await Erase(ada), CancellationToken.None);
+        (await Find(newer, "ada lovelace", 1)).ShouldBeEmpty();
+        (await Find(newer, "portrait", 1)).ShouldBe(all);
+
+        // the erasing process runs version 1: it cannot write version 2, so the documents go and their runner is asked for them
+        await newer.CatchUp(CancellationToken.None);
+        (await Find(newer, "bob hope", 2)).ShouldBe([bob.Id.Value]);
+        var older = Host(first, 1, quarantine);
+        await older.Reindex(await Erase(bob), CancellationToken.None);
+        (await Find(newer, "bob hope", 2)).ShouldBeEmpty();
+        await Host(second, 2, quarantine).CatchUp(CancellationToken.None);
+        (await Find(newer, "bob hope", 2)).ShouldBeEmpty();
+        (await Find(newer, "portrait", 2)).ShouldBe(all);
+        var blind = Host(first, 1);
+        var streams = await Erase(eve);
+        (await Should.ThrowAsync<InvalidOperationException>(() => blind.Reindex(streams, CancellationToken.None))).Message.ShouldContain("v2");
+
+        // retention
+        await newer.Remove([new StreamRef(TenantA.Value, Artwork.StreamType, ada.Id.Value)], CancellationToken.None);
+        (await Find(older, "portrait", 1)).ShouldNotContain(ada.Id.Value);
+        (await Find(newer, "portrait", 2)).ShouldNotContain(ada.Id.Value);
+
+        // a whole tenant, also the types the running version no longer searches
+        (await first.Documents(TenantA.Value, all, CancellationToken.None)).ShouldNotBeEmpty();
+        var narrow = new SearchHost(new SearchRegistry { Version = 3, Loaders = 1 }.Add<Artist>(), Another()!, test.Store, test.Store, test.Tokens) { Quarantine = quarantine };
+        await new SearchEraser(new Services(narrow, test.Store)).ForgetTenant(TenantA.Value, CancellationToken.None);
+        await Settle(first);
+        (await first.Documents(TenantA.Value, all, CancellationToken.None)).ShouldBeEmpty();
+        (await second.Documents(TenantA.Value, all, CancellationToken.None)).ShouldBeEmpty();
+    }
+
+    private sealed class Services(params object[] all) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => Array.Find(all, serviceType.IsInstanceOfType);
     }
 
     [Fact]

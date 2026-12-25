@@ -10,7 +10,10 @@ namespace Tarol.Queries;
 /// every projection <see cref="ProjectionsBuilder.Add{TRow}"/> hosts; it reads the store through <see cref="IDataProtectionStore"/>.
 /// </summary>
 /// <typeparam name="TRow">The row record.</typeparam>
-/// <remarks>The checkpoint does not move; a page cache in front of the store drops the tenant's pages.</remarks>
+/// <remarks>
+/// The checkpoint does not move; a page cache in front of the store drops the tenant's pages. The projection's other stored versions
+/// lose the rows of the streams (<see cref="IReadModelVersions"/>); a version whose table holds them and cannot be cleared fails the erasure.
+/// </remarks>
 public sealed class ProjectionEraser<TRow> : ErasureParticipant
     where TRow : class, IProjection<TRow>
 {
@@ -38,6 +41,7 @@ public sealed class ProjectionEraser<TRow> : ErasureParticipant
         await UntilBuilt(cancellationToken).ConfigureAwait(false);
         await Refold([.. streams.Where(static s => s.StreamType == TRow.StreamType)], cancellationToken).ConfigureAwait(false);
         await ClearCopies(streams, cancellationToken).ConfigureAwait(false);
+        await RemoveFromOthers(streams, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -47,6 +51,18 @@ public sealed class ProjectionEraser<TRow> : ErasureParticipant
         await Refold(await Store.Streams(tenant, TRow.StreamType, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         foreach (var type in TRow.Copies.Select(static c => c.FromStreamType).Distinct(StringComparer.Ordinal))
             await ClearCopies(await Store.Streams(tenant, type, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        if (_services.GetService<IReadModelVersions>() is { } others)
+            await others.RemoveTenant(TRow.Name, Hosted(), TRow.StreamType, tenant, cancellationToken).ConfigureAwait(false);
+    }
+
+    // the versions of this process have their own participants
+    private int[] Hosted() => [.. _services.GetServices<ProjectionHost>().Where(static h => h.Name == TRow.Name).Select(static h => h.Version).Append(TRow.Version).Distinct()];
+
+    private async ValueTask RemoveFromOthers(IReadOnlyList<StreamRef> streams, CancellationToken cancellationToken)
+    {
+        if (streams.Count > 0 && _services.GetService<IReadModelVersions>() is { } others)
+            await others.RemoveStreams(TRow.Name, Hosted(), TRow.StreamType, streams,
+                [.. TRow.Rollups.Where(static r => r.Kind != RollupKind.Count && r.Column.Type == ColumnType.Text).Select(static r => r.Column.Name)], cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -88,6 +104,7 @@ public sealed class ProjectionEraser<TRow> : ErasureParticipant
             await Rows.RemoveStreams(keys, cancellationToken).ConfigureAwait(false);
         await ClearCopies(streams, cancellationToken).ConfigureAwait(false);
         await RetryQuarantined(streams, cancellationToken).ConfigureAwait(false);          // without events they are released
+        await RemoveFromOthers(streams, cancellationToken).ConfigureAwait(false);
     }
 
     private ValueTask<IReadOnlySet<StreamRef>> RetryQuarantined(IReadOnlyList<StreamRef> streams, CancellationToken cancellationToken)

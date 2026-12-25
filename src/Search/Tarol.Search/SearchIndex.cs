@@ -223,3 +223,29 @@ public interface ISearchIndex
     /// <returns>The documents as hits (score 0).</returns>
     ValueTask<IReadOnlyList<SearchHit>> Documents(Guid tenant, IReadOnlyCollection<Guid> aggregates, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// An index that keeps several versions side by side (PostgreSQL and the engines do; the in-memory index keeps one). An erasure and a
+/// retention use it to reach the versions this process does not write: old ones nobody dropped, and one another process runs.
+/// </summary>
+public interface ISearchIndexVersions
+{
+    /// <summary>Every stored version, this process's included.</summary>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The versions, ascending.</returns>
+    ValueTask<IReadOnlyList<int>> Versions(CancellationToken cancellationToken);
+
+    /// <summary>As <see cref="ISearchIndex.Replace"/>, in one stored version; nothing when its table, index or collection is gone.</summary>
+    /// <param name="version">The version.</param>
+    /// <param name="streams">The streams with their documents now (none = remove them).</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>A task.</returns>
+    ValueTask Replace(int version, IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken);
+
+    /// <summary>Removes every document of a tenant from one stored version.</summary>
+    /// <param name="version">The version.</param>
+    /// <param name="tenant">The tenant.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>A task.</returns>
+    ValueTask RemoveTenant(int version, Guid tenant, CancellationToken cancellationToken);
+}

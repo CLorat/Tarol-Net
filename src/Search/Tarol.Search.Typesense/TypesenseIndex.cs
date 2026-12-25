@@ -23,7 +23,7 @@ public sealed record TypesenseOptions
 /// Typesense compares a filter value without case and punctuation, so audiences and exact tokens are stored and asked for as their
 /// SHA-256; a collection an older version of this package created keeps the values, and its hits are compared here again.
 /// </summary>
-public sealed class TypesenseIndex : ISearchIndex
+public sealed class TypesenseIndex : ISearchIndex, ISearchIndexVersions
 {
     private const int PerPage = 250;
     private const int MaxCombinations = 8;
@@ -58,13 +58,13 @@ public sealed class TypesenseIndex : ISearchIndex
     /// <summary>A readiness problem: the server did not answer the last request (<see langword="null"/> while it answers).</summary>
     public string? Problem => EngineJson.Unreachable(_http) is { } at ? $"Typesense did not answer since {at:O}" : null;
 
-    private string Versions => _options.CollectionPrefix + "_versions";
+    private string VersionsCollection => _options.CollectionPrefix + "_versions";
 
     /// <inheritdoc />
     public async ValueTask Prepare(SearchIndexDefinition definition, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        await Ensure(Versions, w =>
+        await Ensure(VersionsCollection, w =>
         {
             w.WriteStartObject();
             w.WriteString("name", "fingerprint");
@@ -74,7 +74,7 @@ public sealed class TypesenseIndex : ISearchIndex
             w.WriteEndObject();
         }, cancellationToken).ConfigureAwait(false);
         var key = definition.Version.ToString(CultureInfo.InvariantCulture);
-        using (var import = await EngineJson.Send(_http, HttpMethod.Post, $"/collections/{Versions}/documents?action=create", EngineJson.Body(w =>
+        using (var import = await EngineJson.Send(_http, HttpMethod.Post, $"/collections/{VersionsCollection}/documents?action=create", EngineJson.Body(w =>
         {
             w.WriteStartObject();
             w.WriteString("id", key);
@@ -83,7 +83,7 @@ public sealed class TypesenseIndex : ISearchIndex
             w.WriteEndObject();
         }), cancellationToken, allowNotFound: false, allowConflict: true).ConfigureAwait(false))
         { }
-        using (var stored = await EngineJson.Send(_http, HttpMethod.Get, $"/collections/{Versions}/documents/{key}", null, cancellationToken).ConfigureAwait(false))
+        using (var stored = await EngineJson.Send(_http, HttpMethod.Get, $"/collections/{VersionsCollection}/documents/{key}", null, cancellationToken).ConfigureAwait(false))
         {
             var fingerprint = stored.RootElement.TryGetProperty("fingerprint", out var f) ? f.GetString() : null;
             if (fingerprint != definition.Fingerprint)
@@ -100,7 +100,7 @@ public sealed class TypesenseIndex : ISearchIndex
     {
         if (_hashed.TryGetValue(version, out var hashed))
             return hashed;
-        using (var stored = await EngineJson.Send(_http, HttpMethod.Get, $"/collections/{Versions}/documents/{version.ToString(CultureInfo.InvariantCulture)}", null, cancellationToken,
+        using (var stored = await EngineJson.Send(_http, HttpMethod.Get, $"/collections/{VersionsCollection}/documents/{version.ToString(CultureInfo.InvariantCulture)}", null, cancellationToken,
             allowNotFound: true).ConfigureAwait(false))
             hashed = stored.RootElement.TryGetProperty("format", out var format) && format.GetInt32() >= HashedKeys;
         return _hashed.GetOrAdd(version, hashed);
@@ -181,6 +181,31 @@ public sealed class TypesenseIndex : ISearchIndex
     {
         ArgumentNullException.ThrowIfNull(streams);
         await Apply(_version, streams, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<int>> Versions(CancellationToken cancellationToken) => _checkpoints.Versions(cancellationToken);
+
+    /// <inheritdoc />
+    public async ValueTask Replace(int version, IReadOnlyList<StreamDocuments> streams, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(streams);
+        if (await Exists(version, cancellationToken).ConfigureAwait(false))
+            await Apply(version, streams, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask RemoveTenant(int version, Guid tenant, CancellationToken cancellationToken)
+    {
+        using var _ = await EngineJson.Send(_http, HttpMethod.Delete, $"/collections/{CollectionOf(version)}/documents?filter_by={Uri.EscapeDataString($"tenant:={Quoted(tenant.ToString("N"))}")}", null,
+            cancellationToken, allowNotFound: true).ConfigureAwait(false);
+    }
+
+    // an old collection is deleted by hand, its checkpoint may stay
+    private async Task<bool> Exists(int version, CancellationToken cancellationToken)
+    {
+        using var existing = await EngineJson.Send(_http, HttpMethod.Get, "/collections/" + CollectionOf(version), null, cancellationToken, allowNotFound: true).ConfigureAwait(false);
+        return existing.RootElement.TryGetProperty("name", out _);
     }
 
     private static string Key(Guid tenant, SearchDocument d) => tenant.ToString("N") + "-" + d.Type.Replace('.', '_') + "-" + d.Id.ToString("N");

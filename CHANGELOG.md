@@ -22,6 +22,11 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   without case and punctuation, so `alicesmith` read what was restricted to `alice.smith`, and `admin` what was for `Admin`.
   New collections hold hashes; the hits of existing ones are compared again exactly, without a rebuild. Replace every process
   ([docs/migration/search.md](docs/migration/search.md#25-audiences-are-compared-exactly-and-a-very-long-document-is-found-2026-12-25)).
+- An erasure and a retention reach every stored version of a projection and of the search index (Tarol.Queries, Tarol.Search and their
+  stores). The table of a superseded version kept the erased values, and in a rolling deploy the version that answered could be the
+  one that was not cleaned. Run the erasures of the past again, or drop superseded versions. New `IReadModelVersions`,
+  `ISearchIndexVersions` and `ISearchCheckpoints.Versions`, which checkpoints of your own must implement
+  ([docs/migration/data-protection.md](docs/migration/data-protection.md#23-fix-an-erasure-reaches-every-stored-version-of-a-projection-and-of-the-search-index-2026-12-25)).
 
 ### Fixed
 

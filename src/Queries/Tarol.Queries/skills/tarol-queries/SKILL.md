@@ -116,6 +116,8 @@ Lists, one-row reads, filters, `IListScope`, paging and `Tarol-Read-After` over 
   only the subject's streams.
 * A personal row member stays nullable. It cannot be `[Sort]`: sort columns are non-nullable (TQRY004).
 * An `ISqlProjection` (your own SQL tables) has no automatic participant: register your own `ErasureParticipant`.
+* An erasure deletes the subject's rows in the projection's other stored versions; a process that runs one builds them again. A
+  projection removed from the code is cleaned by nobody: `DropVersion` it.
 
 ## A host of your own (step 18)
 A package that feeds something other than a read table (search) derives from `ProjectionHost` and implements `Prepare`,

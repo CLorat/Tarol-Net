@@ -49,7 +49,8 @@ A failing participant does not stop the others. The erasure then throws `Erasure
 
 ## What it cannot reach
 
-Plaintext written before a member was marked (run `SealHistory<T>` once), backups older than the erasure, your logs,
+Plaintext written before a member was marked (run `SealHistory<T>` once), backups older than the erasure, tables of
+projections you removed from the code (`DropVersion` them), your logs,
 other services, and contracts you published (contracts carry ids, not personal data). Read
 `docs/data-protection/README.md` in the repository.
 

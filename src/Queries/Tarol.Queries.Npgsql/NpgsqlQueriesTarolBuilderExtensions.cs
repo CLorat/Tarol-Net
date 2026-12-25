@@ -64,6 +64,7 @@ public static class NpgsqlQueriesTarolBuilderExtensions
         builder.Services.TryAddSingleton<IReadModels>(static provider => provider.GetRequiredService<NpgsqlReadModels>());
         builder.Services.TryAddSingleton<ISqlProjectionStore>(static provider => provider.GetRequiredService<NpgsqlReadModels>());
         builder.Services.TryAddSingleton<IReadModelAdmin>(static provider => provider.GetRequiredService<NpgsqlReadModels>());
+        builder.Services.TryAddSingleton<IReadModelVersions>(static provider => provider.GetRequiredService<NpgsqlReadModels>());
         builder.Services.TryAddSingleton(provider =>
         {
             var store = provider.GetService<NpgsqlAggregateStore>();
