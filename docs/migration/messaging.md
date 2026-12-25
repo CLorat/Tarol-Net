@@ -1631,6 +1631,41 @@ on one with the earlier scripts; `GrantScript` alone takes the column back; the 
 |---|---|---|
 | secure a bus several systems share | `RowLevelSecurityScript`, `GrantScript` per role, `EnsureSchema = false`, `Roles` | granting `INSERT` on the whole table; `FORCE ROW LEVEL SECURITY`, which stops the fan-out |
 
+## 39. Least-privilege NATS users; a consumer leaves another source's stream alone (2026-12-25)
+
+**Behaviour change, security fix.** The documented permissions gave every system `$JS.API.>`, `$JS.ACK.>` and `_INBOX.>`. With them any
+system could add a subject transform or a republish rule and write under another's prefix, and read, purge or delete every stream.
+There was no way to grant less, because `Prepare` created or updated the stream of every source involved, foreign ones too.
+
+| What | Before | Now |
+|---|---|---|
+| another source's stream in `Prepare` | created or **updated** with this application's `MaxAge` and `DuplicateWindow` | created when missing, never updated |
+| `NatsTransportOptions.EnsureTopology` (new, default `true`) | - | `false`: `Prepare` declares nothing, checks the consumers and throws `InvalidOperationException` for a missing one or one that lacks a contract |
+| `NatsTransportOptions.InboxPrefix` (new, default `_INBOX`) | - | a system's own inbox, so its user can be kept out of the others' |
+| documented permissions | `$JS.API.>`, `$JS.ACK.>`, `_INBOX.>` | the [template](../../src/Messaging/Tarol.Messaging.Nats/README.md#least-privilege-one-user-per-system): own subjects, `INFO`, `MSG.NEXT` and `ACK` per own consumer, own inbox |
+| a delivery whose `ce-type` is not its subject | run | `Messaging.SourceMismatch` (§38) |
+
+**Upgrade.** Nothing has to change; a system that relied on its consumers to change a publisher's `MaxAge` sets it at the publisher. To
+use the template: declare the topology as administrator, deploy the systems with the two options, then replace the permissions.
+
+**Measured with a hostile user** (raw protocol and the tests, `nats` 2.11.17 and 2.14.11) **[verified]**:
+
+* `STREAM.UPDATE` on **its own stream only** is enough to forge: `republish` writes its messages under `billing.*`. So the
+  template has no stream rights at all, not even on the own stream.
+* A pull whose reply is another system's subject puts the message into that stream, but under its original subject, which no
+  consumer there filters: it is never delivered. The same with the system's own messages, so consuming one's own contracts is safe.
+* The acknowledgement of a publish goes to any reply subject. To another's contract it is noise (no envelope, `Messaging.Malformed`).
+  To `$JS.API.STREAM.PURGE.<stream>` it **purges the stream on 2.11.17**; 2.14.11 refuses such a reply. Not fixable in the client.
+
+Tests (`NatsTransportTests`, the secured server is now `nats:2.14` with the template) **[verified]**: the systems publish, retry and
+acknowledge; `evil` is refused on 15 publishes, one reply subject and three subscriptions, and nothing changed; a missing or outdated consumer is named;
+a foreign stream keeps its `MaxAge`. Red with the old permissions, and when a consumer updates the stream.
+
+| Task given to an agent (`tarol-messaging-nats`) | Expected API | Mistakes to avoid |
+|---|---|---|
+| restrict a system's NATS user | the template, `EnsureTopology = false`, `InboxPrefix` | `$JS.API.STREAM.UPDATE` "only for its own stream"; `_INBOX.>` |
+| deploy a new consumer there | `NatsTransport.Prepare` as administrator first | turning `EnsureTopology` on in the application |
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

@@ -182,7 +182,7 @@ role is not its prefix (`Messaging.SourceMismatch`). An unknown role arrives as 
 | durable publish | the stream's acknowledgement | the publisher confirm |
 | a republish | dropped by `Nats-Msg-Id` = (event, contract, version); counted as success | delivered; the consumer's key replays it |
 | retry after a delay | `Nak(delay)` | ack + a copy into the retry queue with a TTL that dead-letters back |
-| who may publish under a prefix | subject permissions per user | write permission on the exchange per user; `user_id` validated → `AuthenticatedAs`; without one refused |
+| who may publish under a prefix | subject permissions per user, without `$JS.API.>` (`EnsureTopology = false`, [template](../../src/Messaging/Tarol.Messaging.Nats/README.md#least-privilege-one-user-per-system)) | write permission on the exchange per user; `user_id` validated → `AuthenticatedAs`; without one refused |
 | forbidden publish | a timeout (the permission error is logged) | `ACCESS_REFUSED` |
 | a contract nobody subscribes | stored | returned, logged, counted as delivered |
 | native size (over `Tarol.Messaging` alone, measured 11D) | +5.7 MB | +2.0 MB |

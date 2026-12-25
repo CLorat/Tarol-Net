@@ -1,1 +1,5 @@
 #nullable enable
+Tarol.Messaging.Nats.NatsTransportOptions.EnsureTopology.get -> bool
+Tarol.Messaging.Nats.NatsTransportOptions.EnsureTopology.init -> void
+Tarol.Messaging.Nats.NatsTransportOptions.InboxPrefix.get -> string?
+Tarol.Messaging.Nats.NatsTransportOptions.InboxPrefix.init -> void

@@ -23,11 +23,22 @@ public sealed class SkillExampleTests(Nats nats)
                 .Consume(GeneratedConsumers.Set)
                 .Publish(GeneratedPublications.Set)
                 .Trust("artflow", t => t.AnyTenant())
-                .UseNats(new NatsTransportOptions { Url = url, Username = "billing", Password = password })
+                .UseNats(new NatsTransportOptions
+                {
+                    Url = url,
+                    Username = "billing",
+                    Password = password,
+                    InboxPrefix = "_INBOX_billing",
+                    EnsureTopology = false,
+                })
                 .UseInMemoryDeadLetters());
 
         await using var provider = services.BuildServiceProvider();
         var transport = provider.GetRequiredService<IMessageTransport>().ShouldBeOfType<NatsTransport>();
-        await transport.Prepare([], provider.GetRequiredService<MessageConsumers>().Subscriptions, TestContext.Current.CancellationToken);   // billing may declare consumers
+        await transport.Prepare([], [Nats.IssueInvoice], TestContext.Current.CancellationToken);              // the administrator declared it
+
+        // the deployment step of the skill, as the administrator
+        await using var admin = new NatsTransport(new NatsTransportOptions { Url = url, Username = "admin", Password = "admin" });
+        await admin.Prepare(GeneratedPublications.Set.Topics, provider.GetRequiredService<MessageConsumers>().Subscriptions, TestContext.Current.CancellationToken);
     }
 }

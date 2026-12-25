@@ -26,6 +26,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   newer); until then a consumer with `Roles` warns (11104). An application must be named like its role. On every transport a message
   whose `ce-type` is not the topic it arrived on is `Messaging.SourceMismatch`
   ([docs/migration/messaging.md](docs/migration/messaging.md#38-fix-a-role-of-the-postgresql-bus-acts-only-for-itself-2026-12-25)).
+- NATS (Tarol.Messaging.Nats): the documented permissions (`$JS.API.>`) let any system publish as, read and purge every other. The README
+  has a least-privilege template now, and `NatsTransportOptions.EnsureTopology = false` with `InboxPrefix` makes it possible: an
+  administrator declares streams and consumers with the same `Prepare`, a system only checks its own. By default a consumer creates another
+  source's stream when it is missing, but no longer updates it (**its `MaxAge` and `DuplicateWindow` are the publisher's**). Upgrade: none
+  needed; **replace the permissions where systems do not trust each other**, and use a server that refuses a reply to `$JS.API.>` (2.14.11
+  does, 2.11.17 does not) ([docs/migration/messaging.md](docs/migration/messaging.md#39-least-privilege-nats-users-a-consumer-leaves-another-sources-stream-alone-2026-12-25)).
 
 ## [0.8.0]
 
