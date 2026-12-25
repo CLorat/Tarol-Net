@@ -24,6 +24,8 @@ row rule can never run; the projection hosts create the table `projection_quaran
 to create it or the script run first; text that starts with `tdp1.` and the character U+0000 are refused with 400.
 `0.8.0-beta.5` is the same code as `0.8.0-beta.4`; it is the first release with an SBOM (lockstep; upgrade: none).
 `0.8.0-beta.6` closes the findings of medium severity in the packages. **Upgrade every application, and replace all of its processes**; the section below says what breaks.
+`0.8.0-beta.7` is the same code as `0.8.0-beta.6`, cut for `@clorat/tarol` `0.8.0-beta.7`, which ships the licences of what it bundles
+(lockstep; upgrade: none).
 
 ### In 0.8.0-beta.6: the medium findings of the security review
 
