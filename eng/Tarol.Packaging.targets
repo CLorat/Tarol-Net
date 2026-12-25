@@ -16,7 +16,13 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
+  <!-- 4. assets/icon.png (128 x 128, drawn from assets/tarol.svg) is the icon of every package. -->
+  <PropertyGroup>
+    <PackageIcon>icon.png</PackageIcon>
+  </PropertyGroup>
+
   <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)../assets/icon.png" Pack="true" PackagePath="/" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)../LICENSE" Pack="true" PackagePath="/" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)../NOTICE" Pack="true" PackagePath="/" Visible="false" />
     <None Include="$(MSBuildProjectDirectory)/README.md" Pack="true" PackagePath="/" Visible="false"
@@ -24,7 +30,7 @@
     <None Include="$(MSBuildProjectDirectory)/skills/**/*" Pack="true" PackagePath="skills/" />
   </ItemGroup>
 
-  <!-- 4. The release notes are the GitHub release of this version (NuGet shows the link); a target, because MinVer sets the
+  <!-- 5. The release notes are the GitHub release of this version (NuGet shows the link); a target, because MinVer sets the
        version in one. -->
   <Target Name="_TarolReleaseNotes" BeforeTargets="GenerateNuspec">
     <PropertyGroup>

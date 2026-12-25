@@ -1,3 +1,5 @@
+<img src="assets/tarol.svg" alt="" width="96" height="96">
+
 # Tarol
 
 Tarol is a .NET 11 framework for event-sourced Domain-Driven Design:

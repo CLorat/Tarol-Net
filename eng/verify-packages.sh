@@ -2,7 +2,7 @@
 # Verifies the packed Tarol packages (conventions §5, §6, §8.8):
 #   1. every src/<Family>/<Package> that is packable produced <Package>.<version>.nupkg (and nothing else did,
 #      in particular no *.Generators package);
-#   2. each .nupkg contains lib/net11.0/<Package>.dll, README.md, LICENSE, every skills/<name>/SKILL.md of the project,
+#   2. each .nupkg contains lib/net11.0/<Package>.dll, README.md, icon.png, LICENSE, every skills/<name>/SKILL.md of the project,
 #      the bundled generator under analyzers/dotnet/cs for each TarolGenerator="true" reference, and no build/ targets;
 #      its nuspec has the metadata NuGet's authoring guide asks for, and its README no relative link;
 #   3. every tests/*/*.PackageTests consumer restores the packages from the local feed (isolated packages
@@ -51,7 +51,7 @@ for pid, csproj in expected:
     text = open(csproj, encoding="utf-8-sig").read()
     # A meta-package (IncludeBuildOutput false) has no assembly; lib/net11.0/_._ marks its framework instead.
     meta = re.search(r"<IncludeBuildOutput>\s*false\s*</IncludeBuildOutput>", text) is not None
-    need = {"lib/net11.0/_._" if meta else f"lib/net11.0/{pid}.dll", "README.md", "LICENSE", "NOTICE"}
+    need = {"lib/net11.0/_._" if meta else f"lib/net11.0/{pid}.dll", "README.md", "icon.png", "LICENSE", "NOTICE"}
     for skill in glob.glob(os.path.join(project_dir, "skills", "*", "SKILL.md")):
         need.add("skills/" + os.path.relpath(skill, os.path.join(project_dir, "skills")).replace(os.sep, "/"))
     for ref in re.findall(r'<ProjectReference\s+Include="([^"]+)"[^>]*TarolGenerator="true"', text, re.S):
@@ -62,7 +62,7 @@ for pid, csproj in expected:
     if '<license type="expression">AGPL-3.0-only</license>' not in metadata:
         errors.append(f"{pid} {version}: the nuspec does not declare the licence expression AGPL-3.0-only")
     # What NuGet's authoring guide asks of every package (conventions §5).
-    for field in ("authors", "description", "copyright", "projectUrl", "readme", "tags", "repository"):
+    for field in ("authors", "description", "copyright", "projectUrl", "icon", "readme", "tags", "repository"):
         if not re.search(rf"<{field}[ >]", metadata):
             errors.append(f"{pid} {version}: the nuspec has no <{field}>")
     if f"/releases/tag/v{version}</releaseNotes>" not in metadata:

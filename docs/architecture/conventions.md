@@ -202,7 +202,7 @@ artifact, instantiates every template against the local package feed and builds 
 
 * Package id = assembly name. Metadata (authors, URLs, copyright, SourceLink, the PDB embedded in the DLL since 0.1.0, RL-2) in the root props;
   `Description` and `PackageTags` per csproj; `PackageReadmeFile` set automatically when `README.md` exists.
-  `releaseNotes` links to the GitHub release of the version. Links in a package README are absolute: nuget.org shows it outside the
+  `releaseNotes` links to the GitHub release of the version, `icon` is `assets/icon.png` (the logo `assets/tarol.svg` at 128 × 128). Links in a package README are absolute: nuget.org shows it outside the
   repository. `eng/verify-packages.sh` checks both ([NuGet's authoring guide](https://learn.microsoft.com/nuget/create-packages/package-authoring-best-practices)).
 * Generators are packed into their runtime package by `eng/Tarol.Packaging.targets` (target
   `_TarolPackGenerators`, which adds the generator's `GetTargetPath` output as a `TfmSpecificPackageFile`
