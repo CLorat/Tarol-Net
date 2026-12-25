@@ -726,19 +726,25 @@ Public API and behaviour changes of this family in round 3 are listed item by it
   use its whole 100 ms timeout, and nothing limited the errors. With a pattern that backtracks (`^(\w+\s?)*$`), 1.3 KB of JSON took 4 s
   although `[Count(0, 10)]` had refused the list; 50 elements within an allowed `[Count]` took 5 s.
 * **Change**: the generated loop over the elements is the `else` of a failed `[Count]`, and ends when `ValidationErrors.Stopped`: 100 errors
-  (`MaxErrors`), or the patterns of the run have used 500 ms (`PatternBudget`) and the input is refused. A generated `[Pattern]` calls
+  (`MaxErrors`), or the patterns of the run have used their time (`PatternBudget`) and the input is refused. A generated `[Pattern]` calls
   `errors.Matches(regex, value)`, which counts its time.
-* **Public API**: `ValidationErrors.MaxErrors` (100), `PatternBudget` (500 ms), `Stopped`, `Matches(Regex, string?)`. `ChangeEndpoints.MaxErrors` is
+* **Public API**: `ValidationErrors.MaxErrors` (100), `PatternBudget` (500 ms), `Stopped`, `Matches(Regex, string?)`,
+  `PatternDetail` and `BudgetDetail` (`"Budget"`). `ChangeEndpoints.MaxErrors` is
   the same constant (still 100).
 * **Behaviour changes**:
   * A list that fails `[Count]`, too long or too short, reports `Count` only; its elements' errors come after the count is right.
   * A run keeps its first 100 errors, also those a rule of your own adds. `ValidationErrors.Count` still counts all of them;
     `ToInvalid()` holds 100. An import that validates thousands of rows as one input and prints every error validates row by row
     (`row.Validated()`) instead.
-  * After 500 ms of matching, the next pattern is not run: its value is a `Pattern` error, also when it would have matched. Usual patterns take
-    microseconds; an input that gets there has a pattern that backtracks, or hundreds of thousands of values. The time is wall
-    time, as the timeout of one match. A `TimeoutMilliseconds` above 500 raises the budget to it, so one slow pattern works as before.
-    The bound of a run is the budget plus one match's timeout.
+  * When the time of the run's patterns is spent, the next pattern is not run: its value is a `Pattern` error, also when it would have matched.
+    An input that has broken a rule has 500 ms, plus one match's timeout. One that has not has 1 ms more for each match, so its patterns stop at
+    an average of 1 ms. The time is **wall time**, as the timeout of one match: .NET has no portable clock for one thread's processor time. A fixed
+    500 ms refused valid lists on a busy machine, whose threads wait for the processor much longer than they match (64 lists of 10,000 e-mail addresses at once
+    on 4 cores: 12 of 320 refused). A `TimeoutMilliseconds` above 500 raises the budget to it.
+  * The first match that times out while nothing is refused is tried once more: the thread may have waited, not matched
+    (without the second try, and with the machine busier, 59 of the same 320 lists were refused). A single crafted value therefore costs two timeouts.
+  * A `Pattern` error without a verdict (the match timed out, or was not run) has the detail **`Budget`**; it had none. A value that was matched and is wrong
+    still has no detail. A client may offer to send an input with only `Budget` errors again.
   * `[Pattern]` runs after the value's other rules in any attribute order: `[Pattern(…), Length(Max = 10)]` answers `Length` for a long text
     that also fails the pattern (it was `Pattern`). `x-tarol-rules` lists the pattern last too, so a client names the same rule.
 * **Rebuild needed**: the loops and the call are generated code. A value object of an assembly built with an earlier version keeps its loop and its
@@ -747,7 +753,10 @@ Public API and behaviour changes of this family in round 3 are listed item by it
   `Regex.IsMatch` or `Rules.Matches` itself, and `Create` called in a loop.
 * **Not done**: `RegexOptions.NonBacktracking`. It rejects lookarounds and backreferences, so it needs the budget as well, and costs more for
   ordinary patterns.
-* **Tests**: `BoundedWorkTests` (4 of the first 5 failed on the code before **[verified]**: `Count` with its elements' errors, 50 timeouts, 12,000 errors, `Pattern`
+* **Pattern on an input** (found in the review, older than this change): `[Pattern]` on a parameter of an `IValidatable` record did not compile (CS0103
+  `TarolPattern_…`), because only value objects got the generated `Regex` field. It does now, also nested (`A_Pattern_On_An_Input_Compiles`,
+  `A_Pattern_On_An_Input_Is_Checked_Also_When_Nested`; the first failed before **[verified]**).
+* **Tests**: `Valid_Lists_Are_Not_Refused_On_A_Busy_Machine` (fails with the fixed budget **[verified]**), `The_Pattern_Budget_Grows_With_The_Matches_Until_Something_Is_Refused`, `BoundedWorkTests` (4 of the first 5 failed on the code before **[verified]**: `Count` with its elements' errors, 50 timeouts, 12,000 errors, `Pattern`
   before `Length`), `ValidationErrorsTests` (the errors kept and counted, the budget, that a spent budget stops nothing before there is an error).
 
 ### Members outside the primary constructor: TVAL012
@@ -760,16 +769,23 @@ Public API and behaviour changes of this family in round 3 are listed item by it
   Also for inherited members, `[JsonInclude]` members and fields, `[JsonObjectCreationHandling(Populate)]`, get-only properties assigned
   through the record's own constructor, and the members of a value object that JSON reads as an object (several fields). `TVAL008`
   (warning) also names such a member when its type cannot be validated at all. A derived input that adds such a member is
-  TVAL002, as one that adds a parameter.
+  TVAL002, as one that adds a parameter: also when the base's `Validate` is hand-written, because the generator cannot see whether it calls a hook of
+  the derived record. TVAL002 now comes at once (before, TVAL001 asked for `partial` first), and names the member and the ways out.
 * **Why an error and not generated checks**: the binder's `Required` for a missing nested member and the rules in the OpenAPI document know
   constructor parameters only, and a change's own body properties are not bound at all: checking them would refuse every request.
 * **Upgrade**: declare the member as a parameter (`Option<Zip> Extra` or `Zip? Extra = null` keeps it optional; the JSON does not change).
-  Where only code sets it: `[JsonIgnore]` or a private setter. A record with a hand-written `Validate` or its own `[JsonConverter]` is not
-  reported. Stored events do not change: a value object that JSON writes as an object keeps its member names.
-* **Not reported**: members without a check (`bool`, numbers, `string?`), a public field when the JSON options set `IncludeFields`, and get-only
+  * **A default**: a parameter does not have the property's initializer. When the JSON omits the member, `{ get; init; } = "DE"` read `DE`, and the plain
+    parameter reads `null`: a request without it is then 400 `Required`, and an old event with such a value object loads `null`. Keep a constant as the
+    parameter's default (`string Country = "DE"`); for any other initializer use `Option<T>` and apply the default in code.
+  * Where only code sets it: `[JsonIgnore]` or a private setter. Remove `required` with it: a `[JsonIgnore] required` member compiles, but
+    System.Text.Json throws `InvalidOperationException` when it first reads the type.
+  * A derived input whose base validates through a hook: `record Order : HandBase, IValidatable` with
+    `public new void Validate(ref ValidationErrors errors)` that calls the hook (name `IValidatable` again, else the base's runs), or an override.
+  * A record with a hand-written `Validate` or its own `[JsonConverter]` is not reported. The JSON written does not change: a value object that JSON writes as an object keeps its member names.
+* **Not reported**: `[JsonExtensionData]` (raw JSON, which no rule fits and which System.Text.Json refuses as a parameter; check it in a rule of your own), members without a check (`bool`, numbers, `string?`), a public field when the JSON options set `IncludeFields`, and get-only
   collections when the options (not an attribute) say `Populate`: a generator cannot see the options.
 * **Suppressions**: none.
-* **Tests**: `DiagnosticTests.TVAL012_*` (18 shapes reported, 10 not), `TVAL008_Also_…`, `TVAL002_A_Derived_Input_That_Adds_A_Settable_Member`; the reported ones failed before **[verified]**.
+* **Tests**: `DiagnosticTests.TVAL012_*` (18 shapes reported, 11 not), `TVAL008_Also_…`, `TVAL002_A_Derived_Input_That_Adds_A_Settable_Member`, `TVAL002_A_Derived_Input_Names_The_Member_And_The_Remedy`, `The_Remedies_Of_TVAL002_Compile`; the reported ones failed before **[verified]**.
 * **Skill**: `tarol-validations` rules 4, 7 and 8. Evaluation, added to the checklist of §13:
 
 | Task | Expected | Mistakes to avoid |

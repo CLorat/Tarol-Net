@@ -18,7 +18,7 @@ public class BoundedWorkTests
 
     [Fact]
     public void The_Elements_Of_A_List_With_An_Allowed_Count_Are_Still_Checked()
-        => new Tagged(new Slow("ok"), Slows(1)).Validated().ShouldBe(Invalid.Field("Tags[0]", "Pattern"));
+        => new Tagged(new Slow("ok"), Slows(1)).Validated().ShouldBe(Invalid.Field("Tags[0]", "Pattern", "Budget"));
 
     [Fact]
     public void The_Patterns_Of_One_Input_Share_A_Budget_Of_Time()
@@ -26,8 +26,33 @@ public class BoundedWorkTests
         // 50 timeouts of 100 ms were 5 s; now five spend the budget, the sixth value is refused unmatched and the list ends
         var invalid = new Unlimited(Slows(50), Option.None).Validated().ShouldBeInvalid();
 
-        invalid.Errors.Count.ShouldBeInRange(1, 6);
+        invalid.Errors.Count.ShouldBeInRange(1, 7);
         invalid.Errors.ShouldAllBe(static e => e.Code == "Pattern");
+        invalid.Errors.ShouldAllBe(static e => e.Detail == "Budget");                     // no verdict in time; a value that is wrong has no detail
+    }
+
+    [Fact]
+    public async Task Valid_Lists_Are_Not_Refused_On_A_Busy_Machine()
+    {
+        // the budget is wall time: many more threads than cores, so a run waits for the processor far longer than its patterns take
+        var rows = new Rows([.. Enumerable.Repeat(new Mailbox("anna.schmidt@example.org"), 10_000)], new Postal("1234", null));
+        var refused = 0;
+        var threads = Enumerable.Range(0, 64).Select(_ => Task.Factory.StartNew(() =>
+        {
+            for (var i = 0; i < 5; i++)
+                if (rows.Validated().TryGetValue(out Violation? _))
+                    Interlocked.Increment(ref refused);
+        }, TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default));
+        await Task.WhenAll(threads);
+
+        refused.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_Pattern_On_An_Input_Is_Checked_Also_When_Nested()
+    {
+        new Rows([], new Postal("1234", "AB")).Validated().IsSuccess.ShouldBeTrue();
+        new Rows([], new Postal("12x4", "ab")).Validated().ShouldBeInvalid().Errors.ShouldBe([new("Postal.Zip", "Pattern"), new("Postal.Code", "Pattern")]);
     }
 
     [Fact]
@@ -49,6 +74,9 @@ public readonly partial record struct Slow([Pattern(@"^(\w+\s?)*$")] string Valu
 public readonly partial record struct Backwards([Pattern(@"^(\w+\s?)*$"), Length(Max = 10)] string Value);
 public sealed partial record Tagged(Slow First, [Count(0, 3)] IReadOnlyList<Slow> Tags) : IValidatable;
 public sealed partial record Notes(IReadOnlyList<string> Texts) : IValidatable;
+public readonly partial record struct Mailbox([Pattern(@"^[a-z0-9.]+@[a-z0-9.]+\.[a-z]{2,}$")] string Value);
+public sealed partial record Postal([Pattern("^[0-9]{4}$")] string Zip, [Pattern("^[A-Z]+$")] string? Code) : IValidatable;
+public sealed partial record Rows(IReadOnlyList<Mailbox> Mailboxes, Postal Postal) : IValidatable;
 public sealed partial record Unlimited(IReadOnlyList<Slow> Tags, Option<Notes> Notes) : IValidatable;
 
 internal static class Invalids

@@ -40,7 +40,7 @@ public class FindingTests
         var result = Evil.Create(new string('a', 30) + "!");
 
         watch.Stop();
-        result.ShouldBe(Invalid.Field("", ValidationCodes.Pattern));
+        result.ShouldBe(Invalid.Field("", ValidationCodes.Pattern, ValidationErrors.BudgetDetail));
         watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(2));         // 50 ms timeout; without one: minutes
     }
 

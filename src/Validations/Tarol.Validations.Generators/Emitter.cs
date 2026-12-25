@@ -549,7 +549,7 @@ internal sealed class Emitter
                     break;
                 case "Pattern" when isString:
                     if (PatternField(rule, member) is { } field)
-                        last.Add(new RuleCheck("!errors.Matches(" + field + ", " + value + ")", "Pattern", ""));
+                        last.Add(new RuleCheck("!errors.Matches(" + field + ", " + value + ")", "Pattern", "", "errors.PatternDetail"));
                     break;
                 case "NotEmpty" when isString:
                     chain.Insert(0, new RuleCheck("!" + RulesType + ".NotBlank(" + value + ")", "Required", ""));
@@ -575,13 +575,15 @@ internal sealed class Emitter
             var check = chain[i];
             sb.Append(indent).Append(i == 0 ? "if (" : "else if (").Append(check.Condition).Append(")\n");
             sb.Append(indent).Append("    errors.Add(").Append(SyntaxNames.Literal(check.Code));
-            if (check.Detail.Length > 0)
+            if (check.DetailExpression is not null)
+                sb.Append(", ").Append(check.DetailExpression);
+            else if (check.Detail.Length > 0)
                 sb.Append(", ").Append(SyntaxNames.Literal(check.Detail));
             sb.Append(");\n");
         }
     }
 
-    private sealed record RuleCheck(string Condition, string Code, string Detail);
+    private sealed record RuleCheck(string Condition, string Code, string Detail, string? DetailExpression = null);
 
     private static RuleCheck BoundsCheck(string expression, int min, int max, string code)
     {

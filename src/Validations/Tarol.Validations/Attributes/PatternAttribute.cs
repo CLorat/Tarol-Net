@@ -6,7 +6,7 @@ namespace Tarol.Validations;
 /// <remarks>
 ///     The generator emits a <c>[GeneratedRegex]</c> (compiled ahead of time, also under Native AOT) with
 ///     <see cref="System.Text.RegularExpressions.RegexOptions.CultureInvariant" /> and a timeout of
-///     <see cref="TimeoutMilliseconds" />; all matches of one input share <see cref="ValidationErrors.PatternBudget" />. A match that times out is a <see cref="ValidationCodes.Pattern" /> error, not an
+///     <see cref="TimeoutMilliseconds" />; all matches of one input share <see cref="ValidationErrors.PatternBudget" />. A match that times out is a <see cref="ValidationCodes.Pattern" /> error (detail <c>Budget</c>), not an
 ///     exception. A pattern that does not parse is TVAL005. It runs after the value's other rules,
 ///     wherever it is written, so a [Length] keeps a long text away from it.
 /// </remarks>

@@ -25,7 +25,7 @@ Check("Create: invalid with code and limits", Quantity.Create(0) == Invalid.Fiel
 Check("arithmetic on the underlying value", Quantity.Create(40).GetValueOrThrow() + Quantity.Create(2).GetValueOrThrow() == 42);
 
 var watch = Stopwatch.StartNew();
-Check("pattern timeout is a field error", Evil.Create(new string('a', 30) + "!") == Invalid.Field("", ValidationCodes.Pattern));
+Check("pattern timeout is a field error", Evil.Create(new string('a', 30) + "!") == Invalid.Field("", ValidationCodes.Pattern, ValidationErrors.BudgetDetail));
 Check("pattern timeout is bounded", watch.Elapsed < TimeSpan.FromSeconds(2));
 
 var line = new Line(Id<Product>.New(), Quantity.Create(3).GetValueOrThrow());
