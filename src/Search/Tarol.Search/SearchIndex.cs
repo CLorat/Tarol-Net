@@ -84,9 +84,10 @@ public static class SearchLimits
 
     /// <summary>
     /// How much text of one document is indexed (characters over all weights, A first); what follows is cut and not found. More could
-    /// exceed the 1 MB of a PostgreSQL <c>tsvector</c>, and the document would be missing from the search altogether.
+    /// exceed the 1 MB of a PostgreSQL <c>tsvector</c>, and the document would be missing from the search altogether: a character takes
+    /// up to 8 bytes there (up to 4 when folded, in a hyphenated word and in its part).
     /// </summary>
-    public const int MaxDocumentText = 256 * 1024;
+    public const int MaxDocumentText = 100_000;
 }
 
 /// <summary>A hit: the document's type and id, the aggregate it is shown through, its title, score and snippet.</summary>
@@ -230,6 +231,14 @@ public interface ISearchIndex
 /// </summary>
 public interface ISearchIndexVersions
 {
+    /// <summary>
+    /// Tells the index which version this process runs, without storage: a search answers from the newest current version up to it.
+    /// <see cref="SearchHost"/> and <see cref="SearchService"/> call it when they are created, because only the runner of the version
+    /// reaches <see cref="ISearchIndex.Prepare"/>. Never fails and writes nothing.
+    /// </summary>
+    /// <param name="version">The version of the registry.</param>
+    void Use(int version);
+
     /// <summary>Every stored version, this process's included.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The versions, ascending.</returns>

@@ -316,6 +316,66 @@ public abstract class SearchContract
         (await Ok(test, "harbour", A)).Items.ShouldHaveSingleItem();
     }
 
+    // the texts that make the most of a tsvector's 1 MB: PostgreSQL stores a hyphenated word and both its parts, and folds a numeral like VIII to more bytes
+    [Theory]
+    [InlineData("two letters on each side")]
+    [InlineData("numerals")]
+    public async Task A_text_that_grows_in_an_index_is_found_by_its_first_text(string shape)
+    {
+        static char Letter(long i) => (char)(0x4E00 + (i % 20_000));
+        static string Numerals(int i) => string.Concat(Enumerable.Range(0, 20).Select(bit => (((uint)i * 2654435761U) >> bit & 1) == 0 ? 'ⅷ' : 'Ⅶ'));
+        var words = shape == "numerals"
+            ? Enumerable.Range(0, 7_000).Select(static i => $"{Numerals(2 * i)}-{Numerals((2 * i) + 1)}")
+            : Enumerable.Range(1, 50_000).Select(static i => $"{Letter(i)}{Letter((i * 7919L) + (i / 20_000))}-{Letter(i * 31L)}{Letter((i * 7717L) + (i / 20_000))}");
+        var test = await Test();
+        var art = Artwork.Create("Lighthouse", "glaciers " + string.Join(' ', words));
+        test.Given(art, A);
+        await Index(test);
+
+        (await Ok(test, "glaciers", A)).Items.ShouldHaveSingleItem().Id.ShouldBe(art.Id.Value);
+    }
+
+    [Fact]
+    public async Task After_a_raised_version_an_instance_that_is_not_the_runner_answers_from_the_new_one()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        static SearchRegistry Second() => new SearchRegistry { Version = 2, Loaders = 1 }.Add<Artwork>().Add<Artist>();
+        var test = await Test();
+        if (Another() is not { } written || Another() is not { } behindTheGate || Another() is not { } withoutHost)
+            return;
+        test.Given(Artwork.Create("Harbour", "boats"), A);
+        await Index(test);
+        using var host = new SearchHost(Second(), behindTheGate, test.Store, test.Store, test.Tokens, gate: new ClosedGate());
+        await host.StartAsync(ct);
+        ISearch[] others = [new SearchService(Second(), behindTheGate, test.Tokens), new SearchService(Second(), withoutHost, test.Tokens)];
+        var context = OperationContext.Start(Actor.User("u"), A, TimeProvider.System);
+        foreach (var search in others)
+            (await search.Search(new SearchQuery("harbour"), context, ct)).GetValueOrThrow().Version.ShouldBe(1);           // the new one is not built
+
+        var runner = new SearchHost(Second(), written, test.Store, test.Store, test.Tokens);
+        await runner.CatchUp(ct);
+        var later = Artwork.Create("Lighthouse", "boats");
+        test.Given(later, A);
+        await runner.CatchUp(ct);
+        await Settle(written);
+
+        foreach (var search in others)
+        {
+            var page = (await search.Search(new SearchQuery("lighthouse"), context, ct)).GetValueOrThrow();
+            page.Version.ShouldBe(2);
+            page.Items.ShouldHaveSingleItem().Id.ShouldBe(later.Id.Value);
+        }
+        (await behindTheGate.Checkpoint(ct)).ShouldBe(await written.Checkpoint(ct));                                         // Tarol-Read-After waits for it
+        await host.StopAsync(ct);
+    }
+
+    private sealed class ClosedGate : IProjectionGate
+    {
+        public TimeSpan RetryEvery => TimeSpan.FromSeconds(5);
+
+        public ValueTask<IProjectionGateLease?> TryEnter(string name, int version, CancellationToken cancellationToken) => ValueTask.FromResult<IProjectionGateLease?>(null);
+    }
+
     [Fact]
     public async Task Personal_data_is_found_only_by_its_exact_value_and_never_as_text()
     {

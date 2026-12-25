@@ -24,7 +24,7 @@ description: >-
 * **Change a searchable member, weight or flag → raise `s.Version`.** The host compares a generated fingerprint and refuses to
   start otherwise; the new version builds from the start of the feed while the old one keeps answering.
 * An aggregate whose document the index refuses is set aside (log 12005, dead letters of kind `projections`) and keeps its last
-  documents; the others go on. A title is indexed up to 1,024 characters, a document's text up to 262,144.
+  documents; the others go on. A title is indexed up to 1,024 characters, a document's text up to 100,000.
 * The tenant always comes from the `OperationContext`; `SearchQuery` has no tenant.
 
 ## Example

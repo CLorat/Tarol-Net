@@ -17,7 +17,8 @@ builder.UseNpgsqlStore(dataSource)
 * **Fields:**
   * tenant, type, aggregate, exact tokens and audience are filter fields. Typesense compares filters without case and
     punctuation, so exact tokens and audiences are stored as their SHA-256. A collection an older package created keeps the
-    values; the adapter compares its hits again, exactly. Raise `Version` to build one with the hashes;
+    values; the adapter compares the audience of its hits again, exactly (an exact token is a hash already). Raise `Version` to
+    build one with the hashes;
   * the text per weight is folded and stemmed in English, and German documents also go into `*_de` fields with German stemming.
 * **Queries come from Tarol's own parser.** Typesense has no `OR` and tokenizes a query by its first field's locale. The
   alternatives, the locales and the exact token therefore run as one `multi_search`, and their hits are merged by score.

@@ -45,6 +45,7 @@ An API process registers the same `AddSearch` and the same index; its host stays
 
 **Change a searchable member, a weight or a flag → raise the version** (`s.Version = 2`). The host compares a generated
 fingerprint and refuses to start otherwise. The new version builds from the start of the feed while the old one keeps answering;
+once it is current, every process that has the raised version answers from it, also one that is not the runner. Then
 drop the old one with `DropVersion("search", 1)` (PostgreSQL) or delete its index/collection (engines).
 
 ## 3. Search
