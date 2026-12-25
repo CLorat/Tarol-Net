@@ -238,6 +238,8 @@ public sealed partial class ChangePipeline
             }
         }
 
+        if (Foreign(change, aggregate, options) is { } foreign)
+            return foreign;
         if (await Permission(change, aggregate, changeContext, options, cancellationToken) is { } denied)
             return denied;                                                                      // before the version: R-2
         var expected = aggregate.Version - aggregate.UncommittedChanges.Length;                // 0 for a load-or-create
@@ -318,6 +320,8 @@ public sealed partial class ChangePipeline
                 throw new InvalidOperationException(
                     $"{typeof(T).Name} is [PerTenant]: create it with TenantAggregates.IdOf<{typeof(T).Name}>(context.Operation), the tenant's id.");
         }
+        if (Foreign(creation, aggregate, options) is { } foreign)
+            return foreign;
         if (await Permission(creation, aggregate, changeContext, options, cancellationToken) is { } denied)
             return denied;
         if (options.ExpectedVersion.TryGetValue(out long seenVersion) && seenVersion != 0)
@@ -355,6 +359,19 @@ public sealed partial class ChangePipeline
         AggregateChanges.Committed(aggregate);
         return new ChangeOutcome(aggregate.Id.Value, aggregate.Version, events, Position: position) { Created = expected == 0 };
     }
+
+    // the aggregate the change really loaded (its own Load included), against the one the caller may change (ChangeOptions.OnlyTarget)
+    private Error? Foreign<T>(object change, T aggregate, ChangeOptions options)
+        where T : AggregateRoot<T>, IAggregateRoot<T>
+    {
+        if (options.OnlyTarget is not { } only || aggregate.Id.Value == only)
+            return null;
+        ForeignTarget(_log, change.GetType().Name, typeof(T).Name, aggregate.Id.Value, only);
+        return Error.NotFound($"{typeof(T).Name}.NotFound", aggregate.Id.ToString());
+    }
+
+    [LoggerMessage(EventId = 7007, Level = LogLevel.Warning, Message = "Refused {Change} on {Aggregate} {Id}: the run may only change {Only} (a capability link made for another object; one that creates an aggregate needs CapabilityGrant.ForAny)")]
+    private static partial void ForeignTarget(ILogger logger, string change, string aggregate, Guid id, Guid only);
 
     private async ValueTask<Violation?> Permission<T>(object change, T aggregate, ChangeContext context, ChangeOptions options,
         CancellationToken cancellationToken)

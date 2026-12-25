@@ -139,17 +139,20 @@ public sealed partial record CloseAuctionByLink(Id<Auction> Auction) : IChange<A
     public Result Execute(Auction auction, ChangeContext context) => auction.Close(context.Now);
 }
 
-/// <summary>The links of the tests: "open-sesame" opens, "used" is unknown, "late" has expired.</summary>
+/// <summary>The links of the tests: "open-sesame" opens the auction it was made for, "used" is unknown, "late" has expired.</summary>
 public sealed class LinkCheck : ICapabilityCheck
 {
     public System.Collections.Concurrent.ConcurrentQueue<CapabilityRequest> Asked { get; } = new();
 
-    public ValueTask<Result<Tarol.Kernel.Actor>> Check(CapabilityRequest request, CancellationToken cancellationToken)
+    /// <summary>The auction "open-sesame" was made for.</summary>
+    public Id<Auction>? Opens { get; set; }
+
+    public ValueTask<Result<CapabilityGrant>> Check(CapabilityRequest request, CancellationToken cancellationToken)
     {
         Asked.Enqueue(request);
-        return ValueTask.FromResult<Result<Tarol.Kernel.Actor>>(request.Token switch
+        return ValueTask.FromResult<Result<CapabilityGrant>>(request.Token switch
         {
-            "open-sesame" => Tarol.Kernel.Actor.System("Links"),
+            "open-sesame" when Opens is { } auction => CapabilityGrant.For(Tarol.Kernel.Actor.System("Links"), auction),   // stored with the token, not the request's id
             "late" => Error.Gone("Link.Expired"),
             _ => Error.NotFound("Link.NotFound"),
         });

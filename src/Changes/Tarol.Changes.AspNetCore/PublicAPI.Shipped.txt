@@ -163,7 +163,6 @@ Tarol.Changes.AspNetCore.FromClaimAttribute
 Tarol.Changes.AspNetCore.FromClaimAttribute.FromClaimAttribute(string! type) -> void
 Tarol.Changes.AspNetCore.FromClaimAttribute.Type.get -> string!
 Tarol.Changes.AspNetCore.ICapabilityCheck
-Tarol.Changes.AspNetCore.ICapabilityCheck.Check(Tarol.Changes.AspNetCore.CapabilityRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Kernel.Actor!>>
 Tarol.Changes.AspNetCore.IDeviceGate
 Tarol.Changes.AspNetCore.IDeviceGate.IsActive(string! device, System.Security.Claims.ClaimsPrincipal! user, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 Tarol.Changes.AspNetCore.IFileView<TAggregate, TSelf>
