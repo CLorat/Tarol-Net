@@ -16,7 +16,7 @@ description: >-
 1. **Register on the messaging builder**: `AddMessaging("<app>", m => m.….PushToUi(o => { o.Forward(…); o.Rules.…; }))`,
    then `app.UseAuthentication(); app.UseAuthorization(); app.MapMessageHub();`. Authentication is the app's own.
 2. **Forward contracts, not domain events**: `o.Forward("artflow.auction-settled")` forwards what the transport carries;
-   publish it first (`[Publishes<T>]`). Other systems' contracts need `.Trust(source, …)`.
+   publish it first (`[Publishes<T>]`). List every contract: a pattern throws (only `Rules` take `artflow.*`). Other systems' contracts need `.Trust(source, …)`.
 3. **Nothing is allowed by default**: `o.Rules.Subscribe(topicOrPrefix*, role?)`, `o.Rules.Publish(…)`, or register an
    `ITopicAuthorizer` in DI before `PushToUi`.
 4. **Tenants come from the principal** (`tenant` claim, or `o.Tenant = value => …` to map an organisation id): a client
@@ -103,6 +103,8 @@ await using var who = await push.Subscribe("atlas.session-presence", sessionId,
 | Mistake | What you get |
 |---|---|
 | no rule for a topic | `HubException("Hub.Forbidden: Subscribe …")`; the client keeps no handler |
+| `o.Forward("artflow.*")` | `ArgumentException`: list the contracts |
+| a message published on another topic than its `ce-type` | dropped, log 11402 |
 | a topic without a system prefix | `HubException("Hub.Topic: …")` |
 | matching the free text of a refusal | read the code: `HubErrors.CodeOf(e.Message)` is `HubErrors.Forbidden`, `Topic` or `Tenant` |
 | `MapMessageHub()` without `PushToUi` | `InvalidOperationException` at startup |

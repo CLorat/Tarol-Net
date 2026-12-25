@@ -39,6 +39,9 @@ public sealed class PushHost : IAsyncDisposable
 
     public IMessageTransport Transport => _app!.Services.GetRequiredService<IMessageTransport>();
 
+    /// <summary>The hosted forwarder, to hand it a delivery as a broker would (the in-memory transport's topic is always the type).</summary>
+    public UiPushForwarder Forwarder => _app!.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<UiPushForwarder>().Single();
+
     public int Connections => _app!.Services.GetRequiredService<HubConnections>().Count;
 
     public static async Task<PushHost> Start()

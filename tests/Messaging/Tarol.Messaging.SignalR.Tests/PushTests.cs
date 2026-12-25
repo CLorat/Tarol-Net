@@ -374,6 +374,39 @@ public sealed class PushTests
         await inbox.Quiet(0, 800);
     }
 
+    /// <summary>
+    /// billing may publish on its own topic only, so the broker's topic is the truth and <c>ce-type</c> is billing's word: the
+    /// envelope named this application's contract, for a tenant billing is not trusted for.
+    /// </summary>
+    [Fact]
+    public async Task A_message_whose_type_is_not_the_topic_it_arrived_on_is_not_forwarded()
+    {
+        await using var host = await PushHost.Start();
+        var (client, inbox, _) = await Subscribed(host, "artflow.auction-settled", tenant: PushHost.TenantB);
+        await using var _client = client;
+        var forged = PushHost.Envelope("artflow.auction-settled", PushHost.TenantB);
+
+        (await host.Forwarder.Forward(new Incoming(forged, 1, null, forged.Data, "billing.invoice-paid"), Ct)).Ack.ShouldBe(Ack.Ack);
+
+        await inbox.Quiet(0, 800);
+        await host.Forwarder.Forward(new Incoming(forged, 1, null, forged.Data, "artflow.auction-settled"), Ct);
+        await inbox.Until(m => m.Count == 1, "the same message on its own topic");
+    }
+
+    /// <summary>Put straight into the queue, a RabbitMQ message has no topic but its type: only forwarded contracts pass.</summary>
+    [Fact]
+    public async Task A_type_that_is_not_forwarded_does_not_reach_the_hub()
+    {
+        await using var host = await PushHost.Start();
+        var (client, inbox, _) = await Subscribed(host, "artflow.chat");
+        await using var _client = client;
+        var forged = PushHost.Envelope("artflow.chat", PushHost.TenantA);
+
+        (await host.Forwarder.Forward(new Incoming(forged, 1, null, forged.Data, "artflow.chat"), Ct)).Ack.ShouldBe(Ack.Ack);
+
+        await inbox.Quiet(0, 800);
+    }
+
     [Fact]
     public async Task A_refused_subscribe_or_publish_is_a_hub_error_and_keeps_no_handler()
     {
@@ -452,6 +485,7 @@ public sealed class PushTests
         (await rules.Authorize(member, TopicOperation.Publish, "artflow.chat", Ct)).ShouldBeTrue();
         (await rules.Authorize(anonymous, TopicOperation.Subscribe, "artflow.chat", Ct)).ShouldBeFalse();
         Should.Throw<ArgumentException>(() => new UiPushOptions().Forward("nosystem"));
+        Should.Throw<ArgumentException>(() => new UiPushOptions().Forward("artflow.*")).Message.ShouldContain("list every contract");
     }
 
     [Fact]

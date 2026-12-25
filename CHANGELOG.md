@@ -6,6 +6,15 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Security
+
+- The UI push and the consumers no longer believe a message's `ce-type` when it arrived on another topic (Tarol.Messaging,
+  Tarol.Messaging.SignalR). A system whose contract an application forwards to its UI could send live messages in the application's
+  own name to users of every tenant. Such a message is dropped by the push and buried by a consumer (`Messaging.SourceMismatch`).
+  The push also forwards only listed contracts, and `UiPushOptions.Forward` refuses a pattern (`artflow.*`). **Upgrade**: a publisher
+  or broker rule of your own must send a message on its `ce-type`
+  ([docs/migration/messaging.md](docs/migration/messaging.md#36-fix-the-type-of-a-message-is-the-topic-it-arrived-on-messaging-5-2026-12-25)).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

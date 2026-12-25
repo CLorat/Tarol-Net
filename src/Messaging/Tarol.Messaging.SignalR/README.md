@@ -43,7 +43,8 @@ event. Both are `null` for a client's publish and for a message of a publisher w
 
 * **Forwarding**: a consumer subscription (`<app>.UiPush`) receives `Forward(…)`'s contracts on the configured transport
   and sends each to the SignalR group `<tenant>/<topic>` of its envelope's tenant. Only this application's messages and
-  those of a trusted source for a tenant it may name are forwarded (as for consumers, M-13). A client that is not connected
+  those of a trusted source for a tenant it may name are forwarded (as for consumers, M-13), and only when they arrived on the
+  topic of their type. `Forward` takes contracts, no patterns. A client that is not connected
   misses the message: the push is a notification, the store is the truth.
 * **The hub** (`MessageHub`, a plain `Hub` with `[Authorize]`): `Subscribe(topic)`, `Unsubscribe(topic)`,
   `Publish(topic, data)`. The tenant comes from the caller's `tenant` claim (or `UiPushOptions.Tenant` maps it), never from
