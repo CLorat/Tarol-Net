@@ -43,7 +43,7 @@ durations are histograms in seconds, tags have low cardinality and **never the t
 | Meter | Instruments | Outcome tag |
 |---|---|---|
 | `Tarol.Changes` | `tarol.changes.runs` `{change}`, `tarol.changes.duration` `s` (tag `tarol.change`) | committed, conflict, invalid, denied, not_found, error |
-| `Tarol.Sagas` | `tarol.reactions.runs` `{row}`, `.duration`, `.lateness` (start − due) `s` (tag `tarol.reaction`) | completed, retried, buried |
+| `Tarol.Sagas` | `tarol.reactions.runs` `{row}`, `.duration`, `.lateness` (start − due) `s`, `.slow` `{row}` (running beside the workers now) (tag `tarol.reaction`) | completed, retried, buried |
 | `Tarol.Jobs` | `tarol.jobs.occurrences` `{occurrence}`, `.duration`, `.lateness` `s` (tag `tarol.job`) | ran, retried, dead, skipped |
 | `Tarol.Queries` | `tarol.projections.events` `{event}`, `.batches` `{batch}`, `.batch.duration` `s` (tag `tarol.projection`) | written, refused |
 | `Tarol.Messaging` | `tarol.messages.consumed` `{message}`, `.duration` `s` (tag `tarol.consumer`); `tarol.messages.published` (tag `tarol.contract`) | completed, dropped, retried, buried; published, skipped, failed |

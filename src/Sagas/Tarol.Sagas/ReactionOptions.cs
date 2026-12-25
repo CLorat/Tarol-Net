@@ -20,6 +20,15 @@ public sealed class ReactionOptions
     /// <summary>How long an idle worker waits before it claims again (default 100 ms; with <c>Notify</c> a commit wakes it sooner).</summary>
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromMilliseconds(100);
 
+    /// <summary>
+    /// How long a row may take before its worker turns to the others (default 250 ms). The row goes on beside the worker, its
+    /// lease extended as ever. While the rows of a reaction, publication or effect are that slow, more of them start only while
+    /// fewer than <see cref="Workers"/> run in this process; its other rows wait, and only they. At most four times
+    /// <see cref="Workers"/> rows run beside the workers, whatever they are; then a worker stays with its slow row.
+    /// <see cref="Timeout.InfiniteTimeSpan"/> = a worker waits for every row it runs.
+    /// </summary>
+    public TimeSpan SlowAfter { get; set; } = TimeSpan.FromMilliseconds(250);
+
     /// <summary>Retries, backoff and dead letters.</summary>
     public DeliveryPolicy Policy { get; set; } = new();
 
@@ -47,12 +56,17 @@ public sealed class ReactionOptions
     /// </summary>
     public TimeProvider? InfrastructureTime { get; set; }
 
+    /// <summary>The rows beside the workers of one process.</summary>
+    internal SlowRows CreateSlowRows() => new(Workers, Workers * 4);
+
     internal void Validate()
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(Workers, 1, nameof(Workers));
         ArgumentOutOfRangeException.ThrowIfLessThan(Batch, 1, nameof(Batch));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(Lease, TimeSpan.Zero, nameof(Lease));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(PollInterval, TimeSpan.Zero, nameof(PollInterval));
+        if (SlowAfter != Timeout.InfiniteTimeSpan)
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(SlowAfter, TimeSpan.Zero, nameof(SlowAfter));
         ArgumentNullException.ThrowIfNull(Policy, nameof(Policy));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(KeyRetention, TimeSpan.Zero, nameof(KeyRetention));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(PurgeEvery, TimeSpan.Zero, nameof(PurgeEvery));

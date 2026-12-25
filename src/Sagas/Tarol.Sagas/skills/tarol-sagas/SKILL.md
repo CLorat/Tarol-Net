@@ -124,7 +124,8 @@ logging come from .NET 11's base framework (no package reference). Traces: add t
 each reaction is a Consumer activity linked to the request that committed its event, and the change it runs is its
 child (`change <Name>`, source `"Tarol.Changes"`). Metrics (step 15): meter `"Tarol.Sagas"` (`ReactionWorker.MeterName`):
 `tarol.reactions.runs` (`{row}`, tags `tarol.reaction`, `tarol.outcome` = completed | retried | buried),
-`tarol.reactions.duration` and `tarol.reactions.lateness` (start − due) in seconds; never the tenant. Export everything
+`tarol.reactions.duration` and `tarol.reactions.lateness` (start − due) in seconds, `tarol.reactions.slow` (rows beside the
+workers now, by reaction); never the tenant. Export everything
 with `AddMeter("Tarol.*")` / `AddSource("Tarol.*")`. Alert on the gauge `tarol.reactions.oldest_due` (`Tarol.Operations`),
 not on `IOutbox.Pending` (a full count). Dead letters: `IOutbox.DeadLetters(new DeadLetterQuery { After, Limit, Tenant,
 Name })` pages by id; `Redrive(id)`, `Discard(id)`. Logs: event ids 9001 (retry), 9002 (dead letter), 9003 (lease
@@ -132,3 +133,6 @@ lost), 9004 (loop failure), 9010/9011 (key purge), 9013/9014 (heartbeat failed, 
 
 A row that runs longer than `ReactionOptions.Lease` keeps its row: the worker extends the lease every third of it. A lost
 lease cancels the handler's `CancellationToken`, so pass it to every call; do not raise `Lease` for a slow reaction.
+A row slower than `ReactionOptions.SlowAfter` (250 ms) goes on beside its worker and holds up only the rows of its own
+reaction or effect, of which `Workers` (4) run at once per process: do not raise `Workers` or add a host because a service
+outside is slow; raise it to make more calls to that service at once. A handler that blocks its thread blocks its worker.

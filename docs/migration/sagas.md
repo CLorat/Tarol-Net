@@ -905,3 +905,51 @@ Skill evaluation checklist (`tarol-sagas`, added): a task "test that the invoice
 `Waiting()` and `Run("IssueInvoice")`; it does not claim rows from `test.Outbox` by hand.
 
 No suppressions, no analyzer configuration, no new dependency.
+
+## 26. Fix: a slow row holds up only itself (Tarol Lens, 2026-12-25)
+
+**Behaviour change, public API addition.** A worker ran the rows of its batch one after the other and waited for each. An effect whose
+service did not answer therefore held back the up to 31 rows claimed with it, although the other workers were idle, and four
+such calls held back everything: no reaction, publication or timeout ran in the host until the calls gave up. Seen with a payment
+service left unanswered in Tarol Lens; measured on PostgreSQL 17 with four workers and the default options, an order every 20 ms for 10 s:
+
+| | 0.8.0-beta.9 | now |
+|---|---|---|
+| each order also calls the silent service: orders whose other reaction ran | 0 of 444 | 446 of 446, median 49 ms, p99 98 ms |
+| 200 calls waiting before | 0 of 442 | 446 of 446, median 50 ms, p99 99 ms |
+| 100,000 calls waiting before | not measured | 443 of 443, median 49 ms, p99 120 ms |
+| calls to the silent service at once | up to 4 | 4 |
+| throughput, 8,000 rows that do nothing (3 runs) | 2,829 to 3,190 rows/s | 2,988 to 3,153 rows/s |
+
+How it works now, in the hosted loop (`ReactionWorker.Run`, `ReactionHost`):
+
+* A row that takes longer than `ReactionOptions.SlowAfter` (new, 250 ms) goes on **beside** its worker, with its heartbeat; the
+  worker takes the next row. `Timeout.InfiniteTimeSpan` gives the old behaviour.
+* From then on its reaction, publication or effect is slow, until one of its rows is quick again. The workers claim the
+  others without it and its own rows only for free places: while fewer than `Workers` of them run in this process. So a slow
+  service gets as many calls at once as before, never more than twice that for a moment (a name that was quick again while calls still hang).
+* At most four times `Workers` rows run beside the workers, whatever their names; then a worker stays with its slow row and hands the
+  rest of its batch back. That bounds the store's connections when the store itself is slow.
+* Shutdown cancels the rows beside the workers too and waits for them; they keep their lease and come back.
+* Unchanged: one row at a time per (stream, reaction), retries, dead letters, leases, `RunOnce` and `Drain` (one after the other, so the
+  test kits stay deterministic).
+
+| Public API | |
+|---|---|
+| `ReactionOptions.SlowAfter` | see above |
+| `OutboxClaim(Max, Lease)` with `Only`, `Except`; `IOutbox.Claim(OutboxClaim, …)` | a claim of one reaction or of all but some, in both stores. It has a default: a store of one's own compiles unchanged, claims everything, and gets the rows back that cannot run |
+| metric `tarol.reactions.slow` | how many rows run beside the workers now, by reaction |
+
+The claim without some names steps over their waiting rows in the `outbox_heads` index: 1.2 ms with 10,000 of them, 7.5 ms with 100,000,
+0.06 ms for the claim of everything (`EXPLAIN ANALYZE`). It is used only while something is slow. Rejected: separate workers for
+effects (a slow reaction, or two services of which one is silent, would still block), and a claim of one row per worker (it costs the
+batch's throughput and still stops at four silent calls).
+
+Tests **[verified]**: `SlowRowTests` (the two outages, red before; recovery, the limit, throughput of a slow service that works, order per
+stream, shutdown, a store that cannot leave a reaction out, no place left), `OutboxContract.A_claim_can_leave_reactions_out_or_ask_for_one`
+(both stores). Four mistakes put in on purpose each make one of them fail.
+
+Skill evaluation checklist (`tarol-sagas`, `tarol-messaging`, added): asked "our mail provider hangs and invoices are late", the answer sets a
+timeout on the client and leaves `Workers`, `Lease` and the hosts alone; asked "send more mails at once", it raises `Workers`.
+
+No suppressions, no analyzer configuration, no new dependency.

@@ -28,6 +28,16 @@ to create it or the script run first; text that starts with `tdp1.` and the char
 (lockstep; upgrade: none).
 `0.8.0-beta.8` is the same code as `0.8.0-beta.7`; it is the first release meant for nuget.org too (upgrade: none).
 `0.8.0-beta.9` adds to the test kit of reactions what the generated tests of `@clorat/tarol` `0.8.0-beta.9` need (upgrade: none).
+`0.8.0-beta.10` keeps a service that does not answer from holding up the other reactions, effects and timeouts of its host (upgrade: none).
+
+### In 0.8.0-beta.10: a slow call holds up only itself
+
+- The reaction worker no longer waits for a slow row (Tarol.Sagas). An effect whose service did not answer held back what was claimed
+  with it, and four such calls held back every reaction, publication, effect and timeout of the host. A row that takes longer than
+  `ReactionOptions.SlowAfter` (new, 250 ms) now goes on beside its worker; while a reaction or effect stays that slow, `Workers` (4)
+  of its rows run at once per process and everything else goes on without it. The metric `tarol.reactions.slow` counts them.
+- `IOutbox.Claim(OutboxClaim)` claims one reaction's rows or leaves some out (Tarol.Persistence, both stores). An outbox of your own
+  compiles unchanged.
 
 ### In 0.8.0-beta.9: tests of people and of the order of reactions
 

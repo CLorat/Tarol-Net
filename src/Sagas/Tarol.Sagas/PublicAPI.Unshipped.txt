@@ -1,1 +1,3 @@
 #nullable enable
+Tarol.Sagas.ReactionOptions.SlowAfter.get -> System.TimeSpan
+Tarol.Sagas.ReactionOptions.SlowAfter.set -> void

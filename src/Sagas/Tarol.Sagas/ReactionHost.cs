@@ -53,8 +53,9 @@ public sealed partial class ReactionHost : BackgroundService
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var loops = new List<Task>(_options.Workers + 1);
+        var slow = _options.CreateSlowRows();
         for (var i = 0; i < _options.Workers; i++)
-            loops.Add(new ReactionWorker(_outbox, _rows, _pipeline, _time, _options, _log, _meters).Run(stoppingToken));
+            loops.Add(new ReactionWorker(_outbox, _rows, _pipeline, _time, _options, _log, _meters) { Slow = slow }.Run(stoppingToken));
         if (_options.PurgeKeys is not null)
             loops.Add(Purge(_options.PurgeKeys, stoppingToken));
         return Task.WhenAll(loops);
