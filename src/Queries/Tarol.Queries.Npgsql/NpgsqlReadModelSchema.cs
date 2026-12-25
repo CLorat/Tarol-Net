@@ -37,8 +37,29 @@ public static partial class NpgsqlReadModelSchema
                 state       text        NOT NULL DEFAULT 'building',   -- 'building' until the head of the feed, then 'current'
                 updated_at  timestamptz NOT NULL DEFAULT now(),
                 PRIMARY KEY (name, version));
+            {QuarantineTable(schema)}
             """;
     }
+
+    /// <summary>The streams the projections set aside (<see cref="NpgsqlProjectionQuarantine"/>; queries.md §31).</summary>
+    internal static string QuarantineTable(string schema) => $"""
+        CREATE TABLE IF NOT EXISTS {schema}.projection_quarantine (
+            id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            name         text        NOT NULL,
+            version      integer     NOT NULL,
+            tenant       uuid        NOT NULL,
+            type         text        NOT NULL,
+            stream_id    uuid        NOT NULL,
+            tx           xid8        NOT NULL,                     -- (tx, pos): the first event that was not applied
+            pos          bigint      NOT NULL,
+            event_id     uuid        NOT NULL,
+            attempts     integer     NOT NULL,
+            error        text        NOT NULL,                     -- the exception's type and SQL state, no values
+            dead_at      timestamptz NOT NULL,
+            retry        boolean     NOT NULL DEFAULT false,       -- requested: the runner applies the stream again
+            discarded_at timestamptz NULL,                         -- accepted: not reported, still not applied
+            UNIQUE (name, version, tenant, type, stream_id));
+        """;
 
     /// <summary>
     /// The read table of <typeparamref name="TRow"/>'s version: (tenant, id, version, typed columns, doc), the key

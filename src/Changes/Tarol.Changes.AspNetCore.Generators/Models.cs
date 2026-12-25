@@ -52,9 +52,10 @@ internal sealed record FilterModel(string Member, string Type, string Column, st
 /// <summary>A sort of a list: the enum member, the column (or "id") and the direction.</summary>
 internal sealed record SortModel(string EnumMember, string Column, bool Descending);
 
-/// <summary>What a list entry adds: the row, its filters and its sorts (with the default), whether a list scope is required (TN-6).</summary>
+/// <summary>What a list or row entry adds: the row, its filters and its sorts (with the default), whether a list scope is required (TN-6);
+/// for a row, whether an aggregate backs it (not <c>Sql</c>), so the aggregate's row rules judge it.</summary>
 internal sealed record QueryModel(string Row, EquatableArray<FilterModel> Filters, string? SortMember, EquatableArray<SortModel> Sorts, string? DefaultSort,
-    bool RequiresScope = false);
+    bool RequiresScope = false, bool AggregateRow = false);
 
 /// <summary>An [Endpoint] entry, symbol- and location-free (incrementality).</summary>
 internal sealed record EntryModel(string Name, string FullName, EntryKind Kind, string Aggregate, string Verb, string Pattern, string? Policy,

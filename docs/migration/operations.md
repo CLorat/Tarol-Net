@@ -1020,3 +1020,15 @@ of `Tarol.slnx`).
 Development, else Healthy. It reads the registrations, not the database, and is not part of `ready`. Behaviour change: the
 JSON of `/health/tarol` has one more entry, and such a host answers `Degraded` (200) where it answered `Healthy`. The
 decision, the API and the tests are in [persistence.md §33](persistence.md#33-an-in-memory-store-outside-development-is-reported-or-refused-review-finding-gap-1-2026-12-24).
+
+## 20. Quarantined projection streams (2026-12-24)
+
+A projection sets a stream aside whose data it cannot apply ([queries.md §31](queries.md#31-one-stream-whose-data-cannot-be-applied-no-longer-stops-the-projection-2026-12-24)).
+Behaviour changes here:
+
+* `tarol-dead-letters` counts the streams of the gauge `tarol.projections.quarantined` and is Degraded when there are any; its text
+  ends with `, N quarantined projection streams`.
+* The admin entry has the kind `projections` when read models or search are registered. Its `name` is `<projection> v<version>`, its
+  subject `<type>/<stream>/<event>`. A re-drive requests a retry (the runner applies it before its next batch), a discard only
+  stops the report. Both write `operations_audit`.
+* `DeadRetention` never deletes these records: they say which rows are wrong.

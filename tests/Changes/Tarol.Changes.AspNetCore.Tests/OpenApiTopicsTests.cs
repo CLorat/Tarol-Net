@@ -33,6 +33,7 @@ public sealed class OpenApiTopicsTests
         builder.Services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, TestApp.HeaderScheme>("test", null);
         builder.Services.AddAuthorization();
         builder.Services.AddSingleton<IListScope<FamilyAuctions>, FamilyScope>();
+        builder.Services.AddSingleton<IListScope<BidRowById>, OwnBids>();
         builder.Services.AddOpenApi(o =>
         {
             if (onlyAnAssemblyWithoutSignalR)

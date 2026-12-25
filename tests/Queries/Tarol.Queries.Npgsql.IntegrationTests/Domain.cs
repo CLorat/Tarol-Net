@@ -209,6 +209,30 @@ public sealed partial record DogRow(Guid Id, Guid Kennel, [Sort] string Name)
 [Projection("seller-rows", Sql = true)]
 public sealed partial record SellerRow(Guid Id, string Seller, [Sort] int Auctions);
 
+/// <summary>A person whose name is sealed under a key.</summary>
+public sealed partial class Person : AggregateRoot<Person>
+{
+    [PersonalData]
+    public string? Name { get; private set; }
+
+    public static Person Register(string name)
+    {
+        var person = new Person(Id<Person>.New(Postgres.Now));
+        person.Raise(new Registered(name));
+        return person;
+    }
+
+    public sealed record Registered([property: PersonalData] string? Name) : Event;
+
+    private void On(Registered e) => Name = e.Name;
+}
+
+[Projection("persons", Version = 1)]
+public sealed partial record PersonRow(Guid Id, string? Name)
+{
+    public static PersonRow When(Person.Registered e, RecordedEvent r) => new(r.StreamId, e.Name);
+}
+
 [System.Text.Json.Serialization.JsonSourceGenerationOptions(PropertyNamingPolicy = System.Text.Json.Serialization.JsonKnownNamingPolicy.CamelCase)]
 [System.Text.Json.Serialization.JsonSerializable(typeof(Kennel.Opened), TypeInfoPropertyName = "KennelOpened")]
 [System.Text.Json.Serialization.JsonSerializable(typeof(Dog.Added))]
@@ -219,6 +243,8 @@ public sealed partial record SellerRow(Guid Id, string Seller, [Sort] int Auctio
 [System.Text.Json.Serialization.JsonSerializable(typeof(Component.Added), TypeInfoPropertyName = "ComponentAdded")]
 [System.Text.Json.Serialization.JsonSerializable(typeof(Link.Connected))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(SystemRow))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(Person.Registered), TypeInfoPropertyName = "PersonRegistered")]
+[System.Text.Json.Serialization.JsonSerializable(typeof(PersonRow))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(ComponentRow))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(LinkRow))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(SellerRow))]

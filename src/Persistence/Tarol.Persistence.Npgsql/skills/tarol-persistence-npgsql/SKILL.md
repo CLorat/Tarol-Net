@@ -85,12 +85,13 @@ _ = await store.PurgeKeys(TimeProvider.System.GetUtcNow() - TimeSpan.FromDays(7)
 * `NpgsqlKeyStore` keeps the keys in `tenant_keys` and `subject_keys` (schema version 3) and caches them per process. With
   `NpgsqlStoreOptions.Keys` (or `UseNpgsqlKeyStore()` plus an `IKeyEncryptionKey` in DI), the store seals
   `[PersonalData]` on `Append` and opens it in `Load`, `ReadAll`, the outbox and `ReadStream`. It records the subjects in
-  `events.subjects` / `streams.subjects`, and a personal lookup keeps a blind index.
+  `events.subjects` / `streams.subjects`, and opens only what those columns name: never clear or copy rows without them. A
+  personal lookup keeps a blind index.
 * A sealing store raises `compatible_from` to `NpgsqlSchema.SealingVersion` (3) on `EnsureSchema`, so pods from before
   sealing refuse the schema instead of reading envelopes as values. A store without keys writes exactly what it wrote
-  before and still runs on older schemas.
+  before; loading needs schema version 3.
 * Events written before a member was marked stay plaintext until `store.SealHistory<T>(500, ct)`: an explicit, batched
-  rewrite that is safe to rerun.
+  rewrite that is safe to rerun. It takes every row without `subjects` for plaintext.
 * For `Tarol.DataProtection`: `StreamsOf` / `EventsOf(tenant, subject)` (opened with that subject's key only),
   `StateOf`, `DeletePersonalLookups`, and `DeleteStreams(type, olderThan, 500)`, which skips streams with pending reactions.
 * Erase through `IDataSubjects`. `keys.EraseSubject` alone does not make projections or caches forget.

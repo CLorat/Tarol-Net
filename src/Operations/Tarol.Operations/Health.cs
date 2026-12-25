@@ -67,8 +67,9 @@ internal sealed class BacklogCheck(OperationsHost host, Func<OperationsSnapshot,
         var reactions = snapshot.Sum(OperationsSignals.ReactionsDead);
         var jobs = snapshot.Sum(OperationsSignals.JobsDead);
         var messages = snapshot.Sum(OperationsSignals.MessagesDead);
-        var text = string.Create(CultureInfo.InvariantCulture, $"{reactions:0} dead reactions, {jobs:0} dead jobs, {messages:0} dead messages");
-        return reactions + jobs + messages > degraded ? HealthCheckResult.Degraded(text) : HealthCheckResult.Healthy(text);
+        var streams = snapshot.Sum(OperationsSignals.ProjectionsQuarantined);
+        var text = string.Create(CultureInfo.InvariantCulture, $"{reactions:0} dead reactions, {jobs:0} dead jobs, {messages:0} dead messages, {streams:0} quarantined projection streams");
+        return reactions + jobs + messages + streams > degraded ? HealthCheckResult.Degraded(text) : HealthCheckResult.Healthy(text);
     };
 }
 

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
@@ -57,6 +58,60 @@ public sealed class InMemoryDataProtectionTests
         stored.ShouldNotContain("\"Ada\"", Case.Sensitive);                         // quoted: a hex id may hold "ada" (case-insensitive)
         stored.ShouldNotContain("+44 20 7946 0000");                                  // the whole number: a random id or nonce may hold "7946"
         stored.ShouldContain("\"country\":\"GB\"");
+    }
+
+    /// <summary>A key store that cannot unwrap one tenant's keys.</summary>
+    private sealed class BrokenFor(IKeyStore inner) : IKeyStore
+    {
+        public Guid? Tenant { get; set; }
+
+        public event EventHandler<KeyErasedEventArgs>? Erased
+        {
+            add => inner.Erased += value;
+            remove => inner.Erased -= value;
+        }
+
+        public ValueTask<KeyRing> Keys(Guid tenant, IReadOnlyCollection<Guid> subjects, bool create, CancellationToken cancellationToken)
+            => tenant == Tenant ? throw new CryptographicException("broken") : inner.Keys(tenant, subjects, create, cancellationToken);
+
+        public ValueTask<bool> EraseSubject(Guid tenant, Guid subject, CancellationToken cancellationToken) => inner.EraseSubject(tenant, subject, cancellationToken);
+
+        public ValueTask<bool> EraseTenant(Guid tenant, CancellationToken cancellationToken) => inner.EraseTenant(tenant, cancellationToken);
+
+        public ValueTask<string?> BlindIndex(Guid tenant, string lookup, string value, bool create, CancellationToken cancellationToken)
+            => inner.BlindIndex(tenant, lookup, value, create, cancellationToken);
+
+        public ValueTask<int> Rewrap(CancellationToken cancellationToken) => inner.Rewrap(cancellationToken);
+    }
+
+    [Fact]
+    public async Task The_Feed_Reports_An_Event_It_Cannot_Decode_And_Reads_The_Others()
+    {
+        var keys = new BrokenFor(_keys);
+        var codec = new EventCodec(new JsonSerializerOptions(PersonalJson.Default.Options)).Add<Customer>();
+        var store = new InMemoryAggregateStore(_time, new InMemoryStoreOptions { Codec = codec, Keys = keys });
+        var other = OperationContext.Start(Actor.User("bob"), Id<ITenant>.New(_time), _time);
+        var broken = Customer.Register("Ada", "ada@example.com", new Address("1 Main St", "London"), "GB");
+        (await store.Append(broken, 0, _alice, Option.None, _ct)).IsSuccess.ShouldBeTrue();
+        (await store.Append(Customer.Register("Bob", "bob@example.com", new Address("1 Main St", "London"), "GB"), 0, other, Option.None, _ct)).IsSuccess.ShouldBeTrue();
+        keys.Tenant = Tenant;
+
+        var unreadable = new List<UnreadableEvent>();
+        var events = new List<PositionedEvent>();
+        await foreach (var e in store.ReadAll(GlobalPosition.Start, 100, unreadable, _ct))
+            events.Add(e);
+
+        events.ShouldHaveSingleItem().Event.Event.Event.ShouldBeOfType<Customer.Registered>().Name.ShouldBe("Bob");
+        var bad = unreadable.ShouldHaveSingleItem();
+        bad.Stream.ShouldBe(new StreamRef(Tenant, Customer.StreamType, broken.Id.Value));
+        bad.Position.ShouldBeLessThan(events[0].Position);
+        bad.Error.ShouldBeOfType<CryptographicException>();
+        await Should.ThrowAsync<CryptographicException>(async () =>
+        {
+            await foreach (var _ in store.ReadAll(GlobalPosition.Start, 100, _ct))
+            {
+            }
+        });
     }
 
     [Fact]

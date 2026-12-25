@@ -103,7 +103,8 @@ public sealed partial class ChangeEndpoints
     /// body: <c>input</c> (the JSON of the other members) and one part per file, each checked and stored with its rules. Answers
     /// itself and returns <see langword="null"/> on a refusal: 415 (not multipart), 413 (<c>input</c> larger than
     /// <see cref="ChangeEndpointOptions.MaxBody"/>), 400 (a refused file at its member's path, an unknown or repeated part), 409
-    /// (<c>File.TenantErased</c>), or the edge's answer. Files stored before a refusal are deleted.
+    /// (<c>File.TenantErased</c>), or the edge's answer. Files stored before a refusal are deleted. No part is read after
+    /// <see cref="MaxErrors"/> errors.
     /// </summary>
     /// <param name="http">The request.</param>
     /// <param name="fields">The entry's file members.</param>
@@ -136,7 +137,7 @@ public sealed partial class ChangeEndpoints
             else
             {
                 var reader = new MultipartReader(boundary, http.Request.Body);
-                while (failed is null && status == 0 && await reader.ReadNextSectionAsync(http.RequestAborted).ConfigureAwait(false) is { } section)
+                while (failed is null && status == 0 && !Full(errors) && await reader.ReadNextSectionAsync(http.RequestAborted).ConfigureAwait(false) is { } section)
                 {
                     var name = ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition)
                         ? HeaderUtilities.RemoveQuotes(disposition.Name).Value ?? ""

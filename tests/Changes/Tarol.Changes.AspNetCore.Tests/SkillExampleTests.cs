@@ -29,6 +29,7 @@ public sealed class SkillExampleTests
             .AddPolicy("auctions:read", p => p.RequireAuthenticatedUser());
         // ── end ──
         builder.Services.AddScoped<IListScope<FamilyAuctions>, FamilyScope>();   // this assembly's list with RequiresScope (TN-6)
+        builder.Services.AddSingleton<IListScope<BidRowById>, OwnBids>();        // and its row query's
         builder.Services.AddSingleton<Appraiser>();                              // and the service of its operation (N-47)
         // ── verbatim ──
         builder.Services.AddOpenApi(o => o.AddTarolEndpoints());

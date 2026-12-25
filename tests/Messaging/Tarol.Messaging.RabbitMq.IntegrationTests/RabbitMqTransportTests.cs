@@ -147,4 +147,17 @@ public sealed class DelayTierTests
     [InlineData(86400, ".retry.1h")]
     public void A_backoff_goes_to_the_nearest_delay_queue(int seconds, string suffix)
         => RabbitMqTransport.DelayQueueFor(TimeSpan.FromSeconds(seconds)).ShouldBe(suffix);
+
+    [Theory]
+    [InlineData(null, null, 1)]
+    [InlineData("5", null, 5)]
+    [InlineData(null, "5", 5)]
+    [InlineData("1", "5", 5)]                                                                   // a broker that does not write x-acquired-count left a producer's
+    [InlineData("0", "5", 5)]
+    [InlineData("x", "5", 5)]
+    [InlineData("-7", "5", 5)]
+    [InlineData("5", "1", 5)]
+    [InlineData("99999999999", null, int.MaxValue)]
+    public void Redeliveries_are_the_larger_of_the_brokers_counts(string? acquired, string? delivered, long expected)
+        => RabbitMqTransport.Redeliveries(name => name == "x-acquired-count" ? acquired : name == "x-delivery-count" ? delivered : null).ShouldBe(expected);
 }

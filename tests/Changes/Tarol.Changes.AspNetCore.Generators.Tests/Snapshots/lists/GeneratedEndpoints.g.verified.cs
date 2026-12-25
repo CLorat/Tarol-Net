@@ -41,6 +41,7 @@ public static class GeneratedEndpoints
                     Owner = typeof(GeneratedEndpoints).Assembly,
                     Scoped = global::Tarol.Changes.AspNetCore.ChangeEndpoints.HasScope<global::Shop.CustomerOrders>(app.ServiceProvider, false),
                 });
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(app.ServiceProvider, typeof(global::Shop.CustomerOrders));
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.CustomerOrders), false), "list CustomerOrders");   // nobody granted: an error in Development (VA-3)
             global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint);                   // no Policy: the default policy (fail closed, C-11)
         }
@@ -70,7 +71,27 @@ public static class GeneratedEndpoints
                     Owner = typeof(GeneratedEndpoints).Assembly,
                     Scoped = global::Tarol.Changes.AspNetCore.ChangeEndpoints.HasScope<global::Shop.MyOrders>(app.ServiceProvider, true),
                 });
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(app.ServiceProvider, typeof(global::Shop.MyOrders));
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.MyOrders), false), "list MyOrders");   // nobody granted: an error in Development (VA-3)
+            global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint);                   // no Policy: the default policy (fail closed, C-11)
+        }
+        {
+            var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(app, "/order-rows/{order}", VerbGet, (global::Microsoft.AspNetCore.Http.RequestDelegate)Row_Shop_OrderRowById);
+            global::Microsoft.AspNetCore.Builder.RoutingEndpointConventionBuilderExtensions.WithName(endpoint, names + "OrderRowById");
+            global::Microsoft.AspNetCore.Builder.RoutingEndpointConventionBuilderExtensions.WithMetadata(endpoint,
+                new global::Microsoft.AspNetCore.Http.ProducesResponseTypeMetadata(200, typeof(global::Shop.OrderRow), new[] { "application/json" }),
+                ((global::Microsoft.AspNetCore.Http.RequestDelegate)Row_Shop_OrderRowById).Method,                // OpenAPI describes endpoints that carry a MethodInfo
+                new global::Tarol.Changes.AspNetCore.TarolEndpointMetadata("row", typeof(global::Shop.OrderRowById),
+                    new global::Tarol.Changes.AspNetCore.RouteValue[] { new("order", "id", web.Names(("Order", null))[0]) { Aggregate = "Order" } },
+                    new string[] {  },
+                    null)
+                {
+                    Errors = new string[] { "Auth.Forbidden", "Order.NotFound", "Projection.Building" },
+                    Owner = typeof(GeneratedEndpoints).Assembly,
+                    Scoped = global::Tarol.Changes.AspNetCore.ChangeEndpoints.HasScope<global::Shop.OrderRowById>(app.ServiceProvider, true),
+                });
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireRowRules<global::Shop.OrderRowById, global::Shop.OrderRow>(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>));
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.OrderRowById), true), "row query OrderRowById");   // nobody granted: an error in Development (VA-3)
             global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint);                   // no Policy: the default policy (fail closed, C-11)
         }
         {
@@ -99,6 +120,7 @@ public static class GeneratedEndpoints
                     Owner = typeof(GeneratedEndpoints).Assembly,
                     Scoped = global::Tarol.Changes.AspNetCore.ChangeEndpoints.HasScope<global::Shop.OrderSearch>(app.ServiceProvider, false),
                 });
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(app.ServiceProvider, typeof(global::Shop.OrderSearch));
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.OrderSearch), false), "list OrderSearch");   // nobody granted: an error in Development (VA-3)
             global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint, "orders:read");
         }
@@ -128,6 +150,7 @@ public static class GeneratedEndpoints
                     Owner = typeof(GeneratedEndpoints).Assembly,
                     Scoped = global::Tarol.Changes.AspNetCore.ChangeEndpoints.HasScope<global::Shop.TaggedOrders>(app.ServiceProvider, false),
                 });
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(app.ServiceProvider, typeof(global::Shop.TaggedOrders));
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.TaggedOrders), false), "list TaggedOrders");   // nobody granted: an error in Development (VA-3)
             global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint);                   // no Policy: the default policy (fail closed, C-11)
         }
@@ -218,6 +241,17 @@ public static class GeneratedEndpoints
         }
         query = await web.Scope<global::Shop.MyOrders>(http, query, required: true);          // the caller's rows (IListScope, TN-6)
         await web.List<global::Shop.OrderRow>(http, query, asked);
+    }
+
+    private static async global::System.Threading.Tasks.Task Row_Shop_OrderRowById(global::Microsoft.AspNetCore.Http.HttpContext http)
+    {
+        var web = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Of(http);
+        if (!global::Tarol.StronglyTypedId.Id<global::Shop.Order>.TryParse(http.Request.RouteValues["order"] as string, null, out var route_Order))
+        {
+            await web.Problem(http, global::Tarol.Results.Invalid.Field("Order", "Format"));
+            return;
+        }
+        await web.Row<global::Shop.OrderRowById, global::Shop.Order, global::Shop.OrderRow>(http, route_Order.Value, new global::Tarol.Changes.ReadScope(typeof(global::Shop.OrderRowById), true), requiresScope: true);
     }
 
     private static string[]? names_Shop_OrderSearch;

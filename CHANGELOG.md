@@ -6,6 +6,78 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Security
+
+- A small body with a list of empty records no longer keeps a core busy for most of a minute (Tarol.Changes.AspNetCore): the
+  search for missing nested members was quadratic in the number of errors, and the error list had no limit, so 64 KB also
+  answered megabytes. The binder and the multipart reader stop at 100 errors, and a problem lists at most 100
+  (`ChangeEndpoints.MaxErrors`). An entry with `Capability = true` checks its token before it binds the body, so a stranger gets
+  the check's refusal where a broken body was 400; an `ICapabilityCheck` that uses the token up in `Check` must leave that to the
+  change. Rebuild the application: part of the fix is in the generated code
+  ([docs/migration/rest.md](docs/migration/rest.md#23-a-limit-for-field-errors-and-the-token-before-the-body-2026-12-24)).
+- RabbitMQ (Tarol.Messaging.RabbitMq): a retry of another system's message is accepted by the broker. The copy kept the
+  publisher's `user_id`, which RabbitMQ refuses from the consumer's user, so with one broker user per system the message came
+  back at once, without a delay, without reaching `MaxAttempts` and in front of every other message of the queue. The copy
+  now carries the consumer's `user_id` and names the authenticated publisher in `x-tarol-publisher`, which counts only on the
+  application's own copies. **Upgrade: stop the old instances of a consuming application before the new ones start**; an old
+  instance buries a new retry copy as `Messaging.SourceMismatch`. **Rolling back** has the same problem: first keep the new
+  version running until the `.retry.*` queues are empty (a copy waits up to 1 h)
+  ([docs/migration/messaging.md](docs/migration/messaging.md#35-fix-a-retry-of-another-systems-message-is-accepted-by-rabbitmq-messaging-1-2026-12-24)).
+- Text that starts with `tdp1.`, the prefix of a sealed `[PersonalData]` field, no longer passes for a sealed field
+  (Tarol.Persistence, Tarol.Persistence.Npgsql). One such value in any string of an event stopped every projection, the search
+  index, the change log and the loads of that stream. A store now opens only what it recorded as sealed (the `subjects`
+  columns), so rows that already hold such text read as text, also after the erasure of the subject it names (except in an old
+  event version, see the note), and `Append` refuses it in a new event with 400 `Text.Reserved` on the member
+  ([docs/migration/data-protection.md](docs/migration/data-protection.md#21-fix-text-that-looks-sealed-and-u0000-2026-12-24)).
+- `Append` refuses the character U+0000 in an event or a state with 400 `Text.Nul` on the member. In a `[PersonalData]` member it
+  was sealed and committed, and then stopped every PostgreSQL projection that copies the member; elsewhere it was a 500. A
+  sealed U+0000 that is already stored reads as U+FFFD, so stopped projections go on without a rebuild or an erasure.
+- One row by id (`IRowQuery<TRow>`) is judged by the row rules of its aggregate (Tarol.Changes.AspNetCore, Tarol.Security). Before,
+  the endpoint asked the role map only: a caller with `Read<T>` read every row of the tenant by its id, although a
+  `ChangeHandler<Read<T>, T>` or a `ViewHandler` for the query denied it. Now the aggregate is loaded (for a
+  `PerEntity` row the one that holds the entity) and a denial is 403 with the rule's code, also instead of a 304; a row whose aggregate no longer exists is 404. Rebuild every assembly with row endpoints
+  ([docs/migration/rest.md](docs/migration/rest.md#24-one-row-by-id-is-judged-by-the-row-rules-2026-12-24)).
+
+### Added
+
+- `StoreErrors.InvalidText(json, state)`, `NulTextCode` and `ReservedTextCode`, and the overloads of `EventCodec.Decode` and
+  `EventCodec.OpenState` that take the recorded `sealedSubjects`: what an `IAggregateStore` of your own needs for the same.
+- `RequiresScope` and `IListScope<TQuery>` on row queries: a row outside the caller's scope is 404. It is the way to restrict a row
+  that no aggregate backs (an SQL projection's).
+- `IChangeAuthorization.ReadRules(intent, view)`: the registered row rules of a read (default member: none).
+- `IProjectionQuarantine`, `ProjectionHost.Quarantine`, `ProjectionDataException` (Tarol.Queries), `NpgsqlProjectionQuarantine`
+  (Tarol.Queries.Npgsql), `IEventFeed.ReadAll` with `UnreadableEvent`, `DeadLetterKinds.Projections`,
+  `OperationsSignals.ProjectionsQuarantined`, `MasterKeyException` (Tarol.Persistence).
+
+### Changed
+
+- RabbitMQ: a retry copy the broker refuses is held for its backoff (1 s to 1 min) before it is requeued, each redelivery counts
+  as an attempt, and the refusal is logged as an error (event 11303). A retry copy no longer keeps a producer's `CC`/`BCC`
+  headers.
+- `NpgsqlAggregateStore.Find` answers `None` for a key with U+0000 (it threw a `PostgresException`).
+- Loads read the `subjects` columns: `NpgsqlAggregateStore` needs schema version 3 or later to load, also without a key store
+  (`EnsureSchema` brings it; the feed already needed version 5).
+- `MapChanges` throws, in every environment, when a registered row rule can never run: a `ViewHandler` for a list or for a row query
+  of an SQL projection, a `ViewHandler` for a view or row query that names another aggregate than the one it reads, and a `Read<T>`
+  rule with a row query of an SQL projection that has no `IListScope`. These rules were silent.
+- `ChangeEndpoints.Row<TRow>` (hidden, for generated code) is replaced by `Row<TQuery, TAggregate, TRow>`, which cannot be called without
+  the check.
+- The projection hosts create the additive table `projection_quarantine` next to `projections`; the store's schema version stays.
+- The key stores throw `MasterKeyException`, a `CryptographicException`, when a tenant key does not open with the configured master keys.
+- The text of the health check `tarol-dead-letters` ends with the number of quarantined projection streams.
+- `OpenSearchIndex` and `TypesenseIndex` throw `ProjectionDataException` instead of `HttpRequestException` for documents refused with
+  status 400.
+
+### Fixed
+
+- One event whose data a read table or the search index refuses for good (a sort text too long for its index, a NUL character),
+  or that cannot be decoded, no longer stops a projection or search for every tenant. Only its stream is set aside, recorded in
+  `<schema>.projection_quarantine`, and reported: log 12005, the gauge `tarol.projections.quarantined`, `tarol-dead-letters`
+  Degraded, dead letters of the kind `projections`. A re-drive, a fitting later event or a new projection version brings it back.
+  A process with the fix applies what an older one set aside without a re-drive. Transient errors and a missing master key are
+  retried as before, and an error that hits every stream still stops the projection
+  ([docs/migration/queries.md](docs/migration/queries.md#31-one-stream-whose-data-cannot-be-applied-no-longer-stops-the-projection-2026-12-24)).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

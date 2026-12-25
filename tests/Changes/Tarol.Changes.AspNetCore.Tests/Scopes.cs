@@ -58,6 +58,25 @@ public sealed class Assignments : Tarol.Security.IRelation
         return ValueTask.FromResult(related);
     }
 }
+
+/// <summary>One bid: the caller's scope decides, then the row rules of its auction.</summary>
+[Endpoint("GET /bid-rows/{bid}", RequiresScope = true)]
+public sealed record BidRowById(Guid Bid) : IRowQuery<BidRow>;
+
+/// <summary>The scope of one row: a bidder reads their own bids, an admin every bid.</summary>
+public sealed class OwnBids : IListScope<BidRowById>
+{
+    public ValueTask<ListScope> Scope(ChangeContext context, ClaimsPrincipal principal, CancellationToken cancellationToken)
+        => ValueTask.FromResult(principal.IsInRole("admin") ? ListScope.All
+            : principal.FindFirst("sub")?.Value is { } sub ? ListScope.Where(nameof(BidRow.Bidder), sub) : ListScope.None);
+}
+
+/// <summary>Says that the row rules of an auction do not apply to a seller's total: whoever has the grant reads every one.</summary>
+public sealed class EverySellerTotal : IListScope<SellerTotal>
+{
+    public ValueTask<ListScope> Scope(ChangeContext context, ClaimsPrincipal principal, CancellationToken cancellationToken) => ValueTask.FromResult(ListScope.All);
+}
+
 /// <summary>A finding over the auction list (as Tarol-Language generates one): an open auction ends within a week.</summary>
 internal static class AuctionFindings
 {

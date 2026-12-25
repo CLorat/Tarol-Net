@@ -228,15 +228,19 @@ public sealed class ProjectionCopies<TRow>
     public static bool Any => TRow.Copies.Count > 0;
 
     // the stream types whose events may change a referenced row (transitively)
-    internal static readonly IReadOnlySet<string> StreamTypes = TypesOf();
+    internal static readonly IReadOnlySet<string> StreamTypes = Referenced().Types;
 
-    private static HashSet<string> TypesOf()
+    // the projections whose rows a copy may hold (transitively)
+    internal static readonly IReadOnlySet<(string Name, int Version)> Sources = Referenced().Projections;
+
+    private static (HashSet<string> Types, HashSet<(string, int)> Projections) Referenced()
     {
         var types = new HashSet<string>(StringComparer.Ordinal);
         var seen = new HashSet<(string, int)> { (TRow.Name, TRow.Version) };
         foreach (var copy in TRow.Copies)
             copy.StreamTypes(types, seen);
-        return types;
+        seen.Remove((TRow.Name, TRow.Version));
+        return (types, seen);
     }
 
     /// <summary>The referenced rows a batch's events may have changed (<see cref="ProjectionBatch{TRow}.Referenced"/>), chains included.</summary>

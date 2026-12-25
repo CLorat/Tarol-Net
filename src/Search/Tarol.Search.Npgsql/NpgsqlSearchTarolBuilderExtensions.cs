@@ -28,7 +28,7 @@ public static class NpgsqlSearchTarolBuilderExtensions
         builder.Services.TryAddSingleton(provider => new NpgsqlSearchIndex(dataSource(provider),
             options.Schema ?? provider.GetService<NpgsqlAggregateStore>()?.Schema ?? NpgsqlReadModelSchema.DefaultSchema, options));
         builder.Services.TryAddSingleton<ISearchIndex>(static provider => provider.GetRequiredService<NpgsqlSearchIndex>());
-        return builder;
+        return builder.UseNpgsqlProjectionQuarantine(options.Schema, dataSource);
     }
 
     /// <summary>
@@ -47,6 +47,6 @@ public static class NpgsqlSearchTarolBuilderExtensions
         dataSource ??= static provider => provider.GetRequiredService<NpgsqlDataSource>();
         builder.Services.TryAddSingleton<ISearchCheckpoints>(provider => new NpgsqlSearchCheckpoints(dataSource(provider),
             schema ?? provider.GetService<NpgsqlAggregateStore>()?.Schema ?? NpgsqlReadModelSchema.DefaultSchema));
-        return builder;
+        return builder.UseNpgsqlProjectionQuarantine(schema, dataSource);
     }
 }

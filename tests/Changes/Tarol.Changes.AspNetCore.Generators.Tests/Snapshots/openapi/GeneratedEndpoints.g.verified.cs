@@ -55,6 +55,7 @@ public static class GeneratedEndpoints
                     Owner = typeof(GeneratedEndpoints).Assembly,
                     Aggregate = "Order",
                 });
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireViewRules(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), typeof(global::Shop.OrderView));
             global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.OrderView), false), "view OrderView");   // nobody granted: an error in Development (VA-3)
             global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint);                   // no Policy: the default policy (fail closed, C-11)
         }
@@ -159,6 +160,8 @@ public static class GeneratedEndpoints
                     reader.Read();
                     reader.Skip();                             // a member the input does not have (or a route member)
                 }
+                if (errors is { Count: >= global::Tarol.Changes.AspNetCore.ChangeEndpoints.MaxErrors })
+                    return new global::Tarol.Results.Invalid(errors);
             }
         }
         catch (global::System.Text.Json.JsonException)
@@ -277,6 +280,8 @@ public static class GeneratedEndpoints
                     reader.Read();
                     reader.Skip();                             // a member the input does not have (or a route member)
                 }
+                if (errors is { Count: >= global::Tarol.Changes.AspNetCore.ChangeEndpoints.MaxErrors })
+                    return new global::Tarol.Results.Invalid(errors);
             }
         }
         catch (global::System.Text.Json.JsonException)

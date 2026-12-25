@@ -727,7 +727,9 @@ public static class GeneratedOpenApi
         {
             Extension(extensions, "x-tarol-scoped", global::System.Text.Json.Nodes.JsonValue.Create(true));
             operation.Description = (operation.Description is { Length: > 0 } s ? s + "\n\n" : "")
-                + "Scope: the server lists only the rows the caller may see; a caller who may see none gets an empty page.";
+                + (metadata.Kind == "row"
+                    ? "Scope: a row the caller may not see is answered like a missing one (404)."
+                    : "Scope: the server lists only the rows the caller may see; a caller who may see none gets an empty page.");
         }
         RequestIds(operation);
     }

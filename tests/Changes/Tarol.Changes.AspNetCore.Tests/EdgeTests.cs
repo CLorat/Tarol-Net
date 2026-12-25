@@ -11,6 +11,26 @@ namespace Tarol.Changes.AspNetCore.Tests;
 /// <summary>The edge's options: hand-written problem details, the actor and tenant hooks (R-16), OpenAPI (R-12).</summary>
 public sealed class EdgeTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_problem_lists_at_most_a_hundred_field_errors(bool problemDetailsService)
+    {
+        // http-02: the value rules (or a domain rule) may refuse every item of a list; the answer was a hundred times the request
+        await using var app = await Start(problemDetailsService);
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = app.App.Services };
+        using var body = new MemoryStream();
+        http.Response.Body = body;
+
+        await app.App.Services.GetRequiredService<ChangeEndpoints>()
+            .Problem(http, new Tarol.Results.Invalid([.. Enumerable.Range(0, 1000).Select(i => new Tarol.Results.FieldError($"Lines[{i}].Sku", "Length"))]));
+
+        var problem = System.Text.Json.JsonElement.Parse(body.ToArray());
+        http.Response.StatusCode.ShouldBe(400);
+        foreach (var part in new[] { "errors", "errorDetails" })
+            problem.GetProperty(part).EnumerateObject().Select(e => e.Name).ShouldBe(Enumerable.Range(0, 100).Select(i => $"lines[{i}].sku"));
+    }
+
     [Fact]
     public async Task Without_IProblemDetailsService_the_problem_details_are_written_directly()
     {
@@ -113,7 +133,7 @@ public sealed class EdgeTests
         // (c) the static codes: Tarol's own and the domain's literal Error codes
         Codes(bids).ShouldBe(["Auction.NotFound", "Auction.NotOpen", "Auth.Forbidden", "Bid.OwnAuction", "Bid.TooLow", "Idempotency.DuplicateKey",
             "Idempotency.KeyReused", "Stream.VersionConflict"]);
-        Codes(view).ShouldBe(["Auction.NotFound", "Auth.Forbidden"]);
+        Codes(view).ShouldBe(["Auction.NotFound", "Auction.Secret", "Auth.Forbidden"]);
         Codes(search).ShouldContain(SearchEndpoints.BuildingCode);
         // (c2) BC-28: the lifecycle's NotAllowed (RequireTransitionTo) and the codes the row rules Deny with
         var close = paths.GetProperty("/auctions/{auction}/close").GetProperty("post");

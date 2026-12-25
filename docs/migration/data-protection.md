@@ -1088,3 +1088,109 @@ committed, as any read that ran before a commit does.
 
 Test: `DataProtectionTests.An_Erasure_Between_Reading_A_Key_And_Caching_It_Does_Not_Leave_The_Key_Cached` (an internal hook erases
 between the read and the cache; fails without the counter). Not changed: an absolute lifetime for cached keys (open).
+
+## 21. Fix: text that looks sealed, and U+0000 (2026-12-24)
+
+**Security fix** (review findings persistence-01 and persistence-02). Both let one request of any caller with a free-text field stop
+the read models of every tenant.
+
+* **Text that looks sealed.** The codec recognised a sealed field by its content: any JSON string starting with `tdp1.`, in any
+  member. A user could type that. Malformed text threw a `CryptographicException` in `Load`, `ReadAll` and the outbox; text shaped
+  like an envelope read as `null`. The feed decodes pages across tenants, so every projection host retried that page for ever.
+* **U+0000 in a personal member.** PostgreSQL refuses the character in `jsonb`, so in a plain member the commit failed (a 500). In
+  a personal member it was sealed first: the commit went through, and every projection that copies the member failed for ever.
+
+### 21.1 How a store tells sealed from plain
+
+Not by content. Since the first version that seals, each row records for whom it was sealed: `events.subjects` and
+`streams.subjects`, written in the same statement as the JSON, also by `SealHistory` and `RebuildStates`. A string is opened when:
+1. the row's `subjects` name the envelope's subject (no subjects: nothing in the row is sealed, nothing is opened), and
+2. it is well-formed and authenticates with that subject's key.
+
+Everything else is text. After an erasure no key can tell a sealed field from text shaped like one that names the same subject. There
+the marks decide: in an alias and version the codec knows, only a `[PersonalData]` member reads as `null`; any other member keeps its
+text. Otherwise a person who once typed an envelope for their own stream could not be erased: the text became `null` with the key, and
+a projection with a `NOT NULL` column failed in the erasure and in every rebuild.
+
+One exception keeps tampering visible: when the member is `[PersonalData]` in the stored alias and version,
+an envelope that names a recorded subject and does not authenticate still throws `CryptographicException`. An old event version has
+no shape in the codec, so its sealed fields are found by the two rules alone, before the upcasters. Opening only the members marked
+today was rejected: it loses the old versions and members whose mark was removed later.
+
+The in-memory store keeps the same subjects beside its sealed payloads and states.
+
+### 21.2 Behaviour changes
+
+* `IAggregateStore.Append` (both stores, with and without a key store) returns an `Invalid` (400) before anything is sealed, a key is
+  created or a row is written:
+  * `Text.Nul`: U+0000 in a string or a property name of an event or of the state;
+  * `Text.Reserved`: a string of an **event** that starts with `tdp1.` and goes on, in any member, `[PersonalData]` ones included. Not
+    in the state: it may hold such text from events that are already stored, and its stream must stay changeable.
+
+  `field` is the JSON path in the event (`title`, `home.street`, `nicknames[1]`). It is the request's member when the event uses the
+  same name. The change pipeline answers it like any other `Invalid`. The in-memory store without a codec checks the state only
+  (its events never become JSON).
+* An application that stored `Envelope.Seal` output of its own in an event is refused too; give it a prefix of your own.
+* Stored rows with such text read as that text, in loads, the feed, the outbox, exports and the change log. Before, they threw or
+  read as `null`.
+* A malformed envelope never throws, also in a personal member; it reads as text. `Envelope.TryOpen` is unchanged.
+* U+0000 inside a sealed value reads as U+FFFD, the replacement character. The stored bytes do not change; the next commit of the
+  stream stores its state without the character.
+* `EventCodec.Decode(…, keys)`, `Decode` without keys and the static `OpenState`, which do not get the recorded subjects, treat
+  malformed text, and text that does not authenticate outside a known personal member, as text. So is text shaped like an envelope for
+  an erased subject outside a known personal member; where the shape is not known (an old version, the static `OpenState`) it reads as
+  `null`. The change log uses the static `OpenState`: such an old value shows as empty.
+* A member whose `[PersonalData]` was removed in the same alias and version is opened while the key exists. After the erasure a text
+  member shows the envelope, which no key opens; it read as `null`. A member of another type still reads as `null`. To keep `null`,
+  give the event a new version when you remove a mark, with an upcaster for the old one.
+* `SealHistory<T>` no longer skips rows in which some string starts with `tdp1.`: it left their personal data in plain text.
+* `NpgsqlAggregateStore.Find` with U+0000 in the key answers `None`; it threw `22021`.
+* `Load` and `LoadAt` read `streams.subjects` and `events.subjects`, so they need schema version 3, also without a key store.
+  `EnsureSchema` runs first in every host, and `ReadAll` already needed version 5.
+
+New public API: `StoreErrors.InvalidText`, `NulTextCode`, `ReservedTextCode`; `EventCodec.Decode(streamType, stored, payload, keys,
+sealedSubjects)`; `EventCodec.OpenState(streamType, stored, keys, sealedSubjects, opened)`.
+
+### 21.3 Upgrade
+
+No schema step and no data to repair: a stopped projection retries its page, reads it and goes on when the new version runs
+**[verified by reading]**; the feed over such rows is **[verified]**. Every Tarol version that seals wrote the `subjects`. Only rows
+that a tool of your own copied without that column are different: their sealed fields now read as the envelope's text. This must
+return no row (repeat for `streams` with `state`; fill the column from the source if it does not, unless the text is a user's):
+
+```sql
+SELECT tenant, type, stream_id, version FROM tarol.events WHERE subjects IS NULL AND payload::text LIKE '%"tdp1.%';
+```
+
+Run this check, and fill the column, before `SealHistory<T>`: it takes a row without `subjects` for plaintext and would seal the
+envelopes a second time.
+
+During a rolling deploy, pods of the older version still accept both kinds of text and still stop on them, until they are replaced.
+
+Known limits, both for an envelope forged for the row's own subject before the upgrade:
+
+* In a member that was plain then and is `[PersonalData]` in the **same** alias and version now, it looks exactly like tampering and
+  still throws.
+* In an **old** event version (one that needs an upcaster), any member that holds it reads as `null` once the subject is erased,
+  because the codec has no shape for that version. If the current member feeds a column that is not nullable, let the upcaster write
+  a value instead of the `null`.
+
+### 21.4 Tests **[verified]**
+
+* `UntrustedTextTests` (unit, in memory; and on PostgreSQL 17, with and without a key store): the refusals with their fields; malformed,
+  unknown-subject and own-stream look-alikes in stored events, states, outbox rows and old event versions beside sealed fields; an
+  erased subject beside both kinds of look-alike, by state, replay and feed; a value sealed before its mark was removed; a sealed
+  U+0000; `SealHistory`. On the code before the fix most of them fail (7 of the first 10 unit cases, all of the first 12 PostgreSQL cases).
+* `EndpointTests.Text_the_event_store_cannot_keep_is_400_on_its_member` (over HTTP) and
+  `ChangeLogTests.Plain_text_that_looks_like_a_sealed_value_stays_text_in_the_log`.
+
+### 21.5 Skill evaluation checklist (`tarol-persistence`)
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| write an `IAggregateStore` for another database | `StoreErrors.InvalidText` for each payload and for the state (`state: true`) before `Seal`; store the subjects beside the row; `Decode(…, keys, sealedSubjects)` | asking `EventCodec.IsSealed` whether a row is sealed |
+| a 400 `Text.Reserved` or `Text.Nul` from a change | show it on the field, or validate the input earlier | escaping the text by hand |
+
+### 21.6 Suppressions and analyzer configuration
+
+None.

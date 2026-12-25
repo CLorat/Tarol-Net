@@ -102,7 +102,13 @@ public sealed class SearchHost : ProjectionHost
         return (written, documents);
     }
 
-    /// <summary>Re-indexes streams now, without moving the checkpoint (erasure, and an operator's repair).</summary>
+    /// <inheritdoc />
+    protected override bool Reads(string streamType) => _collector.Covers(streamType);
+
+    /// <summary>
+    /// Re-indexes streams now, without moving the checkpoint (erasure, and an operator's repair). A quarantined stream
+    /// (<see cref="ProjectionHost.Quarantine"/>) loses its outdated documents instead, and the host tries it again.
+    /// </summary>
     /// <param name="streams">The streams (others than searchable types are skipped).</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>How many streams were re-indexed.</returns>
@@ -112,8 +118,20 @@ public sealed class SearchHost : ProjectionHost
         var mine = streams.Where(s => _collector.Covers(s.StreamType)).Select(static s => (s.Tenant, s.StreamType, s.Id)).ToList();
         if (mine.Count == 0)
             return 0;
-        var collected = await _collector.Collect(mine, cancellationToken).ConfigureAwait(false);
         await Prepared(cancellationToken).ConfigureAwait(false);
+        if (Quarantine is { } quarantine)
+        {
+            var quarantined = (await quarantine.Load(Name, Version, cancellationToken).ConfigureAwait(false)).Select(static q => q.Stream).Intersect(streams).ToArray();
+            if (quarantined.Length > 0)
+            {
+                await _index.Replace([.. quarantined.Select(static s => new StreamDocuments(s.Tenant, s.Id, 0, []))], cancellationToken).ConfigureAwait(false);
+                var requested = await quarantine.RequestRetry(Name, Version, quarantined, cancellationToken).ConfigureAwait(false);   // after the removal: a retry writes them anew
+                mine.RemoveAll(s => requested.Contains(new StreamRef(s.Tenant, s.StreamType, s.Id)));
+            }
+        }
+        if (mine.Count == 0)
+            return 0;
+        var collected = await _collector.Collect(mine, cancellationToken).ConfigureAwait(false);
         await _index.Replace(collected, cancellationToken).ConfigureAwait(false);
         return mine.Count;
     }
@@ -130,6 +148,8 @@ public sealed class SearchHost : ProjectionHost
         {
             await Prepared(cancellationToken).ConfigureAwait(false);
             await _index.Replace(gone, cancellationToken).ConfigureAwait(false);
+            if (Quarantine is { } quarantine)
+                await quarantine.RequestRetry(Name, Version, streams, cancellationToken).ConfigureAwait(false);   // without events they are released
         }
     }
 }

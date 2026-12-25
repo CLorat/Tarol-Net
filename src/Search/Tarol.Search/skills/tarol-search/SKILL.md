@@ -23,6 +23,8 @@ description: >-
   `UseNpgsqlSearch()` from Tarol.Search.Npgsql in production).
 * **Change a searchable member, weight or flag → raise `s.Version`.** The host compares a generated fingerprint and refuses to
   start otherwise; the new version builds from the start of the feed while the old one keeps answering.
+* An aggregate whose document the index refuses is set aside (log 12005, dead letters of kind `projections`) and keeps its last
+  documents; the others go on. Limit very long texts in the aggregate.
 * The tenant always comes from the `OperationContext`; `SearchQuery` has no tenant.
 
 ## Example

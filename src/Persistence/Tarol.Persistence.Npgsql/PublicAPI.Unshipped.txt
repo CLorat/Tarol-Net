@@ -1,1 +1,2 @@
 #nullable enable
+Tarol.Persistence.Npgsql.NpgsqlAggregateStore.ReadAll(Tarol.Persistence.GlobalPosition after, int limit, System.Collections.Generic.ICollection<Tarol.Persistence.UnreadableEvent!>! unreadable, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Tarol.Persistence.PositionedEvent!>!

@@ -375,8 +375,23 @@ public sealed class DataProtectionCodecTests
 
     [Fact]
     public void An_Unknown_Master_Key_Id_Throws()
-        => Should.Throw<CryptographicException>(() => new ConfiguredKeyEncryptionKey("k2", RandomNumberGenerator.GetBytes(32)).Unwrap("k1", new byte[KeyWrap.WrappedSize], [], new byte[32]))
+        => Should.Throw<MasterKeyException>(() => new ConfiguredKeyEncryptionKey("k2", RandomNumberGenerator.GetBytes(32)).Unwrap("k1", new byte[KeyWrap.WrappedSize], [], new byte[32]))
             .Message.ShouldContain("'k1' is not configured");
+
+    [Fact]
+    public async Task Another_Master_Key_Under_The_Same_Id_Is_Reported_As_The_Master_Key_Not_As_Broken_Data()
+    {
+        var master = new SwitchableMasterKey(new ConfiguredKeyEncryptionKey("k1", RandomNumberGenerator.GetBytes(32)));
+        var store = new InMemoryKeyStore(master, TimeProvider.System);
+        var subject = Guid.NewGuid();
+        await store.Keys(Tenant, [subject], true, TestContext.Current.CancellationToken);
+        master.Current = new ConfiguredKeyEncryptionKey("k1", RandomNumberGenerator.GetBytes(32));
+
+        var error = await Should.ThrowAsync<MasterKeyException>(async () => await store.Keys(Tenant, [subject], false, TestContext.Current.CancellationToken));
+
+        error.InnerException.ShouldBeAssignableTo<CryptographicException>();
+        UnreadableEvent.Is(error).ShouldBeFalse();
+    }
 
     private sealed class SwitchableMasterKey(IKeyEncryptionKey current) : IKeyEncryptionKey
     {

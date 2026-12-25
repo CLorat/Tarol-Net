@@ -204,6 +204,8 @@ public static class GeneratedEndpoints
                     reader.Read();
                     reader.Skip();                             // a member the input does not have (or a route member)
                 }
+                if (errors is { Count: >= global::Tarol.Changes.AspNetCore.ChangeEndpoints.MaxErrors })
+                    return new global::Tarol.Results.Invalid(errors);
             }
         }
         catch (global::System.Text.Json.JsonException)

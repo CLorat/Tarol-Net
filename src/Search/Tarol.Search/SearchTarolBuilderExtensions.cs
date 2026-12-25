@@ -42,7 +42,7 @@ public static class SearchTarolBuilderExtensions
             provider.GetService<IFeedSignal>(),
             provider.GetService<IProjectionGate>(),
             provider.GetService<IMeterFactory>())
-        { Concurrency = provider.GetService<ProjectionConcurrency>() });
+        { Concurrency = provider.GetService<ProjectionConcurrency>(), Quarantine = provider.GetService<IProjectionQuarantine>() });
         services.AddSingleton<ProjectionHost>(static provider => provider.GetRequiredService<SearchHost>());
         services.AddSingleton<IHostedService>(static provider => provider.GetRequiredService<SearchHost>());
         services.TryAddSingleton<ISearch>(static provider => new SearchService(provider.GetRequiredService<SearchRegistry>(),
@@ -59,6 +59,8 @@ public static class SearchTarolBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.TryAddSingleton<InMemorySearchIndex>();
         builder.Services.TryAddSingleton<ISearchIndex>(static provider => provider.GetRequiredService<InMemorySearchIndex>());
-        return builder;
+        return builder.Services.Any(static d => d.ServiceType == typeof(IProjectionQuarantine))
+            ? builder
+            : builder.UseProjectionQuarantine(static _ => new InMemoryProjectionQuarantine());
     }
 }

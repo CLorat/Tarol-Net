@@ -26,8 +26,36 @@ public interface IKeyEncryptionKey
     /// <param name="wrapped">The wrapped key.</param>
     /// <param name="associatedData">The data it was wrapped with.</param>
     /// <param name="tenantKey">Receives the 32 key bytes.</param>
-    /// <exception cref="CryptographicException">The key id is unknown, or the wrapped key does not open.</exception>
+    /// <exception cref="CryptographicException">The key id is unknown (<see cref="MasterKeyException"/>), or the wrapped key does not open.</exception>
     void Unwrap(string keyId, ReadOnlySpan<byte> wrapped, ReadOnlySpan<byte> associatedData, Span<byte> tenantKey);
+}
+
+/// <summary>
+/// A tenant key cannot be opened with the master keys this process has: the key id is not configured, or the key is another one.
+/// That is about the configuration (a rotation that has not reached every process), not about stored data, so readers wait and
+/// try again. The key stores throw it for every <see cref="CryptographicException"/> of <see cref="IKeyEncryptionKey.Unwrap"/>.
+/// </summary>
+public sealed class MasterKeyException : CryptographicException
+{
+    /// <summary>Creates the exception.</summary>
+    public MasterKeyException()
+    {
+    }
+
+    /// <summary>Creates the exception.</summary>
+    /// <param name="message">Which key is missing or wrong.</param>
+    public MasterKeyException(string message)
+        : base(message)
+    {
+    }
+
+    /// <summary>Creates the exception.</summary>
+    /// <param name="message">Which key is missing or wrong.</param>
+    /// <param name="innerException">The error of the master key.</param>
+    public MasterKeyException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
 }
 
 /// <summary>
@@ -87,7 +115,7 @@ public sealed class ConfiguredKeyEncryptionKey : IKeyEncryptionKey, IDisposable
     {
         ArgumentNullException.ThrowIfNull(keyId);
         if (!_keys.TryGetValue(keyId, out var wrap))
-            throw new CryptographicException($"The master key '{keyId}' is not configured; keep earlier keys until IKeyStore.Rewrap has run.");
+            throw new MasterKeyException($"The master key '{keyId}' is not configured; keep earlier keys until IKeyStore.Rewrap has run.");
         wrap.Unwrap(wrapped, associatedData, tenantKey);
     }
 

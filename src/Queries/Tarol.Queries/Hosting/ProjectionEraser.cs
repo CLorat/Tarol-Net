@@ -87,7 +87,13 @@ public sealed class ProjectionEraser<TRow> : ErasureParticipant
         if (keys.Length > 0)
             await Rows.RemoveStreams(keys, cancellationToken).ConfigureAwait(false);
         await ClearCopies(streams, cancellationToken).ConfigureAwait(false);
+        await RetryQuarantined(streams, cancellationToken).ConfigureAwait(false);          // without events they are released
     }
+
+    private ValueTask<IReadOnlySet<StreamRef>> RetryQuarantined(IReadOnlyList<StreamRef> streams, CancellationToken cancellationToken)
+        => _services.GetService<IProjectionQuarantine>() is { } quarantine && streams.Count > 0
+            ? quarantine.RequestRetry(TRow.Name, TRow.Version, streams, cancellationToken)
+            : ValueTask.FromResult<IReadOnlySet<StreamRef>>(new HashSet<StreamRef>());
 
     /// <summary>Folds each stream from its first event, as the host does, and replaces or removes its row.</summary>
     /// <param name="streams">The streams (of <c>TRow.StreamType</c>).</param>
@@ -98,6 +104,17 @@ public sealed class ProjectionEraser<TRow> : ErasureParticipant
         ArgumentNullException.ThrowIfNull(streams);
         var replaced = new List<Versioned<TRow>>();
         var removed = new List<RowKey>();
+        if (_services.GetService<IProjectionQuarantine>() is { } quarantine && streams.Count > 0)
+        {
+            // a fold of a quarantined stream fails: its outdated rows go, then the host tries to build them again (one released meanwhile folds)
+            var quarantined = (await quarantine.Load(TRow.Name, TRow.Version, cancellationToken).ConfigureAwait(false)).Select(static q => q.Stream).Intersect(streams).ToArray();
+            if (quarantined.Length > 0)
+            {
+                await Rows.RemoveStreams([.. quarantined.Select(static s => new RowKey(s.Tenant, s.Id))], cancellationToken).ConfigureAwait(false);
+                var requested = await RetryQuarantined(quarantined, cancellationToken).ConfigureAwait(false);
+                streams = [.. streams.Where(s => !requested.Contains(s))];
+            }
+        }
         if (TRow.PerEntity)
             return await RefoldPerEntity(streams, cancellationToken).ConfigureAwait(false);
         foreach (var stream in streams)
