@@ -316,6 +316,25 @@ public abstract class SearchContract
         (await Ok(test, "harbour", A)).Items.ShouldHaveSingleItem();
     }
 
+    // the texts that make the most of a tsvector's 1 MB: PostgreSQL stores a hyphenated word and both its parts, and folds a numeral like VIII to more bytes
+    [Theory]
+    [InlineData("two letters on each side")]
+    [InlineData("numerals")]
+    public async Task A_text_that_grows_in_an_index_is_found_by_its_first_text(string shape)
+    {
+        static char Letter(long i) => (char)(0x4E00 + (i % 20_000));
+        static string Numerals(int i) => string.Concat(Enumerable.Range(0, 20).Select(bit => (((uint)i * 2654435761U) >> bit & 1) == 0 ? 'ⅷ' : 'Ⅶ'));
+        var words = shape == "numerals"
+            ? Enumerable.Range(0, 7_000).Select(static i => $"{Numerals(2 * i)}-{Numerals((2 * i) + 1)}")
+            : Enumerable.Range(1, 50_000).Select(static i => $"{Letter(i)}{Letter((i * 7919L) + (i / 20_000))}-{Letter(i * 31L)}{Letter((i * 7717L) + (i / 20_000))}");
+        var test = await Test();
+        var art = Artwork.Create("Lighthouse", "glaciers " + string.Join(' ', words));
+        test.Given(art, A);
+        await Index(test);
+
+        (await Ok(test, "glaciers", A)).Items.ShouldHaveSingleItem().Id.ShouldBe(art.Id.Value);
+    }
+
     [Fact]
     public async Task After_a_raised_version_an_instance_that_is_not_the_runner_answers_from_the_new_one()
     {

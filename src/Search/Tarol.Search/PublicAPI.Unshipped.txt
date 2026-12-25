@@ -6,5 +6,5 @@ Tarol.Search.ISearchIndexVersions.Replace(int version, System.Collections.Generi
 Tarol.Search.ISearchIndexVersions.Use(int version) -> void
 Tarol.Search.ISearchIndexVersions.Versions(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<int>!>
 Tarol.Search.InMemorySearchCheckpoints.Versions(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<int>!>
-const Tarol.Search.SearchLimits.MaxDocumentText = 262144 -> int
+const Tarol.Search.SearchLimits.MaxDocumentText = 100000 -> int
 const Tarol.Search.SearchLimits.MaxTitle = 1024 -> int

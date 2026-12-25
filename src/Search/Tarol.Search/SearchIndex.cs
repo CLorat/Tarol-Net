@@ -84,9 +84,10 @@ public static class SearchLimits
 
     /// <summary>
     /// How much text of one document is indexed (characters over all weights, A first); what follows is cut and not found. More could
-    /// exceed the 1 MB of a PostgreSQL <c>tsvector</c>, and the document would be missing from the search altogether.
+    /// exceed the 1 MB of a PostgreSQL <c>tsvector</c>, and the document would be missing from the search altogether: a character takes
+    /// up to 8 bytes there (up to 4 when folded, in a hyphenated word and in its part).
     /// </summary>
-    public const int MaxDocumentText = 256 * 1024;
+    public const int MaxDocumentText = 100_000;
 }
 
 /// <summary>A hit: the document's type and id, the aggregate it is shown through, its title, score and snippet.</summary>
