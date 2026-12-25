@@ -36,7 +36,8 @@ internal static class JsonMembers
         {
             foreach (var member in current.GetMembers())
             {
-                if (member.IsStatic || member is not (IPropertySymbol { IsIndexer: false } or IFieldSymbol { AssociatedSymbol: null }) || !seen.Add(member.Name) || Ignored(member))
+                if (member.IsStatic || member is not (IPropertySymbol { IsIndexer: false } or IFieldSymbol { AssociatedSymbol: null }) || !seen.Add(member.Name) || Ignored(member)
+                    || Has(member, "JsonExtensionDataAttribute"))                // what no member takes: raw JSON, no type with a rule
                     continue;
 
                 var included = Has(member, "JsonIncludeAttribute");

@@ -20,7 +20,7 @@ internal static class Diagnostics
         "Unsupported validated type",
         "'{0}' cannot be validated by the generator: {1}",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
-        description: "Generic value objects, file-local types and IValidatable records that inherit IValidatable from a base record are not supported. Write the rule by hand (a static Check method, or implement IValidatable.Validate).");
+        description: "Generic value objects, file-local types and IValidatable records that inherit IValidatable from a base record are not supported. Write the rule by hand (a static Check method, or implement IValidatable.Validate; a derived input names IValidatable again and declares its own Validate).");
 
     /// <summary>TVAL003: a rule attribute in a place the generator never reads.</summary>
     public static readonly DiagnosticDescriptor WrongPlace = new(
@@ -97,9 +97,9 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor MemberOutsideConstructor = new(
         "TVAL012",
         "Settable member is not validated",
-        "JSON can set '{0}' of '{1}', but nothing validates it: only parameters of the primary constructor are checked. Declare '{0}' as a parameter, or keep JSON from setting it ([JsonIgnore] or a private setter).",
+        "JSON can set '{0}' of '{1}', but nothing validates it: only parameters of the primary constructor are checked. Declare '{0}' as a parameter, or keep JSON from setting it ([JsonIgnore] or a private setter, without 'required').",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
-        description: "System.Text.Json also sets the init-only and settable properties of a record that is nested in a request (declared in its body or inherited), [JsonInclude] members, and get-only properties through a constructor of your own. It reads value objects without their rules, so an invalid value would reach the domain and its events. The binder's Required and the rules in the OpenAPI document know constructor parameters only, too. Reported when the member would have a check as a parameter; a bool, a number or a nullable string has none. A record with a hand-written IValidatable.Validate or its own [JsonConverter] is not reported.");
+        description: "System.Text.Json also sets the init-only and settable properties of a record that is nested in a request (declared in its body or inherited), [JsonInclude] members, and get-only properties through a constructor of your own. It reads value objects without their rules, so an invalid value would reach the domain and its events. The binder's Required and the rules in the OpenAPI document know constructor parameters only, too. Reported when the member would have a check as a parameter; a bool, a number or a nullable string has none. A parameter has its own default: a member with an initializer other than a constant becomes an Option<T>, and code applies the default. [JsonIgnore] on a required member compiles and fails when the type is read, so remove required too. [JsonExtensionData] holds raw JSON and is not reported, nor is a record with a hand-written IValidatable.Validate or its own [JsonConverter].");
 
     public static DiagnosticDescriptor ById(string id) => id switch
     {
