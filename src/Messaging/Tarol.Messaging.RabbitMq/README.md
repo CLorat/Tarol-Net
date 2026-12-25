@@ -51,8 +51,8 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Invoice>())
   meanwhile it occupies one of the subscription's `Concurrency` slots.
   The permission lets a system put messages into any other's queue, but only under its own name: they are dead letters there.
 * **Upgrading from 0.8.0-beta.4 or earlier**: with `StampUserId = true` a message without a `user_id` ran before and is a dead letter
-  now, and a re-drive refuses it. First set `StampUserId = true` (or `user_id`) on every publisher, let the queues run empty,
-  then upgrade the consumers.
+  now, and a re-drive refuses it. First set `StampUserId = true` (or `user_id`) on every publisher, let the queues
+  **and their `.retry.*` queues** run empty (a retry copy waits up to 1 h), then upgrade the consumers.
 * **Upgrading from 0.8.0-beta.3 or earlier**: stop the old instances of a consuming application before the new ones start. An
   old instance does not know `x-tarol-publisher` and buries a new retry copy as `Messaging.SourceMismatch`. Copies that old
   instances left in the retry queues are read as before. Before rolling back, keep the new version running until the

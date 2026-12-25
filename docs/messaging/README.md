@@ -163,7 +163,8 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Invoice>())
 One login role per system, named like its prefix. The schema's owner runs `NpgsqlBusSchema.Script()`,
 `RowLevelSecurityScript()` (a role publishes only its own prefix as itself, and sees only its own subscriptions and
 deliveries; a trigger delivers to the others) and `GrantScript(role)` for each system, both again after an upgrade from
-0.8.0-beta.4 or earlier. Every role reads every message. Each system connects as its role with `EnsureSchema = false` and maps roles to sources:
+0.8.0-beta.4 or earlier. Name each application like its role **before** that
+([steps](../../src/Messaging/Tarol.Messaging.Npgsql/README.md#upgrading-from-080-beta4-or-earlier-run-both-scripts-again)): another one receives nothing afterwards. Every role reads every message. Each system connects as its role with `EnsureSchema = false` and maps roles to sources:
 `Roles = { ["artflow"] = "artflow", ["billing"] = "billing" }`. A foreign prefix is refused by the database (SQLSTATE
 42501); without the policy, the consumer sees the stamped role as `Incoming.AuthenticatedAs` and buries a message whose
 role is not its prefix (`Messaging.SourceMismatch`). An unknown role arrives as `role:<name>` and is never a source.
