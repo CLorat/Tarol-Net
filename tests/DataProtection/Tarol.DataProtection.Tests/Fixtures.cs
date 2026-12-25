@@ -70,12 +70,23 @@ public sealed partial record OrderRow(Guid Id, Guid Customer, string? ShipTo, de
     public static OrderRow When(Order.Placed e, RecordedEvent r) => new(r.StreamId, e.Customer, e.ShipTo, e.Total);
 }
 
+/// <summary>An order's label with a copy of the customer's name.</summary>
+[Projection("order-labels", Version = 1)]
+public sealed partial record LabelsRow(Guid Id, Guid Customer)
+{
+    [From<CustomerRow>(nameof(Customer), nameof(CustomerRow.Name))]
+    public string? Recipient { get; init; }
+
+    public static LabelsRow When(Order.Placed e, RecordedEvent r) => new(r.StreamId, e.Customer);
+}
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Customer.Registered))]
 [JsonSerializable(typeof(Customer.Renamed))]
 [JsonSerializable(typeof(Order.Placed))]
 [JsonSerializable(typeof(CustomerRow))]
 [JsonSerializable(typeof(OrderRow))]
+[JsonSerializable(typeof(LabelsRow))]
 [JsonSerializable(typeof(decimal))]
 public partial class TestJson : JsonSerializerContext;
 
@@ -84,7 +95,7 @@ public sealed class App : IAsyncDisposable
 {
     public static readonly string MasterKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 
-    public App(Action<DataProtectionOptions>? configure = null, IDictionary<string, string?>? configuration = null)
+    public App(Action<DataProtectionOptions>? configure = null, IDictionary<string, string?>? configuration = null, Action<IServiceCollection>? more = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<TimeProvider>(Time);
@@ -98,9 +109,10 @@ public sealed class App : IAsyncDisposable
             .UseInMemoryKeyStore()
             .UseInMemoryReadModels()
             .AddProjectionPositions()
-            .AddProjections(p => p.Add<CustomerRow>().Add<OrderRow>())
+            .AddProjections(p => p.Add<CustomerRow>().Add<OrderRow>().Add<LabelsRow>())
             .AddCaching()
             .AddDataProtection(configure);
+        more?.Invoke(services);
         Services = services.BuildServiceProvider();
     }
 

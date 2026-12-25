@@ -48,13 +48,32 @@ public interface IDataProtectionStore
     /// <returns>How many lookup rows were deleted.</returns>
     Task<int> DeletePersonalLookups(Guid tenant, IReadOnlyCollection<StreamRef> streams, CancellationToken cancellationToken);
 
-    /// <summary>Deletes whole streams of a type whose last commit is older than <paramref name="olderThan"/>, skipping pending reactions.</summary>
+    /// <summary>
+    /// Deletes whole streams of a type whose last commit is older than <paramref name="olderThan"/>, skipping pending reactions, and
+    /// remembers them in the same transaction (<see cref="UnfinishedDeletions"/>) until <see cref="FinishDeletions"/>: what was derived from
+    /// them is deleted after them, and must be even when the first attempt fails.
+    /// </summary>
     /// <param name="streamType">The stream type.</param>
     /// <param name="olderThan">The cut-off.</param>
     /// <param name="batch">The most streams per call.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The deleted streams.</returns>
     Task<IReadOnlyList<StreamRef>> DeleteStreams(string streamType, DateTimeOffset olderThan, int batch, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The streams <see cref="DeleteStreams"/> deleted whose derived data is not reported as gone yet, the oldest deletion first. A stream
+    /// that was created again since is left out and forgotten: its derived data is the new stream's.
+    /// </summary>
+    /// <param name="batch">The most streams per call.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The streams.</returns>
+    Task<IReadOnlyList<StreamRef>> UnfinishedDeletions(int batch, CancellationToken cancellationToken);
+
+    /// <summary>Forgets deleted streams: everything derived from them is gone (every <see cref="ErasureParticipant.Deleted"/> succeeded).</summary>
+    /// <param name="streams">The streams.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task.</returns>
+    Task FinishDeletions(IReadOnlyCollection<StreamRef> streams, CancellationToken cancellationToken);
 
     /// <summary>Writes an audit row (<c>operations_audit</c> on PostgreSQL): an erasure, an export, a retention batch.</summary>
     /// <param name="actor">Who acted (a principal name, or a system job).</param>

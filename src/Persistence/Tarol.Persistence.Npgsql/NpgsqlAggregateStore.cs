@@ -748,6 +748,32 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         return deleted;
     }
 
+    /// <inheritdoc />
+    /// <remarks>The table <c>deleted_streams</c> (schema version 8).</remarks>
+    public async Task<IReadOnlyList<StreamRef>> UnfinishedDeletions(int batch, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batch);
+        await using var command = _db.CreateCommand(_sql.UnfinishedDeletions);
+        Add(command, batch);
+        var streams = new List<StreamRef>();
+        var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                streams.Add(new StreamRef(reader.GetGuid(0), reader.GetString(1), reader.GetGuid(2)));
+        return streams;
+    }
+
+    /// <inheritdoc />
+    public async Task FinishDeletions(IReadOnlyCollection<StreamRef> streams, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(streams);
+        if (streams.Count == 0)
+            return;
+        await using var command = _db.CreateCommand(_sql.FinishDeletions);
+        Add(command, streams.Select(static s => s.Tenant).ToArray(), streams.Select(static s => s.StreamType).ToArray(), streams.Select(static s => s.Id).ToArray());
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Seals the personal fields of <typeparamref name="T"/>'s events and states written before they were marked (or
     /// before the store had keys): the one physical rewrite of <c>events</c> Tarol does, never automatic (§14 item 1).
@@ -1365,9 +1391,25 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                        ORDER BY s.updated_at LIMIT $3
                        FOR UPDATE SKIP LOCKED),
                  e AS (DELETE FROM {schema}.events x USING d WHERE x.tenant = d.tenant AND x.type = $1 AND x.stream_id = d.id),
-                 l AS (DELETE FROM {schema}.lookups x USING d WHERE x.tenant = d.tenant AND x.type = $1 AND x.stream_id = d.id)
-            DELETE FROM {schema}.streams x USING d WHERE x.tenant = d.tenant AND x.type = $1 AND x.id = d.id
-            RETURNING x.tenant, x.id
+                 l AS (DELETE FROM {schema}.lookups x USING d WHERE x.tenant = d.tenant AND x.type = $1 AND x.stream_id = d.id),
+                 g AS (DELETE FROM {schema}.streams x USING d WHERE x.tenant = d.tenant AND x.type = $1 AND x.id = d.id RETURNING x.tenant, x.id),
+                 r AS (INSERT INTO {schema}.deleted_streams (tenant, type, id, deleted_at) SELECT tenant, $1, id, now() FROM g
+                       ON CONFLICT (tenant, type, id) DO UPDATE SET deleted_at = excluded.deleted_at)
+            SELECT tenant, id FROM g
+            """;
+
+        // one that was created again is forgotten: its derived data belongs to the new stream
+        public string UnfinishedDeletions => field ??= $"""
+            WITH again AS (DELETE FROM {schema}.deleted_streams d USING {schema}.streams s WHERE s.tenant = d.tenant AND s.type = d.type AND s.id = d.id
+                           RETURNING d.tenant, d.type, d.id)
+            SELECT d.tenant, d.type, d.id FROM {schema}.deleted_streams d
+            WHERE NOT EXISTS (SELECT 1 FROM again a WHERE a.tenant = d.tenant AND a.type = d.type AND a.id = d.id)
+            ORDER BY d.deleted_at, d.tenant, d.type, d.id LIMIT $1
+            """;
+
+        public string FinishDeletions => field ??= $"""
+            DELETE FROM {schema}.deleted_streams d USING unnest($1::uuid[], $2::text[], $3::uuid[]) AS f(tenant, type, id)
+            WHERE d.tenant = f.tenant AND d.type = f.type AND d.id = f.id
             """;
 
         public string UnsealedEvents => field ??= $"""

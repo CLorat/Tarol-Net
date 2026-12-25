@@ -10,7 +10,7 @@ namespace Tarol.Persistence.Npgsql;
 public static partial class NpgsqlSchema
 {
     /// <summary>The version this package knows; stored in <c>&lt;schema&gt;.schema_version</c> with <c>compatible_from</c>.</summary>
-    public const int Version = 7;
+    public const int Version = 8;
 
     /// <summary>
     /// The version a store that seals personal data requires (step 16): <c>EnsureSchema</c> with a key store raises the
@@ -167,7 +167,8 @@ public static partial class NpgsqlSchema
     /// from 1): the nullable <c>refusal</c> column of <c>idempotency_keys</c> (TN-46, a committing refusal replays as itself) and the nullable
     /// <c>device</c> and <c>captured_at</c> columns of <c>events</c> (TN-60b, the capture of an offline device). Version 6 (compatible
     /// from 1): the table <c>user_names</c> (S-15, the users directory: a display name per tenant and user id). Version 7
-    /// (compatible from 1): the table <c>seeds</c> (DATA-4, the record of a seed: its start, its end, its error).
+    /// (compatible from 1): the table <c>seeds</c> (DATA-4, the record of a seed: its start, its end, its error). Version 8
+    /// (compatible from 1): the table <c>deleted_streams</c>, the streams a retention deleted whose derived data is not gone yet.
     /// </summary>
     /// <param name="schema">The PostgreSQL schema name.</param>
     /// <returns>The steps, in order.</returns>
@@ -226,6 +227,15 @@ public static partial class NpgsqlSchema
                     started_at    timestamptz NOT NULL,
                     completed_at  timestamptz NULL,          -- NULL = it did not finish: the store holds a part of it
                     error         text        NULL)          -- why it stopped, when it said so
+                """),
+            // version 8: what a retention deleted until every participant dropped what it derived from it, so a failure is repaired by the next run; additive
+            new(8, 1, $"""
+                CREATE TABLE IF NOT EXISTS {s}.deleted_streams (
+                    tenant      uuid        NOT NULL,
+                    type        text        NOT NULL,
+                    id          uuid        NOT NULL,
+                    deleted_at  timestamptz NOT NULL,
+                    PRIMARY KEY (tenant, type, id))
                 """),
         ];
     }

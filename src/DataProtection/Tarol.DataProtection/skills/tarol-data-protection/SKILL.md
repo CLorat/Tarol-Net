@@ -70,6 +70,7 @@ subject fails with `DataProtection.SubjectErased` (409); a returning person is a
 | `Define` for an email lookup | the email in plain text in `lookups`; use `DefinePersonal` |
 | expecting retention without a job host | nothing runs `tarol.retention`; add `AddJobs` |
 | a participant that throws | `ErasureIncompleteException` (the key is erased already); fix and erase again |
+| a participant whose `Deleted` throws, or is not repeatable | `tarol.retention` fails with its name (log 16009), deletes nothing more, and gives all participants the same streams in its next run |
 
 ## AOT
 
