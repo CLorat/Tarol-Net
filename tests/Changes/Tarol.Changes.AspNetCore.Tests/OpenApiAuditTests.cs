@@ -65,7 +65,7 @@ public sealed class OpenApiAuditTests
         row.GetProperty("required").EnumerateArray().Select(r => r.GetString())
             .ShouldBe(["id", "at", "kind", "actor", "streamType", "target", "stream", "before", "after"], ignoreOrder: true);
         row.GetProperty("properties").EnumerateObject().Select(p => p.Name).ShouldBe(
-            ["id", "at", "kind", "actor", "streamType", "target", "stream", "before", "after", "event", "field", "capturedAt", "device", "view", "code"], ignoreOrder: true);
+            ["id", "at", "kind", "actor", "streamType", "target", "stream", "before", "after", "event", "field", "capturedAt", "device", "client", "view", "code"], ignoreOrder: true);
         row.GetProperty("properties").GetProperty("kind").GetProperty("$ref").GetString().ShouldBe("#/components/schemas/AuditKind");
         schemas.GetProperty("AuditKind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()).ShouldBe(["Created", "Changed", "Removed", "Read", "Denied"]);
         row.GetProperty("properties").GetProperty("before").GetProperty("oneOf")[1].GetProperty("$ref").GetString().ShouldBe("#/components/schemas/JsonNode");

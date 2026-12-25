@@ -54,6 +54,7 @@ CREATE TABLE tarol.events (
   recorded_at timestamptz,              -- one per commit
   actor_kind text, actor_id text, on_behalf_of text NULL,
   correlation_id uuid, causation_id uuid NULL, traceparent text NULL,   -- P-9
+  client text NULL,                     -- the application the commit came through (schema version 9)
   tx_id xid8 NOT NULL DEFAULT pg_current_xact_id(),
   PRIMARY KEY (tenant, type, stream_id, version));
 

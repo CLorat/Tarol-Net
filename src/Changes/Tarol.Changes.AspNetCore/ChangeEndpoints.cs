@@ -137,7 +137,7 @@ public sealed partial class ChangeEndpoints
         if (http.Request.RouteValues["tenant"] is string routed
             && !(tenant.TryGetValue(out Id<ITenant> own) && TenantOf(routed).TryGetValue(out Id<ITenant> asked) && own == asked))
             return (null!, default, Error.NotFound("Tenant.NotFound", routed));                 // never reveal another tenant (R-11)
-        var context = OperationContext.Start(actor, tenant, _time);
+        var context = OperationContext.Start(actor, tenant, _time) with { Client = ClientOf(user) };
         return Headers(http, context, $"http:{actor.Kind}:{actor.Id}:{http.Request.Method} {http.Request.Path}", body, user);
     }
 
@@ -256,6 +256,19 @@ public sealed partial class ChangeEndpoints
             return Error.Forbidden(SubjectCode, "the sign-in is a user's without the claim that names them");   // never the service of their client
         actor = !string.IsNullOrEmpty(subject) && subject != client ? Actor.User(subject) : Actor.Service(client!);
         return null;
+    }
+
+    // the application the caller used, from the token; an anonymous caller's claims are nobody's word
+    private string? ClientOf(ClaimsPrincipal user)
+    {
+        if (user.Identity?.IsAuthenticated != true)
+            return null;
+        var client = Options.Client is { } rule
+            ? rule(user)
+            : NotEmpty(user, Options.ClientClaim) ?? NotEmpty(user, "azp") ?? NotEmpty(user, "appid");
+        return string.IsNullOrWhiteSpace(client) ? null : client;
+
+        static string? NotEmpty(ClaimsPrincipal user, string claim) => user.FindFirst(claim)?.Value is { Length: > 0 } value ? value : null;
     }
 
     /// <summary>The caller's subject: the claim of the options, or what ASP.NET Core's JwtBearer makes of <c>sub</c> by default.</summary>

@@ -29,6 +29,8 @@ description: >-
    `new AuditQuery { Targets = [system, component, link] }` or `?target=a&target=b` (at most 100, one cursor); not one request
    per object. Name a policy:
    the log holds personal data.
+   `client` is the application the change came through (the token's client id; absent for older changes, reads and denials): give
+   the ids names in your app, and show the actor with it.
 9. Raise `a.Version` after changing marks to rebuild from the feed; the rows keep their ids. Retention: `Tarol:Audit:RetentionDays`.
 
 ## Example
@@ -43,7 +45,7 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Child>()).UseInMem
 app.MapAudit("/protokoll", "audit:read");
 
 var page = (await log.Query(new AuditQuery { Target = childId, Limit = 50 }, context, ct)).GetValueOrThrow();
-foreach (var row in page.Items)        // row.Kind, row.Field, row.Before, row.After, row.Actor, row.At, row.CapturedAt
+foreach (var row in page.Items)        // row.Kind, row.Field, row.Before, row.After, row.Actor, row.At, row.CapturedAt, row.Client
     Console.WriteLine($"{row.At:u} {row.Actor.Id} {row.Field}: {row.Before} -> {row.After}");
 // next page: query with { After = page.Next }
 ```

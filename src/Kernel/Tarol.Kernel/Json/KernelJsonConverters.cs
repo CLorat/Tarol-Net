@@ -102,12 +102,18 @@ public sealed class OperationContextJsonConverter : JsonConverter<OperationConte
         Id<ICorrelation>? correlation = null;
         Option<Id<ICausation>> causation = default;
         Capture? capture = null;
+        string? client = null;
         while (KernelJson.NextProperty(ref reader))
         {
             if (reader.ValueTextEquals("capture"u8))
             {
                 reader.Read();
                 capture = reader.TokenType == JsonTokenType.Null ? null : ReadCapture(ref reader);
+            }
+            else if (reader.ValueTextEquals("client"u8))
+            {
+                reader.Read();
+                client = reader.TokenType == JsonTokenType.Null ? null : reader.GetString();
             }
             else if (reader.ValueTextEquals("actor"u8))
             {
@@ -141,7 +147,7 @@ public sealed class OperationContextJsonConverter : JsonConverter<OperationConte
             tenant,
             correlation ?? throw new JsonException("An operation context needs a 'correlationId'."),
             causation)
-        { Capture = capture };
+        { Capture = capture, Client = client };
     }
 
     private static Capture ReadCapture(ref Utf8JsonReader reader)
@@ -207,6 +213,9 @@ public sealed class OperationContextJsonConverter : JsonConverter<OperationConte
                 writer.WriteString("at"u8, at);
             writer.WriteEndObject();
         }
+
+        if (value.Client is { } client)                                            // absent when the token named no application
+            writer.WriteString("client"u8, client);
 
         writer.WriteEndObject();
     }

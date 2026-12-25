@@ -34,7 +34,7 @@ await store.EnsureSchema(ct);                                                   
 | Table (`tarol.` by default) | Key | Holds |
 |---|---|---|
 | `streams` | (tenant, type, id) | version (the concurrency guard), `schema`, `state jsonb` (the aggregate's current state) |
-| `events` | (tenant, type, stream_id, version) | alias, alias version, entity and parent id, `payload jsonb`, `recorded_at` (one per commit), actor, correlation, causation, `traceparent`, `position` + `tx_id` (the feed) |
+| `events` | (tenant, type, stream_id, version) | alias, alias version, entity and parent id, `payload jsonb`, `recorded_at` (one per commit), actor, `client` (schema version 9: the application the commit came through), correlation, causation, `traceparent`, `position` + `tx_id` (the feed) |
 | `lookups` | (tenant, type, lookup, key) | the stream owning a unique key |
 | `idempotency_keys` | (tenant, scope, key) | the first outcome of a keyed commit |
 | `outbox` | id; unique (reaction, event_id) | one row per (event, reaction) from `NpgsqlStoreOptions.Reactions`, written in the commit; `due_at`, `head` (partial index), lease, claim id, attempts, last error |

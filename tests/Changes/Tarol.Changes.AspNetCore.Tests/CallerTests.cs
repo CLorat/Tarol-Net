@@ -191,6 +191,36 @@ public sealed class CallerTests
         JsonElement.Parse(service.Body).GetProperty("actor").GetProperty("kind").GetString().ShouldBe("Service");
     }
 
+    [Theory]                                                                              // the token says through which application, whoever the actor is
+    [InlineData("client_id", "web", "web")]
+    [InlineData("azp", "assistant", "assistant")]                                         // Entra ID v2.0
+    [InlineData("appid", "legacy", "legacy")]                                             // Entra ID v1.0
+    [InlineData("azp", "", null)]
+    [InlineData("scope", "x", null)]
+    public async Task The_application_the_token_names_is_recorded_with_the_change(string claim, string value, string? expected)
+    {
+        await using var app = await Bearer();
+
+        var created = await Send(app, HttpMethod.Post, "/auctions", Auction(), null, ("sub", "alice"), (claim, value));
+
+        created.Status.ShouldBe(HttpStatusCode.Created, created.Body);
+        var context = app.Services.GetRequiredService<InMemoryAggregateStore>().Recorded[^1].Context;
+        context.Client.ShouldBe(expected);
+        context.Actor.ShouldBe(Actor.User("alice"));
+    }
+
+    [Fact]
+    public async Task The_applications_own_client_rule_decides_and_no_header_does()
+    {
+        await using var app = await Start(endpoints: o => o.Client = user => user.FindFirst("sub")?.Value == "alice" ? "by-rule" : " ");
+
+        await app.Created(Alice);
+        (await app.Post("/auctions", Auction("Second"), Bob, h => { h.Add("client_id", "forged"); h.Add("azp", "forged"); })).Status.ShouldBe(HttpStatusCode.Created);
+
+        app.Store.Recorded[0].Context.Client.ShouldBe("by-rule");
+        app.Store.Recorded[^1].Context.Client.ShouldBeNull();                               // a blank answer is none
+    }
+
     [Fact]
     public async Task The_applications_own_actor_rule_decides_for_a_caller_without_a_subject()
     {

@@ -114,6 +114,7 @@ public sealed class AuditHost : ProjectionHost
             Event = entry.Type.Alias,
             CapturedAt = capture?.At,
             Device = capture?.Device,
+            Client = recorded.Context.Client,
         };
 
         if (entry.Audit is { Removed: true })

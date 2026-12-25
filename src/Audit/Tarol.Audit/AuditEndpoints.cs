@@ -216,6 +216,7 @@ public static class AuditEndpoints
             if (e.CapturedAt is { } captured)
                 writer.WriteString("capturedAt"u8, captured);
             Optional(writer, "device"u8, e.Device);
+            Optional(writer, "client"u8, e.Client);
             Optional(writer, "view"u8, e.View);
             Optional(writer, "code"u8, e.Code);
             writer.WriteEndObject();
