@@ -76,10 +76,18 @@ internal static class Diagnostics
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
         description: "A file reaches a change as a direct constructor member FileRef (required) or FileRef? (optional) with [File(Types = [...])]; the request is multipart/form-data. A FileRef is never read from the request's JSON (a client could name a stored file), so it may not sit in a list, an Option<T> or a nested record, and a capability link takes no file.");
 
+    /// <summary>TWEB009: rules of an operation's input that would not run (TCHG005 for a change).</summary>
+    public static readonly DiagnosticDescriptor OperationNotValidated = new(
+        "TWEB009", "Operation input is not validated",
+        "the input '{0}' has members with validation rules ({1}) but does not implement IValidatable, so '{2}' runs with values nothing checked; declare it 'partial record {0}(…) : IValidatable'",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true,
+        description: "The binder reads value objects with their trusting constructors, from JSON, the route and the query string. Only an input that implements IValidatable is checked before the operation runs (400 with every field error).");
+
     public static DiagnosticDescriptor ById(string id) => id switch
     {
         "TWEB007" => OptionDefault,
         "TWEB008" => FileMember,
+        "TWEB009" => OperationNotValidated,
         "TQRY005" => QueryMember,
         "TQRY006" => ClaimAlsoRouted,
         "TWEB001" => BadRoute,

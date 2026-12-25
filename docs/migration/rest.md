@@ -1101,3 +1101,21 @@ answered 304 without looking whether its content still existed.
 * **Tests** **[verified]**: `ErasedAnswerTests` (view, row and list, in memory and on PostgreSQL 17),
   `FileLinkTests.A_deleted_or_erased_file_Should_be_404_and_not_304`; both failed before.
   `MissedErasureTests.A_rebuilt_state_still_says_that_values_were_erased`.
+
+## 30. TWEB009: an operation's input with rules must be `IValidatable` (2026-12-25)
+
+* **Finding** (CWE-20): the endpoint validates an operation's input only when it is `IValidatable`. `record OpIn(Zip Zip)` without it reached `Run`
+  with any text as `Zip`, from the body and from the query string, and nothing said so; for a change TCHG005 does.
+* **Change** (generator, no runtime change): **TWEB009** (warning, as TCHG005) for an input that is not `IValidatable` and has a member with a rule
+  attribute, or one that holds a value object or an `IValidatable` record at any depth (`Option<T>`, `T?`, lists, plain records), or a custom rule of its
+  own. The XML docs of `IOperation.Run` promised a valid input in every case; they now name the condition.
+* **Upgrade**: declare the input `partial record … : IValidatable`. A request with a wrong value is then 400 instead of reaching the operation.
+  Tarol-Language generates its inputs that way already.
+* **Suppressions**: none.
+* **Tests**: `GeneratorTests.TWEB009_an_operations_input_with_rules_is_IValidatable` (8 shapes; fail without the check **[verified]**),
+  `TWEB009_is_silent_when_nothing_is_missed`.
+* **Skill**: `tarol-operation-endpoints` rule 2. Evaluation:
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| an operation that takes a postcode | `sealed partial record QuoteFor(Zip Zip) : IValidatable` | a plain `record`; a check of `input.Zip` in `Run` |

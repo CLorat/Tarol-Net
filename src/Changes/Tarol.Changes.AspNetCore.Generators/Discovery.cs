@@ -210,7 +210,7 @@ internal static class Discovery
                 diagnostics.Add(DiagnosticInfo.Create(Diagnostics.FileMember, location, entry, name, "[File] goes on a FileRef or FileRef? member"));
                 continue;
             }
-            else if (HoldsFileRef(p.Type, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default)))
+            else if (HoldsFileRef(p.Type))
             {
                 diagnostics.Add(DiagnosticInfo.Create(Diagnostics.FileMember, location, entry, name,
                     "a FileRef is a direct [File] member of the input; in a list, an Option<T> or a nested record (its constructor, a settable property) it would be read from the request's JSON"));
@@ -295,6 +295,8 @@ internal static class Discovery
             return new(null, default, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutableArray()));
         if (members.Any(static m => m.File is not null))
             return Fail("an operation takes no file: a file is stored with the change that refers to it");
+        if (!Symbols.ImplementsValidatable(input) && string.Join(", ", Ruled(input)) is { Length: > 0 } ruled)
+            warnings.Add(DiagnosticInfo.Create(Diagnostics.OperationNotValidated, location, input.Name, ruled, type.Name));
 
         var reads = new List<OperationReadModel>();
         var codes = new SortedSet<string>(Codes(EntryKind.Operation, "", placeholders.Contains("tenant"), type, compilation, ct), StringComparer.Ordinal);
@@ -870,27 +872,45 @@ internal static class Discovery
     /// Whether JSON can set a <c>FileRef</c> somewhere inside the member's type: in a collection or an <c>Option&lt;T&gt;</c>, in a
     /// constructor parameter, a settable property (also an inherited one) or a <c>[JsonDerivedType]</c> of a record or class, at any depth.
     /// </summary>
-    private static bool HoldsFileRef(ITypeSymbol type, HashSet<ITypeSymbol> visited)
+    private static bool HoldsFileRef(ITypeSymbol type) => Holds(type, IsFileRef, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default));
+
+    /// <summary>
+    /// The members of an operation's input that carry rules, at any depth: a rule attribute, a value object, an <c>IValidatable</c>
+    /// record; and the input's own custom rule. Only an <c>IValidatable</c> input runs them.
+    /// </summary>
+    private static IEnumerable<string> Ruled(INamedTypeSymbol input)
+    {
+        var ctor = input.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public && !JsonMembers.IsCopy(c, input))
+            .OrderByDescending(static c => c.Parameters.Length).FirstOrDefault();
+        foreach (var p in ctor?.Parameters ?? ImmutableArray<IParameterSymbol>.Empty)
+            if (p.GetAttributes().Any(Symbols.IsRule)
+                || Holds(p.Type, static t => Symbols.ImplementsValidatable(t) || Symbols.IsValueObject(t), new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default)))
+                yield return p.Name;
+        if (Symbols.CustomRule(input, null) is { } rule)
+            yield return rule.Name;
+    }
+
+    private static bool Holds(ITypeSymbol type, Func<ITypeSymbol, bool> wanted, HashSet<ITypeSymbol> visited)
     {
         if (type is IArrayTypeSymbol array)
-            return HoldsFileRef(array.ElementType, visited);
+            return Holds(array.ElementType, wanted, visited);
         if (type is not INamedTypeSymbol named || !visited.Add(named))
             return false;
-        if (IsFileRef(named))
+        if (wanted(named))
             return true;
         var ns = named.ContainingNamespace?.ToDisplayString() ?? "";
         if (ns == "System" || ns.StartsWith("System.", StringComparison.Ordinal) || ns == "Tarol.Options")
-            return named.TypeArguments.Any(t => HoldsFileRef(t, visited));     // a list, a dictionary, T?, Option<T>
+            return named.TypeArguments.Any(t => Holds(t, wanted, visited));     // a list, a dictionary, T?, Option<T>
         if (ns == "Tarol.StronglyTypedId")
             return false;                                                       // Id<Bike> holds no bike
         var ctor = named.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public && !JsonMembers.IsCopy(c, named))
             .OrderByDescending(static c => c.Parameters.Length).FirstOrDefault();
         return named.InstanceConstructors.Where(c => SymbolEqualityComparer.Default.Equals(c, ctor) || JsonMembers.Has(c, "JsonConstructorAttribute"))
-                .SelectMany(static c => c.Parameters).Any(p => HoldsFileRef(p.Type, visited))
-            || JsonMembers.Settable(named).Any(m => HoldsFileRef(m.Type, visited))
-            || named.AllInterfaces.Any(i => i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T && HoldsFileRef(i.TypeArguments[0], visited))
+                .SelectMany(static c => c.Parameters).Any(p => Holds(p.Type, wanted, visited))
+            || JsonMembers.Settable(named).Any(m => Holds(m.Type, wanted, visited))
+            || named.AllInterfaces.Any(i => i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T && Holds(i.TypeArguments[0], wanted, visited))
             || named.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonDerivedTypeAttribute"
-                && a.ConstructorArguments.Length > 0 && a.ConstructorArguments[0].Value is ITypeSymbol derived && HoldsFileRef(derived, visited));
+                && a.ConstructorArguments.Length > 0 && a.ConstructorArguments[0].Value is ITypeSymbol derived && Holds(derived, wanted, visited));
     }
 
     private static (bool Plain, bool Contextual, bool Asking) ViewFroms(INamedTypeSymbol view)

@@ -398,6 +398,32 @@ public sealed class DiagnosticTests
             [Endpoint("GET /a")] public sealed class Op{{Runs}}
             """, "TWEB003").ShouldContain($"is a {type}, which cannot be read from the query string");
 
+    private const string Rules = "using System.Collections.Generic;\nusing Tarol.Options;\npublic readonly partial record struct Zip([Length(4, 4)] string Value);\n";
+
+    [Theory]
+    [InlineData("public sealed record In(Id<Order> Order, Zip Bad);")]
+    [InlineData("public sealed record In(Id<Order> Order, Zip? Bad);")]
+    [InlineData("public sealed record In(Id<Order> Order, Option<Zip> Bad);")]
+    [InlineData("public sealed record In(Id<Order> Order, IReadOnlyList<Zip> Bad);")]
+    [InlineData("public sealed partial record In(Id<Order> Order, [Range(1, 5)] int Bad);")]                                        // a rule of its own
+    [InlineData("public sealed partial record Line(Zip Zip) : IValidatable; public sealed record In(Id<Order> Order, Line[] Bad);")]
+    [InlineData("public sealed record Line(Zip Zip); public sealed record In(Id<Order> Order, Line Bad);")]                         // in a plain record
+    [InlineData("public readonly partial record struct Even(int Value) { private static void Validate(int value, ref ValidationErrors errors) { } } public sealed record In(Id<Order> Order, Even Bad);")]
+    public void TWEB009_an_operations_input_with_rules_is_IValidatable(string input)
+    {
+        var found = GeneratorTestHost.Diagnose(false, GeneratorTestHost.Usings + "namespace Shop;\n" + Rules + input
+            + """[Endpoint("POST /a/{order}")] public sealed class Op""" + Runs).Where(d => d.Id == "TWEB009").ShouldHaveSingleItem();
+
+        found.Severity.ShouldBe(DiagnosticSeverity.Warning);
+        found.GetMessage(System.Globalization.CultureInfo.InvariantCulture).ShouldBe("the input 'In' has members with validation rules (Bad) but does not implement IValidatable, so 'Op' runs with values nothing checked; declare it 'partial record In(…) : IValidatable'");
+    }
+
+    [Theory]
+    [InlineData("public sealed partial record In(Id<Order> Order, Zip Bad) : IValidatable;")]
+    [InlineData("public sealed record In(Id<Order> Order, string? Wish = null, int Count = 1, IReadOnlyList<Id<Order>>? More = null);")]  // no rule to miss
+    public void TWEB009_is_silent_when_nothing_is_missed(string input)
+        => Diagnose(Rules + input + """[Endpoint("POST /a/{order}")] public sealed class Op""" + Runs).ShouldNotContain("TWEB009");
+
     private const string FileUsings = "using Tarol.Files;\nusing Tarol.Options;\n";
 
     [Fact]
