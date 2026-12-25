@@ -756,6 +756,18 @@ The scanners run from container images pinned by digest, which Dependabot does n
 schedules in a public repository after 60 days without a commit, and mails a failed scheduled run only to whoever last changed
 the schedule.
 
+## 26. An SBOM on every release (2026-12-25)
+
+Asked for by the owner, for the three Tarol repositories, so that products can roll forward from it. `eng/sbom.py`, a step in
+`release.yml`'s `pack`, and the file on the GitHub release ([architecture/release.md](../architecture/release.md) §2.2). No package
+and no public API changes.
+
+* **[verified]**: the SBOM of a local pack (34 packages, 27 third-party) passes the CycloneDX 1.6 schema, a wrong hash algorithm fails it, and
+  two runs give the same bytes. `eng/tests/test_sbom.py` has the refusals (runs in CI). The step passed on GitHub's runners in
+  a dry run of `release.yml`.
+* **[unverified]**: that the feed serves the pushed bytes unchanged.
+* **Not chosen**: `Microsoft.Sbom.DotNetTool` and `dotnet-CycloneDX`: a dependency each, and neither describes the packed files.
+
 ## 15. Lesson from the first publish: 403 when the package name belongs to another repository
 
 The first push of step 17 to GitHub Packages failed with **403 Forbidden** for package ids that already existed in the owner's

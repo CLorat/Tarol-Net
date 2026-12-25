@@ -22,6 +22,15 @@ rebuild it, because part of the fixes is in generated code (a row endpoint that 
 instances of an application that consumes from RabbitMQ before the new ones start; `MapChanges` now throws when a registered
 row rule can never run; the projection hosts create the table `projection_quarantine`, so their database role needs the right
 to create it or the script run first; text that starts with `tdp1.` and the character U+0000 are refused with 400.
+`0.8.0-beta.5` is the same code as `0.8.0-beta.4`; it is the first release with an SBOM (lockstep; upgrade: none).
+
+### In 0.8.0-beta.5: an SBOM on every release
+
+#### Added
+
+- Every GitHub release has an SBOM (`tarol-net-<version>.cdx.json`, CycloneDX 1.6): the packages with their hashes and the
+  third-party packages they bring ([docs/architecture/release.md](docs/architecture/release.md) §2.2). Products move to a new
+  version with `tarol upgrade` or the `roll-forward` workflow of Tarol-Language.
 
 ### In 0.8.0-beta.4: the fixes of the security review
 
