@@ -50,9 +50,15 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>().Add<Pay
 | any `Error.Conflict`; `NotFound`; 422 (a missing `[Read]`); `Unavailable`, `Timeout`, `TooManyRequests`, `Internal`; an exception | Retry after 1 s, 2 s, 4 s … 5 min (±20 %), the row stays the head of its stream |
 | `Invalid`, `Forbidden`, `Unauthorized`, `Gone`; a retry at attempt 10 | Bury: a dead letter; the next row of the stream runs |
 
-`ReactionOptions`: `Workers` (4), `Batch` (32), `Lease` (1 min), `PollInterval` (100 ms), `Policy` (`DeliveryPolicy`:
+`ReactionOptions`: `Workers` (4), `Batch` (32), `SlowAfter` (250 ms), `Lease` (1 min), `PollInterval` (100 ms), `Policy` (`DeliveryPolicy`:
 `MaxAttempts` 10, `FirstDelay` 1 s, `MaxDelay` 5 min, `ConflictDelay` 50 ms for a first `Stream.VersionConflict`), `PurgeKeys`, `KeyRetention` (7 days), `PurgeEvery` (1 h).
 `RunOnce`/`Drain` return what happened to each row (`ReactionAttempt`). Dead letters: `IOutbox.DeadLetters`, `Redrive`.
+**A slow row holds up only itself.** A row that takes longer than `SlowAfter` goes on beside its worker, which turns to the next
+one. While the rows of a reaction, publication or effect are that slow, the others are claimed without it
+(`IOutbox.Claim(OutboxClaim)`), and more of its own start only while fewer than `Workers` of them run in the process: a payment
+service that does not answer gets four calls at a time, and no invoice, timeout or other reaction waits for it. At most four
+times `Workers` rows run beside the workers altogether; beyond that a worker stays with its slow row. A handler has to be
+asynchronous: one that blocks its thread blocks its worker.
 A batch shares one lease: once half of it has passed, the rows not started yet are handed back unrun and uncounted
 (`IOutbox.Release`, log 9012), so a slow batch never runs its tail alongside another worker.
 The row that runs keeps its lease: the worker extends it every `Lease`/3 (`IOutbox.Extend`), so a reaction or effect that
@@ -99,7 +105,8 @@ between. `ReactionTest.At(start, set, new ReactionTestOptions { Authorization = 
   abstractions are part of .NET 11's base framework.
 
 Metrics (step 15): meter `"Tarol.Sagas"`: `tarol.reactions.runs` (`{row}`, outcome completed | retried | buried),
-`tarol.reactions.duration`, `tarol.reactions.lateness` (start − due) in seconds, from the host's `IMeterFactory`.
+`tarol.reactions.duration`, `tarol.reactions.lateness` (start − due) in seconds, `tarol.reactions.slow` (`{row}`: how many rows
+run beside the workers now, by reaction), from the host's `IMeterFactory`.
 
 ## AOT
 

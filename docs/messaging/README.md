@@ -131,6 +131,11 @@ attempt). The result is classified like a change's: `Unavailable`, a timeout or 
 `Forbidden` or `Gone` go to `outbox_dead`. Keep the name when renaming the handler (it is stored in the rows). An effect
 that should change state is a reaction instead.
 
+A service that is slow or does not answer delays only its own effect. After 250 ms (`ReactionOptions.SlowAfter`) the call goes on
+beside its worker; while the effect stays that slow, at most `ReactionOptions.Workers` (4) of its calls run at once in a process,
+and the other reactions, publications, effects and timeouts are claimed without it. Give the client a timeout all the same: a
+call that never ends keeps one of the four places.
+
 ## The PostgreSQL bus (`Tarol.Messaging.Npgsql`)
 
 Systems that share a PostgreSQL server need no broker: the bus is a schema (default `bus`) all of them reach.

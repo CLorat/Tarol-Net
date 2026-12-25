@@ -146,6 +146,27 @@ public abstract class OutboxContract
     }
 
     [Fact]
+    public async Task A_claim_can_leave_reactions_out_or_ask_for_one()
+    {
+        var (store, outbox) = await Create();
+        for (var i = 0; i < 3; i++)
+            _ = await Joined(store, 1);                                                 // Welcome, Notify and Remind each
+        Time.Advance(TimeSpan.FromHours(1));                                            // Remind is due too
+
+        (await outbox.Claim(new OutboxClaim(100, Lease) { Except = ["Notify", "Remind", "Unknown"] }, Ct)).Select(r => r.Reaction).ShouldBe(["Welcome", "Welcome", "Welcome"]);
+        (await outbox.Claim(new OutboxClaim(100, Lease) { Except = ["Notify", "Remind"] }, Ct)).ShouldBeEmpty();      // they wait, claimed by nobody
+        (await outbox.Claim(new OutboxClaim(100, Lease) { Only = "Unknown" }, Ct)).ShouldBeEmpty();
+        var two = await outbox.Claim(new OutboxClaim(2, Lease) { Only = "Notify" }, Ct);
+        two.Select(r => (r.Reaction, r.Attempts)).ShouldBe([("Notify", 1), ("Notify", 1)]);
+        (await outbox.Claim(new OutboxClaim(100, Lease), Ct)).Select(r => r.Reaction).ShouldBe(["Notify", "Remind", "Remind", "Remind"], ignoreOrder: true);   // all the rest
+
+        (await outbox.Complete(two[0], Ct)).ShouldBeTrue();                             // a claim like any other
+        Time.Advance(Lease);
+        (await outbox.Claim(new OutboxClaim(100, Lease) { Only = "Notify" }, Ct)).Select(r => r.Attempts).ShouldBe([2, 2]);
+        _ = await Should.ThrowAsync<ArgumentOutOfRangeException>(() => outbox.Claim(new OutboxClaim(0, Lease), Ct));
+    }
+
+    [Fact]
     public async Task Retry_delays_the_head_keeps_the_error_and_holds_back_the_next_row()
     {
         var (store, outbox) = await Create();

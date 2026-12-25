@@ -85,6 +85,15 @@ internal sealed class InMemoryOutbox(TimeProvider time, TimeProvider infrastruct
     }
 
     public Task<IReadOnlyList<OutboxRow>> Claim(int max, TimeSpan lease, CancellationToken cancellationToken)
+        => Claim(max, lease, static _ => true, cancellationToken);
+
+    public Task<IReadOnlyList<OutboxRow>> Claim(OutboxClaim claim, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        return Claim(claim.Max, claim.Lease, reaction => claim.Only is null ? !claim.Except.Contains(reaction) : reaction == claim.Only, cancellationToken);
+    }
+
+    private Task<IReadOnlyList<OutboxRow>> Claim(int max, TimeSpan lease, Func<string, bool> wanted, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(max);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lease, TimeSpan.Zero);
@@ -99,7 +108,7 @@ internal sealed class InMemoryOutbox(TimeProvider time, TimeProvider infrastruct
                 if (row.Scheduled || seen.Add(row.Key))
                     heads.Add(row);
             var claimed = new List<OutboxRow>();
-            foreach (var row in heads.Where(r => r.DueAt <= now && (r.LeaseUntil is null || r.LeaseUntil <= held)).OrderBy(r => r.DueAt).ThenBy(r => r.Id).Take(max))
+            foreach (var row in heads.Where(r => r.DueAt <= now && (r.LeaseUntil is null || r.LeaseUntil <= held) && wanted(r.Reaction)).OrderBy(r => r.DueAt).ThenBy(r => r.Id).Take(max))
             {
                 row.Claim = Guid.NewGuid();
                 row.LeaseUntil = held + lease;

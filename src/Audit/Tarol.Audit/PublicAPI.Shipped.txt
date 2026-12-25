@@ -41,6 +41,8 @@ Tarol.Audit.AuditEntry.Before.get -> string?
 Tarol.Audit.AuditEntry.Before.init -> void
 Tarol.Audit.AuditEntry.CapturedAt.get -> System.DateTimeOffset?
 Tarol.Audit.AuditEntry.CapturedAt.init -> void
+Tarol.Audit.AuditEntry.Client.get -> string?
+Tarol.Audit.AuditEntry.Client.init -> void
 Tarol.Audit.AuditEntry.Code.get -> string?
 Tarol.Audit.AuditEntry.Code.init -> void
 Tarol.Audit.AuditEntry.Deconstruct(out System.Guid Id, out System.Guid Tenant, out System.DateTimeOffset At, out Tarol.Audit.AuditKind Kind, out Tarol.Kernel.Actor! Actor, out string! StreamType, out System.Guid Target, out string? Field, out string? Before, out string? After) -> void
@@ -144,6 +146,8 @@ Tarol.Audit.AuditRow.Before.get -> System.Text.Json.Nodes.JsonNode?
 Tarol.Audit.AuditRow.Before.init -> void
 Tarol.Audit.AuditRow.CapturedAt.get -> System.DateTimeOffset?
 Tarol.Audit.AuditRow.CapturedAt.init -> void
+Tarol.Audit.AuditRow.Client.get -> string?
+Tarol.Audit.AuditRow.Client.init -> void
 Tarol.Audit.AuditRow.Code.get -> string?
 Tarol.Audit.AuditRow.Code.init -> void
 Tarol.Audit.AuditRow.Deconstruct(out System.Guid Id, out System.DateTimeOffset At, out Tarol.Audit.AuditKind Kind, out Tarol.Audit.AuditActorView! Actor, out string! StreamType, out System.Guid Target, out System.Guid Stream, out System.Text.Json.Nodes.JsonNode? Before, out System.Text.Json.Nodes.JsonNode? After) -> void

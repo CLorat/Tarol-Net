@@ -67,6 +67,7 @@ loop:  rows = outbox.Claim(batch 32, lease 1 min)                         ← he
                       Done  → Complete(row)                                    (false: lease lost, another worker has it)
                       Retry → Retry(row, now + backoff(attempt), error)
                       Bury  → Bury(row, error)                                 → outbox_dead
+                      slower than SlowAfter (250 ms) → the row goes on beside the loop, which takes the next one
        nothing claimed → wait PollInterval (100 ms) or a NOTIFY (opt-in)
 ```
 
@@ -102,6 +103,10 @@ loop:  rows = outbox.Claim(batch 32, lease 1 min)                         ← he
   `AddJobs`) it does not: the system job `tarol.purge-keys` purges once per hour across the cluster (J-9).
 * **Concurrency**: N loops per process (default 4), any number of processes; `SKIP LOCKED` keeps claims disjoint; per
   (stream, reaction) one row at a time, in version order.
+* **Slow rows** (docs/migration/sagas.md §26): a row that takes longer than `SlowAfter` steps beside its loop, with its
+  heartbeat. Its name is slow until one of its rows is quick again: the loops claim the others without it
+  (`OutboxClaim.Except`) and its own only for free places (`OutboxClaim.Only`), N per name and process, 4 N altogether. So a
+  service that does not answer costs only its own effect. The names are kept per process, not in the store.
 
 ## 4. Order and timeouts (P-10, S-8, S-9)
 
@@ -275,7 +280,8 @@ S-14 reaction name = type name, pin to rename; S-15 sagas start load-or-create.
 * Logging: source-generated `LoggerMessage` for Retry/Bury/lease loss (old S10 found none); the event ids in PR 9C.
 * Metrics (`System.Diagnostics.Metrics`: rows/s, attempts, dead letters, lag) and a health check on `Pending`/dead letters:
   plan step 15 (Operations). Designed in step 15: [operations.md](operations.md) (O-1: `tarol.reactions.*` and the oldest-due gauge; O-2, O-3: checks and the admin entry).
-* Priority between reactions (a slow reaction's backlog delays others in the same claim order): not needed by a scenario.
+* Priority between reactions: a *slow* one no longer delays the others (docs/migration/sagas.md §26). A quick one with a long
+  backlog still comes first in due order; not needed by a scenario.
 * Partitioning work across processes by tenant: `SKIP LOCKED` suffices for the measured scale.
 * Recurring work is not a reaction (answered in step 14, [jobs.md](jobs.md), J-4, J-9): schedules live in a `jobs` table of their
   own rather than on the outbox, and the hourly key purge of `ReactionHost` is the system job `tarol.purge-keys` when a job host

@@ -76,6 +76,8 @@ Tarol.Kernel.OperationContext.Capture.init -> void
 Tarol.Kernel.OperationContext.CausationId.get -> Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ICausation!>>
 Tarol.Kernel.OperationContext.CausationId.init -> void
 Tarol.Kernel.OperationContext.CausedBy(Tarol.StronglyTypedId.Id<Tarol.Kernel.ICausation!> causation) -> Tarol.Kernel.OperationContext!
+Tarol.Kernel.OperationContext.Client.get -> string?
+Tarol.Kernel.OperationContext.Client.init -> void
 Tarol.Kernel.OperationContext.CorrelationId.get -> Tarol.StronglyTypedId.Id<Tarol.Kernel.ICorrelation!>
 Tarol.Kernel.OperationContext.CorrelationId.init -> void
 Tarol.Kernel.OperationContext.Deconstruct(out Tarol.Kernel.Actor! Actor, out Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> Tenant, out Tarol.StronglyTypedId.Id<Tarol.Kernel.ICorrelation!> CorrelationId, out Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ICausation!>> CausationId) -> void

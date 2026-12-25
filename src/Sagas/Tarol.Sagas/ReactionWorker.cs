@@ -30,6 +30,10 @@ public sealed record ReactionAttempt(OutboxRow Row, Verdict Verdict, Option<stri
 /// (<see cref="IOutbox.Extend"/>), so a reaction or effect that takes longer than the lease is not claimed again and run
 /// alongside itself. When the lease is lost all the same (the store was unreachable for longer than the lease), the token
 /// the handler runs with is cancelled and no verdict is recorded: the row belongs to the worker that claimed it again.</para>
+/// <para>In <see cref="Run"/> a row holds up only itself: when it takes longer than <see cref="ReactionOptions.SlowAfter"/> it goes
+/// on beside the worker, which turns to the next one. While the rows of a reaction, publication or effect keep being slow, the
+/// others are claimed without it, and more of its own start only while fewer of them run than the host has
+/// <see cref="ReactionOptions.Workers"/>: an effect whose service does not answer delays neither other reactions nor timeouts.</para>
 /// <para>Every row runs in its own <see cref="ActivityKind.Consumer"/> activity of <see cref="ActivitySourceName"/>, named by its
 /// handler (<c>reaction &lt;name&gt;</c>, <c>publish &lt;contract&gt;</c>, <c>effect &lt;name&gt;</c>), linked to
 /// the trace that committed the event (a saga's next step can be days later; it is never a child). The reaction's own
@@ -40,7 +44,7 @@ public sealed partial class ReactionWorker
     /// <summary>The name of the <see cref="ActivitySource"/> of reactions: add it to your tracing.</summary>
     public const string ActivitySourceName = "Tarol.Sagas";
 
-    /// <summary>The name of the reactions' meter (step 15): <c>tarol.reactions.runs</c>, <c>.duration</c>, <c>.lateness</c>.</summary>
+    /// <summary>The name of the reactions' meter (step 15): <c>tarol.reactions.runs</c>, <c>.duration</c>, <c>.lateness</c>, <c>.slow</c>.</summary>
     public const string MeterName = "Tarol.Sagas";
 
     private static readonly ActivitySource Source = new(ActivitySourceName);
@@ -48,6 +52,7 @@ public sealed partial class ReactionWorker
     private readonly Counter<long> _runs;
     private readonly Histogram<double> _duration;
     private readonly Histogram<double> _lateness;
+    private readonly UpDownCounter<long> _beside;
 
     private readonly IOutbox _outbox;
     private readonly IOutboxRowHandler _rows;
@@ -87,13 +92,18 @@ public sealed partial class ReactionWorker
         _infrastructure = options.InfrastructureTime ?? time;
         _options = options;
         _log = logger ?? NullLogger.Instance;
+        Slow = options.CreateSlowRows();
         var meter = meters?.Create(MeterName) ?? SharedMeter;
         _runs = meter.CreateCounter<long>("tarol.reactions.runs", "{row}", "Outbox rows handled, by reaction and outcome (completed, retried, buried).");
         _duration = meter.CreateHistogram<double>("tarol.reactions.duration", "s", "Duration of a reaction row, its verdict included.");
         _lateness = meter.CreateHistogram<double>("tarol.reactions.lateness", "s", "Start of a reaction row minus the time it was due.");
+        _beside = meter.CreateUpDownCounter<long>("tarol.reactions.slow", "{row}", "Reaction rows that take long and run beside the workers, by reaction.");
     }
 
-    /// <summary>Claims one batch and handles it.</summary>
+    /// <summary>The places beside the workers: one set per process (<see cref="ReactionHost"/> gives its workers the same).</summary>
+    internal SlowRows Slow { get; init; }
+
+    /// <summary>Claims one batch and handles it, one row after the other: it waits for a slow one (<see cref="Run"/> does not).</summary>
     /// <param name="cancellationToken">
     /// Cancels between rows and the reaction in flight (its row keeps its lease and comes back after it); a reaction that
     /// has run still gets its verdict recorded.
@@ -101,30 +111,173 @@ public sealed partial class ReactionWorker
     /// <returns>What happened to each claimed row; empty when nothing was due.</returns>
     public async Task<IReadOnlyList<ReactionAttempt>> RunOnce(CancellationToken cancellationToken = default)
     {
-        // the whole batch shares one lease: a row is started only while at least half of it is left, so a slow batch does not
-        // run its tail after the lease expired, alongside another worker that claimed those rows again. Only the row that
-        // runs has its lease extended (Beat); the rows behind a slow one go back, or to the worker that claimed them since.
-        var claimedAt = _infrastructure.GetUtcNow();
-        var startBefore = claimedAt + _options.Lease / 2;
+        var held = _infrastructure.GetUtcNow() + _options.Lease;
         var rows = await _outbox.Claim(_options.Batch, _options.Lease, cancellationToken).ConfigureAwait(false);
         var attempts = new List<ReactionAttempt>(rows.Count);
+        await Each(rows, held, One, cancellationToken).ConfigureAwait(false);
+        return attempts;
+
+        async Task<bool> One(OutboxRow row)
+        {
+            attempts.Add(await Handle(row, held, cancellationToken).ConfigureAwait(false));
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Runs the rows of a batch one after the other, until <paramref name="run"/> says to stop; the rest goes back. The whole batch
+    /// shares one lease (it holds until <paramref name="held"/>): a row is started only while at least half of it is left, so a
+    /// slow batch does not run its tail after the lease expired, alongside another worker that claimed those rows again. Only a
+    /// row that runs has its lease extended (Beat); the rows behind a slow one go back, or to the worker that claimed them since.
+    /// </summary>
+    private async Task Each(IReadOnlyList<OutboxRow> rows, DateTimeOffset held, Func<OutboxRow, Task<bool>> run, CancellationToken cancellationToken)
+    {
+        var startBefore = held - _options.Lease / 2;
         for (var i = 0; i < rows.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (_infrastructure.GetUtcNow() >= startBefore)
             {
+                BatchOutlived(_log, rows.Count - i, rows.Count);
                 await ReleaseRest(rows, i).ConfigureAwait(false);
-                break;
+                return;
             }
-            attempts.Add(await Handle(rows[i], claimedAt + _options.Lease, cancellationToken).ConfigureAwait(false));
+            if (!await run(rows[i]).ConfigureAwait(false))
+            {
+                await ReleaseRest(rows, i + 1).ConfigureAwait(false);
+                return;
+            }
         }
-        return attempts;
+    }
+
+    /// <summary>
+    /// One round of the loop: more rows of what is slow, beside the worker, then a batch of all the others, one after the other;
+    /// one of them that takes long steps beside the worker too (<paramref name="beside"/>).
+    /// </summary>
+    /// <returns>How many rows it started.</returns>
+    private async Task<int> Round(List<Task> beside, CancellationToken cancellationToken)
+    {
+        var started = 0;
+        foreach (var name in Slow.Slow())
+        {
+            var places = Slow.StartBeside(name, int.MaxValue);
+            if (places == 0)
+                continue;
+            var until = _infrastructure.GetUtcNow() + _options.Lease;
+            IReadOnlyList<OutboxRow> found = [];
+            try
+            {
+                found = await _outbox.Claim(new OutboxClaim(places, _options.Lease) { Only = name }, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                Slow.GiveBack(name, places - found.Count);
+            }
+            foreach (var row in found)
+                beside.Add(Beside(row, Handle(row, until, cancellationToken), _infrastructure.GetTimestamp(), cancellationToken));
+            started += found.Count;
+        }
+
+        var held = _infrastructure.GetUtcNow() + _options.Lease;
+        var apart = Slow.Apart();
+        var rows = apart.Length == 0
+            ? await _outbox.Claim(_options.Batch, _options.Lease, cancellationToken).ConfigureAwait(false)
+            : await _outbox.Claim(new OutboxClaim(_options.Batch, _options.Lease) { Except = apart }, cancellationToken).ConfigureAwait(false);
+        (Task Run, string Name)? stays = null;
+        await Each(rows, held, One, cancellationToken).ConfigureAwait(false);
+        if (stays is var (run, reaction))
+        {
+            try
+            {
+                await run.ConfigureAwait(false);
+            }
+            finally
+            {
+                Slow.End(reaction, beside: false, slow: true);
+            }
+        }
+        return started;
+
+        async Task<bool> One(OutboxRow row)
+        {
+            var name = row.Reaction;
+            var at = _infrastructure.GetTimestamp();
+            if (!Slow.Start(name))                                                      // apart since the claim, or the store cannot leave it out
+            {
+                if (Slow.StartBeside(name, 1) == 0)
+                {
+                    _ = await _outbox.Release(row, CancellationToken.None).ConfigureAwait(false);
+                    return true;
+                }
+                started++;
+                beside.Add(Beside(row, Handle(row, held, cancellationToken), at, cancellationToken));
+                return true;
+            }
+            started++;
+            Task run = Handle(row, held, cancellationToken);
+            await run.WaitAsync(_options.SlowAfter, _infrastructure, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (run.IsCompleted)
+            {
+                Slow.End(name, beside: false, slow: false);
+                await run.ConfigureAwait(false);
+                return true;
+            }
+            if (Slow.StepBeside(name))
+            {
+                beside.Add(Beside(row, run, at, cancellationToken));
+                return true;
+            }
+            stays = (run, name);                                                        // the worker has to stay with it: others take the rest
+            return false;
+        }
+    }
+
+    /// <summary>A row that runs beside the worker; its end frees its place. Never throws.</summary>
+    private async Task Beside(OutboxRow row, Task run, long started, CancellationToken cancellationToken)
+    {
+        var tag = new KeyValuePair<string, object?>("tarol.reaction", row.Reaction);
+        _beside.Add(1, tag);
+        try
+        {
+            await run.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // the worker stops: the lease brings the row back
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            LoopFailed(_log, e);                                                        // its verdict could not be recorded: here too
+        }
+        finally
+        {
+            _beside.Add(-1, tag);
+            Slow.End(row.Reaction, beside: true, slow: _infrastructure.GetElapsedTime(started) >= _options.SlowAfter);
+        }
+    }
+
+    /// <summary>Waits for rows, or for a place beside the workers to become free.</summary>
+    private async Task Idle(Task left, bool anySlow, CancellationToken cancellationToken)
+    {
+        if (!anySlow)
+        {
+            await _outbox.WaitForRows(_options.PollInterval, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        using var enough = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var rows = _outbox.WaitForRows(_options.PollInterval, enough.Token);
+        if (await Task.WhenAny(rows, left).ConfigureAwait(false) == rows)
+        {
+            await rows.ConfigureAwait(false);
+            return;
+        }
+        await enough.CancelAsync().ConfigureAwait(false);
+        await rows.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     /// <summary>Hands the rows from <paramref name="from"/> on back unrun (not counted as attempts); they are due again at once.</summary>
     private async Task ReleaseRest(IReadOnlyList<OutboxRow> rows, int from)
     {
-        BatchOutlived(_log, rows.Count - from, rows.Count);
         for (var i = from; i < rows.Count; i++)
         {
             try
@@ -150,17 +303,35 @@ public sealed partial class ReactionWorker
         return all;
     }
 
-    /// <summary>Loops until <paramref name="cancellationToken"/> is cancelled: claim, handle, wait for rows when idle.</summary>
-    /// <param name="cancellationToken">Stops the loop.</param>
-    /// <returns>A task that completes when the loop stopped.</returns>
+    /// <summary>
+    /// Loops until <paramref name="cancellationToken"/> is cancelled: claim, handle, wait for rows when idle. A row that takes
+    /// longer than <see cref="ReactionOptions.SlowAfter"/> goes on beside the loop.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the loop and the rows beside it.</param>
+    /// <returns>A task that completes when the loop, and every row beside it, stopped.</returns>
     public async Task Run(CancellationToken cancellationToken)
+    {
+        var beside = new List<Task>();
+        try
+        {
+            await Loop(beside, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await Task.WhenAll(beside).ConfigureAwait(false);
+        }
+    }
+
+    private async Task Loop(List<Task> beside, CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
             try
             {
-                if ((await RunOnce(cancellationToken).ConfigureAwait(false)).Count == 0)
-                    await _outbox.WaitForRows(_options.PollInterval, cancellationToken).ConfigureAwait(false);
+                _ = beside.RemoveAll(static t => t.IsCompleted);
+                var left = Slow.Left;                                                   // read before the round: a place freed during it counts
+                if (await Round(beside, cancellationToken).ConfigureAwait(false) == 0)
+                    await Idle(left, Slow.Apart().Length > 0, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

@@ -123,6 +123,18 @@ public sealed record OutboxRow(long Id, Guid ClaimId, string Reaction, Option<Id
     public DateTimeOffset? DueAt { get; init; }
 }
 
+/// <summary>Which due rows a worker claims (<see cref="IOutbox.Claim(OutboxClaim, CancellationToken)"/>).</summary>
+/// <param name="Max">The most rows.</param>
+/// <param name="Lease">How long the rows stay with this worker, on the infrastructure's clock.</param>
+public sealed record OutboxClaim(int Max, TimeSpan Lease)
+{
+    /// <summary>Only the rows of this reaction, publication or effect; <see langword="null"/> = of every one but <see cref="Except"/>.</summary>
+    public string? Only { get; init; }
+
+    /// <summary>The reactions, publications and effects whose rows stay where they are (default none).</summary>
+    public IReadOnlyCollection<string> Except { get; init; } = [];
+}
+
 /// <summary>A row that kept failing and left the order of its stream: for a human to read and re-drive.</summary>
 /// <param name="Id">The dead letter (re-drive it by this id).</param>
 /// <param name="Reaction">The reaction's name.</param>
@@ -160,6 +172,22 @@ public interface IOutbox
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The claimed rows.</returns>
     Task<IReadOnlyList<OutboxRow>> Claim(int max, TimeSpan lease, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Claims due heads of one reaction, or of all but some: a worker leaves out what is slow at the moment (an effect whose
+    /// service does not answer), so its rows do not take the place of the others'.
+    /// </summary>
+    /// <param name="claim">How many, for how long, and whose.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>
+    /// The claimed rows. A store that cannot tell them apart (the default) claims without regard to
+    /// <see cref="OutboxClaim.Except"/>, and nothing for <see cref="OutboxClaim.Only"/>: the worker hands back what it cannot run.
+    /// </returns>
+    Task<IReadOnlyList<OutboxRow>> Claim(OutboxClaim claim, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        return claim.Only is null ? Claim(claim.Max, claim.Lease, cancellationToken) : Task.FromResult<IReadOnlyList<OutboxRow>>([]);
+    }
 
     /// <summary>Removes a row whose reaction completed; the next row of its stream and reaction becomes the head.</summary>
     /// <param name="row">The claimed row.</param>

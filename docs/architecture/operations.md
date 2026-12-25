@@ -49,7 +49,7 @@ Labels as in the [conventions](conventions.md): **[verified]** means reproduced 
 | Meter | Instrument | Kind, unit | Tags |
 |---|---|---|---|
 | `Tarol.Changes` | `tarol.changes.runs`, `tarol.changes.duration` | counter `{change}`, histogram `s` | `tarol.change`, `tarol.outcome` (committed, conflict, invalid, denied, not_found, error) |
-| `Tarol.Sagas` | `tarol.reactions.runs`, `.duration`, `.lateness` (start − due) | counter `{row}`, histograms `s` | `tarol.reaction`, `tarol.outcome` (completed, retried, buried) |
+| `Tarol.Sagas` | `tarol.reactions.runs`, `.duration`, `.lateness` (start − due), `.slow` (running beside the workers now) | counter `{row}`, histograms `s`, up-down counter `{row}` | `tarol.reaction`, `tarol.outcome` (completed, retried, buried) |
 | `Tarol.Jobs` | `tarol.jobs.occurrences`, `.duration`, `.lateness` | counter `{occurrence}`, histograms `s` | `tarol.job`, `tarol.outcome` (ran, retried, dead, skipped) |
 | `Tarol.Queries` | `tarol.projections.events`, `.batches`, `.batch.duration` | counters `{event}` `{batch}`, histogram `s` | `tarol.projection`, `tarol.outcome` (written, refused) |
 | `Tarol.Messaging` | `tarol.messages.consumed`, `.published`, `.duration` | counters `{message}`, histogram `s` | `tarol.consumer` or `tarol.contract`, `tarol.outcome` |

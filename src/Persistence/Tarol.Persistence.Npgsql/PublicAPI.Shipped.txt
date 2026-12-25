@@ -81,6 +81,7 @@ Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.Schema.init -> void
 Tarol.Persistence.Npgsql.NpgsqlOutbox
 Tarol.Persistence.Npgsql.NpgsqlOutbox.Bury(Tarol.Persistence.OutboxRow! row, string! reason, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 Tarol.Persistence.Npgsql.NpgsqlOutbox.Channel.get -> string!
+Tarol.Persistence.Npgsql.NpgsqlOutbox.Claim(Tarol.Persistence.OutboxClaim! claim, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.OutboxRow!>!>!
 Tarol.Persistence.Npgsql.NpgsqlOutbox.Claim(int max, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.OutboxRow!>!>!
 Tarol.Persistence.Npgsql.NpgsqlOutbox.Complete(Tarol.Persistence.OutboxRow! row, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 Tarol.Persistence.Npgsql.NpgsqlOutbox.DeadLetters(Tarol.Persistence.DeadLetterQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.DeadLetter!>!>!
@@ -181,6 +182,7 @@ Tarol.Persistence.Npgsql.UpgradeStep.Version.get -> int
 Tarol.Persistence.Npgsql.UpgradeStep.Version.init -> void
 const Tarol.Persistence.Npgsql.NpgsqlSchema.DefaultSchema = "tarol" -> string!
 const Tarol.Persistence.Npgsql.NpgsqlSchema.SealingVersion = 3 -> int
+const Tarol.Persistence.Npgsql.NpgsqlSchema.Version = 9 -> int
 override Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.Equals(object? obj) -> bool
 override Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.GetHashCode() -> int
 override Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.ToString() -> string!

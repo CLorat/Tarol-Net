@@ -1186,3 +1186,12 @@ Suppressions: none.
 
 Tests **[verified]** (PostgreSQL 17): `NpgsqlStoreTests.The_application_a_commit_came_through_is_stored_and_read_back` (with and without a
 capture, an application and sealing: each is its own statement). Suppressions: none.
+
+## 40. A claim can leave reactions out or ask for one (2026-12-25)
+
+**Public API addition**, for the reaction worker ([sagas.md §26](sagas.md#26-fix-a-slow-row-holds-up-only-itself-tarol-lens-2026-12-25)):
+`IOutbox.Claim(OutboxClaim, ct)` with `OutboxClaim(Max, Lease) { Only, Except }`, in the Npgsql and the in-memory outbox. The claim of
+everything keeps its statement and plan; the two others are statements of their own on the same index. No schema change. The interface has a
+default (it claims without regard to `Except`, and nothing for `Only`), so an outbox of your own compiles unchanged.
+
+Tests **[verified]** (PostgreSQL 17 and in memory): `OutboxContract.A_claim_can_leave_reactions_out_or_ask_for_one`. Suppressions: none.

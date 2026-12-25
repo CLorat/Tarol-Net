@@ -73,7 +73,8 @@ with `DropVersion` once no running code reads it. Never `ALTER` or `TRUNCATE` a 
   gate, `PushCheckpoints` (positions), `Listen` (feed signal), the outbox's `Notify` and the key store's listener; the bus
   on the same `NpgsqlDataSource` (`UseNpgsqlBus()`) adds its `Notify` listener only. Of the pool, the projections borrow
   at most `MaxConcurrentBatches` (default 8) at once however many projections there are; requests, the reaction worker
-  (`Workers`, 4) and jobs (`Workers`, 2) borrow the rest. Cap the pool (`Maximum Pool Size=…` in the connection string)
+  (`Workers`, 4; up to four times as many more while reactions are slow; an effect borrows one only to keep its lease and to record its outcome) and
+  jobs (`Workers`, 2) borrow the rest. Cap the pool (`Maximum Pool Size=…` in the connection string)
   and size `max_connections` for processes × (pool + 5) plus other clients (Zitadel, tools).
 * **`DropVersion`** tries with `lock_timeout` (`DropLockTimeout` 200 ms, `DropAttempts` 5) and throws `TimeoutException`
   while a session reads the old table, so readers never queue behind it.

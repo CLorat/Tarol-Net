@@ -1,2 +1,1 @@
 #nullable enable
-const Tarol.Persistence.Npgsql.NpgsqlSchema.Version = 9 -> int

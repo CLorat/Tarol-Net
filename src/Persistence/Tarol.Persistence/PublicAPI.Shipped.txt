@@ -212,6 +212,7 @@ Tarol.Persistence.IKeyStore.Rewrap(System.Threading.CancellationToken cancellati
 Tarol.Persistence.IMaintenanceHost
 Tarol.Persistence.IOutbox
 Tarol.Persistence.IOutbox.Bury(Tarol.Persistence.OutboxRow! row, string! reason, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+Tarol.Persistence.IOutbox.Claim(Tarol.Persistence.OutboxClaim! claim, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.OutboxRow!>!>!
 Tarol.Persistence.IOutbox.Claim(int max, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.OutboxRow!>!>!
 Tarol.Persistence.IOutbox.Complete(Tarol.Persistence.OutboxRow! row, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 Tarol.Persistence.IOutbox.DeadLetters(Tarol.Persistence.DeadLetterQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.DeadLetter!>!>!
@@ -447,6 +448,19 @@ Tarol.Persistence.OperationsSignal.Read.init -> void
 Tarol.Persistence.OperationsSignal.Unit.get -> string!
 Tarol.Persistence.OperationsSignal.Unit.init -> void
 Tarol.Persistence.OperationsSignals
+Tarol.Persistence.OutboxClaim
+Tarol.Persistence.OutboxClaim.<Clone>$() -> Tarol.Persistence.OutboxClaim!
+Tarol.Persistence.OutboxClaim.Deconstruct(out int Max, out System.TimeSpan Lease) -> void
+Tarol.Persistence.OutboxClaim.Equals(Tarol.Persistence.OutboxClaim? other) -> bool
+Tarol.Persistence.OutboxClaim.Except.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Tarol.Persistence.OutboxClaim.Except.init -> void
+Tarol.Persistence.OutboxClaim.Lease.get -> System.TimeSpan
+Tarol.Persistence.OutboxClaim.Lease.init -> void
+Tarol.Persistence.OutboxClaim.Max.get -> int
+Tarol.Persistence.OutboxClaim.Max.init -> void
+Tarol.Persistence.OutboxClaim.Only.get -> string?
+Tarol.Persistence.OutboxClaim.Only.init -> void
+Tarol.Persistence.OutboxClaim.OutboxClaim(int Max, System.TimeSpan Lease) -> void
 Tarol.Persistence.OutboxReactions
 Tarol.Persistence.OutboxRow
 Tarol.Persistence.OutboxRow.<Clone>$() -> Tarol.Persistence.OutboxRow!
@@ -843,6 +857,9 @@ override Tarol.Persistence.MaintenanceTask.ToString() -> string!
 override Tarol.Persistence.OperationsSignal.Equals(object? obj) -> bool
 override Tarol.Persistence.OperationsSignal.GetHashCode() -> int
 override Tarol.Persistence.OperationsSignal.ToString() -> string!
+override Tarol.Persistence.OutboxClaim.Equals(object? obj) -> bool
+override Tarol.Persistence.OutboxClaim.GetHashCode() -> int
+override Tarol.Persistence.OutboxClaim.ToString() -> string!
 override Tarol.Persistence.OutboxRow.Equals(object? obj) -> bool
 override Tarol.Persistence.OutboxRow.GetHashCode() -> int
 override Tarol.Persistence.OutboxRow.ToString() -> string!
@@ -958,6 +975,8 @@ static Tarol.Persistence.MaintenanceTask.operator !=(Tarol.Persistence.Maintenan
 static Tarol.Persistence.MaintenanceTask.operator ==(Tarol.Persistence.MaintenanceTask? left, Tarol.Persistence.MaintenanceTask? right) -> bool
 static Tarol.Persistence.OperationsSignal.operator !=(Tarol.Persistence.OperationsSignal? left, Tarol.Persistence.OperationsSignal? right) -> bool
 static Tarol.Persistence.OperationsSignal.operator ==(Tarol.Persistence.OperationsSignal? left, Tarol.Persistence.OperationsSignal? right) -> bool
+static Tarol.Persistence.OutboxClaim.operator !=(Tarol.Persistence.OutboxClaim? left, Tarol.Persistence.OutboxClaim? right) -> bool
+static Tarol.Persistence.OutboxClaim.operator ==(Tarol.Persistence.OutboxClaim? left, Tarol.Persistence.OutboxClaim? right) -> bool
 static Tarol.Persistence.OutboxReactions.Combine(params Tarol.Persistence.IOutboxReactions?[]! parts) -> Tarol.Persistence.IOutboxReactions?
 static Tarol.Persistence.OutboxReactions.From(Tarol.Persistence.ReactionTable! table) -> Tarol.Persistence.IOutboxReactions!
 static Tarol.Persistence.OutboxRow.operator !=(Tarol.Persistence.OutboxRow? left, Tarol.Persistence.OutboxRow? right) -> bool
