@@ -61,6 +61,9 @@ public sealed class OpenSearchIndex : ISearchIndex, ISearchIndexVersions
     private string Refresh => _options.WaitForRefresh ? "?refresh=wait_for" : "";
 
     /// <inheritdoc />
+    public void Use(int version) => _version = version;
+
+    /// <inheritdoc />
     public async ValueTask Prepare(SearchIndexDefinition definition, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -87,7 +90,7 @@ public sealed class OpenSearchIndex : ISearchIndex, ISearchIndexVersions
             }
         }
         await _checkpoints.Prepare(definition.Version, cancellationToken).ConfigureAwait(false);
-        _version = definition.Version;
+        Use(definition.Version);
     }
 
     private void Definition(Utf8JsonWriter w, SearchIndexDefinition definition)

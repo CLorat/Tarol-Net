@@ -230,6 +230,14 @@ public interface ISearchIndex
 /// </summary>
 public interface ISearchIndexVersions
 {
+    /// <summary>
+    /// Tells the index which version this process runs, without storage: a search answers from the newest current version up to it.
+    /// <see cref="SearchHost"/> and <see cref="SearchService"/> call it when they are created, because only the runner of the version
+    /// reaches <see cref="ISearchIndex.Prepare"/>. Never fails and writes nothing.
+    /// </summary>
+    /// <param name="version">The version of the registry.</param>
+    void Use(int version);
+
     /// <summary>Every stored version, this process's included.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The versions, ascending.</returns>

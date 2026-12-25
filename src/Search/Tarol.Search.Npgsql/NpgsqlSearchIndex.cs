@@ -51,8 +51,15 @@ public sealed class NpgsqlSearchIndex : ISearchIndex, ISearchIndexVersions
     /// <summary>The schema of the index.</summary>
     public string Schema { get; }
 
-    /// <summary>The table of the prepared version (<c>search_v&lt;n&gt;</c>).</summary>
+    /// <summary>The table of the version this process runs (<c>search_v&lt;n&gt;</c>).</summary>
     public string Table => _table;
+
+    /// <inheritdoc />
+    public void Use(int version)
+    {
+        _version = version;
+        _table = Schema + "." + NpgsqlSearchSchema.TableOf(version);
+    }
 
     /// <inheritdoc />
     public async ValueTask Prepare(SearchIndexDefinition definition, CancellationToken cancellationToken)
@@ -88,8 +95,7 @@ public sealed class NpgsqlSearchIndex : ISearchIndex, ISearchIndexVersions
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
         }
-        _version = definition.Version;
-        _table = Schema + "." + NpgsqlSearchSchema.TableOf(definition.Version);
+        Use(definition.Version);
     }
 
     /// <inheritdoc />

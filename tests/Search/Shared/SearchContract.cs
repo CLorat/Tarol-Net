@@ -317,6 +317,47 @@ public abstract class SearchContract
     }
 
     [Fact]
+    public async Task After_a_raised_version_an_instance_that_is_not_the_runner_answers_from_the_new_one()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        static SearchRegistry Second() => new SearchRegistry { Version = 2, Loaders = 1 }.Add<Artwork>().Add<Artist>();
+        var test = await Test();
+        if (Another() is not { } written || Another() is not { } behindTheGate || Another() is not { } withoutHost)
+            return;
+        test.Given(Artwork.Create("Harbour", "boats"), A);
+        await Index(test);
+        using var host = new SearchHost(Second(), behindTheGate, test.Store, test.Store, test.Tokens, gate: new ClosedGate());
+        await host.StartAsync(ct);
+        ISearch[] others = [new SearchService(Second(), behindTheGate, test.Tokens), new SearchService(Second(), withoutHost, test.Tokens)];
+        var context = OperationContext.Start(Actor.User("u"), A, TimeProvider.System);
+        foreach (var search in others)
+            (await search.Search(new SearchQuery("harbour"), context, ct)).GetValueOrThrow().Version.ShouldBe(1);           // the new one is not built
+
+        var runner = new SearchHost(Second(), written, test.Store, test.Store, test.Tokens);
+        await runner.CatchUp(ct);
+        var later = Artwork.Create("Lighthouse", "boats");
+        test.Given(later, A);
+        await runner.CatchUp(ct);
+        await Settle(written);
+
+        foreach (var search in others)
+        {
+            var page = (await search.Search(new SearchQuery("lighthouse"), context, ct)).GetValueOrThrow();
+            page.Version.ShouldBe(2);
+            page.Items.ShouldHaveSingleItem().Id.ShouldBe(later.Id.Value);
+        }
+        (await behindTheGate.Checkpoint(ct)).ShouldBe(await written.Checkpoint(ct));                                         // Tarol-Read-After waits for it
+        await host.StopAsync(ct);
+    }
+
+    private sealed class ClosedGate : IProjectionGate
+    {
+        public TimeSpan RetryEvery => TimeSpan.FromSeconds(5);
+
+        public ValueTask<IProjectionGateLease?> TryEnter(string name, int version, CancellationToken cancellationToken) => ValueTask.FromResult<IProjectionGateLease?>(null);
+    }
+
+    [Fact]
     public async Task Personal_data_is_found_only_by_its_exact_value_and_never_as_text()
     {
         var test = await Test(keys: true);

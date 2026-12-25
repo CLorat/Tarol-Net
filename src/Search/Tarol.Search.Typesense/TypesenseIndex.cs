@@ -61,6 +61,9 @@ public sealed class TypesenseIndex : ISearchIndex, ISearchIndexVersions
     private string VersionsCollection => _options.CollectionPrefix + "_versions";
 
     /// <inheritdoc />
+    public void Use(int version) => _version = version;
+
+    /// <inheritdoc />
     public async ValueTask Prepare(SearchIndexDefinition definition, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -92,7 +95,7 @@ public sealed class TypesenseIndex : ISearchIndex, ISearchIndexVersions
         }
         await Ensure(CollectionOf(definition.Version), Fields, cancellationToken).ConfigureAwait(false);
         await _checkpoints.Prepare(definition.Version, cancellationToken).ConfigureAwait(false);
-        _version = definition.Version;
+        Use(definition.Version);
     }
 
     // A record without a format was written before there were two. Only a hashed version is remembered: "no" is also the answer before

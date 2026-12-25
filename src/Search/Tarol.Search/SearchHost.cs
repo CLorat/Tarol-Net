@@ -41,6 +41,7 @@ public sealed class SearchHost : ProjectionHost
         ArgumentNullException.ThrowIfNull(index);
         ArgumentNullException.ThrowIfNull(reader);
         _index = index;
+        (index as ISearchIndexVersions)?.Use(registry.Version);          // a host behind a closed gate never prepares it
         _collector = new SearchCollector(registry, reader, tokens ?? new SearchTokens(), time ?? TimeProvider.System);
         var meter = meters?.Create(MeterName) ?? SharedMeter;
         _documents = meter.CreateCounter<long>("tarol.search.documents", "{document}", "Search documents written by the host.");

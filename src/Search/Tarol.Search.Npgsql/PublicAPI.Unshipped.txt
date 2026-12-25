@@ -2,4 +2,5 @@
 Tarol.Search.Npgsql.NpgsqlSearchCheckpoints.Versions(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<int>!>
 Tarol.Search.Npgsql.NpgsqlSearchIndex.RemoveTenant(int version, System.Guid tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Search.Npgsql.NpgsqlSearchIndex.Replace(int version, System.Collections.Generic.IReadOnlyList<Tarol.Search.StreamDocuments!>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Search.Npgsql.NpgsqlSearchIndex.Use(int version) -> void
 Tarol.Search.Npgsql.NpgsqlSearchIndex.Versions(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<int>!>

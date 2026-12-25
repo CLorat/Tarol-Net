@@ -3,6 +3,7 @@ Tarol.Search.ISearchCheckpoints.Versions(System.Threading.CancellationToken canc
 Tarol.Search.ISearchIndexVersions
 Tarol.Search.ISearchIndexVersions.RemoveTenant(int version, System.Guid tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Search.ISearchIndexVersions.Replace(int version, System.Collections.Generic.IReadOnlyList<Tarol.Search.StreamDocuments!>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Search.ISearchIndexVersions.Use(int version) -> void
 Tarol.Search.ISearchIndexVersions.Versions(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<int>!>
 Tarol.Search.InMemorySearchCheckpoints.Versions(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<int>!>
 const Tarol.Search.SearchLimits.MaxDocumentText = 262144 -> int
