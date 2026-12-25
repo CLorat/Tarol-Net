@@ -118,8 +118,9 @@ public sealed partial class NpgsqlBus : IMessageTransport, IAsyncDisposable
     /// <inheritdoc />
     /// <remarks>Runs the schema script once (unless <see cref="NpgsqlBusOptions.EnsureSchema"/> is off), then adds the
     /// subscriptions' rows; topics need nothing on the bus (a message without a subscription is stored, not delivered). With
-    /// <see cref="NpgsqlBusOptions.Roles"/> it warns (event 11104) when the policies of this version are missing. A role that
-    /// subscribes for another application is refused by row-level security (SQLSTATE 42501).</remarks>
+    /// <see cref="NpgsqlBusOptions.Roles"/> it warns (event 11104) when the policies of this version are missing.</remarks>
+    /// <exception cref="InvalidOperationException">The role may not subscribe: the application is not named like it (row-level
+    /// security), or it has no grants. The inner exception has SQLSTATE 42501.</exception>
     public async Task Prepare(IReadOnlyList<string> topics, IReadOnlyList<Subscription> subscriptions, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(topics);
@@ -141,7 +142,17 @@ public sealed partial class NpgsqlBus : IMessageTransport, IAsyncDisposable
                     batch.BatchCommands.Add(add);
                 }
             if (batch.BatchCommands.Count > 0)
-                await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            {
+                try
+                {
+                    await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+                {
+                    throw new InvalidOperationException($"The role {connection.UserName} may not subscribe {string.Join(", ", subscriptions.Select(static s => s.Name))} on the bus schema {Schema}: "
+                        + "an application must be named like the login role it connects as (AddMessaging(\"<role>\", …)), and the role needs NpgsqlBusSchema.GrantScript.", e);
+                }
+            }
             if (_options.Roles is null)
                 return;
             await using var secured = new NpgsqlCommand("""
