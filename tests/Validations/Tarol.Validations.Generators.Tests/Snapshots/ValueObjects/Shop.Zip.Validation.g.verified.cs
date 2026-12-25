@@ -24,7 +24,7 @@ readonly partial record struct Zip
     {
         if (value.Value is { } v0)
         {
-            if (!global::Tarol.Validations.Rules.Matches(TarolPattern_Value_0, v0))
+            if (!errors.Matches(TarolPattern_Value_0, v0))
                 errors.Add("Pattern");
         }
         else

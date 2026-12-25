@@ -717,3 +717,35 @@ Public API and behaviour changes of this family in round 3 are listed item by it
   `Tarol.Persistence.AotSmoke` and `Tarol.Changes.AspNetCore.AotSmoke` pass unchanged.
 * **Suppressions**: `#pragma warning disable TVAL011` around the two default-mode contexts of `ValueObjectCodecTests`, which
   measure the hazard (as `JsonTests` does for TVAL009).
+
+## One run is bounded (security review, Dec 25, 2026)
+
+### The work of one run
+
+* **Finding** (CWE-1333, CWE-770): a list that had failed its `[Count]` was still validated element by element, every element's `[Pattern]` could
+  use its whole 100 ms timeout, and nothing limited the errors. With a pattern that backtracks (`^(\w+\s?)*$`), 1.3 KB of JSON took 4 s
+  although `[Count(0, 10)]` had refused the list; 50 elements within an allowed `[Count]` took 5 s.
+* **Change**: the generated loop over the elements is the `else` of a failed `[Count]`, and ends when `ValidationErrors.Stopped`: 100 errors
+  (`MaxErrors`), or the patterns of the run have used 500 ms (`PatternBudget`) and the input is refused. A generated `[Pattern]` calls
+  `errors.Matches(regex, value)`, which counts its time.
+* **Public API**: `ValidationErrors.MaxErrors` (100), `PatternBudget` (500 ms), `Stopped`, `Matches(Regex, string?)`. `ChangeEndpoints.MaxErrors` is
+  the same constant (still 100).
+* **Behaviour changes**:
+  * A list that fails `[Count]`, too long or too short, reports `Count` only; its elements' errors come after the count is right.
+  * A run keeps its first 100 errors, also those a rule of your own adds. `ValidationErrors.Count` still counts all of them;
+    `ToInvalid()` holds 100. An import that validates thousands of rows as one input and prints every error validates row by row
+    (`row.Validated()`) instead.
+  * After 500 ms of matching, the next pattern is not run: its value is a `Pattern` error, also when it would have matched. Usual patterns take
+    microseconds; an input that gets there has a pattern that backtracks, or hundreds of thousands of values. The time is wall
+    time, as the timeout of one match. A `TimeoutMilliseconds` above 500 raises the budget to it, so one slow pattern works as before.
+    The bound of a run is the budget plus one match's timeout.
+  * `[Pattern]` runs after the value's other rules in any attribute order: `[Pattern(…), Length(Max = 10)]` answers `Length` for a long text
+    that also fails the pattern (it was `Pattern`). `x-tarol-rules` lists the pattern last too, so a client names the same rule.
+* **Rebuild needed**: the loops and the call are generated code. A value object of an assembly built with an earlier version keeps its loop and its
+  own timeouts; the limit of 100 errors applies to it at once.
+* **Not bounded here**: the number of elements of a list **without** `[Count]` (only the request's size limits it), a custom rule that calls
+  `Regex.IsMatch` or `Rules.Matches` itself, and `Create` called in a loop.
+* **Not done**: `RegexOptions.NonBacktracking`. It rejects lookarounds and backreferences, so it needs the budget as well, and costs more for
+  ordinary patterns.
+* **Tests**: `BoundedWorkTests` (4 of the first 5 failed on the code before **[verified]**: `Count` with its elements' errors, 50 timeouts, 12,000 errors, `Pattern`
+  before `Length`), `ValidationErrorsTests` (the errors kept and counted, the budget, that a spent budget stops nothing before there is an error).

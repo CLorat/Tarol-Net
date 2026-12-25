@@ -412,7 +412,7 @@ internal sealed class Emitter
             return;
 
         sb.Append(indent).Append("for (var ").Append(index).Append(" = 0; ").Append(index).Append(" < ").Append(value).Append('.').Append(countProperty)
-            .Append("; ").Append(index).Append("++)\n").Append(indent).Append("{\n");
+            .Append(" && !errors.Stopped; ").Append(index).Append("++)\n").Append(indent).Append("{\n");
         sb.Append(indent).Append("    errors.EnterIndex(").Append(index).Append(");\n");
         sb.Append(body);
         sb.Append(indent).Append("    errors.Exit();\n");
@@ -451,6 +451,12 @@ internal sealed class Emitter
                     if (IntBounds(rule, member, out var min, out var max))
                     {
                         chain.Add(BoundsCheck(value + ".Length", min, max, "Length"));
+        // a failed [Count] refuses the list: its elements, as many as the sender likes, are not looked at
+        var guarded = chain.Count > 0;
+        var outer = indent;
+        if (guarded)
+            indent += "    ";
+
                         AddConstants(member, singleField, "Length", type: null,
                             min > 0 ? min.ToString(CultureInfo.InvariantCulture) : null,
                             max < int.MaxValue ? max.ToString(CultureInfo.InvariantCulture) : null);
@@ -459,20 +465,25 @@ internal sealed class Emitter
                     break;
                 case "Scale" when numeric == "decimal":
                     if (rule.ConstructorArguments.Length == 1 && rule.ConstructorArguments[0].Value is int digits && digits is >= 0 and <= 28)
+        if (guarded)
+            sb.Append(outer).Append("else\n").Append(outer).Append("{\n");
                     {
                         var text = digits.ToString(CultureInfo.InvariantCulture);
                         chain.Add(new RuleCheck("!" + RulesType + ".Scale(" + value + ", " + text + ")", "Scale", text));
                     }
                     else
                         Report("TVAL005", Where(rule), "Scale", member, "digits must be 0 to 28");
+        if (guarded)
+            sb.Append(outer).Append("}\n");
                     break;
                 case "Email" when isString:
                     chain.Add(new RuleCheck("!" + RulesType + ".Email(" + value + ")", "Email", ""));
                     break;
                 case "Pattern" when isString:
                     if (PatternField(rule, member) is { } field)
-                        chain.Add(new RuleCheck("!" + RulesType + ".Matches(" + field + ", " + value + ")", "Pattern", ""));
+                        last.Add(new RuleCheck("!errors.Matches(" + field + ", " + value + ")", "Pattern", ""));
                     break;
+        var last = new List<RuleCheck>();                                       // a [Pattern] runs on a text of the right length, in any attribute order
                 case "NotEmpty" when isString:
                     chain.Insert(0, new RuleCheck("!" + RulesType + ".NotBlank(" + value + ")", "Required", ""));
                     break;
@@ -533,6 +544,7 @@ internal sealed class Emitter
             else if (named.Key == "Max" && named.Value.Value is int namedMax)
                 max = namedMax;
         }
+        chain.AddRange(last);
 
         var name = Symbols.RuleName(rule)!;
         if (min < 0 || max < 0)
@@ -758,7 +770,8 @@ internal sealed class Emitter
         var options = "global::System.Text.RegularExpressions.RegexOptions.CultureInvariant" +
                       (ignoreCase ? " | global::System.Text.RegularExpressions.RegexOptions.IgnoreCase" : string.Empty);
         // Not [GeneratedRegex]: a source generator cannot feed another one (its output is not seen by the regex generator).
-        // No RegexOptions.Compiled: it is ignored under Native AOT (finding 16). The timeout bounds a ReDoS input.
+        // No RegexOptions.Compiled: it is ignored under Native AOT (finding 16). The timeout bounds one match of a
+        // ReDoS input, ValidationErrors.Matches those of the whole input.
         _fields.Add("    private static readonly global::System.Text.RegularExpressions.Regex " + name +
                     " = new(" + SyntaxNames.Literal(pattern!) + ", " + options + ", global::System.TimeSpan.FromMilliseconds(" +
                     timeout.ToString(CultureInfo.InvariantCulture) + "));\n");

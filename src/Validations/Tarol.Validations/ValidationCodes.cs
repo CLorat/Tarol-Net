@@ -16,7 +16,7 @@ public static class ValidationCodes
     /// <summary>A text whose length is outside <see cref="LengthAttribute" />.</summary>
     public const string Length = "Length";
 
-    /// <summary>A text that does not match <see cref="PatternAttribute" />, or whose match timed out.</summary>
+    /// <summary>A text that does not match <see cref="PatternAttribute" />, whose match timed out, or that was not matched because the input's patterns had spent <see cref="ValidationErrors.PatternBudget" />.</summary>
     public const string Pattern = "Pattern";
 
     /// <summary>A text that is not an e-mail address (<see cref="EmailAttribute" />).</summary>

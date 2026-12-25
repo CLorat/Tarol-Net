@@ -492,7 +492,7 @@ internal static class Discovery
                     break;
             }
         }
-        return rules;
+        return [.. rules.OrderBy(static r => r.Rule == "Pattern")];            // stable; the server runs a pattern after the other rules
     }
 
     private static bool IsOptionWithDefault(IParameterSymbol p)

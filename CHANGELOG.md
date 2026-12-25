@@ -6,6 +6,18 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+#### Security
+
+- The value rules of one input do a bounded amount of work (Tarol.Validations): a list that fails its `[Count]` is refused without looking at its
+  elements, a run keeps its first 100 errors (`ValidationErrors.MaxErrors`), and all `[Pattern]`s of an input share 500 ms
+  (`ValidationErrors.PatternBudget`). Before, each element could use a pattern's whole timeout, so 1 KB of JSON kept a core busy
+  for seconds. `[Pattern]` now runs after the value's other rules in any attribute order. Rebuild the application: the fix is in the generated code
+  ([docs/migration/validations.md](docs/migration/validations.md#one-run-is-bounded-security-review-dec-25-2026)).
+
+#### Added
+
+- `ValidationErrors.Matches`, `Stopped`, `MaxErrors` and `PatternBudget`, for rules of your own that run a pattern or loop over an input.
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

@@ -27,10 +27,11 @@ namespace Tarol.Changes.AspNetCore;
 public sealed partial class ChangeEndpoints
 {
     /// <summary>
-    /// The most field errors a 400 lists (100). The binder stops reading the input once it has collected that many, and
+    /// The most field errors a 400 lists (100). The binder stops reading the input once it has collected that many, the value
+    /// rules stop at the same number (<see cref="ValidationErrors.MaxErrors"/>), and
     /// <see cref="Problem"/> writes only the first ones of a longer <c>Invalid</c>: a small body can hold thousands of mistakes.
     /// </summary>
-    public const int MaxErrors = 100;
+    public const int MaxErrors = ValidationErrors.MaxErrors;
 
     private static readonly ClaimsPrincipal NoOne = new(new ClaimsIdentity());
     private readonly TimeProvider _time;
@@ -497,7 +498,7 @@ public sealed partial class ChangeEndpoints
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(violation);
         if (violation is Invalid { Errors.Count: > MaxErrors } many)
-            violation = new Invalid([.. many.Errors.Take(MaxErrors)]);          // the value rules may refuse every item of a list
+            violation = new Invalid([.. many.Errors.Take(MaxErrors)]);          // a behaviour may answer an Invalid of any length
         var status = violation.ToHttpStatusCode();
         var requestId = StampRequestId(http);
         http.Response.StatusCode = status;

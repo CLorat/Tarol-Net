@@ -27,16 +27,19 @@ description: >-
    is required: `null`, `Id<T>.Empty`, a missing string value object → `Required`. A missing `int` value object reads as
    `0` and reports its own rule.
 7. **Rules**: `[Range(1, 100)]`, `[Range("0.01", "9999.99")]` (decimal), `[Range(Min = 0)]`; `[Length(3, 80)]`,
-   `[Length(Max = 100)]`; `[Pattern(@"^\d{5}$")]` (100 ms timeout, timeout = `Pattern` error); `[Email]`; `[NotEmpty]`
+   `[Length(Max = 100)]`; `[Pattern(@"^\d{5}$")]` (100 ms timeout, timeout = `Pattern` error; runs after the other rules); `[Email]`; `[NotEmpty]`
    (blank, `Guid.Empty`, `Id.Empty`); `[Count(1, 50)]` on arrays/`IReadOnlyList<T>`; `[Scale(2)]` on a `decimal` (at most two
    digits after the point, code `Scale`, detail `2`; schema `multipleOf: 0.01`). Codes: `ValidationCodes`. One error per
    value: the first failing rule.
    **Money:** a value object per currency, `readonly partial record struct Euro([Range(Min = 0), Scale(2)] decimal Value)`;
+   **Bound every list with `[Count]`**: a list that fails it is refused without looking at its elements. A run keeps 100 errors, and all
+   patterns of one input share 500 ms; then further values are `Pattern` errors.
    it stays a JSON number. Round computed amounts yourself before `Create` (`decimal.Round(v, 2, MidpointRounding.AwayFromZero)`),
    never in the client.
 8. **Custom rule**: `private static void Validate(string value, ref ValidationErrors errors) { if (…) errors.Add("Iban.Checksum"); }`
    inside the value object; it runs after the attribute rules passed. Parameter type: the field (one field) or the value object.
 8b. **A rule across an input's members** (N-17): `private static void Validate(Handover value, ref ValidationErrors errors)` in
+   A regular expression in it: `errors.Matches(regex, value)`, not `regex.IsMatch`; a loop over the input's elements ends when `errors.Stopped`.
    an `IValidatable` record runs after its members' own rules. Report at a member with `errors.AddAt("Person", ValidationCodes.Required)`;
    nested in another input the path is `PickedUpBy.Person`.
 9. **Arithmetic** works on the field (implicit conversion): `int sum = a + b;` gives an `int`; back into the domain only

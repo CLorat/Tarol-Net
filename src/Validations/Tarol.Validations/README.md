@@ -41,7 +41,7 @@ What the generator writes for a value object: `Create(…) : Result<T>`, `Check(
 ## Rules
 
 * **Rules**: `[Range]` (numbers; decimal bounds as strings, `Min =`/`Max =` for one side), `[Length]` (strings),
-  `[Pattern]` (regex with a 100 ms timeout; a timeout is a field error), `[Email]`, `[NotEmpty]` (blank text, `Guid.Empty`,
+  `[Pattern]` (regex with a 100 ms timeout, run after the value's other rules; a timeout is a field error), `[Email]`, `[NotEmpty]` (blank text, `Guid.Empty`,
   `Id.Empty`), `[Count]` (arrays, `IReadOnlyList<T>`). Codes in `ValidationCodes`; limits in the error's detail.
 * **Custom rule**: `static void Validate(T value, ref ValidationErrors errors)` in the value object; it runs after the
   attribute rules when they passed.
@@ -49,6 +49,10 @@ What the generator writes for a value object: `Create(…) : Result<T>`, `Check(
   every other member is required (`null`, `Id<T>.Empty`, a missing string value object → `Required`).
 * **Paths are input paths** in C# member names: `Lines[1].Quantity`, `Total.Amount`. One error per value (the first
   failing rule).
+* **One run is bounded**: the elements of a list that fails its `[Count]` are not looked at, a run keeps 100 errors
+  (`ValidationErrors.MaxErrors`), and all patterns of one input share 500 ms (`ValidationErrors.PatternBudget`), after which a
+  further value is a `Pattern` error unmatched. In a rule of your own call `errors.Matches(regex, value)`, and end a loop
+  over the input when `errors.Stopped`. Without a `[Count]` a list is still as long as the request allows.
 * **Constructors trust, factories validate.** `new Quantity(500)` and JSON reading do not validate, so old events and
   snapshots always load under stricter rules; live code calls `Create` or `Validated()` (TVAL006 warns on `new`).
 * **Name by concept, scoped by namespace**: `Bidders.Name` (3–60) and `Experts.Name` (3–120) are two types with plain
