@@ -981,3 +981,29 @@ lists too.
 | only the bidder reads the row of a bid (`PerEntity`) | `IListScope<BidRowById>` with `RequiresScope = true`; or a `ViewHandler<BidRowById, Auction>` when the auction decides | `ViewHandler<BidRowById, Bid>`: the entity is no aggregate (does not compile) |
 | who reads one row of an SQL projection | `IListScope<TRowQuery>` with `RequiresScope = true` | a `ViewHandler` (stops the start) |
 | a row rule for a list | `IListScope<TQuery>` | a `ViewHandler` for the list (stops the start) |
+
+## 25. No 304 for an answer that held erased values (2026-12-25)
+
+An erasure changes what an aggregate and its rows say without a new version, and the `ETag` of a view, a row and a list came from
+versions. A browser or client that had cached the answer asked with `If-None-Match`, got 304 and went on showing the erased name. A file
+answered 304 without looking whether its content still existed.
+
+* **View**: the `ETag` stays `"<version>"`. An aggregate that was loaded with an erased key is never answered with 304, but with 200 and the
+  view as it is now. The stores say so (`Tarol.Persistence.ErasedValues`), also after `RebuildStates` rewrote the stored state.
+* **List**: the `ETag` is a hash of the answer's JSON instead of the rows' ids and versions. `Page<T>.ETag` is unchanged; the endpoint no
+  longer uses it. A retention removes rows, so the hash changes too.
+* **Row by id**: never 304 when the aggregate has `[PersonalData]` (a row may hold a value the aggregate does not) and for an SQL
+  projection, whose rows your own participant cleans. As before, never with copies or rollups.
+* **File and file link**: the file is opened first: a deleted or erased one is 404 `File.NotFound`, not 304.
+* Contextual views, search, findings and operations already hash their answer.
+* **Behaviour changes**: the above, and the value of every list `ETag`: each client fetches a list once more after the upgrade. No change
+  to clients or generated code.
+* **Public API**: `+ ErasedValues` (`Mark`, `In`), for authors of a store. A store of your own that does not call `Mark` keeps the old
+  answers for views.
+* **Cost**: a list that answers 304 now serializes its page; a file that answers 304 is read from the blob store.
+* **Limits**: a file link tells the browser not to ask until the link expires; until then it shows the file it has.
+  In a rolling deploy the old processes still answer 304 until they stop.
+* **Suppressions**: none.
+* **Tests** **[verified]**: `ErasedAnswerTests` (view, row and list, in memory and on PostgreSQL 17),
+  `FileLinkTests.A_deleted_or_erased_file_Should_be_404_and_not_304`; both failed before.
+  `MissedErasureTests.A_rebuilt_state_still_says_that_values_were_erased`.

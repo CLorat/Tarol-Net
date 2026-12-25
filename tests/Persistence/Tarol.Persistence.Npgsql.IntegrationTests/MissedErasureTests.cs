@@ -40,6 +40,29 @@ public sealed class MissedErasureTests(Postgres postgres)
     private static bool Opens(KeyRing ring, Guid subject) => ring.TryGet(subject, out var key) && !key.IsErased;
 
     [Fact]
+    public async Task A_rebuilt_state_still_says_that_values_were_erased()
+    {
+        var (store, keys) = await Sealed();
+        await using var _ = keys;
+        var context = OperationContext.Start(Actor.User("alice"), Id<ITenant>.New(_time), _time);
+        var tenant = context.Tenant.GetValueOrThrow().Value;
+        var (ada, bob) = (Patron.Register(Id<Patron>.New(), "Ada", "a@x", "S1", "London", "GB"), Patron.Register(Id<Patron>.New(), "Bob", "b@x", "S2", "Paris", "FR"));
+        foreach (var patron in new[] { ada, bob })
+            (await store.Append(patron, 0, context, Option.None, Ct)).ToResult().ShouldBe(Result.Success());
+        async Task<bool> Erased(Patron patron) => ErasedValues.In((await store.Load(patron.Id, context, Ct)).GetValueOrThrow());
+        (await Erased(ada)).ShouldBeFalse();
+
+        await keys.EraseSubject(tenant, ada.Id.Value, Ct);
+        (await Erased(ada)).ShouldBeTrue();
+        await postgres.Execute($"UPDATE {store.Schema}.streams SET schema = 7, state = NULL WHERE type = 'patron'");
+        (await Erased(ada)).ShouldBeTrue();                                    // replayed from its events
+        (await store.RebuildStates<Patron>(Ct)).ShouldBe(2);
+
+        (await Erased(ada)).ShouldBeTrue();
+        (await Erased(bob)).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task A_Key_In_Constant_Use_Is_Read_Again_After_Its_Maximum_Age()
     {
         var (store, keys) = await Sealed();

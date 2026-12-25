@@ -27,6 +27,9 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   one that was not cleaned. Run the erasures of the past again, or drop superseded versions. New `IReadModelVersions`,
   `ISearchIndexVersions` and `ISearchCheckpoints.Versions`, which checkpoints of your own must implement
   ([docs/migration/data-protection.md](docs/migration/data-protection.md#23-fix-an-erasure-reaches-every-stored-version-of-a-projection-and-of-the-search-index-2026-12-25)).
+- After an erasure, a conditional request no longer gets 304 for an answer that held the erased values
+  (Tarol.Changes.AspNetCore): views and rows whose version did not change, lists (their `ETag` is now a hash of the answer) and files that
+  were deleted ([docs/migration/rest.md](docs/migration/rest.md#25-no-304-for-an-answer-that-held-erased-values-2026-12-25)).
 
 ### Fixed
 

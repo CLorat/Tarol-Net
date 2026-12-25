@@ -183,14 +183,20 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
 
             if (state is not null)
             {
+                KeyRing? opened = null;
                 if (_keys is not null && sealedFor.Length > 0)
-                    state = await OpenState(_keys, tenant, type, state, sealedFor, cancellationToken).ConfigureAwait(false);
+                    (state, opened) = await OpenState(_keys, tenant, type, state, sealedFor, cancellationToken).ConfigureAwait(false);
                 if (ReadState(id, state).TryGetValue(out T? stored))
+                {
+                    ErasedValues.Mark(stored, opened);
                     return stored;
+                }
             }
 
-            var history = await ReadStream(connection, tenant, type, id.Value, cancellationToken).ConfigureAwait(false);
-            return Replay(id, history);
+            var (history, ring) = await ReadStream(connection, tenant, type, id.Value, cancellationToken).ConfigureAwait(false);
+            var replayed = Replay(id, history);
+            ErasedValues.Mark(replayed, ring);
+            return replayed;
         }
     }
 
@@ -208,7 +214,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         var connection = await _db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
-            var history = await ReadStream(connection, TenantOf(context.Tenant), _codec.StreamTypeOf<T>(), id.Value, cancellationToken).ConfigureAwait(false);
+            var (history, _) = await ReadStream(connection, TenantOf(context.Tenant), _codec.StreamTypeOf<T>(), id.Value, cancellationToken).ConfigureAwait(false);
             return T.Rehydrate(id, history.AsSpan(0, (int)Math.Min(version, history.Length)));
         }
     }
@@ -227,14 +233,14 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         }
     }
 
-    private async Task<byte[]> OpenState(IKeyStore keys, Guid tenant, string type, byte[] state, Guid[] sealedFor, CancellationToken cancellationToken)
+    private async Task<(byte[] State, KeyRing Keys)> OpenState(IKeyStore keys, Guid tenant, string type, byte[] state, Guid[] sealedFor, CancellationToken cancellationToken)
     {
         var ring = await keys.Keys(tenant, sealedFor, create: false, cancellationToken).ConfigureAwait(false);
         var opened = new ArrayBufferWriter<byte>(state.Length);
-        return _codec.OpenState(type, state, ring, sealedFor, opened) ? opened.WrittenSpan.ToArray() : state;
+        return (_codec.OpenState(type, state, ring, sealedFor, opened) ? opened.WrittenSpan.ToArray() : state, ring);
     }
 
-    private async Task<StreamEvent[]> ReadStream(NpgsqlConnection connection, Guid tenant, string type, Guid id, CancellationToken cancellationToken)
+    private async Task<(StreamEvent[] Events, KeyRing? Keys)> ReadStream(NpgsqlConnection connection, Guid tenant, string type, Guid id, CancellationToken cancellationToken)
     {
         var rows = new List<(long Version, Guid Entity, Guid Parent, EventType Type, byte[] Payload, Guid[] Subjects)>();
         await using (var command = new NpgsqlCommand(_sql.LoadEvents, connection))
@@ -260,7 +266,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
             events[i] = new StreamEvent(row.Version, row.Entity, row.Parent, _codec.Decode(type, row.Type, row.Payload, ring, row.Subjects));
         }
 
-        return events;
+        return (events, ring);
     }
 
     /// <inheritdoc />
@@ -695,7 +701,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
             if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false) && !reader.IsDBNull(1))
                 (state, sealedFor) = (reader.GetFieldValue<byte[]>(1), RecordedEvents.ReadSubjects(reader, 2));
         return state is null || sealedFor.Length == 0 || _keys is null ? state
-            : await OpenState(new OnlySubject(_keys, subject), stream.Tenant, stream.StreamType, state, sealedFor, cancellationToken).ConfigureAwait(false);
+            : (await OpenState(new OnlySubject(_keys, subject), stream.Tenant, stream.StreamType, state, sealedFor, cancellationToken).ConfigureAwait(false)).State;
     }
 
     /// <summary>Deletes the personal lookups (<see cref="StoreLookups.DefinePersonal{T}"/>) of the given streams (an erasure, DP-5).</summary>
@@ -991,9 +997,12 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                     return rebuilt;
                 foreach (var (tenant, id, version) in stale)
                 {
-                    var history = await ReadStream(connection, tenant, type, id, cancellationToken).ConfigureAwait(false);
+                    var (history, ring) = await ReadStream(connection, tenant, type, id, cancellationToken).ConfigureAwait(false);
                     var aggregate = Replay((Id<T>)id, history);
                     var (rewritten, subjects) = await SealedState(aggregate, tenant, cancellationToken).ConfigureAwait(false);
+                    // the version stays, so a load must still see that values were erased (ErasedValues)
+                    if (ring is not null && ErasedValues.In(ring).ToArray() is { Length: > 0 } erased)
+                        subjects = [.. (subjects ?? []).Union(erased)];
                     await using var update = new NpgsqlCommand(_sql.RewriteState, connection);
                     Add(update, tenant, type, id, T.StateSchema, Jsonb(Encoding.UTF8.GetString(rewritten), NpgsqlDbType.Jsonb), version);
                     if (_keys is not null)

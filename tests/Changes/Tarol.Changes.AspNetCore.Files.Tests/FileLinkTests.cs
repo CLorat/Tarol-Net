@@ -125,6 +125,25 @@ public sealed class FileLinkTests
     }
 
     [Fact]
+    public async Task A_deleted_or_erased_file_Should_be_404_and_not_304()
+    {
+        await using var app = await Start();
+        var (deleted, erased) = (await app.Register(Ann), await app.Register(Ann, Samples.Jpeg(seed: 2)));
+        foreach (var (id, gone) in new[] { (deleted, false), (erased, true) })
+        {
+            var (url, _) = Link(await app.Get($"/bikes/{id}/photo?link", Ann));
+            var etag = (await app.Get(url, caller: null)).Response.Headers.ETag!;
+            if (gone)
+                await app.Keys.EraseTenant(TenantA, TestContext.Current.CancellationToken);
+            else
+                (await app.Blobs.Delete(TenantA, Guid.Parse(url.Split('?')[0].Split('/')[^1]), TestContext.Current.CancellationToken)).ShouldBeTrue();
+
+            (await app.Get(url, caller: null, h => h.IfNoneMatch.Add(etag))).Status.ShouldBe(HttpStatusCode.NotFound);
+            (await app.Get($"/bikes/{id}/photo", Ann, h => h.IfNoneMatch.Add(etag))).Status.ShouldBe(HttpStatusCode.NotFound);
+        }
+    }
+
+    [Fact]
     public async Task A_link_Should_answer_304_for_its_hash()
     {
         await using var app = await Start();

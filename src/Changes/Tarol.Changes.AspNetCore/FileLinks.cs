@@ -120,12 +120,6 @@ public sealed partial class ChangeEndpoints
             return;
         }
         var etag = "\"" + sha256 + "\"";
-        if (EntityTags.Matches(http.Request.Headers.IfNoneMatch, etag))
-        {
-            http.Response.Headers.ETag = etag;
-            http.Response.StatusCode = StatusCodes.Status304NotModified;
-            return;
-        }
         var files = http.RequestServices.GetService<IFileStore>()
             ?? throw new InvalidOperationException("A file link needs an IFileStore: call AddFiles() (Tarol.Files) and register a blob store.");
         Option<Id<ITenant>> owner = tenant == Guid.Empty ? Option.None : Id<ITenant>.From(tenant);
