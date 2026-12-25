@@ -65,14 +65,50 @@ NpgsqlBusSchema.RowLevelSecurityScript("bus")       // the policies and the fan-
 NpgsqlBusSchema.GrantScript("billing", "bus")       // per system
 ```
 
-**Run both scripts again after upgrading from 0.8.0-beta.4 or earlier** (they are idempotent): the earlier ones let a role write
-`publisher` itself and change every system's deliveries. Publishers and consumers of either version keep running meanwhile, and
-waiting deliveries stay. With `Roles` set, a consumer warns at its start (event 11104) while the policies are missing.
+### Upgrading from 0.8.0-beta.4 or earlier: run both scripts again
+
+The earlier ones let a role write `publisher` itself and change every system's deliveries. With `Roles` set, a consumer warns at its
+start (event 11104) while the policies are missing.
+
+1. **First: every application connects as a login role with its own name** (`AddMessaging("shop", …)` as role `shop`). One with
+   another name than its role receives nothing once the policies are there, without an error in its log. This lists applications
+   without a role; one that has a role but connects as another you must find in its connection string:
+
+   ```sql
+   SELECT DISTINCT split_part(name, '.', 1) AS application FROM bus.subscriptions
+   WHERE NOT EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolcanlogin AND starts_with(name, r.rolname || '.'));
+   ```
+
+   Give it a role (`CREATE ROLE shop LOGIN …`, `GrantScript("shop")`) and change its connection string; nothing is lost. Or rename
+   the application: stop it, run this as the owner, start it with the new name (it goes on where it was):
+
+   ```sql
+   BEGIN;
+   LOCK TABLE bus.messages IN SHARE MODE;        -- no publish in between
+   UPDATE bus.subscriptions SET name = 'artflow' || substr(name, length('shop') + 1) WHERE starts_with(name, 'shop.');
+   UPDATE bus.deliveries SET subscription = 'artflow' || substr(subscription, length('shop') + 1) WHERE starts_with(subscription, 'shop.');
+   COMMIT;
+   ```
+
+   An application that connects as the owner of the schema is not limited: `RowLevelSecurityScript("bus", ["shop"])`.
+2. **Delete the subscriptions of applications that no longer exist**, or that were renamed without the statement above. No system can
+   see them, but every message is still delivered to them and never purged, so the bus grows without limit:
+
+   ```sql
+   BEGIN;
+   LOCK TABLE bus.messages IN SHARE MODE;
+   DELETE FROM bus.subscriptions WHERE starts_with(name, 'old.');
+   DELETE FROM bus.deliveries WHERE starts_with(subscription, 'old.');        -- what was still waiting is lost
+   COMMIT;
+   ```
+3. **Run the scripts** as the owner. They are idempotent. Publishers and consumers of either version whose name is their role's
+   keep running, and waiting deliveries stay. The policy script changes nothing and fails with a message when it finds an
+   application of step 1 or 2, and when it got no moment without traffic for 20 s: run it again then.
 
 | A role `billing` | |
 |---|---|
 | publishes | only `billing.*` with source `billing`; `publisher` is stamped, it has no right to write the column |
-| subscriptions and deliveries | sees, adds, acknowledges and deletes only `billing.*`: so name the application (`AddMessaging("billing", …)`) like the role |
+| subscriptions and deliveries | sees, adds, acknowledges and deletes only `billing.*`: so name the application (`AddMessaging("billing", …)`) like the role, else `Prepare` fails with an `InvalidOperationException` |
 | delivers to other systems | through the trigger `fan_out`, which runs with the owner's rights |
 | messages | **reads every system's messages**, and may subscribe to every contract: put nothing on the bus that a system must not see |
 | retention | cannot purge: run `PurgeMessages` (or the job host) as the owner |

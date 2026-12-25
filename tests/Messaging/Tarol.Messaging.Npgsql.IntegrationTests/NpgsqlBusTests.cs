@@ -187,6 +187,84 @@ public sealed class NpgsqlBusTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task The_script_refuses_to_cut_off_an_application_no_login_role_is_named_like()
+    {
+        var schema = Postgres.NewSchema();
+        await Bus(schema).EnsureSchema(Ct);
+        await using var artflowDb = await Role("artflow");
+        await postgres.Execute(Beta4(schema, "artflow"));
+        var options = new NpgsqlBusOptions { Schema = schema, EnsureSchema = false, PollInterval = TimeSpan.FromMilliseconds(20) };
+        var shop = new NpgsqlBus(artflowDb, TimeProvider.System, options);                        // AddMessaging("shop", …) connected as artflow
+        var subscription = new Subscription("shop.Rec", ["artflow.auction-settled"]);
+        await shop.Prepare([], [subscription, new Subscription("artflow.Rec", ["artflow.auction-settled"])], Ct);
+        await shop.Publish(Raw("artflow.auction-settled"), Ct);
+
+        var refused = await Should.ThrowAsync<PostgresException>(() => postgres.Execute(NpgsqlBusSchema.RowLevelSecurityScript(schema)));
+
+        refused.MessageText.ShouldContain("shop has subscriptions");
+        refused.MessageText.ShouldNotContain("artflow,");
+        (await postgres.Scalar($"SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE c.relnamespace = '{schema}'::regnamespace AND t.tgname = 'fan_out'")).ShouldBe(0L);
+        (await Collect(shop, subscription, 1)).Count.ShouldBe(1);                                  // nothing changed: it still runs
+
+        await postgres.Execute(NpgsqlBusSchema.RowLevelSecurityScript(schema, ["shop"]));          // it connects as the owner from now on
+        await shop.Publish(Raw("artflow.auction-settled"), Ct);
+        (await Collect(new NpgsqlBus(postgres.DataSource, TimeProvider.System, options), subscription, 1)).Count.ShouldBe(1);
+        var wrong = await Should.ThrowAsync<InvalidOperationException>(() => shop.Prepare([], [new Subscription("shop.New", ["artflow.auction-settled"])], Ct));
+        wrong.Message.ShouldContain("shop.New");
+        wrong.Message.ShouldContain("role artflow");
+        wrong.InnerException.ShouldBeOfType<PostgresException>().SqlState.ShouldBe("42501");
+        Should.Throw<ArgumentException>(() => NpgsqlBusSchema.RowLevelSecurityScript(schema, ["shop'"]));
+    }
+
+    [Fact]
+    public async Task The_script_runs_beside_publishers_and_consumers_without_a_deadlock()
+    {
+        var schema = Postgres.NewSchema();
+        await Bus(schema).EnsureSchema(Ct);
+        await using var artflowDb = await Role("artflow");
+        await using var billingDb = await Role("billing");
+        await postgres.Execute(Beta4(schema, "artflow", "billing"));
+        var options = new NpgsqlBusOptions { Schema = schema, EnsureSchema = false, PollInterval = TimeSpan.FromMilliseconds(1) };
+        var artflow = new NpgsqlBus(artflowDb, TimeProvider.System, options);
+        var billing = new NpgsqlBus(billingDb, TimeProvider.System, options);
+        var subscription = new Subscription("artflow.RecordPayment", ["billing.invoice-paid"]) { Concurrency = 3 };
+        await artflow.Prepare([], [subscription], Ct);
+        using var publishing = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        using var consuming = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var sent = new ConcurrentQueue<Guid>();
+        var seen = new ConcurrentQueue<Guid>();
+        var consumer = artflow.Consume(subscription, (incoming, _) =>
+        {
+            seen.Enqueue(incoming.Message!.Id);
+            return new ValueTask<Handled>(new Handled(Ack.Ack));
+        }, consuming.Token);
+        var publishers = Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+        {
+            while (!publishing.IsCancellationRequested)
+            {
+                var message = Raw("billing.invoice-paid");
+                await billing.Publish(message, Ct);
+                sent.Enqueue(message.Id);
+            }
+        }, Ct)).ToArray();
+
+        for (var i = 0; i < 20; i++)
+        {
+            await Task.Delay(50, Ct);
+            await postgres.Execute(NpgsqlBusSchema.RowLevelSecurityScript(schema) + NpgsqlBusSchema.GrantScript("artflow", schema) + NpgsqlBusSchema.GrantScript("billing", schema));
+        }
+
+        await publishing.CancelAsync();
+        await Task.WhenAll(publishers);                                                            // no publisher was the victim of a deadlock
+        var clock = Stopwatch.StartNew();
+        while (seen.Count < sent.Count && !consumer.IsCompleted && clock.Elapsed < TimeSpan.FromSeconds(30))
+            await Task.Delay(20, Ct);
+        await consuming.CancelAsync();
+        await consumer;                                                                            // nor a consumer
+        seen.Order().ShouldBe(sent.Order());
+    }
+
+    [Fact]
     public async Task GrantScript_alone_takes_the_publisher_column_back()
     {
         var schema = Postgres.NewSchema();

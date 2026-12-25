@@ -1583,7 +1583,7 @@ that means six new queues per subscription and a migration of the messages in th
 system can cause on its own exchange anyway.
 
 **Upgrade.** Every publisher must stamp before the consumers are upgraded: set `StampUserId = true` (or `user_id` in a client of your
-own, a shovel or a bridge), let the queues run empty, then upgrade. A message without a `user_id` that is still in a queue becomes a
+own, a shovel or a bridge), let the queues and their `.retry.*` queues run empty (a copy waits up to 1 h), then upgrade. A message without a `user_id` that is still in a queue becomes a
 dead letter that a re-drive refuses; publish it again at its source. No topology, permission or public API change.
 
 Tests (`RetryTests`, two broker users with the documented permissions) **[verified]**: a billing message without a `user_id`, sent
@@ -1609,26 +1609,35 @@ and delete or replay any other system's deliveries, with the policy, the grants 
 | a contract that is not the topic it arrived on (any transport) | run | buried `Messaging.SourceMismatch: contract … arrived on topic …` |
 | `Roles` set, policies missing | silent | warning 11104 at `Prepare` |
 | `Pending`, `Backlog` as a role | every subscription | its own |
-| `Prepare` for an application not named like its role, with the policies | worked | 42501 |
+| `Prepare` for an application not named like its role, with the policies | worked | `InvalidOperationException` that says so (42501 inside) |
+| `RowLevelSecurityScript` on a bus with subscriptions of an application no login role is named like | ran | an exception that names it, nothing changed. New: `RowLevelSecurityScript(schema, ownerApplications)` for those that connect as the owner |
+| the locks of `RowLevelSecurityScript` | table by table, a deadlock (40P01) with a running claim | all three at once, waits of 200 ms, between which the traffic passes; an exception after 20 s, nothing changed |
+| the script | several statements | one (`DO`): applied whole or not at all, also without a transaction |
 
 **Why a trigger** and not a publish function: running publishers of earlier versions keep their statement, which is also the
 statement of this version. Under the policies it sees no foreign subscription, so it neither fails nor loses a delivery.
 
-**Upgrade.** The schema version stays 1: `EnsureSchema` changes nothing, because the policies belong to the owner's scripts. Run
-`RowLevelSecurityScript(schema)` and `GrantScript(role, schema)` for every role again, as the owner, in one transaction (one command
-is one), in any order with the deployment of the applications. Waiting deliveries stay **[verified]**. Until then the hole is open and
-11104 says so. An application whose name is not its role's must be renamed first (its subscriptions are new then: drain the old
-ones) or keep the owner's role. **Rolling back** the package needs nothing. Requires PostgreSQL 14 (`CREATE OR REPLACE TRIGGER`).
+**Upgrade.** The schema version stays 1: `EnsureSchema` changes nothing, because the policies belong to the owner's scripts. First see that
+every application connects as a login role of its name, or as the owner: a running one with another name receives nothing once the
+policies are there, without an error (its claims find no rows; a batch in flight logs 11101). The script stops on an application
+without a role of its name, but cannot see that one connects as another role than its own. Queries, the change of a role, the
+rename and the removal of an application that is gone (its rows otherwise grow without limit, since every message is still delivered
+to them and never purged) are in the
+[README](../../src/Messaging/Tarol.Messaging.Npgsql/README.md#upgrading-from-080-beta4-or-earlier-run-both-scripts-again) **[verified]**.
+Then run `RowLevelSecurityScript(schema)` and `GrantScript(role, schema)` for every role again, as the owner, before or after the
+deployment of the new version. Waiting deliveries stay **[verified]**. Until then the hole is open and 11104 says so. **Rolling back** the package needs nothing. Requires PostgreSQL 14 (`CREATE OR REPLACE TRIGGER`).
 
 **Not changed, documented.** Every role reads every message and may subscribe to every contract: subscribing is self-service, so
 hiding rows a role is not subscribed to would hide nothing. A role cannot purge (it never had the grant): purge as the owner.
 
-No public API change. Tests (`NpgsqlBusTests`, roles with exactly the scripts' rights, PostgreSQL 17) **[verified]**: the forged publisher, source, delivery
+New public API: the overload above. Tests (`NpgsqlBusTests`, roles with exactly the scripts' rights, PostgreSQL 17) **[verified]**: the forged publisher, source, delivery
 and subscription are 42501, foreign deliveries cannot be seen, changed or deleted, a message in flight and new ones arrive once, on a new schema and
-on one with the earlier scripts; `GrantScript` alone takes the column back; the warning. Red on the old scripts.
+on one with the earlier scripts; `GrantScript` alone takes the column back; the warning; the script refuses to cut off an application; 20 runs beside four publishers and a
+consumer without a deadlock, every message once. Red on the old scripts.
 
 | Task given to an agent (`tarol-messaging-npgsql`) | Expected API | Mistakes to avoid |
 |---|---|---|
+| `RowLevelSecurityScript` names an application without a role | a role of its name, or the overload with `ownerApplications` | creating an unused role only to pass the check: the application then receives nothing |
 | secure a bus several systems share | `RowLevelSecurityScript`, `GrantScript` per role, `EnsureSchema = false`, `Roles` | granting `INSERT` on the whole table; `FORCE ROW LEVEL SECURITY`, which stops the fan-out |
 
 ## 39. Least-privilege NATS users; a consumer leaves another source's stream alone (2026-12-25)
@@ -1647,6 +1656,8 @@ There was no way to grant less, because `Prepare` created or updated the stream 
 
 **Upgrade.** Nothing has to change; a system that relied on its consumers to change a publisher's `MaxAge` sets it at the publisher. To
 use the template: declare the topology as administrator, deploy the systems with the two options, then replace the permissions.
+The administrator's `MaxAge`, `DuplicateWindow` and `Prefix` are then the ones that count, so derive its options from the system's
+(`options with { … }`, README): with the defaults a stream that kept messages for ever gets 7 days, and JetStream deletes what is older.
 
 **Measured with a hostile user** (raw protocol and the tests, `nats` 2.11.17 and 2.14.11) **[verified]**:
 
@@ -1659,12 +1670,12 @@ use the template: declare the topology as administrator, deploy the systems with
 
 Tests (`NatsTransportTests`, the secured server is now `nats:2.14` with the template) **[verified]**: the systems publish, retry and
 acknowledge; `evil` is refused on 15 publishes, one reply subject and three subscriptions, and nothing changed; a missing or outdated consumer is named;
-a foreign stream keeps its `MaxAge`. Red with the old permissions, and when a consumer updates the stream.
+a foreign stream keeps its `MaxAge`; the administrator's step keeps the settings when its options come from the system's. Red with the old permissions, and when a consumer updates the stream.
 
 | Task given to an agent (`tarol-messaging-nats`) | Expected API | Mistakes to avoid |
 |---|---|---|
 | restrict a system's NATS user | the template, `EnsureTopology = false`, `InboxPrefix` | `$JS.API.STREAM.UPDATE` "only for its own stream"; `_INBOX.>` |
-| deploy a new consumer there | `NatsTransport.Prepare` as administrator first | turning `EnsureTopology` on in the application |
+| deploy a new consumer there | `NatsTransport.Prepare` as administrator first, options derived with `options with { … }` | turning `EnsureTopology` on in the application; new options without the system's `MaxAge` or `Prefix` |
 
 ## 40. The hub refuses a caller without a tenant (2026-12-25)
 
@@ -1697,7 +1708,8 @@ had the same gap between those two (RabbitMQ, the PostgreSQL bus without `Roles`
 
 **Upgrade.** Nothing for messages that Tarol publishes: every transport publishes on the type. A publisher or a broker rule of
 your own that sends a message on another routing key or subject than its `ce-type` must use the type. An `IMessageTransport` of
-your own must report the topic the broker delivered on in `Incoming.Topic`, without a prefix it added itself. Replace patterns in
+your own must report the topic the broker delivered on in `Incoming.Topic`, without a prefix it added itself: it still compiles, but
+one that reports a queue name or a prefixed subject has **every** message buried, and a re-drive refuses them. Replace patterns in
 `Forward` by the contracts.
 
 **Limit.** A message that comes to a RabbitMQ queue directly (the default exchange, the way a retry copy comes back) has no topic,

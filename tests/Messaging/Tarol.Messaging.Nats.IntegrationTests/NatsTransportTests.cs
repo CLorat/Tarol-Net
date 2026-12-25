@@ -64,7 +64,10 @@ public sealed class NatsTransportTests(Nats nats)
         async Task<string> Stream(string name)
         {
             var info = (await js.GetStreamAsync(name, cancellationToken: Ct)).Info;
-            return $"{name} {string.Join(',', info.Config.Subjects!)} {info.Config.Republish?.Dest} {info.Config.SubjectTransform?.Dest} consumers {info.State.ConsumerCount} first {info.State.FirstSeq}";
+            var consumers = new List<string>();
+            await foreach (var consumer in js.ListConsumersAsync(name, Ct))
+                consumers.Add($"{consumer.Info.Name} {string.Join(',', consumer.Info.Config.FilterSubjects ?? [consumer.Info.Config.FilterSubject ?? ""])}");
+            return $"{name} {string.Join(',', info.Config.Subjects!)} {info.Config.Republish?.Dest} {info.Config.SubjectTransform?.Dest} first {info.State.FirstSeq} consumers {string.Join("; ", consumers.Order(StringComparer.Ordinal))}";
         }
         async Task<string> State() => await Stream("BILLING") + "; " + await Stream("EVIL");
         var before = await State();
@@ -167,6 +170,24 @@ public sealed class NatsTransportTests(Nats nats)
         await consumer.Prepare(["billing.invoice-paid"], [subscription], Ct);
 
         (await MaxAge()).ShouldBe(TimeSpan.FromHours(1));
+    }
+
+    [Fact]
+    public async Task The_administrators_step_from_the_systems_own_options_keeps_the_streams_settings()
+    {
+        var prefix = "n" + Guid.NewGuid().ToString("N")[..8];
+        var options = new NatsTransportOptions { Url = nats.Url, Prefix = prefix, MaxAge = TimeSpan.Zero, DuplicateWindow = TimeSpan.FromMinutes(5) };
+        await using (var before = new NatsTransport(options))                                          // the system declared its stream itself
+            await before.Prepare(["shop.ordered"], [], Ct);
+
+        options = options with { InboxPrefix = "_INBOX_shop", EnsureTopology = false };
+        await using (var admin = new NatsTransport(options with { EnsureTopology = true, InboxPrefix = null }))       // as in the README
+            await admin.Prepare(["shop.ordered"], [new Subscription("billing.Orders", ["shop.ordered"])], Ct);
+
+        await using var connection = new NatsConnection(new NatsOpts { Url = nats.Url });
+        var stream = (await new NatsJSContext(connection).GetStreamAsync($"{prefix}_SHOP".ToUpperInvariant(), cancellationToken: Ct)).Info.Config;
+        stream.MaxAge.ShouldBe(TimeSpan.Zero);
+        stream.DuplicateWindow.ShouldBe(TimeSpan.FromMinutes(5));
     }
 
     private static async Task<List<Incoming>> Consume(NatsTransport transport, Subscription subscription, Func<Incoming, bool> until, Func<Incoming, Handled> answer)

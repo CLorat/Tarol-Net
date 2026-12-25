@@ -22,8 +22,10 @@ description: >-
    user can write under any prefix. Publish: `billing.>` and per consumer `$JS.API.CONSUMER.INFO.ARTFLOW.billing_IssueInvoice`,
    `$JS.API.CONSUMER.MSG.NEXT.ARTFLOW.billing_IssueInvoice`, `$JS.ACK.ARTFLOW.billing_IssueInvoice.>`; subscribe:
    `_INBOX_billing.>` only. Then set `EnsureTopology = false` and `InboxPrefix`, and let an administrator's user run
-   `NatsTransport.Prepare(topics, subscriptions, ct)` as a deployment step. A forbidden publish is a `TimeoutException` after `PublishTimeout`, and the server's permission error is
-   logged (event 11201).
+   `NatsTransport.Prepare(topics, subscriptions, ct)` as a deployment step, with options derived from the system's:
+   `options with { Username = "admin", Password = …, InboxPrefix = null, EnsureTopology = true }`. Only the administrator's `MaxAge`,
+   `DuplicateWindow` and `Prefix` reach the streams. A forbidden publish is a `TimeoutException` after `PublishTimeout`, and the
+   server's permission error is logged (event 11201).
 6. **Order**: `Concurrency = 1` keeps one stream's order per subscription; higher concurrency does not.
 
 ## Example
@@ -61,6 +63,7 @@ services.AddTarol(ContractJson.Default, codec => codec.Add<Auction>().Add<Invoic
 | a user without publish permission on its prefix | `TimeoutException` "may this user publish on it?", log 11201, the row ends in `outbox_dead` |
 | `EnsureTopology = false` and nobody declared a new consumer or contract | `InvalidOperationException` naming the durable consumer; the host retries |
 | `EnsureTopology = true` with a least-privilege user | timeouts at `Prepare`, log 11201 on `$JS.API.STREAM.…` |
+| the administrator's step without the system's `MaxAge` or `Prefix` | the stream gets the default of 7 days and older messages are deleted; or other streams are declared |
 | `Nats-Msg-Id` = the event id in your own publisher | v2 of a dual publish dropped as a duplicate |
 | `ack.EnsureSuccess()` in your own code | a duplicate throws and the row retries until it is dead |
 | one consumer reading `artflow.*` and `billing.*` | `ArgumentException` at `Prepare`: make two consumers |
