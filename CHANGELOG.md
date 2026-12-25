@@ -8,29 +8,42 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 **Upgrade every application**, and read this first: an application without tenants must say so (`ChangeEndpointOptions.RequireTenant`,
 with Zitadel also `ZitadelOptions.RequireOrganisation`, with a message hub `UiPushOptions.RequireTenant`, all `= false`); an
-`ICapabilityCheck` must be changed to compile; empty or short webhook secrets stop the start.
+`ICapabilityCheck` must be changed to compile; empty or short webhook secrets stop the start. The PostgreSQL
+store schema is version 8 now (additive, the table `deleted_streams`). A PostgreSQL bus with a role per system runs its scripts again, and
+the erasures of the past are run again (both below).
 
 ### Security
 
 - The value rules of one input do a bounded amount of work (Tarol.Validations): a list that fails its `[Count]` is refused without looking at its
-  elements, a run keeps its first 100 errors (`ValidationErrors.MaxErrors`), and all `[Pattern]`s of an input share 500 ms
-  (`ValidationErrors.PatternBudget`). Before, each element could use a pattern's whole timeout, so 1 KB of JSON kept a core busy
-  for seconds. `[Pattern]` now runs after the value's other rules in any attribute order. Rebuild the application: the fix is in the generated code
+  elements, a run keeps its first 100 errors (`ValidationErrors.MaxErrors`), and all `[Pattern]`s of an input share a time budget
+  (`ValidationErrors.PatternBudget`): 500 ms, and 1 ms more per match as long as nothing is refused, so a long valid list passes on a busy
+  server. Before, each element could use a pattern's whole timeout, so 1 KB of JSON kept a core busy for seconds. A `Pattern` error whose match ran out
+  of time now has the detail `Budget`; a wrong value still has none. `[Pattern]` now runs after the value's other rules in any attribute order. Rebuild
+  the application: the fix is in the generated code
   ([docs/migration/validations.md](docs/migration/validations.md#one-run-is-bounded-and-no-member-json-sets-stays-unchecked-security-review-dec-25-2026)).
 - **Breaking at compile time: TVAL012** (error, Tarol.Validations): a member of an input that JSON sets outside the primary constructor, such as
   `public Zip? Extra { get; init; }` in the body of a nested record, was read without its rules, and nothing said so. Declare it as a
-  constructor parameter, or `[JsonIgnore]` it. Members without a check (`bool`, numbers, `string?`) stay as they are.
+  constructor parameter, with its initializer as the default (`string Country = "DE"`; for one that is not a constant use `Option<T>`), because requests and stored
+  events that omit the member no longer get the initializer. Or put `[JsonIgnore]` on it and remove `required`, which would fail at run time. An input that derives from another one
+  and adds such a member is TVAL002, which names the member and the ways out. Members without a check (`bool`, numbers, `string?`) and `[JsonExtensionData]` stay as they are.
 - TWEB008 (Tarol.Changes.AspNetCore) finds a `FileRef` that JSON can set anywhere in a nested type: a settable property, a class, a dictionary, a
   derived type, at any depth ([docs/migration/files.md](docs/migration/files.md)).
+- **TWEB009** (warning, Tarol.Changes.AspNetCore): the input of an operation (`IOperation<TInput, TResult>`) with value objects or rules that is not
+  `IValidatable` reached `Run` unchecked, and nothing said so. Declare it `partial record … : IValidatable`; a wrong value is then 400
+  ([docs/migration/rest.md](docs/migration/rest.md#30-tweb009-an-operations-input-with-rules-must-be-ivalidatable-2026-12-25)).
 - A signed-in caller whose token names no tenant is refused with 403 `Auth.Tenant` instead of running in no tenant
-  (Tarol.Changes.AspNetCore), and the message hub refuses it too (Tarol.Messaging.SignalR). With Zitadel (Tarol.Security.Zitadel) a client that
-  left out the scope `urn:zitadel:iam:user:resourceowner` got such a token with the project roles of every organisation; it now has
-  no role and no tenant. **Upgrade**: applications without tenants set the options above
+  (Tarol.Changes.AspNetCore), and the message hub refuses it too (Tarol.Messaging.SignalR). The empty id
+  (`00000000-0000-0000-0000-000000000000`), in the claim or from the `Tenant` option of either, is no tenant too: the data without a tenant is stored under it. With Zitadel (Tarol.Security.Zitadel) a client that left out the scope `urn:zitadel:iam:user:resourceowner` got such
+  a token with the project roles of every organisation; it now has no role and no tenant. **Upgrade**: applications without tenants
+  set the options above
   ([docs/migration/rest.md](docs/migration/rest.md#26-a-signed-in-caller-without-a-tenant-or-a-subject-is-refused-2026-12-25),
   [docs/migration/messaging.md](docs/migration/messaging.md#40-the-hub-refuses-a-caller-without-a-tenant-2026-12-25)).
 - With a plain `AddJwtBearer()` every user was recorded as the same anonymous actor, because ASP.NET Core renames `sub`, and one
   user's `Idempotency-Key` could replay another's answer. The renamed claim is read now, and a signed-in caller with neither a subject
-  nor a client id is 403 `Auth.Subject`, unless the application has its own `ChangeEndpointOptions.Actor`
+  nor a client id is 403 `Auth.Subject`, unless the application has its own `ChangeEndpointOptions.Actor`. The same answer goes to a
+  user whose token lacks a `SubjectClaim` of the application's own (`email`, which JwtBearer renames too): before, all users of one client were
+  recorded as that client's service. **Upgrade**: set `MapInboundClaims = false` with such a claim. Objects stored with the owner
+  `anonymous` (or the client's id) no longer match their users in ownership rules: assign them with a change of your own
   ([docs/migration/rest.md](docs/migration/rest.md#26-a-signed-in-caller-without-a-tenant-or-a-subject-is-refused-2026-12-25)).
 - **Breaking:** a capability link opens only the aggregate its token was made for (Tarol.Changes.AspNetCore). The holder of one link could
   name any other object of the tenant in the request. `ICapabilityCheck.Check` returns a `CapabilityGrant`: `For(actor, id)`, or
@@ -38,7 +51,8 @@ with Zitadel also `ZitadelOptions.RequireOrganisation`, with a message hub `UiPu
   ([docs/migration/rest.md](docs/migration/rest.md#28-a-capability-link-opens-one-aggregate-2026-12-25)).
 - A webhook secret that is empty or shorter than 32 bytes, in a rotation slot too, stops the start: anyone could sign with an empty one.
   `WebhookSender.MinSecretLength` lowers the minimum for a sender that dictates a shorter secret. An entry for one tenant must set its
-  `Tenant` ([docs/migration/rest.md](docs/migration/rest.md#27-webhook-secrets-are-checked-at-the-start-2026-12-25)).
+  `Tenant`, and a `Tenant` that is the empty id stops the start on every entry
+  ([docs/migration/rest.md](docs/migration/rest.md#27-webhook-secrets-are-checked-at-the-start-2026-12-25)).
 - A `ChangeHandler<Read<T>, T>` that grants no longer opens a `Restricted` view (Tarol.Security): that needs `MayRead<T, TView>()`, or a
   `ViewHandler<TView, T>` that succeeds. Its refusals still count
   ([docs/migration/rest.md](docs/migration/rest.md#25-a-readt-rule-does-not-grant-a-restricted-view-2026-12-25)).
@@ -56,19 +70,32 @@ with Zitadel also `ZitadelOptions.RequireOrganisation`, with a message hub `UiPu
   without case and punctuation, so `alicesmith` read what was restricted to `alice.smith`, and `admin` what was for `Admin`.
   New collections hold hashes; the hits of existing ones are compared again exactly, without a rebuild. Replace every process
   ([docs/migration/search.md](docs/migration/search.md#25-audiences-are-compared-exactly-and-a-very-long-document-is-found-2026-12-25)).
-- An erasure and a retention reach every stored version of a projection and of the search index (Tarol.Queries, Tarol.Search and their
-  stores). The table of a superseded version kept the erased values, and in a rolling deploy the version that answered could be the
-  one that was not cleaned. Run the erasures of the past again, or drop superseded versions. New `IReadModelVersions`,
-  `ISearchIndexVersions` and `ISearchCheckpoints.Versions`, which checkpoints of your own must implement
+- An erasure and a retention reach every stored version of a projection and of the search index, and every copy of a copy (Tarol.Queries, Tarol.Search
+  and their stores). The table of a superseded version kept the erased values, and in a rolling deploy the version that answered could be
+  the one that was not cleaned. A `[From]` member that copies another row's `[From]` member kept them **in the current version too**. Values gathered by
+  `[Collect]`, `[Max]` or `[Min]` are removed whatever their type, and a retention no longer leaves wrong counts and maxima in the other versions. **Run
+  the erasures of the past again**, and drop superseded versions. **If a
+  retention ever deleted streams whose values reach a copy of a copy, that is not enough**: raise the `Version` of the projection that holds that copy, so
+  that it is built again, and drop the old version. New `IReadModelVersions`, `ISearchIndexVersions` (with
+  `Use(version)`, which tells an index the version its process runs) and `IReadModelStore.RefreshCopies`.
+  **Breaking at compile time**: checkpoints of your own must implement `ISearchCheckpoints.Versions`
   ([docs/migration/data-protection.md](docs/migration/data-protection.md#23-fix-an-erasure-reaches-every-stored-version-of-a-projection-and-of-the-search-index-2026-12-25)).
+- A retention finishes what a failed participant left (Tarol.DataProtection, Tarol.Persistence and its stores). `tarol.retention` deleted the streams first; when a
+  participant then failed, the later ones did not run and the derived data stayed for good. Now every participant runs, the job fails with
+  the names of those that failed (log 16009), deletes nothing more, and its next run gives them the same streams again:
+  `ErasureParticipant.Deleted` must be repeatable. **Schema version 8** (compatible from 1, additive): the table `deleted_streams`; with
+  `SchemaMode.VerifyOnly` run `NpgsqlSchema.UpgradeScript(schema, from: 7)` first. **Breaking at compile time** for a store of your own:
+  `IDataProtectionStore.UnfinishedDeletions` and `FinishDeletions`
+  ([docs/migration/persistence.md](docs/migration/persistence.md#38-what-a-retention-deleted-is-remembered-until-it-is-forgotten-everywhere-2026-12-25)).
 - After an erasure, a conditional request no longer gets 304 for an answer that held the erased values
   (Tarol.Changes.AspNetCore): views and rows whose version did not change, lists (their `ETag` is now a hash of the answer) and files that
   were deleted ([docs/migration/rest.md](docs/migration/rest.md#29-no-304-for-an-answer-that-held-erased-values-2026-12-25)).
 - The UI push and the consumers no longer believe a message's `ce-type` when it arrived on another topic (Tarol.Messaging,
   Tarol.Messaging.SignalR). A system whose contract an application forwards to its UI could send live messages in the application's
   own name to users of every tenant. Such a message is dropped by the push and buried by a consumer (`Messaging.SourceMismatch`).
-  The push also forwards only listed contracts, and `UiPushOptions.Forward` refuses a pattern (`artflow.*`). **Upgrade**: a publisher
-  or broker rule of your own must send a message on its `ce-type`
+  The push also forwards only listed contracts, and `UiPushOptions.Forward` refuses a pattern (`artflow.*`). **Upgrade**: a publisher or broker rule of your own must send a message on its `ce-type`; an `IMessageTransport` of your own must
+  report the broker's topic, without a prefix it added, in `Incoming.Topic`. It compiles unchanged, but otherwise every message is
+  buried and cannot be re-driven
   ([docs/migration/messaging.md](docs/migration/messaging.md#41-fix-the-type-of-a-message-is-the-topic-it-arrived-on-messaging-5-2026-12-25)).
 - Presence (Tarol.Messaging.SignalR): a client that stops reading no longer blocks the subscribes of every other user of the node for 10 s
   and more. `SubscribeKey` no longer waits until the first list is sent, and a slow client skips lists, never the last one
@@ -87,33 +114,55 @@ with Zitadel also `ZitadelOptions.RequireOrganisation`, with a message hub `UiPu
 - RabbitMQ (Tarol.Messaging.RabbitMq): with `StampUserId = true` (default) a message without a `user_id` is refused as
   `Messaging.SourceMismatch` (`authenticated user:(none)`). Before, it skipped the source check, and with the documented permissions any
   system could publish it into any other's queue as any trusted source. **Upgrade: every publisher must stamp first** (`StampUserId =
-  true`, also your own clients and bridges), let the queues run empty, then upgrade the consumers. One shared broker user keeps
+  true`, also your own clients and bridges), let the queues and their `.retry.*` queues run empty (a retry copy waits up to 1 h), then upgrade the consumers. One shared broker user keeps
   `StampUserId = false` ([docs/migration/messaging.md](docs/migration/messaging.md#37-fix-a-rabbitmq-message-without-a-user_id-is-refused-2026-12-25)).
 - PostgreSQL bus (Tarol.Messaging.Npgsql): a system's role can no longer write another publisher into `bus.messages`, nor see, delete or
   replay the deliveries of other systems. `GrantScript` leaves out the column `publisher`, `RowLevelSecurityScript` also covers
-  `subscriptions` and `deliveries`, and a trigger delivers to other systems. **Upgrade: run `RowLevelSecurityScript` and `GrantScript`
-  for every role again as the schema's owner** (idempotent; running systems of either version keep working, PostgreSQL 14 or
-  newer); until then a consumer with `Roles` warns (11104). An application must be named like its role. On every transport a message
-  whose `ce-type` is not the topic it arrived on is `Messaging.SourceMismatch`
+  `subscriptions` and `deliveries`, and a trigger delivers to other systems. On every transport a message whose `ce-type` is not the
+  topic it arrived on is `Messaging.SourceMismatch`. **Upgrade, in this order**: (1) every application must connect as a login role with
+  its own name; one with another name receives nothing once the policies are there, without an error. The
+  [README](src/Messaging/Tarol.Messaging.Npgsql/README.md#upgrading-from-080-beta4-or-earlier-run-both-scripts-again) has the query that
+  finds applications without a role, and the SQL to rename or remove one. (2) Run `RowLevelSecurityScript` and `GrantScript` for every
+  role again as the schema's owner (idempotent; PostgreSQL 14 or newer). Applications of either version that are named like their role
+  keep running. The policy script changes nothing and fails with a message when it finds an application without a role of its name (one
+  that connects as the owner is listed in the new overload `RowLevelSecurityScript(schema, ownerApplications)`), or when the bus was busy
+  for 20 s. Until the scripts ran, a consumer with `Roles` warns (11104)
   ([docs/migration/messaging.md](docs/migration/messaging.md#38-fix-a-role-of-the-postgresql-bus-acts-only-for-itself-2026-12-25)).
 - NATS (Tarol.Messaging.Nats): the documented permissions (`$JS.API.>`) let any system publish as, read and purge every other. The README
   has a least-privilege template now, and `NatsTransportOptions.EnsureTopology = false` with `InboxPrefix` makes it possible: an
-  administrator declares streams and consumers with the same `Prepare`, a system only checks its own. By default a consumer creates another
-  source's stream when it is missing, but no longer updates it (**its `MaxAge` and `DuplicateWindow` are the publisher's**). Upgrade: none
-  needed; **replace the permissions where systems do not trust each other**, and use a server that refuses a reply to `$JS.API.>` (2.14.11
-  does, 2.11.17 does not) ([docs/migration/messaging.md](docs/migration/messaging.md#39-least-privilege-nats-users-a-consumer-leaves-another-sources-stream-alone-2026-12-25)).
+  administrator declares streams and consumers with the same `Prepare`, a system only checks its own. **The administrator's `MaxAge`,
+  `DuplicateWindow` and `Prefix` are then the ones that count**: derive its options from the system's (`options with { … }`), otherwise a
+  stream that kept messages for ever gets 7 days and loses the older ones. By default a consumer creates another source's stream when it is
+  missing, but no longer updates it (its `MaxAge` and `DuplicateWindow` are the publisher's). Upgrade: none needed; **replace the
+  permissions where systems do not trust each other**, and use a server that refuses a reply to `$JS.API.>` (2.14.11 does, 2.11.17 does
+  not) ([docs/migration/messaging.md](docs/migration/messaging.md#39-least-privilege-nats-users-a-consumer-leaves-another-sources-stream-alone-2026-12-25)).
 
 ### Added
 
-- `ValidationErrors.Matches`, `Stopped`, `MaxErrors` and `PatternBudget`, for rules of your own that run a pattern or loop over an input.
+- `ValidationErrors.Matches`, `PatternDetail`, `BudgetDetail`, `Stopped`, `MaxErrors` and `PatternBudget`, for rules of your own that run a pattern or loop over an input.
 - `CapabilityGrant`, `WebhookSender.MinSecretLength`, `ChangeEndpoints.TenantCode` and `SubjectCode` (Tarol.Changes.AspNetCore),
   `ChangeOptions.OnlyTarget` (Tarol.Changes).
 - `FailureReason.Storable` and `FailureReason.MaxLength` (Tarol.Persistence): what an `IOutbox`, `IJobRows` or `IMessageDeadLetters` of your own needs for the same.
+- `NpgsqlBusSchema.RowLevelSecurityScript(schema, ownerApplications)` (Tarol.Messaging.Npgsql): the policies for a bus that some applications
+  reach as the schema's owner.
 
 ### Fixed
 
 - A document with a very long title or text is found (Tarol.Search): the engine refused it, so it was missing from the search. The title
-  is indexed up to 1,024 characters and the text up to 262,144 (`SearchLimits.MaxTitle`, `MaxDocumentText`).
+  is indexed up to 1,024 characters and the text up to 100,000 (`SearchLimits.MaxTitle`, `MaxDocumentText`); words after that are not found.
+- After `s.Version` of the search index was raised, only the process that runs the index answered from the new version (Tarol.Search,
+  Tarol.Search.Npgsql, Tarol.Search.OpenSearch, Tarol.Search.Typesense). Every other process kept answering from an older version that nobody
+  updated any more: new documents were missing there, and a later change of a `[SearchAudience]` was not applied. Every process now answers
+  from the raised version once it is current. Until then `Tarol-Read-After` waits for the new version's checkpoint in every process, as it did in the runner
+  ([docs/migration/search.md](docs/migration/search.md#254-every-instance-answers-from-a-raised-version)).
+- Two runners of one projection: a data error no longer escapes as a failure of the whole projection when the other runner moved the checkpoint
+  while this one looked for a stream that works (Tarol.Queries). The runner logged a failure and waited for its backoff; nothing was lost
+  ([docs/migration/queries.md](docs/migration/queries.md#31-one-stream-whose-data-cannot-be-applied-no-longer-stops-the-projection-2026-12-24)).
+- A projection with `[From]` members starts behind the page cache (Tarol.Caching). `AddCaching` hid the stores it copies from, and the start failed with
+  "its store must come from IReadModels"
+  ([docs/migration/data-protection.md](docs/migration/data-protection.md#232-behaviour-changes-and-public-api)).
+- A `[Pattern]` on a parameter of an `IValidatable` record, also a nested one, compiles (Tarol.Validations). It failed with CS0103 `TarolPattern_…` in
+  generated code; only value objects worked.
 
 ## [0.8.0]
 

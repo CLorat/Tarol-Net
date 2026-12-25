@@ -51,7 +51,7 @@ public sealed class UiPushOptions
     public string? TenantClaim { get; set; } = "tenant";
 
     /// <summary>
-    /// Whether a caller must have the <see cref="TenantClaim"/> (default <see langword="true"/>); without it every subscribe and
+    /// Whether a caller must have the <see cref="TenantClaim"/> (default <see langword="true"/>); without it, or with the empty id in it, every subscribe and
     /// publish is refused with <c>Auth.Tenant</c>. <see langword="false"/>: a caller without the claim is in no tenant (groups
     /// <c>-/&lt;topic&gt;</c>), for an application without tenants or with callers that have none on purpose. The HTTP entries have
     /// the same setting (<c>ChangeEndpointOptions.RequireTenant</c>).

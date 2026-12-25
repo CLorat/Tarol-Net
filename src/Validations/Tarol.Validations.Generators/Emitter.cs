@@ -53,7 +53,7 @@ internal sealed class Emitter
                     : $"the Validate of its base '{baseType.Name}' does not know '{unknown}'; ")
                 + (parameter is null && unknown is not null ? $"keep JSON from setting '{unknown}' ([JsonIgnore]), " : string.Empty)
                 + "do not derive inputs, or declare Validate by hand "
-                + $"('{_type.Name} : {baseType.Name}, IValidatable' with 'public new void Validate(ref ValidationErrors errors)', or an override)");
+                + $"('{_type.Name} : {baseType.Name}, IValidatable' with 'public new void Validate(ref ValidationErrors errors)' that calls 'base.Validate(ref errors)' first, or an override that does)");
             return false;
         }
 

@@ -48,7 +48,7 @@ event. Both are `null` for a client's publish and for a message of a publisher w
   misses the message: the push is a notification, the store is the truth.
 * **The hub** (`MessageHub`, a plain `Hub` with `[Authorize]`): `Subscribe(topic)`, `Unsubscribe(topic)`,
   `Publish(topic, data)`. The tenant comes from the caller's `tenant` claim (or `UiPushOptions.Tenant` maps it), never from
-  the client; a caller without the claim is refused with `Auth.Tenant` unless `UiPushOptions.RequireTenant = false` (an
+  the client; a caller without the claim, or with the empty id in it, is refused with `Auth.Tenant` unless `UiPushOptions.RequireTenant = false` (an
   application without tenants); `ITopicAuthorizer` decides every subscribe and publish (`UiPushOptions.Rules`, or register your own); a
   client's publish is stamped with the caller's `sub` as `Sender`. Refusals are `HubException`s whose message is
   `<code>: <detail>` with the codes of `HubErrors`: `Hub.Forbidden`, `Hub.Topic`, `Auth.Tenant` (a contract like a problem's

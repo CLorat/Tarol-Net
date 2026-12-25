@@ -780,7 +780,7 @@ Public API and behaviour changes of this family in round 3 are listed item by it
   * Where only code sets it: `[JsonIgnore]` or a private setter. Remove `required` with it: a `[JsonIgnore] required` member compiles, but
     System.Text.Json throws `InvalidOperationException` when it first reads the type.
   * A derived input whose base validates through a hook: `record Order : HandBase, IValidatable` with
-    `public new void Validate(ref ValidationErrors errors)` that calls the hook (name `IValidatable` again, else the base's runs), or an override.
+    `public new void Validate(ref ValidationErrors errors)` that calls `base.Validate(ref errors)` first, else the base's rules no longer run (name `IValidatable` again, else the base's runs), or an override.
   * A record with a hand-written `Validate` or its own `[JsonConverter]` is not reported. The JSON written does not change: a value object that JSON writes as an object keeps its member names.
 * **Not reported**: `[JsonExtensionData]` (raw JSON, which no rule fits and which System.Text.Json refuses as a parameter; check it in a rule of your own), members without a check (`bool`, numbers, `string?`), a public field when the JSON options set `IncludeFields`, and get-only
   collections when the options (not an attribute) say `Populate`: a generator cannot see the options.

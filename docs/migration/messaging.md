@@ -1683,7 +1683,7 @@ A connection whose token has no tenant claim was put into the groups without a t
 claim heard what is published without a tenant.
 
 * **New API** (`Tarol.Messaging.SignalR`): `UiPushOptions.RequireTenant` (default `true`).
-* **Behaviour change**: without the claim, subscribe and publish answer `HubException("Auth.Tenant: …")`, and warning 11406 names the claim and
+* **Behaviour change**: without the claim, or with the empty id (`00000000-0000-0000-0000-000000000000`) in it or from `UiPushOptions.Tenant`, subscribe and publish answer `HubException("Auth.Tenant: …")`, and warning 11406 names the claim and
   the option.
 * **Upgrade**: an application without tenants sets `RequireTenant = false` (`PushToUi(o => …)`, or `e.Hub` in `AddUiEvents`), or
   `TenantClaim = null`. The HTTP entries have the same setting ([rest.md](rest.md) §26).

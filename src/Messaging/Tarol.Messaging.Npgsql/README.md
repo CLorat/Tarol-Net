@@ -90,6 +90,13 @@ start (event 11104) while the policies are missing.
    COMMIT;
    ```
 
+   Its dead letters keep the old name and cannot be re-driven under the new one: re-drive them before, or rename them in the
+   application's own database (here the schema `tarol`):
+
+   ```sql
+   UPDATE tarol.messages_dead SET subscription = 'artflow' || substr(subscription, length('shop') + 1) WHERE starts_with(subscription, 'shop.');
+   ```
+
    An application that connects as the owner of the schema is not limited: `RowLevelSecurityScript("bus", ["shop"])`.
 2. **Delete the subscriptions of applications that no longer exist**, or that were renamed without the statement above. No system can
    see them, but every message is still delivered to them and never purged, so the bus grows without limit:

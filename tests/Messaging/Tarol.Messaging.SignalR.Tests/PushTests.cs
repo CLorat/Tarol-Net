@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
+using Tarol.Kernel;
 using Tarol.Options;
+using Tarol.StronglyTypedId;
 
 namespace Tarol.Messaging.SignalR.Tests;
 
@@ -363,11 +365,13 @@ public sealed class PushTests
             SignalRJson.Default.PushedMessage)!.Revision.ShouldBeNull();                         // an older server's message still reads
     }
 
-    [Fact]
-    public async Task A_caller_without_a_tenant_is_refused()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_caller_without_a_tenant_is_refused(bool emptyId)
     {
         await using var host = await PushHost.Start();
-        await using var client = host.Client("alice", tenant: null, "member");
+        await using var client = host.Client("alice", tenant: emptyId ? default(Id<ITenant>) : null, "member");
         await client.Start(Ct);
 
         foreach (var attempt in new Func<Task>[]

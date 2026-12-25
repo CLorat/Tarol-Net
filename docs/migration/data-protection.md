@@ -1305,6 +1305,7 @@ deploy the version that answered the queries could be the one that was not clean
   for a retention's counts there.
 * In a version nobody runs, the rows deleted for a rollup or a copy of a copy stay deleted, the ones that held nothing of the subject too.
 * A retention of a release before this one is not recorded: what a failed participant left then stays. Drop superseded versions.
+  Nor can an erasure find its streams any more, so a copy of a copy it left stays, in the current version too (§23.4, step 5).
 * A process of a release before the quarantine (beta.3) that still runs the old version does not build the deleted rows again.
 * A batch another process read before the erasure may still write an old value (§22): run the erasure again if one was cut off.
 * An `ISqlProjection` has no participant of its own, as before: your `ErasureParticipant` must clean all versions of your table.
@@ -1317,6 +1318,9 @@ deploy the version that answered the queries could be the one that was not clean
    other version. A subject whose row a `[Max]` or `[Min]` of a superseded version still shows needs it as well.
 4. If a retention ran while two versions were stored, or failed, drop the superseded versions. If the version that is live now was
    being built then, its rollups may be wrong: raise the projection's `Version`.
+5. If a retention of an earlier release ever deleted streams whose values reach a copy of a copy (a `[From]` member that copies another
+   row's `[From]` member), also with a single version and without a failure, repeating erasures does not remove them: the streams are gone.
+   Raise the `Version` of the projection that holds the copy of the copy, so that it is built again, then drop the old version.
 
 ### 23.5 Tests
 

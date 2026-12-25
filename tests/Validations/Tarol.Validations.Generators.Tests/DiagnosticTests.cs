@@ -161,13 +161,14 @@ public class DiagnosticTests
 
         found.Id.ShouldBe("TVAL002");
         Message(found).ShouldBe("'Order' cannot be validated by the generator: the Validate of its base 'HandBase' does not know 'Extra'; keep JSON from setting 'Extra' ([JsonIgnore]), "
-            + "do not derive inputs, or declare Validate by hand ('Order : HandBase, IValidatable' with 'public new void Validate(ref ValidationErrors errors)', or an override)");
+            + "do not derive inputs, or declare Validate by hand ('Order : HandBase, IValidatable' with 'public new void Validate(ref ValidationErrors errors)' that calls 'base.Validate(ref errors)' first, or an override that does)");
         Message(Of("TVAL002", "public partial record BaseOrder(string A) : IValidatable; public sealed partial record Order(string A, int B) : BaseOrder(A);").ShouldHaveSingleItem())
             .ShouldNotContain("JsonIgnore");                                             // no way out for a parameter
     }
 
     [Theory]
     [InlineData("HandBase, IValidatable { public Zip Extra { get; init; } public new void Validate(ref ValidationErrors errors) { Rules(ref errors); Zip.Check(Extra, ref errors); }")]
+    [InlineData("HandBase, IValidatable { public Zip Extra { get; init; } public new void Validate(ref ValidationErrors errors) { base.Validate(ref errors); Zip.Check(Extra, ref errors); }")]
     [InlineData("HandBase { [JsonIgnore] public Zip Extra { get; init; }")]
     public void The_Remedies_Of_TVAL002_Compile(string order)
         => GeneratorTestHost.Diagnose([Usings + Json + HandWritten + "public sealed record Order : " + order + " protected override void Rules(ref ValidationErrors errors) { } }"]).ShouldBeEmpty();
