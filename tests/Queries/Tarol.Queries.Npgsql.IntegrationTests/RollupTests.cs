@@ -352,6 +352,31 @@ public sealed class RollupTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task Hosts_that_prepare_the_same_rollups_at_the_same_time_all_succeed()
+    {
+        // CREATE INDEX IF NOT EXISTS does not see another session's uncommitted index and then fails on the catalog (23505). The
+        // event trigger keeps each index of this schema uncommitted for a moment, so without a lock the hosts always collide.
+        var setup = await postgres.Create();
+        var schema = setup.Schema;
+        await setup.ReadModels.Store<ModuleRow>().Prepare(Ct);
+        await postgres.Execute($"""
+            CREATE FUNCTION {schema}.slow_index() RETURNS event_trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF EXISTS (SELECT FROM pg_event_trigger_ddl_commands() WHERE schema_name = '{schema}') THEN PERFORM pg_sleep(0.2); END IF;
+            END $$;
+            CREATE EVENT TRIGGER {schema}_slow_index ON ddl_command_end WHEN TAG IN ('CREATE INDEX') EXECUTE FUNCTION {schema}.slow_index();
+            """);
+        try
+        {
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(async () => await setup.ReadModels.Store<EstateRow>().Prepare(Ct), Ct)));
+        }
+        finally
+        {
+            await postgres.Execute($"DROP EVENT TRIGGER {schema}_slow_index");
+        }
+    }
+
+    [Fact]
     public async Task Both_sides_written_at_the_same_time_end_with_the_rollups_of_the_final_rows()
     {
         // the estates' writes read the modules table while the modules' writes recompute the estates: the advisory lock orders them

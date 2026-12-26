@@ -155,18 +155,21 @@ public sealed partial class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
     // the table, its upgrade and its indexes, in the caller's transaction
     internal async ValueTask PrepareIn(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
-        // parallel CREATE … IF NOT EXISTS race on the catalog: one preparer at a time per schema
-        await using (var lockCommand = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext($1))", connection, transaction))
-        {
-            lockCommand.Parameters.Add(new NpgsqlParameter { Value = "tarol.read-models:" + _schema });
-            await lockCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
+        await LockPreparation(_schema, connection, transaction, cancellationToken).ConfigureAwait(false);
         await using (var create = new NpgsqlCommand(NpgsqlReadModelSchema.TableScript<TRow>(_schema), connection, transaction))
             await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         await Upgrade(connection, transaction, cancellationToken).ConfigureAwait(false);
         await using (var indexes = new NpgsqlCommand(NpgsqlReadModelSchema.IndexScript<TRow>(_schema), connection, transaction))
             if (indexes.CommandText.Length > 0)
                 await indexes.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    // parallel CREATE … IF NOT EXISTS race on the catalog: one preparer at a time per schema
+    private static async ValueTask LockPreparation(string schema, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext($1))", connection, transaction);
+        command.Parameters.Add(new NpgsqlParameter { Value = "tarol.read-models:" + schema });
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     // rows as given (an SQL projection decides them; no version guard), in the caller's transaction

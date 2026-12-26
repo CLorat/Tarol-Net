@@ -6,6 +6,11 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Fixed
+
+- Projections with rollups that start for the first time at the same moment no longer fail with `23505` on `pg_class_relname_nsp_index`
+  (Tarol.Queries.Npgsql): the rollups' indexes are created under the same lock as the tables.
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
