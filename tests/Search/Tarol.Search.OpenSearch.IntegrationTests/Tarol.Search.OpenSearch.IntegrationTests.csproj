@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Integration tests of Tarol.Search.OpenSearch against OpenSearch 2.19.1 from Testcontainers (security plugin off, the disk
+    Integration tests of Tarol.Search.OpenSearch against OpenSearch from Testcontainers (security plugin off, the disk
     threshold off: a shared CI volume may sit above OpenSearch's watermark): the contract suite every index passes, and the
     checkpoints in PostgreSQL. Needs Docker; every class carries [Trait("Category", "Integration")].
   -->

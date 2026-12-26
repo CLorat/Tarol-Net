@@ -802,6 +802,11 @@ the owner asked for updates as fast as possible, so a release waits one day, not
 Not chosen: GitHub's own auto-merge, which needs branch protection with required checks on `main`; without it, it merges at once.
 A trigger on `workflow_run`, which would let a pull request's run start a job with a write token.
 
+**The images moved to their current versions** on 2026-12-26 (owner: "upgrade to all current versions like postgres 19"): PostgreSQL 17 → 19,
+OpenSearch 2.19.1 → 3.10.1, mock-oauth2-server 2.1.10 → 8.1.0, Zitadel v4.20.3 → v4.23.2, NATS 2.14 → 2.15 (2.11 stays beside it), the
+CycloneDX validator 0.29.1 → 0.33.1; the sample runs on PostgreSQL 19 instead of Aspire's 18.3. No change in `src/`: the 788
+integration tests pass **[verified]**. PostgreSQL 17 and 18 are no longer tested. Measurements in these docs keep the version they were made on.
+
 ## 15. Lesson from the first publish: 403 when the package name belongs to another repository
 
 The first push of step 17 to GitHub Packages failed with **403 Forbidden** for package ids that already existed in the owner's

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Integration tests of Tarol.Operations against PostgreSQL 17 from Testcontainers (D-15): the snapshot over a populated store,
+    Integration tests of Tarol.Operations against PostgreSQL from Testcontainers (D-15): the snapshot over a populated store,
     the admin entry's audited acts and tarol.purge-dead. Needs Docker; every class carries [Trait("Category", "Integration")].
   -->
   <ItemGroup>

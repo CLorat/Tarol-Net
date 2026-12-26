@@ -260,7 +260,7 @@ Workflow `.github/workflows/ci.yml` on every push and pull request:
 | Job | Steps | Required check |
 |---|---|---|
 | `build` | setup-dotnet from `global.json` → `dotnet format --verify-no-changes` → `dotnet build Tarol.slnx -c Release` → `dotnet test --solution Tarol.slnx` (unit tests, TRX + coverage, integration tests filtered out) → `dotnet pack` → `eng/verify-packages.sh` | yes |
-| `aot-smoke` | for each `tests/*/*.AotSmoke`: publish, fail on IL warnings, run; a PostgreSQL 17 service and `TAROL_PG` for the database checks of `Tarol.Persistence.Npgsql.AotSmoke` | yes |
+| `aot-smoke` | for each `tests/*/*.AotSmoke`: publish, fail on IL warnings, run; a PostgreSQL service and `TAROL_PG` for the database checks of `Tarol.Persistence.Npgsql.AotSmoke` | yes |
 | `integration` | Docker available; runs `Category=Integration` (`Tarol.Persistence.Npgsql.IntegrationTests`, Testcontainers PostgreSQL) | yes (since step 8B) |
 
 | `codeql` (`codeql.yml`) | C# code scanning, `build-mode: manual` with the repository's build, `security-extended`; on pushes to `main`, PRs and weekly | no (results in code scanning) |
