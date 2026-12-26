@@ -1205,6 +1205,10 @@ value does not depend on the order of events.
   move its own checkpoint, the cache's stamp. Copies are unaffected (the copying projection's own batch re-copies).
 * Unchanged: projections without rollups and without dependents write exactly as before (no lock, no extra read).
 
+* 2026-12-26: the rollups' indexes are created under the advisory lock of the tables (`tarol.read-models:<schema>`), one transaction per
+  index. Before, hosts preparing the same rollups for the first time at once could fail with `23505` on `pg_class_relname_nsp_index`; a
+  running host retried, a `CatchUp` called by you threw. Test: `Hosts_that_prepare_the_same_rollups_at_the_same_time_all_succeed`.
+
 ### 23.5 Tests **[verified]**
 
 | Project | Tests | Covers |
