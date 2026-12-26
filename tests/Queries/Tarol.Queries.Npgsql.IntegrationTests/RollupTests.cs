@@ -354,12 +354,25 @@ public sealed class RollupTests(Postgres postgres)
     [Fact]
     public async Task Hosts_that_prepare_the_same_rollups_at_the_same_time_all_succeed()
     {
-        // CREATE INDEX IF NOT EXISTS races on the catalog: the rollups' indexes are created under the lock of the tables
-        for (var round = 0; round < 10; round++)
+        // CREATE INDEX IF NOT EXISTS does not see another session's uncommitted index and then fails on the catalog (23505). The
+        // event trigger keeps each index of this schema uncommitted for a moment, so without a lock the hosts always collide.
+        var setup = await postgres.Create();
+        var schema = setup.Schema;
+        await setup.ReadModels.Store<ModuleRow>().Prepare(Ct);
+        await postgres.Execute($"""
+            CREATE FUNCTION {schema}.slow_index() RETURNS event_trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF EXISTS (SELECT FROM pg_event_trigger_ddl_commands() WHERE schema_name = '{schema}') THEN PERFORM pg_sleep(0.2); END IF;
+            END $$;
+            CREATE EVENT TRIGGER {schema}_slow_index ON ddl_command_end WHEN TAG IN ('CREATE INDEX') EXECUTE FUNCTION {schema}.slow_index();
+            """);
+        try
         {
-            var setup = await postgres.Create();
-            await setup.ReadModels.Store<ModuleRow>().Prepare(Ct);
-            await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(async () => await setup.ReadModels.Store<EstateRow>().Prepare(Ct), Ct)));
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(async () => await setup.ReadModels.Store<EstateRow>().Prepare(Ct), Ct)));
+        }
+        finally
+        {
+            await postgres.Execute($"DROP EVENT TRIGGER {schema}_slow_index");
         }
     }
 
