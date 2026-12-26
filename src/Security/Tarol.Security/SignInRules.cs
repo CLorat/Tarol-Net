@@ -24,10 +24,11 @@ public sealed class SignInRules
     }
 
     /// <summary>
-    /// The <c>amr</c> values (RFC 8176) that prove a second factor; <c>mfa</c> by default. Add a value only if your identity provider
-    /// issues it for nothing weaker: <c>otp</c> or <c>hwk</c> alone also names a sign-in with that one factor.
+    /// The <c>amr</c> values (RFC 8176) that count as a second factor; <c>mfa</c> and <c>otp</c> (a one-time password) by default. Remove
+    /// <c>otp</c> if your identity provider lets people sign in with the one-time password alone; add <c>hwk</c> (a security key or
+    /// passkey) if yours issues it without <c>mfa</c>.
     /// </summary>
-    public ISet<string> SecondFactors { get; } = new HashSet<string>(StringComparer.Ordinal) { "mfa" };
+    public ISet<string> SecondFactors { get; } = new HashSet<string>(StringComparer.Ordinal) { "mfa", "otp" };
 
     /// <summary>The authentication context classes the client asks the provider for (<c>acr_values</c>, separated by spaces) when a
     /// change refuses the sign-in; <see langword="null"/> (default) for none.</summary>

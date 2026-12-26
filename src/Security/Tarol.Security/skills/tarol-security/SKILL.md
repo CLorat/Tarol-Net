@@ -44,7 +44,7 @@ description: >-
 
 9. **A change for which the person signs in again** (a release, a payout): `roles.FreshSignIn<ReleaseVersion>(TimeSpan.FromMinutes(5),
    secondFactor: true)` beside the grants. The access token's `auth_time` is at most that old, and its `amr` names a second factor
-   (`roles.SignIn.SecondFactors`, default `mfa`). Asked after the grant. Refused with 401 `Auth.SignInAgain` or `Auth.SecondFactor` and
+   (`roles.SignIn.SecondFactors`, default `mfa` and `otp`). Asked after the grant. Refused with 401 `Auth.SignInAgain` or `Auth.SecondFactor` and
    the challenge of RFC 9470, which tarol-client turns into a button; jobs and `SystemPrincipal` are not asked. The identity
    provider must put `auth_time` (and `amr`) into the **access** token.
 

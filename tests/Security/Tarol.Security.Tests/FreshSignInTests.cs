@@ -56,7 +56,8 @@ public sealed class FreshSignInTests
     [Theory]
     [InlineData(null, SignInAgain.SecondFactorCode)]
     [InlineData("pwd", SignInAgain.SecondFactorCode)]
-    [InlineData("otp", SignInAgain.SecondFactorCode)]              // one factor, whatever it is
+    [InlineData("hwk", SignInAgain.SecondFactorCode)]              // not by default
+    [InlineData("pwd otp", null)]
     [InlineData("pwd mfa", null)]
     public async Task A_second_factor_is_asked_of_amr(string? amr, string? code)
         => Code(await Close(WithSecondFactor, User(TimeSpan.Zero, amr?.Split(' ')))).ShouldBe(code);

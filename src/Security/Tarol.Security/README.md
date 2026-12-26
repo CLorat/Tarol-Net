@@ -58,7 +58,7 @@ Guide: [docs/security/README.md](https://github.com/CLorat/Tarol-Net/blob/main/d
 {
     roles.Role("admin").May<ReleaseVersion>();
     roles.FreshSignIn<ReleaseVersion>(TimeSpan.FromMinutes(5), secondFactor: true);   // for every role that may run it
-    roles.SignIn.SecondFactors.Add("hwk");                                            // more than the default, mfa
+    roles.SignIn.SecondFactors.Add("hwk");                                            // more than the default, mfa and otp
 })
 ```
 
