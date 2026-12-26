@@ -17,7 +17,7 @@ namespace Tarol.Security.EntraId.IntegrationTests;
 /// </summary>
 public sealed class EntraIdProvider : IAsyncLifetime
 {
-    public const string Image = "ghcr.io/navikt/mock-oauth2-server:2.1.10";
+    public static string Image => ContainerImages.MockOAuth2Server;
     public const string Contoso = "aaaaaaaa-0000-4000-8000-000000000001";
     public const string Fabrikam = "bbbbbbbb-0000-4000-8000-000000000002";
     public const string Api = "11111111-2222-4333-8444-555555555555";

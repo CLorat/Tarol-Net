@@ -9,7 +9,7 @@ namespace Tarol.Messaging.Npgsql.IntegrationTests;
 /// <summary>One PostgreSQL 17 container per test run; every test gets a bus schema of its own.</summary>
 public sealed class Postgres : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17")
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(ContainerImages.Postgres)
         .WithCommand("-c", "max_connections=300")                 // above the test pools (up to 200) and their extra data sources
         .Build();
 

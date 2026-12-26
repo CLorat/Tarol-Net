@@ -37,3 +37,13 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # eng/images/Dockerfile lists the images of the workflows and tests
+  - package-ecosystem: docker
+    directory: /eng/images
+    schedule:
+      interval: daily
+    # as fast as possible (the owner), but not in a release's first day: many compromised ones are found in it. Unset means 3 days
+    cooldown:
+      default-days: 1
+    open-pull-requests-limit: 10

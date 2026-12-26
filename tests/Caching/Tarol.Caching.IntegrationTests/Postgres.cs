@@ -57,7 +57,7 @@ public sealed partial class TestJson : JsonSerializerContext;
 /// <summary>One PostgreSQL 17 container per run; every test gets a schema of its own.</summary>
 public sealed class Postgres : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17").Build();
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(ContainerImages.Postgres).Build();
     private int _schemas;
 
     public static readonly DateTimeOffset Now = new(2026, 11, 16, 9, 0, 0, TimeSpan.Zero);

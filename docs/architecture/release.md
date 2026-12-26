@@ -83,7 +83,7 @@ Every GitHub release has `tarol-net-<version>.cdx.json`, a CycloneDX 1.6 SBOM th
 * each third-party package NuGet resolved for it (`project.assets.json`), with version, licence and the hash of its file. What
   the shared framework provides is not a package and not listed.
 
-`pack` checks it against the schema (`cyclonedx-cli`, an image pinned by digest that Dependabot does not raise); a dry run does
+`pack` checks it against the schema (`cyclonedx-cli`, an image pinned by digest in `eng/images/Dockerfile`); a dry run does
 the same. The release is created after the push, so an SBOM on a release also says that its packages are on the feed. `tarol upgrade`
 and the `roll-forward` workflow of Tarol-Language, with which products move to a new version, rely on that order:
 [roll-forward.md](https://github.com/CLorat/Tarol-Language/blob/main/docs/roll-forward.md). The SBOM is not signed.
@@ -159,14 +159,17 @@ next. `eng/dependabot-merge.mjs` decides, and the run's summary says why a pull 
 
 | Merged without a person | Left to a person |
 |---|---|
-| NuGet minor and patch updates, with `build`, `integration` and `aot-smoke` green | majors, minors before 1.0, pre-releases |
+| NuGet minor and patch updates, with `build`, `integration` and `aot-smoke` green | majors, pre-releases |
+| minor, patch and digest updates of the images in `eng/images/Dockerfile`, with the jobs that run them green as well | an image's major |
 | | updates of actions: workflows hold the rights to publish, and `GITHUB_TOKEN` may not change them |
-| | a pull request that is not exactly one commit signed as Dependabot's, or changes more than package manifests |
+| | a pull request that is not exactly one commit signed as Dependabot's, or changes more than package manifests or that list |
 
 * Dependabot looks every working day and proposes a release one day after it came out (`cooldown`; unset, it would be 3); security updates do not wait.
 * A merge reaches nobody by itself: a release still needs the owner's tag, and runs the whole CI again.
 * Each pull request was tested against `main` as it was then. Two that are green alone and red together turn `main` red, and nothing
   more is merged until a person has fixed it.
+* `eng/images/Dockerfile` lists the images of the workflows (`eng/image.sh`) and of the integration tests (`ContainerImages`). Not in it:
+  NATS 2.11, the older version the transport is tested against, and the sample's Zitadel.
 * To stop it: Actions → Dependabot merge → Disable workflow. Started by hand, it is a dry run by default.
 * **[unverified]** until its first merge: that `GITHUB_TOKEN` may merge and start the workflows here.
 

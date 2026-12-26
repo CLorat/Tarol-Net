@@ -752,7 +752,7 @@ zizmor; an operator's token passed as an ordinary user's fails the probe; an Ope
 instead of scanning nothing. `eng/tests/test_security_probe.py` and `test_zap.py` keep the scripts' part of it (they run in CI).
 **[unverified]**: the workflows on GitHub's runners, and the SARIF upload.
 
-The scanners run from container images pinned by digest, which Dependabot does not update: raise them by hand. GitHub stops
+The scanners run from container images pinned by digest in `eng/images/Dockerfile`, which Dependabot raises (§28). GitHub stops
 schedules in a public repository after 60 days without a commit, and mails a failed scheduled run only to whoever last changed
 the schedule.
 
@@ -785,7 +785,7 @@ is still checked.
 
 | ID | Question | Owner's answer |
 |---|---|---|
-| RL-12 | May Dependabot's pull requests be merged without a person? | **Yes, if the dependencies are trustworthy and the pipelines green** (2026-12-26). |
+| RL-12 | May Dependabot's pull requests be merged without a person? | **Yes, if the dependencies are trustworthy and the pipelines green; minor updates always, also of container images; a major needs the owner's accept** (2026-12-26). |
 
 The review behind it (owners and prefixes from nuget.org's search API, 2026-12-26):
 

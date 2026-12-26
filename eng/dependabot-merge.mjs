@@ -3,7 +3,7 @@
 // The same file in Tarol-Net, Tarol-Svelte and Tarol-Language; what differs is in each workflow's `env`.
 //
 //   REQUIRED  the checks that must have succeeded, one per line; every other check must not have failed either
-//   BY_HAND   packages a person always merges, one per line
+//   REQUIRED_FOR_IMAGES  further ones for a pull request that raises a container image: the jobs that run the images
 //   AFTER     the workflows to start on main after a merge, one per line; the first one is the CI that must be green on main
 //   DRY_RUN   "true": say what would happen, change nothing
 //
@@ -14,8 +14,11 @@ import { pathToFileURL } from 'node:url';
 
 const bot = 'dependabot[bot]';
 
-/** Manifests and lockfiles. Workflows are not among them: they hold the rights to publish, and GITHUB_TOKEN may not change them. */
-const manifest = /^(.+\/)?(Directory\.Packages\.props|package\.json|pnpm-lock\.yaml|package-lock\.json)$/;
+const images = 'eng/images/Dockerfile';
+
+/** Manifests, lockfiles and the list of images. Workflows are not among them: they hold the rights to publish, and GITHUB_TOKEN may not change them. */
+const manifest =
+  /^(.+\/)?(Directory\.Packages\.props|package\.json|pnpm-lock\.yaml|package-lock\.json)$|^eng\/images\/Dockerfile$/;
 
 /** The updates that Dependabot lists at the end of its commit message. */
 export function updates(message) {
@@ -29,19 +32,43 @@ export function updates(message) {
     });
 }
 
-/** Why one update needs a person, or undefined. */
-export function reasonAgainst({ name, version, type }, byHand = []) {
+/** Why the update of a package needs a person, or undefined. */
+export function reasonAgainst({ name, version, type }) {
   if (!name || !version) return 'an update without a name or version';
-  if (byHand.includes(name)) return `${name} is always merged by hand`;
   if (version.includes('-')) return `${name} ${version} is a pre-release`;
-  if (type === 'version-update:semver-patch') return undefined;
-  if (type !== 'version-update:semver-minor') return `${name} ${version} is not a minor or patch update`;
-  // before 1.0 a minor version may break
-  return /^v?0\./.test(version) ? `${name} ${version} is a minor update before 1.0` : undefined;
+  return /^version-update:semver-(minor|patch)$/.test(type)
+    ? undefined
+    : `${name} ${version} is not a minor or patch update`;
+}
+
+/** Why a change of eng/images/Dockerfile needs a person. Read from the change itself: a tag need not be a semantic version. */
+export function reasonsAgainstImages(patch = '') {
+  const side = (sign) =>
+    new Map(
+      patch
+        .split('\n')
+        .map((line) =>
+          /^([+-])FROM ([^\s:@]+):v?(\d+)([\d.]*)([^\s@]*)(?:@sha256:([0-9a-f]{64}))? AS (\S+)$/.exec(line),
+        )
+        .filter((match) => match?.[1] === sign)
+        .map(([, , image, major, , suffix, digest, name]) => [
+          name,
+          { image, major, suffix, pinned: digest !== undefined },
+        ]),
+    );
+  const [before, after] = [side('-'), side('+')];
+  const changed = patch.split('\n').filter((line) => /^[+-]/.test(line)).length;
+  if (after.size === 0 || changed !== before.size + after.size) return [`${images} changes more than versions`];
+  return [...after].flatMap(([name, now]) => {
+    const was = before.get(name);
+    if (was?.image !== now.image || was.suffix !== now.suffix || was.pinned !== now.pinned)
+      return [`${name} is another image`];
+    return was.major === now.major ? [] : [`${name} is a major update`];
+  });
 }
 
 /** Why a pull request needs a person whatever its checks say; empty when it does not. */
-export function held({ pull, commits, files }, byHand = []) {
+export function held({ pull, commits, files }) {
   const reasons = [];
   if (pull.user.login !== bot || pull.head.repo?.full_name !== pull.base.repo.full_name)
     reasons.push('not from Dependabot');
@@ -53,7 +80,9 @@ export function held({ pull, commits, files }, byHand = []) {
     reasons.push(`changes more than manifests: ${other.join(', ') || 'unknown'}`);
   const list = updates(commits[0]?.commit.message ?? '');
   if (list.length === 0) reasons.push('no list of updates in the commit message');
-  return [...reasons, ...list.map((update) => reasonAgainst(update, byHand)).filter(Boolean)];
+  const raised = files.find((file) => file.filename === images);
+  if (raised && files.length > 1) reasons.push('images and packages in one');
+  return [...reasons, ...(raised ? reasonsAgainstImages(raised.patch) : list.map(reasonAgainst).filter(Boolean))];
 }
 
 /** Why the checks are not green; empty when they are. */
@@ -69,8 +98,10 @@ export function notGreen(checks, required) {
 }
 
 /** Runs once. `api(method, path, body?)` answers the parsed JSON; `say` writes one line of the report. */
-export function run({ api, say, repository, required, byHand, after, dryRun }) {
-  if (required.length === 0 || after.length === 0) throw new Error('REQUIRED and AFTER must not be empty');
+export function run({ api, say, repository, required, requiredForImages, after, dryRun }) {
+  if ([required, requiredForImages, after].some((list) => list.length === 0)) {
+    throw new Error('REQUIRED, REQUIRED_FOR_IMAGES and AFTER must not be empty');
+  }
   const repo = `repos/${repository}`;
   const start = (workflow) => {
     if (!dryRun) api('POST', `${repo}/actions/workflows/${workflow}/dispatches`, { ref: 'main' });
@@ -95,16 +126,17 @@ export function run({ api, say, repository, required, byHand, after, dryRun }) {
     const pull = api('GET', `${repo}/pulls/${number}`);
     const commits = api('GET', `${repo}/pulls/${number}/commits?per_page=100`);
     const files = api('GET', `${repo}/pulls/${number}/files?per_page=100`);
-    const byPerson = held({ pull, commits, files }, byHand);
+    const byPerson = held({ pull, commits, files });
     if (byPerson.length > 0) {
       say(`#${number} ${title}: for a person (${byPerson.join('; ')})`);
       continue;
     }
+    const raisesImage = files.some((file) => file.filename === images);
     const { check_runs: checks, total_count: total } = api(
       'GET',
       `${repo}/commits/${pull.head.sha}/check-runs?per_page=100`,
     );
-    const waiting = notGreen(checks, required);
+    const waiting = notGreen(checks, raisesImage ? [...required, ...requiredForImages] : required);
     if (total > checks.length) waiting.push('more than 100 checks');
     if (pull.mergeable !== true)
       waiting.push(
@@ -147,7 +179,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     },
     repository: process.env.GITHUB_REPOSITORY,
     required: lines('REQUIRED'),
-    byHand: lines('BY_HAND'),
+    requiredForImages: lines('REQUIRED_FOR_IMAGES'),
     after: lines('AFTER'),
     dryRun: process.env.DRY_RUN === 'true',
   });

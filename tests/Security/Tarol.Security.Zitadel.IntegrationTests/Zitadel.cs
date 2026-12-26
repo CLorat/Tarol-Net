@@ -16,7 +16,7 @@ namespace Tarol.Security.Zitadel.IntegrationTests;
 /// project "artflow" with the app's roles, machine users (client secrets, JWT access tokens) with role grants.</summary>
 public sealed class Zitadel : IAsyncLifetime
 {
-    public const string Image = "ghcr.io/zitadel/zitadel:v4.20.3";
+    public static string Image => ContainerImages.Zitadel;
     private readonly string _out = Directory.CreateTempSubdirectory("zitadel").FullName;
     private readonly int _port = FreePort();
     private INetwork _network = null!;
@@ -32,7 +32,7 @@ public sealed class Zitadel : IAsyncLifetime
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(_out, (UnixFileMode)0x1FF);                              // the container's user writes the PAT
         _network = new NetworkBuilder().Build();
-        _db = new PostgreSqlBuilder("postgres:17").WithNetwork(_network).WithNetworkAliases("zitadel-db").WithPassword("probe").Build();
+        _db = new PostgreSqlBuilder(ContainerImages.Postgres).WithNetwork(_network).WithNetworkAliases("zitadel-db").WithPassword("probe").Build();
         await _db.StartAsync();
         _zitadel = new ContainerBuilder(Image)
             .WithNetwork(_network)

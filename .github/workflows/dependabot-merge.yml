@@ -1,8 +1,8 @@
 name: Dependabot merge
 
 # Merges Dependabot's minor and patch updates once every check is green (docs/architecture/release.md §6.1, RL-12).
-# eng/dependabot-merge.mjs decides and says why for each pull request (the run's summary). A person merges majors, minors
-# before 1.0, pre-releases, updates of actions, and what BY_HAND names. To stop it: Actions → Dependabot merge → Disable workflow.
+# eng/dependabot-merge.mjs decides and says why for each pull request (the run's summary). A person merges majors,
+# pre-releases and updates of actions. To stop it: Actions → Dependabot merge → Disable workflow.
 # On a schedule, not on `workflow_run`: this job has a write token, so nothing a pull request does starts it, and it runs
 # main's script only, never the code of a pull request.
 on:
@@ -46,6 +46,13 @@ jobs:
             build
             integration
             aot-smoke
+          # the jobs that run the images of eng/images/Dockerfile
+          REQUIRED_FOR_IMAGES: |
+            secrets
+            workflows
+            pack
+            scan (alice)
+            scan (bob)
           AFTER: |
             ci.yml
             codeql.yml
