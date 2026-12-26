@@ -14,7 +14,7 @@ FROM ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc7
 FROM cyclonedx/cyclonedx-cli:0.29.1@sha256:f025573a1dcc12971d711badf32bff1e030192a051a3a4987204fc6b79f91b6c AS cyclonedx-cli
 
 # What the tests run against. A short tag moves by itself up to its last number.
-FROM postgres:17 AS postgres
+FROM postgres:19 AS postgres
 
 FROM rabbitmq:4-management AS rabbitmq
 
