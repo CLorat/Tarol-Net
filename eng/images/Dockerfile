@@ -18,7 +18,7 @@ FROM postgres:17 AS postgres
 
 FROM rabbitmq:4-management AS rabbitmq
 
-FROM nats:2.14 AS nats
+FROM nats:2.15 AS nats
 
 FROM ghcr.io/zitadel/zitadel:v4.20.3 AS zitadel
 
