@@ -80,20 +80,25 @@ Tarol.Operations.OperationsJson
 ~Tarol.Operations.OperationsJson.DeadLetterView.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Operations.DeadLetterView>
 ~Tarol.Operations.OperationsJson.ErasureView.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Operations.ErasureView>
 ~Tarol.Operations.OperationsJson.Guid.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Guid>
+~Tarol.Operations.OperationsJson.IReadOnlyDictionaryStringString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyDictionary<string, string>>
 ~Tarol.Operations.OperationsJson.IReadOnlyListDeadLetterView.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<Tarol.Operations.DeadLetterView>>
 ~Tarol.Operations.OperationsJson.IReadOnlyListProjectionVersion.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.ProjectionVersion>>
+~Tarol.Operations.OperationsJson.IReadOnlyListSettingView.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<Tarol.Operations.SettingView>>
 ~Tarol.Operations.OperationsJson.IReadOnlyListString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<string>>
 ~Tarol.Operations.OperationsJson.IReadOnlyListSubjectExportEvent.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SubjectExportEvent>>
 ~Tarol.Operations.OperationsJson.IReadOnlyListSubjectExportState.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SubjectExportState>>
 ~Tarol.Operations.OperationsJson.Int32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int>
 ~Tarol.Operations.OperationsJson.Int64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<long>
 ~Tarol.Operations.OperationsJson.JsonObject.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Text.Json.Nodes.JsonObject>
+~Tarol.Operations.OperationsJson.NullableDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.DateTimeOffset?>
 ~Tarol.Operations.OperationsJson.NullableGuid.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Guid?>
 ~Tarol.Operations.OperationsJson.NullableInt64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<long?>
 Tarol.Operations.OperationsJson.OperationsJson() -> void
 Tarol.Operations.OperationsJson.OperationsJson(System.Text.Json.JsonSerializerOptions! options) -> void
 ~Tarol.Operations.OperationsJson.ProjectionVersion.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Persistence.ProjectionVersion>
 ~Tarol.Operations.OperationsJson.RedriveView.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Operations.RedriveView>
+~Tarol.Operations.OperationsJson.SettingView.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Operations.SettingView>
+~Tarol.Operations.OperationsJson.SettingsChange.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Operations.SettingsChange>
 ~Tarol.Operations.OperationsJson.String.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<string>
 ~Tarol.Operations.OperationsJson.SubjectExportDocument.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Persistence.SubjectExportDocument>
 ~Tarol.Operations.OperationsJson.SubjectExportEvent.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Tarol.Persistence.SubjectExportEvent>
@@ -153,6 +158,44 @@ Tarol.Operations.RedriveView.Equals(Tarol.Operations.RedriveView? other) -> bool
 Tarol.Operations.RedriveView.RedriveView(int Redriven) -> void
 Tarol.Operations.RedriveView.Redriven.get -> int
 Tarol.Operations.RedriveView.Redriven.init -> void
+Tarol.Operations.SettingView
+Tarol.Operations.SettingView.<Clone>$() -> Tarol.Operations.SettingView!
+Tarol.Operations.SettingView.ChangedAt.get -> System.DateTimeOffset?
+Tarol.Operations.SettingView.ChangedAt.init -> void
+Tarol.Operations.SettingView.ChangedBy.get -> string?
+Tarol.Operations.SettingView.ChangedBy.init -> void
+Tarol.Operations.SettingView.Deconstruct(out string! Key, out string! Group, out string! Kind, out string? Value, out string? Default, out bool IsSet, out bool Locked, out bool Testable, out long? Min, out long? Max, out bool ZeroTurnsOff, out string? ChangedBy, out System.DateTimeOffset? ChangedAt) -> void
+Tarol.Operations.SettingView.Default.get -> string?
+Tarol.Operations.SettingView.Default.init -> void
+Tarol.Operations.SettingView.Equals(Tarol.Operations.SettingView? other) -> bool
+Tarol.Operations.SettingView.Group.get -> string!
+Tarol.Operations.SettingView.Group.init -> void
+Tarol.Operations.SettingView.IsSet.get -> bool
+Tarol.Operations.SettingView.IsSet.init -> void
+Tarol.Operations.SettingView.Key.get -> string!
+Tarol.Operations.SettingView.Key.init -> void
+Tarol.Operations.SettingView.Kind.get -> string!
+Tarol.Operations.SettingView.Kind.init -> void
+Tarol.Operations.SettingView.Locked.get -> bool
+Tarol.Operations.SettingView.Locked.init -> void
+Tarol.Operations.SettingView.Max.get -> long?
+Tarol.Operations.SettingView.Max.init -> void
+Tarol.Operations.SettingView.Min.get -> long?
+Tarol.Operations.SettingView.Min.init -> void
+Tarol.Operations.SettingView.SettingView(string! Key, string! Group, string! Kind, string? Value, string? Default, bool IsSet, bool Locked, bool Testable, long? Min, long? Max, bool ZeroTurnsOff, string? ChangedBy, System.DateTimeOffset? ChangedAt) -> void
+Tarol.Operations.SettingView.Testable.get -> bool
+Tarol.Operations.SettingView.Testable.init -> void
+Tarol.Operations.SettingView.Value.get -> string?
+Tarol.Operations.SettingView.Value.init -> void
+Tarol.Operations.SettingView.ZeroTurnsOff.get -> bool
+Tarol.Operations.SettingView.ZeroTurnsOff.init -> void
+Tarol.Operations.SettingsChange
+Tarol.Operations.SettingsChange.<Clone>$() -> Tarol.Operations.SettingsChange!
+Tarol.Operations.SettingsChange.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Values) -> void
+Tarol.Operations.SettingsChange.Equals(Tarol.Operations.SettingsChange? other) -> bool
+Tarol.Operations.SettingsChange.SettingsChange(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Values) -> void
+Tarol.Operations.SettingsChange.Values.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Tarol.Operations.SettingsChange.Values.init -> void
 Tarol.Operations.TarolAdminEndpoints
 Tarol.Operations.TarolHealthEndpoints
 Tarol.Operations.TarolHealthTags
@@ -161,6 +204,7 @@ const Tarol.Operations.AdminProblems.Kind = "Admin.Kind" -> string!
 const Tarol.Operations.AdminProblems.NotFound = "Admin.NotFound" -> string!
 const Tarol.Operations.AdminProblems.ProjectionDrop = "Projection.Drop" -> string!
 const Tarol.Operations.AdminProblems.Query = "Admin.Query" -> string!
+const Tarol.Operations.AdminProblems.SettingsTest = "Settings.Test" -> string!
 const Tarol.Operations.AdminProblems.Tenant = "Admin.Tenant" -> string!
 const Tarol.Operations.IDeadLetterAdmin.MaxRedrive = 1000 -> int
 const Tarol.Operations.OperationsTarolBuilderExtensions.PurgeAuditJob = "tarol.purge-audit" -> string!
@@ -189,6 +233,12 @@ override Tarol.Operations.OperationsSnapshot.ToString() -> string!
 override Tarol.Operations.RedriveView.Equals(object? obj) -> bool
 override Tarol.Operations.RedriveView.GetHashCode() -> int
 override Tarol.Operations.RedriveView.ToString() -> string!
+override Tarol.Operations.SettingView.Equals(object? obj) -> bool
+override Tarol.Operations.SettingView.GetHashCode() -> int
+override Tarol.Operations.SettingView.ToString() -> string!
+override Tarol.Operations.SettingsChange.Equals(object? obj) -> bool
+override Tarol.Operations.SettingsChange.GetHashCode() -> int
+override Tarol.Operations.SettingsChange.ToString() -> string!
 static Tarol.Operations.AdminError.operator !=(Tarol.Operations.AdminError? left, Tarol.Operations.AdminError? right) -> bool
 static Tarol.Operations.AdminError.operator ==(Tarol.Operations.AdminError? left, Tarol.Operations.AdminError? right) -> bool
 static Tarol.Operations.DeadLetterPageView.operator !=(Tarol.Operations.DeadLetterPageView? left, Tarol.Operations.DeadLetterPageView? right) -> bool
@@ -204,5 +254,9 @@ static Tarol.Operations.OperationsSnapshot.operator ==(Tarol.Operations.Operatio
 static Tarol.Operations.OperationsTarolBuilderExtensions.AddOperations(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Operations.OperationsOptions!>? configure = null) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Operations.RedriveView.operator !=(Tarol.Operations.RedriveView? left, Tarol.Operations.RedriveView? right) -> bool
 static Tarol.Operations.RedriveView.operator ==(Tarol.Operations.RedriveView? left, Tarol.Operations.RedriveView? right) -> bool
+static Tarol.Operations.SettingView.operator !=(Tarol.Operations.SettingView? left, Tarol.Operations.SettingView? right) -> bool
+static Tarol.Operations.SettingView.operator ==(Tarol.Operations.SettingView? left, Tarol.Operations.SettingView? right) -> bool
+static Tarol.Operations.SettingsChange.operator !=(Tarol.Operations.SettingsChange? left, Tarol.Operations.SettingsChange? right) -> bool
+static Tarol.Operations.SettingsChange.operator ==(Tarol.Operations.SettingsChange? left, Tarol.Operations.SettingsChange? right) -> bool
 static Tarol.Operations.TarolAdminEndpoints.MapTarolAdmin(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! prefix, string! policy) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
 static Tarol.Operations.TarolHealthEndpoints.MapTarolHealth(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! prefix = "/health") -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!

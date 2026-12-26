@@ -29,6 +29,8 @@ Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Schema.get -> string!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.SealHistory<T>(int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<(long Events, long States)>!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Seed.get -> Tarol.Persistence.Npgsql.NpgsqlStoreSeed!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Seen(Tarol.Persistence.IdempotencyKey key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<Tarol.Persistence.StoredOutcome>>
+Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Settings.get -> Tarol.Persistence.Npgsql.NpgsqlSettingStore!
+Tarol.Persistence.Npgsql.NpgsqlAggregateStore.SignInCodes.get -> Tarol.Persistence.Npgsql.NpgsqlSignInCodes!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.StateOf(Tarol.Persistence.StreamRef stream, System.Guid subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<byte[]?>!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.StreamIds(string! streamType, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Guid>!>
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Streams(System.Guid tenant, string! streamType, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StreamRef>!>!
@@ -116,6 +118,12 @@ Tarol.Persistence.Npgsql.NpgsqlSchemaUpgrader.Ensure(Tarol.Persistence.Npgsql.Sc
 Tarol.Persistence.Npgsql.NpgsqlSchemaUpgrader.LockTimeout.get -> System.TimeSpan
 Tarol.Persistence.Npgsql.NpgsqlSchemaUpgrader.LockTimeout.init -> void
 Tarol.Persistence.Npgsql.NpgsqlSchemaUpgrader.NpgsqlSchemaUpgrader(Npgsql.NpgsqlDataSource! dataSource, Tarol.Persistence.Npgsql.NpgsqlSchemaDefinition! definition, Microsoft.Extensions.Logging.ILogger? logger = null) -> void
+Tarol.Persistence.Npgsql.NpgsqlSettingStore
+Tarol.Persistence.Npgsql.NpgsqlSettingStore.All(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StoredSetting!>!>
+Tarol.Persistence.Npgsql.NpgsqlSettingStore.Save(System.Collections.Generic.IReadOnlyDictionary<string!, string?>! values, System.Collections.Generic.IReadOnlySet<string!>! secrets, string! actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Persistence.Npgsql.NpgsqlSignInCodes
+Tarol.Persistence.Npgsql.NpgsqlSignInCodes.Add(Tarol.Persistence.SignInCode! code, int mostPerHour, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Persistence.Npgsql.NpgsqlSignInCodes.Check(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! user, string! idHash, string! codeHash, int tries, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.<Clone>$() -> Tarol.Persistence.Npgsql.NpgsqlStoreOptions!
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.Equals(Tarol.Persistence.Npgsql.NpgsqlStoreOptions? other) -> bool
@@ -150,6 +158,9 @@ Tarol.Persistence.Npgsql.NpgsqlTracing
 Tarol.Persistence.Npgsql.NpgsqlUserNames
 Tarol.Persistence.Npgsql.NpgsqlUserNames.Find(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.UserName!>!>
 Tarol.Persistence.Npgsql.NpgsqlUserNames.Forget(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Persistence.Npgsql.NpgsqlUserNames.ForgetUnseen(System.DateTimeOffset before, int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
+Tarol.Persistence.Npgsql.NpgsqlUserNames.Profiles(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.UserProfile!>!>
+Tarol.Persistence.Npgsql.NpgsqlUserNames.Record(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, Tarol.Persistence.UserProfile! profile, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Persistence.Npgsql.NpgsqlUserNames.Record(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! id, string! name, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Persistence.Npgsql.SchemaMode
 Tarol.Persistence.Npgsql.SchemaMode.Upgrade = 0 -> Tarol.Persistence.Npgsql.SchemaMode
@@ -182,6 +193,7 @@ Tarol.Persistence.Npgsql.UpgradeStep.Version.get -> int
 Tarol.Persistence.Npgsql.UpgradeStep.Version.init -> void
 const Tarol.Persistence.Npgsql.NpgsqlSchema.DefaultSchema = "tarol" -> string!
 const Tarol.Persistence.Npgsql.NpgsqlSchema.SealingVersion = 3 -> int
+const Tarol.Persistence.Npgsql.NpgsqlSchema.Version = 10 -> int
 override Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.Equals(object? obj) -> bool
 override Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.GetHashCode() -> int
 override Tarol.Persistence.Npgsql.NpgsqlKeyStoreOptions.ToString() -> string!

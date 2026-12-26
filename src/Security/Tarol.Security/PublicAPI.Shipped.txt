@@ -53,10 +53,13 @@ Tarol.Security.ChangeRequirement.View.init -> void
 Tarol.Security.ChangeRoles
 Tarol.Security.ChangeRoles.Authenticated() -> Tarol.Security.RoleGrants
 Tarol.Security.ChangeRoles.ChangeRoles() -> void
+Tarol.Security.ChangeRoles.FreshSignIn<TChange>(System.TimeSpan maxAge, bool secondFactor = false) -> Tarol.Security.ChangeRoles!
+Tarol.Security.ChangeRoles.FreshSignIn<TChange>(System.TimeSpan maxAge, params string![]! factors) -> Tarol.Security.ChangeRoles!
 Tarol.Security.ChangeRoles.Grants(System.Security.Claims.ClaimsPrincipal! user, object! change) -> bool
 Tarol.Security.ChangeRoles.Grants(System.Security.Claims.ClaimsPrincipal! user, object! read, Tarol.Changes.ReadScope scope) -> bool
 Tarol.Security.ChangeRoles.GrantsAnyone(System.Type! intent, Tarol.Changes.ReadScope? scope) -> bool
 Tarol.Security.ChangeRoles.Role(string! role) -> Tarol.Security.RoleGrants
+Tarol.Security.ChangeRoles.SignIn.get -> Tarol.Security.SignInRules!
 Tarol.Security.IAccessObserver
 Tarol.Security.IAccessObserver.Observed(Tarol.Security.AccessRecord! access, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Security.IRelation
@@ -77,6 +80,15 @@ Tarol.Security.SecurityModule.Map.get -> System.Action<Tarol.Security.ChangeRole
 Tarol.Security.SecurityModule.Map.init -> void
 Tarol.Security.SecurityModule.SecurityModule(System.Action<Tarol.Security.ChangeRoles!>! Map) -> void
 Tarol.Security.SecurityTarolBuilderExtensions
+Tarol.Security.SignInCodeIdentity
+Tarol.Security.SignInCodeIdentity.Scope.get -> string?
+Tarol.Security.SignInCodeIdentity.SignInCodeIdentity(string? scope) -> void
+Tarol.Security.SignInRules
+Tarol.Security.SignInRules.AcceptsCode(string! change) -> bool
+Tarol.Security.SignInRules.AcrValues.get -> string?
+Tarol.Security.SignInRules.AcrValues.set -> void
+Tarol.Security.SignInRules.OfferCodes() -> void
+Tarol.Security.SignInRules.SecondFactors.get -> System.Collections.Generic.ISet<string!>!
 Tarol.Security.SystemPrincipal
 Tarol.Security.ViewHandler<TView, TAggregate>
 Tarol.Security.ViewHandler<TView, TAggregate>.ViewHandler() -> void
@@ -85,6 +97,8 @@ abstract Tarol.Security.ViewHandler<TView, TAggregate>.HandleView(Microsoft.AspN
 const Tarol.Security.ChangeAuthorization.ForbiddenCode = "Auth.Forbidden" -> string!
 const Tarol.Security.ChangeAuthorization.MeterName = "Tarol.Security" -> string!
 const Tarol.Security.ChangeAuthorization.RequiredCode = "Auth.Required" -> string!
+const Tarol.Security.SignInRules.EmailFactor = "email" -> string!
+const Tarol.Security.SignInRules.NoSignInTimeCode = "Auth.NoSignInTime" -> string!
 const Tarol.Security.SystemPrincipal.AuthenticationType = "Tarol.System" -> string!
 override Tarol.Security.AccessRecord.Equals(object? obj) -> bool
 override Tarol.Security.AccessRecord.GetHashCode() -> int
@@ -106,4 +120,5 @@ static Tarol.Security.SecurityModule.operator !=(Tarol.Security.SecurityModule? 
 static Tarol.Security.SecurityModule.operator ==(Tarol.Security.SecurityModule? left, Tarol.Security.SecurityModule? right) -> bool
 static Tarol.Security.SecurityTarolBuilderExtensions.AddSecurity(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Security.ChangeRoles!>! roles) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Security.SecurityTarolBuilderExtensions.AddTarolSecurity(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Tarol.Security.ChangeRoles!>! roles) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Tarol.Security.SignInCodeIdentity.ScopeOf(System.Type! change, System.Guid? aggregate) -> string!
 static Tarol.Security.SystemPrincipal.For(Tarol.Kernel.Actor! actor, params string![]! roles) -> System.Security.Claims.ClaimsPrincipal!

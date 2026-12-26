@@ -6,26 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-- `roles.FreshSignIn<TChange>(maxAge, secondFactor)`: a change or operation for which the person signed in just now, with a second factor
-  or without (Tarol.Security). Refused with 401 and the challenge of RFC 9470; needs `auth_time` (and `amr`) in the access token. See
-  [rest.md §32](docs/migration/rest.md). `FreshSignIn<TChange>(maxAge, "hwk", "mfa")` names the factors one change accepts.
-- One-time codes by e-mail (Tarol.Changes.AspNetCore), for an identity provider without a second factor: `AddSignInCodes()` with `AddSmtpMail()`
-  or your own `IMailSender`, for the changes that name the factor `email`. See [rest.md §33](docs/migration/rest.md).
-- The users directory keeps user name, e-mail address, first and last name beside the name, sealed under a key of each user when the store has a
-  key store. `UserNameOptions.ProfilePolicy` says who sees them in `GET /users`. See [client-contract.md §37](docs/migration/client-contract.md).
-- Technical settings an administrator changes while the application runs (`AddAdminSettings()`): after how many days unseen users are forgotten, and
-  the mail server with a test e-mail. `GET`/`PUT {prefix}/settings` and `POST {prefix}/settings/test` of `MapTarolAdmin`. The configuration gives the
-  defaults. See [operations.md §21](docs/migration/operations.md).
-
-### Changed
-
-- **Users nobody saw for 365 days are forgotten** (`AddUserNames`; `UserNameOptions.ForgetAfter`, `Tarol:Users:ForgetAfterDays`, 0 = never): the row
-  and the key go, and what they did shows their id. Needs a job host. The time starts with the upgrade.
-- Upgrade: PostgreSQL store schema version 10, additive (columns of `user_names`, the tables `sign_in_codes` and `settings`). An `IUserNames` of your own implements
-  `Record(tenant, UserProfile, ct)`, `Profiles` and `ForgetUnseen`.
-
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
@@ -54,6 +34,31 @@ and records the application a change came through (upgrade: PostgreSQL store sch
 of their own, and a movable divider (lockstep; upgrade: none).
 `0.8.0-beta.12` is the same code as `0.8.0-beta.10`, cut for tarol-svelte and Tarol Lens `0.8.0-beta.12`: any page of an app in a browser
 window of its own, and Tarol Lens starting at once on a large model (lockstep; upgrade: none).
+`0.8.0-beta.13` can ask for a fresh sign-in, a second factor or a code by e-mail before a change, keeps the users' profiles sealed and **forgets
+users not seen for 365 days**, and has technical settings an administrator changes in the application (upgrade: PostgreSQL store schema
+version 10, additive; an `IUserNames` of your own has new members, see below).
+
+### In 0.8.0-beta.13: signing in again for a change, users' profiles, technical settings
+
+#### Added
+
+- `roles.FreshSignIn<TChange>(maxAge, secondFactor)`: a change or operation for which the person signed in just now, with a second factor
+  or without (Tarol.Security). Refused with 401 and the challenge of RFC 9470; needs `auth_time` (and `amr`) in the access token. See
+  [rest.md §32](docs/migration/rest.md). `FreshSignIn<TChange>(maxAge, "hwk", "mfa")` names the factors one change accepts.
+- One-time codes by e-mail (Tarol.Changes.AspNetCore), for an identity provider without a second factor: `AddSignInCodes()` with `AddSmtpMail()`
+  or your own `IMailSender`, for the changes that name the factor `email`. See [rest.md §33](docs/migration/rest.md).
+- The users directory keeps user name, e-mail address, first and last name beside the name, sealed under a key of each user when the store has a
+  key store. `UserNameOptions.ProfilePolicy` says who sees them in `GET /users`. See [client-contract.md §37](docs/migration/client-contract.md).
+- Technical settings an administrator changes while the application runs (`AddAdminSettings()`): after how many days unseen users are forgotten, and
+  the mail server with a test e-mail. `GET`/`PUT {prefix}/settings` and `POST {prefix}/settings/test` of `MapTarolAdmin`. The configuration gives the
+  defaults. See [operations.md §21](docs/migration/operations.md).
+
+#### Changed
+
+- **Users nobody saw for 365 days are forgotten** (`AddUserNames`; `UserNameOptions.ForgetAfter`, `Tarol:Users:ForgetAfterDays`, 0 = never): the row
+  and the key go, and what they did shows their id. Needs a job host. The time starts with the upgrade.
+- Upgrade: PostgreSQL store schema version 10, additive (columns of `user_names`, the tables `sign_in_codes` and `settings`). An `IUserNames` of your own implements
+  `Record(tenant, UserProfile, ct)`, `Profiles` and `ForgetUnseen`.
 
 ### In 0.8.0-beta.10: a slow call holds up only itself, and the application of a change
 

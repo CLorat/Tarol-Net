@@ -1,16 +1,1 @@
 #nullable enable
-Tarol.Security.ChangeRoles.FreshSignIn<TChange>(System.TimeSpan maxAge, bool secondFactor = false) -> Tarol.Security.ChangeRoles!
-Tarol.Security.ChangeRoles.FreshSignIn<TChange>(System.TimeSpan maxAge, params string![]! factors) -> Tarol.Security.ChangeRoles!
-Tarol.Security.ChangeRoles.SignIn.get -> Tarol.Security.SignInRules!
-Tarol.Security.SignInCodeIdentity
-Tarol.Security.SignInCodeIdentity.Scope.get -> string?
-Tarol.Security.SignInCodeIdentity.SignInCodeIdentity(string? scope) -> void
-Tarol.Security.SignInRules
-Tarol.Security.SignInRules.AcceptsCode(string! change) -> bool
-Tarol.Security.SignInRules.AcrValues.get -> string?
-Tarol.Security.SignInRules.AcrValues.set -> void
-Tarol.Security.SignInRules.OfferCodes() -> void
-Tarol.Security.SignInRules.SecondFactors.get -> System.Collections.Generic.ISet<string!>!
-const Tarol.Security.SignInRules.EmailFactor = "email" -> string!
-const Tarol.Security.SignInRules.NoSignInTimeCode = "Auth.NoSignInTime" -> string!
-static Tarol.Security.SignInCodeIdentity.ScopeOf(System.Type! change, System.Guid? aggregate) -> string!
