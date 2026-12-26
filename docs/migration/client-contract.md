@@ -718,3 +718,19 @@ packages):
   * Task: "names stay empty with Zitadel access tokens". Expected: the token has no `name` claim; add it to the token (or the
     mapped claim type to `NameClaims`). Avoid: falling back to the id in the store.
   * Task: "erase a person". Expected: `IUserNames.Forget(tenant, id, ct)` next to the subject's erasure.
+
+### 37.1 The whole profile, for a while (2026-12-26)
+
+Asked for by the owner: "a base user with username, email, first name, last name that automatically updates when used with Entra, so we can display it
+in the audit trail (data sensitive), and we shred the key after a certain time after the last login".
+
+* `UseTarolUserNames` records `UserProfile` (`Name`, `UserName`, `Email`, `FirstName`, `LastName`) from the claims `name`, `preferred_username`/`upn`,
+  `email`, `given_name`, `family_name`. A claim a token leaves out keeps what is known. An address with `email_verified: false` is not recorded.
+* **`GET /users`** answers the name as before. `userName`, `email`, `firstName`, `lastName` are for callers of `UserNameOptions.ProfilePolicy` only
+  (e.g. the audit log's policy); unset, nobody gets them.
+* **Behaviour changes**: a user is written once a day per process (last seen), not once per process; a name is made of first and last name when no
+  name claim is there; **after `ForgetAfter` (default 365 days) without a request the user is forgotten** by the maintenance task `tarol.users`.
+  Events and the audit log keep the id. Without a job host nobody is forgotten.
+* **Entra ID**: `email`, `given_name`, `family_name` and `upn` are optional claims of the access token and must be configured **[unverified]** against a
+  directory.
+* **Tests** **[verified]**: `UsersEndpointTests`.

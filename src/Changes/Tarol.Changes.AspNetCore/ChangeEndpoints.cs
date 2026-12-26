@@ -522,7 +522,8 @@ public sealed partial class ChangeEndpoints
     /// <summary>
     /// RFC 9457 problem details: <c>Invalid</c> → 400 with <c>errors</c> keyed by JSON-cased input paths (the first
     /// <see cref="MaxErrors"/>); an <c>Error</c> →
-    /// <c>ToHttpStatusCode()</c> with <c>code</c> (and <c>detail</c>). 401 has no body (the scheme's challenge belongs there).
+    /// <c>ToHttpStatusCode()</c> with <c>code</c> (and <c>detail</c>). 401 has no body (the scheme's challenge belongs there;
+    /// for <see cref="SignInAgain"/> it is written here).
     /// Through <c>IProblemDetailsService</c> when registered, else written directly (no <c>ProblemDetails</c> metadata needed).
     /// </summary>
     /// <param name="http">The request.</param>
@@ -538,7 +539,11 @@ public sealed partial class ChangeEndpoints
         var requestId = StampRequestId(http);
         http.Response.StatusCode = status;
         if (status == StatusCodes.Status401Unauthorized)
+        {
+            if (SignInAgain.TryChallenge(violation, out var challenge))
+                http.Response.Headers.WWWAuthenticate = challenge;               // TM-3, RFC 9470: sign in again, a refresh does not help
             return;
+        }
         var naming = Json.PropertyNamingPolicy ?? JsonNamingPolicy.CamelCase;
         if (Options.UseProblemDetailsService && http.RequestServices.GetService<IProblemDetailsService>() is { } service)
         {

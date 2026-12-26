@@ -1032,3 +1032,37 @@ Behaviour changes here:
   subject `<type>/<stream>/<event>`. A re-drive requests a retry (the runner applies it before its next batch), a discard only
   stops the report. Both write `operations_audit`.
 * `DeadRetention` never deletes these records: they say which rows are wrong.
+
+## 21. Technical settings in the application (2026-12-26)
+
+The owner asked for the days until a user is forgotten to be configurable in the application, as part of general technical settings that also hold the
+mail server. Opt-in: `AddAdminSettings()`; without it nothing changes and `{prefix}/settings` does not exist.
+
+* **API**: `TarolBuilder.AddAdminSettings`, `TarolSettings`, `SettingDefinition`, `SettingKind`, `SettingTest`, `SettingState`, `SettingSource`,
+  `SettingRefusal`, `ISettingStore`, `StoredSetting`, `InMemorySettingStore` (Tarol.Persistence); `NpgsqlSettingStore`, `NpgsqlAggregateStore.Settings`
+  (Tarol.Persistence.Npgsql); `SettingView`, `SettingsChange` (Tarol.Operations).
+* **What there is**: `Tarol:Users:ForgetAfterDays` (2 to 36500, 0 = never; `AddUserNames`) and `Tarol:Mail:*` (`AddSmtpMail`). A key is the
+  configuration key. A package or an application adds its own as a `SettingDefinition` singleton.
+* **Who decides**: the configuration (or the option in code) gives the **default**, the administrator's value goes before it, taking it back returns to
+  the default. **Exception**: a group with a secret (the mail server) belongs to the deployment entirely as soon as the configuration names one of its
+  settings or code sets them. Otherwise an administrator could send the deployment's password to a server of their own.
+* **Secrets** are sealed with the key store and never answered. Without a key store they are refused (`Settings.NoKeyStore`). Another host, port, user or
+  TLS setting needs the password again (`Settings.SecretAgain`).
+* **Everywhere at once**: values are read from the store at each use, so every process follows without a restart. They hold for the installation, not
+  per tenant.
+* **Audited**: each change is a row of `operations_audit` (action `setting`, who, from, to), in the same transaction; a secret's row has no values.
+* **Not a setting on purpose**: how long the audit itself is kept (`AuditRetention`). An administrator could delete their own traces.
+* **Behaviour change** with `AddAdminSettings` only: `AddSmtpMail` starts without a server; sending fails (503 `Auth.CodeNotSent`) until one is set.
+* Codes: `Settings.Unknown`, `Settings.Value` (400); `Settings.Locked`, `Settings.SecretAgain`, `Settings.NoKeyStore`, `Settings.Test` (409). A
+  problem names its `setting`. The sample (`samples/Sagas/Api`) has them on.
+
+Tests **[verified]**: `TarolSettingsTests`, `AdminTests`, `SmtpMailTests`, `UsersEndpointTests`, `SettingStoreContract` (in memory and PostgreSQL 17, with the
+audit row). Broken on purpose (the password's protection): two tests noticed. **[unverified]**: a real mail server on the internet. Suppressions: none.
+
+**Skill evaluation checklist** (`tarol-operations`):
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| let an administrator set the mail server | `AddAdminSettings`, `AddSmtpMail` without `Tarol:Mail` in the configuration, `UseNpgsqlKeyStore`, `MapTarolAdmin` | a settings aggregate of one's own; the password in an event |
+| keep users for two years | `Tarol:Users:ForgetAfterDays` 730, in the configuration or in the application | a job of one's own |
+| why does the mail form refuse changes | the configuration names a `Tarol:Mail` value | editing the table by hand |

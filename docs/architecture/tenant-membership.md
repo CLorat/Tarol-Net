@@ -55,6 +55,8 @@ app.UseAuthentication(); app.UseZitadelTenant(); app.UseAuthorization();     // 
 
 ### 3.2 Step-up (TM-3)
 
+**Built 2026-12-26 as `ChangeRoles.FreshSignIn`**, in the role map instead of a policy: [rest.md §32](../migration/rest.md). The proposal was:
+
 `RequireSecondFactor(maxAge?)` on an `AuthorizationPolicyBuilder`: succeeds when `amr` contains a second factor (the set of Zitadel `amr`
 values is configurable, defaults **[unverified]**) and `auth_time` is within `maxAge`. A failure answers 401 with
 `WWW-Authenticate: Bearer error="insufficient_user_authentication", acr_values="…", max_age=…` (RFC 9470), so the client logs in again

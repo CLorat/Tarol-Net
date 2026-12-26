@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Tarol.Kernel;
@@ -25,6 +26,9 @@ public static class TarolAdminEndpoints
     /// <item><term>POST <c>dead/{kind}/redrive?tenant=&amp;name=&amp;max=</c></term><description><c>{ redriven }</c>, at most 1,000</description></item>
     /// <item><term>DELETE <c>dead/{kind}/{id}</c></term><description>204, 404</description></item>
     /// <item><term>GET <c>projections</c></term><description>the versions</description></item>
+    /// <item><term>GET <c>settings</c></term><description>with <c>AddAdminSettings</c>: the technical settings, without secrets</description></item>
+    /// <item><term>PUT <c>settings</c></term><description><c>{ values: { key: value } }</c>, all or none; 204, 400, 409</description></item>
+    /// <item><term>POST <c>settings/test?group=</c></term><description>tries a group out; 204, 404, 409 with what went wrong</description></item>
     /// <item><term>DELETE <c>projections/{name}/{version}</c></term><description>204; 409 when it is the newest, in use, or still read</description></item>
     /// </list>
     /// The actor of every act is the principal's <c>Identity.Name</c> (else its <c>sub</c> claim). Every error is an RFC 9457
@@ -53,6 +57,13 @@ public static class TarolAdminEndpoints
         Describe(group.MapDelete("/dead/{kind}/{id:long}", Stamped(Discard)), "TarolAdminDiscard", Discard, null);
         Describe(group.MapGet("/projections", Stamped(Projections)), "TarolAdminProjections", Projections, typeof(IReadOnlyList<ProjectionVersion>));
         Describe(group.MapDelete("/projections/{name}/{version:int}", Stamped(Drop)), "TarolAdminDropProjection", Drop, null);
+        if (endpoints.ServiceProvider.GetService<TarolSettings>() is not null)
+        {
+            Describe(group.MapGet("/settings", Stamped(Settings)), "TarolAdminSettings", Settings, typeof(IReadOnlyList<SettingView>));
+            Describe(group.MapPut("/settings", Stamped(ChangeSettings)), "TarolAdminChangeSettings", ChangeSettings, null)
+                .WithMetadata(new AcceptsMetadata(["application/json"], typeof(SettingsChange)));
+            Describe(group.MapPost("/settings/test", Stamped(TestSettings)), "TarolAdminTestSettings", TestSettings, null);
+        }
         // step 16C (DP-6): a data subject's export and erasure, when data protection is registered
         if (endpoints.ServiceProvider.GetService<IDataSubjects>() is not null)
         {
@@ -77,12 +88,13 @@ public static class TarolAdminEndpoints
         return handler(context);
     };
 
-    private static void Describe(IEndpointConventionBuilder endpoint, string name, RequestDelegate handler, Type? answer)
+    private static IEndpointConventionBuilder Describe(IEndpointConventionBuilder endpoint, string name, RequestDelegate handler, Type? answer)
     {
         endpoint.WithName(name);
         endpoint.WithMetadata(handler.Method);
         if (answer is not null)
             endpoint.WithMetadata(new ProducesResponseTypeMetadata(StatusCodes.Status200OK, answer, ["application/json"]));
+        return endpoint;
     }
 
     private static IDeadLetterAdmin Admin(HttpContext context) => context.RequestServices.GetRequiredService<IDeadLetterAdmin>();
@@ -291,6 +303,52 @@ public static class TarolAdminEndpoints
         await Json(context, StatusCodes.Status200OK, new ErasureView(erasure.Tenant, subject, erasure.AlreadyErased, erasure.Streams.Count), OperationsJson.Default.ErasureView).ConfigureAwait(false);
     }
 
+    private static async Task Settings(HttpContext context)
+    {
+        var tests = context.RequestServices.GetServices<SettingTest>().Select(static t => t.Group).ToHashSet(StringComparer.Ordinal);
+        var all = await context.RequestServices.GetRequiredService<TarolSettings>().List(context.RequestAborted).ConfigureAwait(false);
+        context.Response.Headers.CacheControl = "no-store";
+        await Json(context, StatusCodes.Status200OK, [.. all.Select(s => SettingView.Of(s, tests.Contains(s.Definition.Group)))], OperationsJson.Default.IReadOnlyListSettingView)
+            .ConfigureAwait(false);
+    }
+
+    private static async Task ChangeSettings(HttpContext context)
+    {
+        SettingsChange? change = null;
+        try
+        {
+            if (context.Request.HasJsonContentType())
+                change = await context.Request.ReadFromJsonAsync(OperationsJson.Default.SettingsChange, context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (JsonException)
+        {
+            // answered below: the exception's text may quote a password
+        }
+        if (change?.Values is not { Count: > 0 } values)
+        {
+            await Problem(context, StatusCodes.Status400BadRequest, AdminProblems.Query, "the body is { \"values\": { \"<key>\": \"<value>\" } }").ConfigureAwait(false);
+            return;
+        }
+        if (await context.RequestServices.GetRequiredService<TarolSettings>().Change(values.ToDictionary(static v => v.Key, static v => (string?)v.Value, StringComparer.Ordinal), Actor(context.User), context.RequestAborted).ConfigureAwait(false) is { } refused)
+        {
+            await Problem(context, refused.Code is TarolSettings.UnknownCode or TarolSettings.ValueCode ? StatusCodes.Status400BadRequest : StatusCodes.Status409Conflict,
+                refused.Code, null, w => w.WriteString("setting", refused.Key)).ConfigureAwait(false);
+            return;
+        }
+        context.Response.StatusCode = StatusCodes.Status204NoContent;
+    }
+
+    private static async Task TestSettings(HttpContext context)
+    {
+        var group = context.Request.Query["group"].ToString();
+        if (context.RequestServices.GetServices<SettingTest>().FirstOrDefault(t => t.Group == group) is not { } test)
+            await Problem(context, StatusCodes.Status404NotFound, TarolSettings.UnknownCode, "no test for this group").ConfigureAwait(false);
+        else if (await test.Run(context.RequestServices, context.User, context.RequestAborted).ConfigureAwait(false) is { } wrong)
+            await Problem(context, StatusCodes.Status409Conflict, AdminProblems.SettingsTest, wrong).ConfigureAwait(false);
+        else
+            context.Response.StatusCode = StatusCodes.Status204NoContent;
+    }
+
     private static async Task Projections(HttpContext context)
         => await Json(context, StatusCodes.Status200OK, await Admin(context).Projections(context.RequestAborted).ConfigureAwait(false),
             OperationsJson.Default.IReadOnlyListProjectionVersion).ConfigureAwait(false);
@@ -324,6 +382,9 @@ public static class AdminProblems
 
     /// <summary>404: no dead letter with that id.</summary>
     public const string NotFound = "Admin.NotFound";
+
+    /// <summary>409: the settings do not work; <c>detail</c> says why. A refused change has the codes of <see cref="TarolSettings"/> and its <c>setting</c>.</summary>
+    public const string SettingsTest = "Settings.Test";
 
     /// <summary>409: the projection version cannot be dropped (the newest, in use, or still read).</summary>
     public const string ProjectionDrop = "Projection.Drop";

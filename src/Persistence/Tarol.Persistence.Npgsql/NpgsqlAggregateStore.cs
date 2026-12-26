@@ -86,15 +86,23 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         FeedChannel = options.Schema + "_feed";
         Outbox = new NpgsqlOutbox(dataSource, codec, time, options.InfrastructureTime ?? time, options.Schema, options.Reactions, options.Notify, options.Keys);
         Jobs = new NpgsqlJobRows(dataSource, time, options.InfrastructureTime ?? time, options.Schema);
-        Users = new NpgsqlUserNames(dataSource, time, options.Schema);
+        Users = new NpgsqlUserNames(dataSource, time, options.Schema, options.Keys);
+        SignInCodes = new NpgsqlSignInCodes(dataSource, options.Schema);
+        Settings = new NpgsqlSettingStore(dataSource, time, options.Schema);
         Seed = new NpgsqlStoreSeed(dataSource, time, options.Schema);
     }
 
     /// <summary>The store's seed (<c>seeds</c>, schema version 7; DATA-4): whether it holds no event, and a seed that runs once.</summary>
     public NpgsqlStoreSeed Seed { get; }
 
-    /// <summary>The users directory (<c>user_names</c>, schema version 6; S-15): the display name of each user id per tenant.</summary>
+    /// <summary>The users directory (<c>user_names</c>, schema version 6; S-15): the profile of each user id per tenant, sealed when the store has keys.</summary>
     public NpgsqlUserNames Users { get; }
+
+    /// <summary>The one-time codes sent for a change (<c>sign_in_codes</c>, schema version 10).</summary>
+    public NpgsqlSignInCodes SignInCodes { get; }
+
+    /// <summary>What administrators set while the application runs (<c>settings</c>, schema version 10).</summary>
+    public NpgsqlSettingStore Settings { get; }
 
     /// <summary>The job rows (<c>jobs</c>, <c>jobs_dead</c>; step 14): one row per (tenant, job), claimed by the job host.</summary>
     public NpgsqlJobRows Jobs { get; }

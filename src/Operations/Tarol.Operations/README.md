@@ -51,10 +51,17 @@ versions and drops superseded ones. Every act names its actor (the principal's n
 | DELETE | `{prefix}/dead/{kind}/{id}` | 204, 404 |
 | GET | `{prefix}/projections` | the versions (state, rows, bytes, superseded) |
 | DELETE | `{prefix}/projections/{name}/{version}` | 204; 409 for the newest, one in use, or one still read |
+| GET | `{prefix}/settings` | the technical settings, a secret without its value (only with `AddAdminSettings()`) |
+| PUT | `{prefix}/settings` | `{ "values": { "<key>": "<value>" } }`, all or none; an empty value goes back to the default; 204, 400, 409 |
+| POST | `{prefix}/settings/test?group=Tarol:Mail` | sends a test e-mail to the caller's own address; 204, 404, 409 |
 
 Every error is `application/problem+json` with a `code` (`AdminProblems`): `Admin.Query` (400), `Admin.Tenant` (400),
 `Admin.Kind` (404), `Admin.NotFound` (404), `Projection.Drop` (409), `DataProtection.ErasureIncomplete` (409, with `failed`:
-the participants to re-run; the key is erased, run the erasure again).
+the participants to re-run; the key is erased, run the erasure again), `Settings.*` (400, 409, with `setting`).
+
+**Technical settings** (`AddAdminSettings()` on the Tarol builder): when unseen users are forgotten (`AddUserNames`) and the mail server (`AddSmtpMail`).
+The configuration gives the defaults; a mail server the configuration names stays the deployment's. Every change is audited and holds in all
+processes at once.
 
 ## Retention
 

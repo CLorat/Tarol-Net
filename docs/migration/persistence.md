@@ -1195,3 +1195,20 @@ everything keeps its statement and plan; the two others are statements of their 
 default (it claims without regard to `Except`, and nothing for `Only`), so an outbox of your own compiles unchanged.
 
 Tests **[verified]** (PostgreSQL 17 and in memory): `OutboxContract.A_claim_can_leave_reactions_out_or_ask_for_one`. Suppressions: none.
+
+## 41. Profiles in the users directory, and one-time codes (2026-12-26)
+
+* **Schema version 10** (compatible from 1, additive): `user_names` gets `profile text NULL`, `subject uuid NULL` and
+  `seen_at timestamptz NOT NULL DEFAULT now()`; new tables `sign_in_codes` and `settings` (the admin settings, [operations.md §21](operations.md)). `NpgsqlSchema.Version` is 10 (was 9). With `SchemaMode.VerifyOnly` run
+  `NpgsqlSchema.UpgradeScript(schema, from: 9)` first. Code of version 9 keeps running on it; it shows the id where a profile is sealed.
+* **Breaking** for an `IUserNames` of your own: `Record(tenant, UserProfile, ct)`, `Profiles` and `ForgetUnseen` have no defaults;
+  `Record(tenant, id, name, ct)` and `Find` now have.
+* **Sealed** when the store has keys (`UseNpgsqlKeyStore`): the profile is an envelope under a data key of its own, whose subject is random and not
+  the user's id. A plain name of an earlier version is shown, and sealed with the user's next sign-in.
+* **Forgetting** (`Forget`, `ForgetUnseen`) deletes the row and erases the key in one step: a backup of the table alone does not give the profile back.
+  **Limit**: a backup of the whole database also holds the wrapped key; it opens with the master key. Backups must expire too. This closes
+  §30's gap for one user; `EraseTenant` makes sealed profiles unreadable and leaves the rows, and plain ones stay.
+* A user who comes back gets a new key.
+
+Tests **[verified]** (PostgreSQL 17 and in memory): `UserNamesContract` (also sealed), `SealedUserNamesContractTests`, `SignInCodesContract`. Broken on
+purpose (the key not erased): noticed. Suppressions: none.

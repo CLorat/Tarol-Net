@@ -43,6 +43,9 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>().Add<Pay
     })
     .AddEndpoints()
     .AddOperations()                                           // step 15: the snapshot, its gauges, the health groups, the admin entry
+    .AddUserNames()                                            // who the ids are; forgotten a while after their last request
+    .AddSmtpMail()                                             // Tarol's e-mails; no server is configured here, so an operator may set one
+    .AddAdminSettings()                                        // …/settings: both of them, changed while the application runs
     .UseNpgsqlKeyStore()                                       // step 16: the keys of [PersonalData] (BidderProfile)
     .AddDataProtection()                                       // …/subjects/{id}/export and …/erase under the admin policy
     // BC-9: the browser's push: the worker publishes artflow.bid-placed, this API forwards it to the hub's group
@@ -80,6 +83,7 @@ if (builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] is not null)
 var app = builder.Build();
 app.UseCors("browser");                                        // before authentication: a preflight carries no token
 app.UseAuthentication();
+app.UseTarolUserNames();
 app.UseAuthorization();
 app.MapOpenApi();
 app.MapTarolHealth();                                          // /health/live, /health/ready (the AppHost waits on it), /health/tarol

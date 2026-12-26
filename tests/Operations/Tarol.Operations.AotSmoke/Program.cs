@@ -27,7 +27,8 @@ var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { TypeInfoResol
 {
     var builder = WebApplication.CreateSlimBuilder();
     builder.WebHost.UseUrls("http://127.0.0.1:0");
-    _ = new TarolBuilder(builder.Services, json, new EventCodec(json)).UseInMemoryStore().AddOperations();
+    _ = new TarolBuilder(builder.Services, json, new EventCodec(json)).UseInMemoryStore().AddAdminSettings().AddOperations();
+    builder.Services.AddSingleton(new SettingDefinition("T:Users:Days", SettingKind.Number) { Default = "365" });
     builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme).AddCookie();
     builder.Services.AddAuthorizationBuilder().AddPolicy("tarol-admin", p => p.RequireRole("tarol-admin"));
     await using var app = builder.Build();
@@ -54,6 +55,13 @@ var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { TypeInfoResol
     }
     Check("the admin entry needs the policy", (await http.GetAsync("/tarol/admin/dead/reactions")).StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Redirect);
     Check("the admin kinds", app.Services.GetRequiredService<IDeadLetterAdmin>().Kinds.SequenceEqual([DeadLetterKinds.Jobs, DeadLetterKinds.Reactions]));
+    // the settings' endpoints are behind the policy too: their JSON and the registry without reflection
+    Check("the settings need the policy", (await http.GetAsync("/tarol/admin/settings")).StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Redirect);
+    var change = JsonSerializer.Deserialize("""{"values":{"T:Users:Days":"30"}}""", OperationsJson.Default.SettingsChange)!;
+    var settings = app.Services.GetRequiredService<TarolSettings>();
+    Check("a setting is changed", await settings.Change(change.Values.ToDictionary(v => v.Key, v => (string?)v.Value), "ida", default) is null && (await settings.Values("T:Users", default))["T:Users:Days"] == "30");
+    var view = new SettingView("T:Users:Days", "T:Users", "number", "30", "365", true, false, false, 0, 100, false, "ida", null);
+    Check("the settings' JSON", JsonSerializer.Serialize([view], OperationsJson.Default.IReadOnlyListSettingView).Contains("\"changedBy\":\"ida\"", StringComparison.Ordinal));
     var all = await app.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync();
     Check("seven checks registered", all.Entries.Count == 7);
     await app.StopAsync();

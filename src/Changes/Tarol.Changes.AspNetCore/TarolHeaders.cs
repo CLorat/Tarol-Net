@@ -32,6 +32,10 @@ public static class TarolHeaders
     /// offset); <c>OperationContext.Capture.At</c>, bounded by <c>ChangeEndpointOptions.CaptureSkew</c> and <c>CaptureMaxAge</c>.</summary>
     public const string CapturedAt = "Tarol-Captured-At";
 
+    /// <summary><c>Tarol-Sign-In-Code: &lt;id&gt;.&lt;code&gt;</c>: the one-time code the person got by e-mail for this change, with the id
+    /// <c>POST /sign-in-codes</c> answered (<see cref="SignInCodesEndpoint"/>).</summary>
+    public const string SignInCode = "Tarol-Sign-In-Code";
+
     /// <summary>The response headers a browser must read: <c>ETag</c>, <c>Location</c>, <c>Tarol-Position</c>,
     /// <c>Tarol-Stale</c>, <c>Idempotent-Replayed</c>, <c>Tarol-Request-Id</c>, <c>Retry-After</c>, <c>WWW-Authenticate</c>,
     /// <c>Content-Disposition</c> (a made file's name).</summary>
@@ -39,9 +43,9 @@ public static class TarolHeaders
         ["ETag", "Location", Positions.PositionHeader, Positions.StaleHeader, IdempotentReplayed, RequestId, "Retry-After", "WWW-Authenticate", "Content-Disposition"];
 
     /// <summary>The request headers a browser sends: <c>Authorization</c>, <c>Content-Type</c>, <c>Idempotency-Key</c>,
-    /// <c>Tarol-Confirm</c>, <c>Tarol-Device</c>, <c>Tarol-Captured-At</c>, <c>If-Match</c>, <c>If-None-Match</c>, <c>Tarol-Read-After</c>, <c>traceparent</c>.</summary>
+    /// <c>Tarol-Confirm</c>, <c>Tarol-Device</c>, <c>Tarol-Captured-At</c>, <c>Tarol-Sign-In-Code</c>, <c>If-Match</c>, <c>If-None-Match</c>, <c>Tarol-Read-After</c>, <c>traceparent</c>.</summary>
     public static IReadOnlyList<string> Allowed { get; } =
-        ["Authorization", "Content-Type", IdempotencyKey, Confirm, Device, CapturedAt, "If-Match", "If-None-Match", Positions.ReadAfterHeader, "traceparent"];
+        ["Authorization", "Content-Type", IdempotencyKey, Confirm, Device, CapturedAt, SignInCode, "If-Match", "If-None-Match", Positions.ReadAfterHeader, "traceparent"];
 
     /// <summary>Allows <see cref="Allowed"/> as request headers and exposes <see cref="Exposed"/> on the policy. Origins, methods
     /// and credentials stay the application's choice.</summary>

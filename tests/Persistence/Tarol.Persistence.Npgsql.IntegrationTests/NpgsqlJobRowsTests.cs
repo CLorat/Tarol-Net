@@ -38,6 +38,82 @@ public sealed class UpgradedUserNamesContractTests(Postgres postgres) : UserName
     protected override async Task<IUserNames> Create() => (await postgres.UpgradedIsolatedStore(TimeProvider.System)).Users;
 }
 
+/// <summary>One-time codes on PostgreSQL (schema version 10).</summary>
+[Trait("Category", "Integration")]
+public sealed class NpgsqlSignInCodesContractTests(Postgres postgres) : SignInCodesContract
+{
+    protected override async Task<ISignInCodes> Create() => (await postgres.IsolatedStore(TimeProvider.System, (IOutboxReactions?)null)).SignInCodes;
+}
+
+/// <summary>Settings on PostgreSQL (schema version 10), with their audit.</summary>
+[Trait("Category", "Integration")]
+public sealed class NpgsqlSettingStoreContractTests(Postgres postgres) : SettingStoreContract
+{
+    protected override async Task<ISettingStore> Create() => (await postgres.IsolatedStore(TimeProvider.System, (IOutboxReactions?)null)).Settings;
+
+    [Fact]
+    public async Task Every_change_is_audited_with_what_it_was_and_a_secret_without()
+    {
+        var store = await postgres.IsolatedStore(TimeProvider.System, (IOutboxReactions?)null);
+        var secrets = new HashSet<string> { "T:Mail:Password" };
+        await store.Settings.Save(Of(("T:Users:Days", "365"), ("T:Mail:Password", "tdp1.one")), secrets, "ida", Ct);
+        await store.Settings.Save(Of(("T:Users:Days", "365")), secrets, "ivo", Ct);                 // nothing changes: no row
+        await store.Settings.Save(Of(("T:Users:Days", "30")), secrets, "ivo", Ct);
+        await store.Settings.Save(Of(("T:Users:Days", null), ("T:Mail:Password", null)), secrets, "ida", Ct);
+
+        var audit = (string)(await postgres.Scalar(
+            $"SELECT string_agg(concat_ws(' ', actor, action, target, coalesce(detail->>'from', '-'), coalesce(detail->>'to', '-')), E'\n' ORDER BY id) FROM {store.Schema}.operations_audit"))!;
+        audit.Split('\n').ShouldBe([
+            "ida setting T:Users:Days - 365", "ida setting T:Mail:Password - -", "ivo setting T:Users:Days 365 30",
+            "ida setting T:Users:Days 30 -", "ida setting T:Mail:Password - -"]);
+    }
+}
+
+/// <summary>The users directory contract with sealed profiles, and what is left of a forgotten user.</summary>
+[Trait("Category", "Integration")]
+public sealed class SealedUserNamesContractTests(Postgres postgres) : UserNamesContract
+{
+    protected override async Task<IUserNames> Create() => (await postgres.SealedIsolatedStore(TimeProvider.System, Postgres.Codec())).Users;
+
+    [Fact]
+    public async Task A_profile_is_sealed_and_a_forgotten_user_has_no_key_for_a_copy_of_their_row()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var store = await postgres.SealedIsolatedStore(TimeProvider.System, Postgres.Codec());
+        var table = store.Schema + ".user_names";
+        await store.Users.Record(Option.None, new UserProfile("ada") { Name = "Ada Lovelace", Email = "ada@example.com" }, ct);
+        await store.Users.Record(Option.None, new UserProfile("bob") { Name = "Bob" }, ct);
+        var row = (string)(await postgres.Scalar($"SELECT row_to_json(u)::text FROM {table} u WHERE id = 'ada'"))!;
+        row.ShouldNotContain("Lovelace");
+        row.ShouldNotContain("example.com");
+        await postgres.Execute($"CREATE TABLE {table}_backup AS SELECT * FROM {table}");
+
+        await postgres.Execute($"UPDATE {table} SET seen_at = now() - interval '400 days' WHERE id = 'ada'");
+        (await store.Users.ForgetUnseen(TimeProvider.System.GetUtcNow().AddDays(-365), 100, ct)).ShouldBe(1);
+        await postgres.Execute($"INSERT INTO {table} SELECT * FROM {table}_backup WHERE id = 'ada'");
+
+        (await store.Users.Find(Option.None, ["ada", "bob"], ct)).ShouldBe([new UserName("bob", "Bob")]);
+        await store.Users.Record(Option.None, "ada", "Ada again", ct);                          // she comes back: another key
+        (await store.Users.Find(Option.None, ["ada"], ct)).ShouldBe([new UserName("ada", "Ada again")]);
+        await postgres.Execute($"UPDATE {table} SET profile = (SELECT profile FROM {table} WHERE id = 'bob'), subject = (SELECT subject FROM {table} WHERE id = 'bob') WHERE id = 'ada'");
+        (await store.Users.Find(Option.None, ["ada"], ct)).ShouldBeEmpty();                     // another user's profile is not shown as hers
+    }
+
+    [Fact]
+    public async Task A_plain_name_of_an_earlier_version_is_shown_and_sealed_with_the_next_sign_in()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var store = await postgres.SealedIsolatedStore(TimeProvider.System, Postgres.Codec());
+        await postgres.Execute($"INSERT INTO {store.Schema}.user_names (tenant, id, name, updated_at) VALUES ('{Guid.Empty}', 'ada', 'Ada', now())");
+
+        (await store.Users.Find(Option.None, ["ada"], ct)).ShouldBe([new UserName("ada", "Ada")]);
+        await store.Users.Record(Option.None, "ada", "Ada", ct);
+
+        (await postgres.Scalar($"SELECT name FROM {store.Schema}.user_names")).ShouldBe("ada");
+        (await store.Users.Find(Option.None, ["ada"], ct)).ShouldBe([new UserName("ada", "Ada")]);
+    }
+}
+
 /// <summary>What only the PostgreSQL rows can show: racing claimers, the stored precision, crashes, concurrent syncs.</summary>
 [Trait("Category", "Integration")]
 public sealed class NpgsqlJobRowsTests(Postgres postgres)

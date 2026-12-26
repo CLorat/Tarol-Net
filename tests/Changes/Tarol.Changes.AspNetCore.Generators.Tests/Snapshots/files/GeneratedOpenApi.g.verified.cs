@@ -365,6 +365,9 @@ public static class GeneratedOpenApi
         ["TarolAdminDropProjection"] = ("204", new[] { "403", "409" }, new[] { "Projection.Drop", "Auth.Forbidden" }),
         ["TarolAdminExportSubject"] = ("200", new[] { "400", "403" }, new[] { "Admin.Tenant", "Auth.Forbidden" }),
         ["TarolAdminEraseSubject"] = ("200", new[] { "400", "403", "409" }, new[] { "Admin.Tenant", "DataProtection.ErasureIncomplete", "Auth.Forbidden" }),
+        ["TarolAdminSettings"] = ("200", new[] { "403" }, new[] { "Auth.Forbidden" }),
+        ["TarolAdminChangeSettings"] = ("204", new[] { "400", "403", "409" }, new[] { "Admin.Query", "Settings.Unknown", "Settings.Value", "Settings.Locked", "Settings.SecretAgain", "Settings.NoKeyStore", "Auth.Forbidden" }),
+        ["TarolAdminTestSettings"] = ("204", new[] { "403", "404", "409" }, new[] { "Settings.Unknown", "Settings.Test", "Auth.Forbidden" }),
     };
 
     /// <summary>The route and query values of the admin endpoints by operation id: (name, in, type, format, description).</summary>
@@ -384,6 +387,7 @@ public static class GeneratedOpenApi
         ["TarolAdminDiscard"] = new[] { ("kind", "path", "string", (string?)null, "The kind"), ("id", "path", "integer", "int64", "The dead letter") },
         ["TarolAdminDropProjection"] = new[] { ("name", "path", "string", (string?)null, "The projection"), ("version", "path", "integer", "int32", "A superseded version") },
         ["TarolAdminExportSubject"] = new[] { ("id", "path", "string", (string?)"uuid", "The data subject"), ("tenant", "query", "string", "uuid", "Required; the empty GUID for tenant-less data") },
+        ["TarolAdminTestSettings"] = new[] { ("group", "query", "string", (string?)null, "The group, e.g. Tarol:Mail") },
         ["TarolAdminEraseSubject"] = new[] { ("id", "path", "string", (string?)"uuid", "The data subject"), ("tenant", "query", "string", "uuid", "Required; the empty GUID for tenant-less data") },
     };
 
@@ -950,6 +954,10 @@ public static class GeneratedOpenApi
                     {
                         ["id"] = Text("The user id, as asked"),
                         ["name"] = Text("The name to show"),
+                        ["userName"] = Text("The name they sign in with; only for callers of the application's profile policy"),
+                        ["email"] = Text("The e-mail address; only for callers of the application's profile policy"),
+                        ["firstName"] = Text("The first name; only for callers of the application's profile policy"),
+                        ["lastName"] = Text("The last name; only for callers of the application's profile policy"),
                     },
                 },
             },

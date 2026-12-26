@@ -330,6 +330,7 @@ Tarol.Changes.SeedRunner.Run(System.IServiceProvider! services, string! path, Ta
 Tarol.Changes.SeedRunner.Run(Tarol.Changes.ChangePipeline! pipeline, Tarol.Kernel.OperationContext! context, System.IO.Stream! file, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
 Tarol.Changes.SeedRunner.RunIfEmpty(System.IServiceProvider! services, string! path, Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 Tarol.Changes.SeedRunner.SeedRunner(string! context, System.Collections.Generic.IEnumerable<Tarol.Changes.SeedCommand!>! commands) -> void
+Tarol.Changes.SignInAgain
 Tarol.Changes.TarolServiceCollectionExtensions
 Tarol.Changes.TenantAggregates
 Tarol.Changes.Verdict
@@ -341,6 +342,9 @@ const Tarol.Changes.ChangePipeline.ActivitySourceName = "Tarol.Changes" -> strin
 const Tarol.Changes.ChangePipeline.ConflictAttempts = 3 -> int
 const Tarol.Changes.ChangePipeline.MeterName = "Tarol.Changes" -> string!
 const Tarol.Changes.ChangePipeline.NotConfiguredCode = "Auth.NotConfigured" -> string!
+const Tarol.Changes.SignInAgain.CodeWrongCode = "Auth.CodeWrong" -> string!
+const Tarol.Changes.SignInAgain.RequiredCode = "Auth.SignInAgain" -> string!
+const Tarol.Changes.SignInAgain.SecondFactorCode = "Auth.SecondFactor" -> string!
 const Tarol.Changes.TenantAggregates.TenantRequiredCode = "Tenant.Required" -> string!
 ~override Tarol.Changes.ChangeContext.Equals(object obj) -> bool
 override Tarol.Changes.ChangeContext.GetHashCode() -> int
@@ -423,6 +427,8 @@ static Tarol.Changes.ReadScope.operator !=(Tarol.Changes.ReadScope left, Tarol.C
 static Tarol.Changes.ReadScope.operator ==(Tarol.Changes.ReadScope left, Tarol.Changes.ReadScope right) -> bool
 static Tarol.Changes.SeedReference.operator !=(Tarol.Changes.SeedReference? left, Tarol.Changes.SeedReference? right) -> bool
 static Tarol.Changes.SeedReference.operator ==(Tarol.Changes.SeedReference? left, Tarol.Changes.SeedReference? right) -> bool
+static Tarol.Changes.SignInAgain.Refuse(string! code, System.TimeSpan maxAge, string? acrValues = null, string? codeFor = null, bool codeOnly = false) -> Tarol.Results.Error!
+static Tarol.Changes.SignInAgain.TryChallenge(Tarol.Results.Violation! violation, out string? challenge) -> bool
 static Tarol.Changes.TarolServiceCollectionExtensions.AddTarol(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Collections.Generic.IReadOnlyList<System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver!>! json, System.Action<Tarol.Persistence.EventCodec!>! aggregates) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Changes.TarolServiceCollectionExtensions.AddTarol(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Text.Json.Serialization.JsonSerializerContext! json, System.Action<Tarol.Persistence.EventCodec!>! aggregates) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Changes.TarolServiceCollectionExtensions.AddTarol(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, params Tarol.Persistence.TarolModule![]! modules) -> Tarol.Persistence.TarolBuilder!
