@@ -30,6 +30,8 @@ to create it or the script run first; text that starts with `tdp1.` and the char
 `0.8.0-beta.9` adds to the test kit of reactions what the generated tests of `@clorat/tarol` `0.8.0-beta.9` need (upgrade: none).
 `0.8.0-beta.10` keeps a service that does not answer from holding up the other reactions, effects and timeouts of its host,
 and records the application a change came through (upgrade: PostgreSQL store schema version 9 and a column in the audit tables, additive).
+`0.8.0-beta.11` is the same code as `0.8.0-beta.10`, cut for tarol-svelte and Tarol Lens `0.8.0-beta.11`: parts of a page in browser windows
+of their own, and a movable divider (lockstep; upgrade: none).
 
 ### In 0.8.0-beta.10: a slow call holds up only itself, and the application of a change
 
