@@ -352,6 +352,18 @@ public sealed class RollupTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task Hosts_that_prepare_the_same_rollups_at_the_same_time_all_succeed()
+    {
+        // CREATE INDEX IF NOT EXISTS races on the catalog: the rollups' indexes are created under the lock of the tables
+        for (var round = 0; round < 10; round++)
+        {
+            var setup = await postgres.Create();
+            await setup.ReadModels.Store<ModuleRow>().Prepare(Ct);
+            await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(async () => await setup.ReadModels.Store<EstateRow>().Prepare(Ct), Ct)));
+        }
+    }
+
+    [Fact]
     public async Task Both_sides_written_at_the_same_time_end_with_the_rollups_of_the_final_rows()
     {
         // the estates' writes read the modules table while the modules' writes recompute the estates: the advisory lock orders them
