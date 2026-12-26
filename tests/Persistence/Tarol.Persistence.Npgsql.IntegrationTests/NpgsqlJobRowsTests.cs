@@ -45,6 +45,30 @@ public sealed class NpgsqlSignInCodesContractTests(Postgres postgres) : SignInCo
     protected override async Task<ISignInCodes> Create() => (await postgres.IsolatedStore(TimeProvider.System, (IOutboxReactions?)null)).SignInCodes;
 }
 
+/// <summary>Settings on PostgreSQL (schema version 10), with their audit.</summary>
+[Trait("Category", "Integration")]
+public sealed class NpgsqlSettingStoreContractTests(Postgres postgres) : SettingStoreContract
+{
+    protected override async Task<ISettingStore> Create() => (await postgres.IsolatedStore(TimeProvider.System, (IOutboxReactions?)null)).Settings;
+
+    [Fact]
+    public async Task Every_change_is_audited_with_what_it_was_and_a_secret_without()
+    {
+        var store = await postgres.IsolatedStore(TimeProvider.System, (IOutboxReactions?)null);
+        var secrets = new HashSet<string> { "T:Mail:Password" };
+        await store.Settings.Save(Of(("T:Users:Days", "365"), ("T:Mail:Password", "tdp1.one")), secrets, "ida", Ct);
+        await store.Settings.Save(Of(("T:Users:Days", "365")), secrets, "ivo", Ct);                 // nothing changes: no row
+        await store.Settings.Save(Of(("T:Users:Days", "30")), secrets, "ivo", Ct);
+        await store.Settings.Save(Of(("T:Users:Days", null), ("T:Mail:Password", null)), secrets, "ida", Ct);
+
+        var audit = (string)(await postgres.Scalar(
+            $"SELECT string_agg(concat_ws(' ', actor, action, target, coalesce(detail->>'from', '-'), coalesce(detail->>'to', '-')), E'\n' ORDER BY id) FROM {store.Schema}.operations_audit"))!;
+        audit.Split('\n').ShouldBe([
+            "ida setting T:Users:Days - 365", "ida setting T:Mail:Password - -", "ivo setting T:Users:Days 365 30",
+            "ida setting T:Users:Days 30 -", "ida setting T:Mail:Password - -"]);
+    }
+}
+
 /// <summary>The users directory contract with sealed profiles, and what is left of a forgotten user.</summary>
 [Trait("Category", "Integration")]
 public sealed class SealedUserNamesContractTests(Postgres postgres) : UserNamesContract

@@ -1199,7 +1199,7 @@ Tests **[verified]** (PostgreSQL 17 and in memory): `OutboxContract.A_claim_can_
 ## 41. Profiles in the users directory, and one-time codes (2026-12-26)
 
 * **Schema version 10** (compatible from 1, additive): `user_names` gets `profile text NULL`, `subject uuid NULL` and
-  `seen_at timestamptz NOT NULL DEFAULT now()`; new table `sign_in_codes`. `NpgsqlSchema.Version` is 10 (was 9). With `SchemaMode.VerifyOnly` run
+  `seen_at timestamptz NOT NULL DEFAULT now()`; new tables `sign_in_codes` and `settings` (the admin settings, [operations.md §21](operations.md)). `NpgsqlSchema.Version` is 10 (was 9). With `SchemaMode.VerifyOnly` run
   `NpgsqlSchema.UpgradeScript(schema, from: 9)` first. Code of version 9 keeps running on it; it shows the id where a profile is sealed.
 * **Breaking** for an `IUserNames` of your own: `Record(tenant, UserProfile, ct)`, `Profiles` and `ForgetUnseen` have no defaults;
   `Record(tenant, id, name, ct)` and `Find` now have.

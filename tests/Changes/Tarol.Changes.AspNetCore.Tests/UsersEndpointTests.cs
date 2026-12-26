@@ -122,6 +122,27 @@ public sealed class UsersEndpointTests
     }
 
     [Fact]
+    public async Task An_administrator_changes_how_long_users_are_remembered_while_the_application_runs()
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero));
+        await using var app = await Start(users: _ => { }, store: t => t.UseInMemoryStore().AddAdminSettings(), services: s => s.AddSingleton<TimeProvider>(clock));
+        var ct = TestContext.Current.CancellationToken;
+        var services = app.App.Services;
+        var settings = services.GetRequiredService<TarolSettings>();
+        var job = services.GetServices<MaintenanceTask>().Single(t => t.Name == UserNamesTarolBuilderExtensions.ForgetJob);
+        (await settings.List(ct)).ShouldHaveSingleItem().Definition.Default.ShouldBe("365");
+        await app.Get("/me", Alice, Named("Alice"));
+        clock.Advance(TimeSpan.FromDays(400));
+
+        (await settings.Change(new Dictionary<string, string?> { ["Tarol:Users:ForgetAfterDays"] = "0" }, "ida", ct)).ShouldBeNull();
+        (await job.Run(services, clock.GetUtcNow(), ct)).ShouldBe(0);
+        (await settings.Change(new Dictionary<string, string?> { ["Tarol:Users:ForgetAfterDays"] = "730" }, "ida", ct)).ShouldBeNull();
+        (await job.Run(services, clock.GetUtcNow(), ct)).ShouldBe(0);
+        (await settings.Change(new Dictionary<string, string?> { ["Tarol:Users:ForgetAfterDays"] = "90" }, "ida", ct)).ShouldBeNull();
+        (await job.Run(services, clock.GetUtcNow(), ct)).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_failed_write_never_fails_the_request_and_waits_before_it_is_tried_again()
     {
         var store = new Counting { Fail = true };

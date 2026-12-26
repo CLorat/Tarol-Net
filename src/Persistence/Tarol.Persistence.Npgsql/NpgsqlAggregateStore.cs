@@ -88,6 +88,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         Jobs = new NpgsqlJobRows(dataSource, time, options.InfrastructureTime ?? time, options.Schema);
         Users = new NpgsqlUserNames(dataSource, time, options.Schema, options.Keys);
         SignInCodes = new NpgsqlSignInCodes(dataSource, options.Schema);
+        Settings = new NpgsqlSettingStore(dataSource, time, options.Schema);
         Seed = new NpgsqlStoreSeed(dataSource, time, options.Schema);
     }
 
@@ -99,6 +100,9 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
 
     /// <summary>The one-time codes sent for a change (<c>sign_in_codes</c>, schema version 10).</summary>
     public NpgsqlSignInCodes SignInCodes { get; }
+
+    /// <summary>What administrators set while the application runs (<c>settings</c>, schema version 10).</summary>
+    public NpgsqlSettingStore Settings { get; }
 
     /// <summary>The job rows (<c>jobs</c>, <c>jobs_dead</c>; step 14): one row per (tenant, job), claimed by the job host.</summary>
     public NpgsqlJobRows Jobs { get; }

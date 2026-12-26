@@ -120,10 +120,25 @@ public sealed class TarolBuilder
     {
         Services.TryAddSingleton<IUserNames>(static provider => new InMemoryUserNames(provider.GetRequiredService<TimeProvider>()));
         Services.TryAddSingleton<ISignInCodes>(new InMemorySignInCodes());
+        Services.TryAddSingleton<ISettingStore>(static provider => new InMemorySettingStore(provider.GetRequiredService<TimeProvider>()));
         UseInMemoryStoreCore(lookups);
         Services.TryAddSingleton<IStoreSeed>(static provider => provider.GetRequiredService<InMemoryAggregateStore>().Seed);
         UsesInMemoryStore = true;
         Services.AddSingleton<InMemoryStoreMarker>();
+        return this;
+    }
+
+    /// <summary>
+    /// Lets administrators change technical settings while the application runs (<see cref="TarolSettings"/>), e.g. the mail server and how long
+    /// users are remembered; <c>MapTarolAdmin</c> of <c>Tarol.Operations</c> then serves them. What the deployment's configuration sets is the
+    /// default they may change, except where a password belongs to it. Without this call only the configuration counts.
+    /// </summary>
+    /// <returns>The builder.</returns>
+    public TarolBuilder AddAdminSettings()
+    {
+        Services.TryAddSingleton(static provider => new TarolSettings(provider.GetServices<SettingDefinition>(),
+            provider.GetService<ISettingStore>() ?? throw new InvalidOperationException("AddAdminSettings needs a store: call UseNpgsqlStore or UseInMemoryStore."),
+            provider.GetService<Microsoft.Extensions.Configuration.IConfiguration>(), provider.GetService<IKeyStore>()));
         return this;
     }
 

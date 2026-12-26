@@ -38,7 +38,7 @@ public sealed class UserNameOptions
 
     /// <summary>
     /// How long after their last request a user is forgotten (default 365 days; <see langword="null"/> = never; configuration
-    /// <c>Tarol:Users:ForgetAfterDays</c>, 0 = never): the row goes, and with a key store (<c>UseNpgsqlKeyStore</c>) the key of their
+    /// <c>Tarol:Users:ForgetAfterDays</c>, 0 = never; with <c>AddAdminSettings</c> an administrator may set it): the row goes, and with a key store (<c>UseNpgsqlKeyStore</c>) the key of their
     /// profile. What they did stays recorded under their id. Runs as the maintenance task <c>tarol.users</c> of the job host
     /// (<c>AddJobs</c>); without one nobody is forgotten. "Seen" is written once a day per user and process, so at least two days.
     /// </summary>
@@ -78,6 +78,7 @@ public static class UserNamesTarolBuilderExtensions
     public const string ForgetJob = "tarol.users";
 
     private const int ForgetBatch = 100;
+    private const string ForgetAfterKey = "Tarol:Users:ForgetAfterDays";
 
     /// <summary>
     /// The users directory: name, user name, e-mail address, first and last name of every signed-in user, recorded by <see cref="UseTarolUserNames"/> and served by
@@ -100,7 +101,7 @@ public static class UserNamesTarolBuilderExtensions
         options.Validate();
         services.AddSingleton(provider =>
         {
-            if (provider.GetService<IConfiguration>()?["Tarol:Users:ForgetAfterDays"] is { Length: > 0 } days)
+            if (provider.GetService<IConfiguration>()?[ForgetAfterKey] is { Length: > 0 } days)
             {
                 var count = int.Parse(days, NumberStyles.None, CultureInfo.InvariantCulture);
                 options.ForgetAfter = count == 0 ? null : TimeSpan.FromDays(count);
@@ -108,15 +109,26 @@ public static class UserNamesTarolBuilderExtensions
             }
             return options;
         });
+        // 0 = never; the configuration gives the default, an administrator may set it (AddAdminSettings)
+        services.AddSingleton(provider => new SettingDefinition(ForgetAfterKey, SettingKind.Number)
+        {
+            Default = ((long)(provider.GetRequiredService<UserNameOptions>().ForgetAfter ?? TimeSpan.Zero).TotalDays).ToString(CultureInfo.InvariantCulture),
+            Min = 2,
+            Max = 36_500,
+            ZeroTurnsOff = true,
+        });
         services.AddSingleton(new MaintenanceTask(ForgetJob, TimeSpan.FromDays(1), static async (provider, at, ct) =>
         {
-            if (provider.GetRequiredService<UserNameOptions>().ForgetAfter is not { } after)
+            var after = provider.GetRequiredService<UserNameOptions>().ForgetAfter;
+            if (provider.GetService<TarolSettings>() is { } settings && (await settings.Values("Tarol:Users", ct).ConfigureAwait(false)).TryGetValue(ForgetAfterKey, out var set))
+                after = set == "0" ? null : TimeSpan.FromDays(int.Parse(set, NumberStyles.None, CultureInfo.InvariantCulture));
+            if (after is not { } unseen)
                 return 0;
             var store = provider.GetRequiredService<UserNameRecorder>().Store;
             var forgotten = 0;
             while (true)
             {
-                var some = await store.ForgetUnseen(at - after, ForgetBatch, ct).ConfigureAwait(false);
+                var some = await store.ForgetUnseen(at - unseen, ForgetBatch, ct).ConfigureAwait(false);
                 forgotten += some;
                 if (some < ForgetBatch)
                     return forgotten;

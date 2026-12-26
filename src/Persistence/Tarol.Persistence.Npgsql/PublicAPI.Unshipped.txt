@@ -1,5 +1,9 @@
 #nullable enable
+Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Settings.get -> Tarol.Persistence.Npgsql.NpgsqlSettingStore!
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.SignInCodes.get -> Tarol.Persistence.Npgsql.NpgsqlSignInCodes!
+Tarol.Persistence.Npgsql.NpgsqlSettingStore
+Tarol.Persistence.Npgsql.NpgsqlSettingStore.All(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StoredSetting!>!>
+Tarol.Persistence.Npgsql.NpgsqlSettingStore.Save(System.Collections.Generic.IReadOnlyDictionary<string!, string?>! values, System.Collections.Generic.IReadOnlySet<string!>! secrets, string! actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Persistence.Npgsql.NpgsqlSignInCodes
 Tarol.Persistence.Npgsql.NpgsqlSignInCodes.Add(Tarol.Persistence.SignInCode! code, int mostPerHour, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 Tarol.Persistence.Npgsql.NpgsqlSignInCodes.Check(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! user, string! idHash, string! codeHash, int tries, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>

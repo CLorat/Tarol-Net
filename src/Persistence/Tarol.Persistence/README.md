@@ -111,6 +111,9 @@ their id: `Record(tenant, id, name, ct)` (insert or replace; ids up to `UserName
 `Tarol.Persistence.Npgsql` stores them in `user_names`. `Tarol.Changes.AspNetCore` records them from the token's claims and
 serves `GET /users` (`AddUserNames`, skill `tarol-user-names`).
 
+`AddAdminSettings()` lets an administrator change technical settings while the application runs (`TarolSettings`, `ISettingStore`; served by
+`Tarol.Operations`, skill `tarol-operations`).
+
 ## Seeds
 
 `TarolStore.SeedIfEmpty(services, name, fill, ct)` fills an empty store once, also before the host starts: it runs the

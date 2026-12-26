@@ -15,12 +15,15 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   or your own `IMailSender`, for the changes that name the factor `email`. See [rest.md §33](docs/migration/rest.md).
 - The users directory keeps user name, e-mail address, first and last name beside the name, sealed under a key of each user when the store has a
   key store. `UserNameOptions.ProfilePolicy` says who sees them in `GET /users`. See [client-contract.md §37](docs/migration/client-contract.md).
+- Technical settings an administrator changes while the application runs (`AddAdminSettings()`): after how many days unseen users are forgotten, and
+  the mail server with a test e-mail. `GET`/`PUT {prefix}/settings` and `POST {prefix}/settings/test` of `MapTarolAdmin`. The configuration gives the
+  defaults. See [operations.md §21](docs/migration/operations.md).
 
 ### Changed
 
 - **Users nobody saw for 365 days are forgotten** (`AddUserNames`; `UserNameOptions.ForgetAfter`, `Tarol:Users:ForgetAfterDays`, 0 = never): the row
   and the key go, and what they did shows their id. Needs a job host. The time starts with the upgrade.
-- Upgrade: PostgreSQL store schema version 10, additive (columns of `user_names`, the table `sign_in_codes`). An `IUserNames` of your own implements
+- Upgrade: PostgreSQL store schema version 10, additive (columns of `user_names`, the tables `sign_in_codes` and `settings`). An `IUserNames` of your own implements
   `Record(tenant, UserProfile, ct)`, `Profiles` and `ForgetUnseen`.
 
 ## [0.8.0]

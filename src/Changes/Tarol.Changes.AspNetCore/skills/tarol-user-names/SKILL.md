@@ -23,6 +23,7 @@ description: >-
    log's). Without it nobody gets it.
 5. Users without a request for `ForgetAfter` (default 365 days; `Tarol:Users:ForgetAfterDays`, 0 = never) are forgotten by the maintenance
    task `tarol.users`: it needs `AddJobs`. What they did then shows their id. With `UseNpgsqlKeyStore()` profiles are sealed, and their key goes too.
+   With `AddAdminSettings()` that value is the default, and an administrator can change it in the application (skill `tarol-operations`).
 6. Names are per tenant (the tenant claim, by the edge's rules). Personal data: `IUserNames.Forget(tenant, id, ct)`
    removes one; the next sign-in records it again.
 

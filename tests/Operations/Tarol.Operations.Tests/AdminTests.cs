@@ -38,7 +38,7 @@ public sealed class AdminTests
         return request;
     }
 
-    private static async Task<App> Start(int deadReactions = 5, IDataSubjects? subjects = null)
+    private static async Task<App> Start(int deadReactions = 5, IDataSubjects? subjects = null, TarolSettings? settings = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
@@ -50,6 +50,8 @@ public sealed class AdminTests
         builder.Services.AddSingleton<IReadModelAdmin>(readModels);
         if (subjects is not null)
             builder.Services.AddSingleton(subjects);
+        if (settings is not null)
+            builder.Services.AddSingleton(settings).AddSingleton(new SettingTest("T:Mail", static (_, user, _) => Task.FromResult(user.Identity?.Name == "ops-alice" ? null : "no address")));
         builder.Services.AddAuthentication(HeaderAuthentication.Name).AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, HeaderAuthentication>(HeaderAuthentication.Name, null);
         builder.Services.AddAuthorizationBuilder().AddPolicy("tarol-admin", p => p.RequireRole("tarol-admin"));
         var web = builder.Build();
@@ -79,6 +81,64 @@ public sealed class AdminTests
         (await app.Client.SendAsync(As(HttpMethod.Get, "/tarol/admin/dead/reactions", role: "member"), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await app.Client.SendAsync(As(HttpMethod.Post, "/tarol/admin/dead/reactions/1/redrive", role: null), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         app.Reactions.Acts.ShouldBeEmpty();
+    }
+
+    private static TarolSettings Settings() => new(
+        [new SettingDefinition("T:Mail:Host", SettingKind.Text), new SettingDefinition("T:Mail:Password", SettingKind.Secret), new SettingDefinition("T:Users:Days", SettingKind.Number) { Default = "365", Min = 2 }],
+        new InMemorySettingStore(TimeProvider.System));
+
+    private static HttpRequestMessage Put(string json, string type = "application/json", string role = "tarol-admin")
+    {
+        var request = As(HttpMethod.Put, "/tarol/admin/settings", role: role);
+        request.Content = new StringContent(json, System.Text.Encoding.UTF8, type);
+        return request;
+    }
+
+    [Fact]
+    public async Task Settings_are_listed_changed_and_refused_with_the_setting_they_are_about()
+    {
+        await using var app = await Start(settings: Settings());
+
+        (await app.Client.SendAsync(Put("""{"values":{"T:Users:Days":"30"}}"""), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var all = JsonElement.Parse(await (await app.Client.SendAsync(As(HttpMethod.Get, "/tarol/admin/settings"), Ct)).Content.ReadAsStringAsync(Ct));
+        all.GetArrayLength().ShouldBe(3);
+        all[0].GetProperty("testable").GetBoolean().ShouldBeTrue();
+        all[1].GetProperty("kind").GetString().ShouldBe("secret");
+        all[2].GetProperty("value").GetString().ShouldBe("30");
+        all[2].GetProperty("default").GetString().ShouldBe("365");
+        all[2].GetProperty("changedBy").GetString().ShouldBe("ops-alice");
+        all[2].GetProperty("min").GetInt64().ShouldBe(2);
+
+        var wrong = await app.Client.SendAsync(Put("""{"values":{"T:Users:Days":"1"}}"""), Ct);
+        wrong.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = JsonElement.Parse(await wrong.Content.ReadAsStringAsync(Ct));
+        problem.GetProperty("code").GetString().ShouldBe(TarolSettings.ValueCode);
+        problem.GetProperty("setting").GetString().ShouldBe("T:Users:Days");
+        (await app.Client.SendAsync(Put("""{"values":{"T:Mail:Password":"pw"}}"""), Ct)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        foreach (var body in new[] { "{}", """{"values":{}}""", """{"values":{"T:Mail:Password":secret""" })
+        {
+            var malformed = await app.Client.SendAsync(Put(body), Ct);
+            malformed.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await malformed.Content.ReadAsStringAsync(Ct)).ShouldNotContain("secret");
+        }
+        (await app.Client.SendAsync(Put("""{"values":{"T:Users:Days":"40"}}""", "text/plain"), Ct)).StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType);
+        (await app.Client.SendAsync(Put("""{"values":{"T:Users:Days":"40"}}""", role: "member"), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task A_group_is_tried_out_and_says_what_went_wrong()
+    {
+        await using var app = await Start(settings: Settings());
+
+        (await app.Client.SendAsync(As(HttpMethod.Post, "/tarol/admin/settings/test?group=T:Mail"), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var failed = await app.Client.SendAsync(As(HttpMethod.Post, "/tarol/admin/settings/test?group=T:Mail", user: "bob"), Ct);
+        failed.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await failed.Content.ReadAsStringAsync(Ct)).ShouldContain("no address");
+        (await app.Client.SendAsync(As(HttpMethod.Post, "/tarol/admin/settings/test?group=T:Users"), Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        await using var without = await Start();
+        (await without.Client.SendAsync(As(HttpMethod.Get, "/tarol/admin/settings"), Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Fact]

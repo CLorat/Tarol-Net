@@ -171,7 +171,7 @@ public static partial class NpgsqlSchema
     /// (compatible from 1): the table <c>deleted_streams</c>, the streams a retention deleted whose derived data is not gone yet.
     /// Version 9 (compatible from 1): the nullable <c>client</c> column of <c>events</c>, the application a commit came through.
     /// Version 10 (compatible from 1): <c>user_names</c> holds a user's sealed profile and when they were last seen, and the table
-    /// <c>sign_in_codes</c> the one-time codes sent for a change.
+    /// <c>sign_in_codes</c> the one-time codes sent for a change, and <c>settings</c> what administrators set.
     /// </summary>
     /// <param name="schema">The PostgreSQL schema name.</param>
     /// <returns>The steps, in order.</returns>
@@ -242,7 +242,7 @@ public static partial class NpgsqlSchema
                 """),
             // version 9: the application (the token's client id) a commit came through; additive
             new(9, 1, $"ALTER TABLE {s}.events ADD COLUMN IF NOT EXISTS client text NULL"),
-            // version 10: profiles in the users directory, sealed with keys, and one-time codes; additive. A user known before counts as seen now
+            // version 10: profiles in the users directory, sealed with keys, and one-time codes, and settings; additive. A user known before counts as seen now
             new(10, 1, $"""
                 ALTER TABLE {s}.user_names
                     ADD COLUMN IF NOT EXISTS profile text        NULL,   -- JSON, or its envelope under the key of subject
@@ -257,7 +257,12 @@ public static partial class NpgsqlSchema
                     wrong       integer     NOT NULL,
                     created_at  timestamptz NOT NULL,
                     expires_at  timestamptz NOT NULL,
-                    PRIMARY KEY (tenant, user_id, id_hash))
+                    PRIMARY KEY (tenant, user_id, id_hash));
+                CREATE TABLE IF NOT EXISTS {s}.settings (
+                    key         text        PRIMARY KEY,   -- the configuration key, e.g. Tarol:Mail:Host
+                    value       text        NOT NULL,      -- a secret's envelope
+                    changed_by  text        NOT NULL,
+                    changed_at  timestamptz NOT NULL)
                 """),
         ];
     }
@@ -294,7 +299,7 @@ public static partial class NpgsqlSchema
             id      bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
             at      timestamptz NOT NULL,
             actor   text        NOT NULL,          -- the principal's name
-            action  text        NOT NULL,          -- redrive, discard, drop, purge
+            action  text        NOT NULL,          -- redrive, discard, drop, purge, setting
             target  text        NOT NULL,          -- e.g. reactions:42
             detail  jsonb       NULL)
         """;

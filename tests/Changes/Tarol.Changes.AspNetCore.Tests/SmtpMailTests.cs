@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Claims;
 using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Tarol.Persistence;
 
 namespace Tarol.Changes.AspNetCore.Tests;
 
@@ -50,6 +52,52 @@ public sealed class SmtpMailTests
             .Send(new Mail("ada@example.com", "Your code", "Your code: 123456"), ct));
 
         (await received).ShouldNotContain("123456");
+    }
+
+    [Fact]
+    public async Task An_administrator_sets_the_server_while_the_application_runs_and_tries_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        await using var provider = Administered(null);
+        var settings = provider.GetRequiredService<TarolSettings>();
+        var mail = provider.GetRequiredService<IMailSender>();                                       // starts without a server
+        var ada = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "ada"), new Claim("email", "ada@example.com")], "test"));
+        var test = provider.GetServices<SettingTest>().ShouldHaveSingleItem();
+        (await test.Run(provider, ada, ct)).ShouldNotBeNull().ShouldContain("Tarol:Mail:Host");
+
+        (await settings.Change(new Dictionary<string, string?>
+        {
+            ["Tarol:Mail:Host"] = "127.0.0.1",
+            ["Tarol:Mail:Tls"] = "false",
+            ["Tarol:Mail:From"] = "tarol@example.com",
+            ["Tarol:Mail:Port"] = ((IPEndPoint)listener.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        }, "ida", ct)).ShouldBeNull();
+        var received = Serve(listener, ct);
+        (await test.Run(provider, ada, ct)).ShouldBeNull();
+        (await received).ShouldContain("RCPT TO:<ada@example.com>");
+
+        (await test.Run(provider, new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "bob")], "test")), ct)).ShouldNotBeNull().ShouldContain("no e-mail address");
+        (await settings.Change(new Dictionary<string, string?> { ["Tarol:Mail:From"] = "nobody" }, "ida", ct)).ShouldNotBeNull().Code.ShouldBe(TarolSettings.ValueCode);
+        (await settings.Change(new Dictionary<string, string?> { ["Tarol:Mail:Host"] = "http://x/" }, "ida", ct)).ShouldNotBeNull().Code.ShouldBe(TarolSettings.ValueCode);
+        mail.ShouldBeSameAs(provider.GetRequiredService<IMailSender>());
+    }
+
+    [Fact]
+    public async Task A_server_in_the_code_stays_the_codes_so_its_password_goes_nowhere_else()
+    {
+        await using var provider = Administered(o => (o.Host, o.From, o.Password) = ("mail.example.com", "tarol@example.com", "pw"));
+
+        (await provider.GetRequiredService<TarolSettings>().Change(new Dictionary<string, string?> { ["Tarol:Mail:Host"] = "evil.example.com" }, "ida",
+            TestContext.Current.CancellationToken)).ShouldNotBeNull().Code.ShouldBe(TarolSettings.LockedCode);
+    }
+
+    private static ServiceProvider Administered(Action<SmtpMailOptions>? code)
+    {
+        var services = new ServiceCollection();
+        services.AddTarol([AppJson.Default], _ => { }).UseInMemoryStore().AddAdminSettings().AddSmtpMail(code);
+        return services.BuildServiceProvider();
     }
 
     [Fact]

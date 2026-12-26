@@ -2,10 +2,11 @@
 name: tarol-operations
 description: >-
   Use when adding health checks, Kubernetes probes, metrics, dashboards or alerts to a Tarol system, when operators must list,
-  re-drive or discard dead reactions, jobs, messages or quarantined projection streams, drop old projection versions, or keep dead letters for a limited time.
+  re-drive or discard dead reactions, jobs, messages or quarantined projection streams, drop old projection versions, keep dead letters for a limited time,
+  or when an administrator must change technical settings in the running application (mail server, when users are forgotten).
   Covers AddOperations, OperationsOptions (PollEvery, Thresholds, DeadRetention), OperationsHost and OperationsSnapshot, the
   gauges of the meter Tarol.Operations, MapTarolHealth (live, ready, tarol), MapTarolAdmin, IDeadLetterAdmin, DeadLetterQuery,
-  ReadinessCheck and tarol.purge-dead. Do not write your own health checks or gauges that query the database, do not delete
+  ReadinessCheck, tarol.purge-dead and AddAdminSettings (TarolSettings, SettingDefinition). Do not write your own health checks or gauges that query the database, do not delete
   dead rows by hand, do not decompile or web-search.
 ---
 # Tarol.Operations
@@ -62,6 +63,16 @@ foreach (var dead in page.Items)
   principal's name.
 * `OperationsOptions.AuditRetention` (at least 1 day) adds the system job `tarol.purge-audit`, which deletes older
   `operations_audit` rows. Without it they are kept for ever.
+
+## Technical settings
+
+* `.AddAdminSettings()` on the Tarol builder adds `GET`/`PUT {prefix}/settings` and `POST {prefix}/settings/test?group=Tarol:Mail` to
+  `MapTarolAdmin`. There are `Tarol:Users:ForgetAfterDays` (`AddUserNames`) and `Tarol:Mail:*` (`AddSmtpMail`).
+* The configuration's value is the default, the administrator's goes before it. A mail server named in the configuration can't be changed in
+  the application (409 `Settings.Locked`): leave `Tarol:Mail` out to have it set there.
+* A password needs `UseNpgsqlKeyStore()` (409 `Settings.NoKeyStore`), is never answered, and is asked again when the server changes.
+* A setting of your own: a `SettingDefinition` singleton; read it at each use with `TarolSettings`, don't cache it.
+* `AuditRetention` is no such setting on purpose: an administrator could delete their own traces.
 
 ## Common mistakes
 

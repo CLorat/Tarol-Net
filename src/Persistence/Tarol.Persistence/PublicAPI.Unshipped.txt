@@ -1,10 +1,17 @@
 #nullable enable
+Tarol.Persistence.ISettingStore
+Tarol.Persistence.ISettingStore.All(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StoredSetting!>!>
+Tarol.Persistence.ISettingStore.Save(System.Collections.Generic.IReadOnlyDictionary<string!, string?>! values, System.Collections.Generic.IReadOnlySet<string!>! secrets, string! actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Persistence.ISignInCodes
 Tarol.Persistence.ISignInCodes.Add(Tarol.Persistence.SignInCode! code, int mostPerHour, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 Tarol.Persistence.ISignInCodes.Check(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! user, string! idHash, string! codeHash, int tries, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
 Tarol.Persistence.IUserNames.ForgetUnseen(System.DateTimeOffset before, int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 Tarol.Persistence.IUserNames.Profiles(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.UserProfile!>!>
 Tarol.Persistence.IUserNames.Record(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, Tarol.Persistence.UserProfile! profile, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Persistence.InMemorySettingStore
+Tarol.Persistence.InMemorySettingStore.All(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.StoredSetting!>!>
+Tarol.Persistence.InMemorySettingStore.InMemorySettingStore(System.TimeProvider! time) -> void
+Tarol.Persistence.InMemorySettingStore.Save(System.Collections.Generic.IReadOnlyDictionary<string!, string?>! values, System.Collections.Generic.IReadOnlySet<string!>! secrets, string! actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Persistence.InMemorySignInCodes
 Tarol.Persistence.InMemorySignInCodes.Add(Tarol.Persistence.SignInCode! code, int mostPerHour, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 Tarol.Persistence.InMemorySignInCodes.Check(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! user, string! idHash, string! codeHash, int tries, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
@@ -13,6 +20,74 @@ Tarol.Persistence.InMemoryUserNames.ForgetUnseen(System.DateTimeOffset before, i
 Tarol.Persistence.InMemoryUserNames.InMemoryUserNames(System.TimeProvider! time) -> void
 Tarol.Persistence.InMemoryUserNames.Profiles(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.UserProfile!>!>
 Tarol.Persistence.InMemoryUserNames.Record(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, Tarol.Persistence.UserProfile! profile, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Persistence.SettingDefinition
+Tarol.Persistence.SettingDefinition.Accepts(string! value) -> bool
+Tarol.Persistence.SettingDefinition.Check.get -> System.Func<string!, bool>?
+Tarol.Persistence.SettingDefinition.Check.init -> void
+Tarol.Persistence.SettingDefinition.Default.get -> string?
+Tarol.Persistence.SettingDefinition.Default.init -> void
+Tarol.Persistence.SettingDefinition.Fixed.get -> bool
+Tarol.Persistence.SettingDefinition.Fixed.init -> void
+Tarol.Persistence.SettingDefinition.Group.get -> string!
+Tarol.Persistence.SettingDefinition.Key.get -> string!
+Tarol.Persistence.SettingDefinition.Kind.get -> Tarol.Persistence.SettingKind
+Tarol.Persistence.SettingDefinition.Max.get -> long
+Tarol.Persistence.SettingDefinition.Max.init -> void
+Tarol.Persistence.SettingDefinition.Min.get -> long
+Tarol.Persistence.SettingDefinition.Min.init -> void
+Tarol.Persistence.SettingDefinition.SentTo.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Tarol.Persistence.SettingDefinition.SentTo.init -> void
+Tarol.Persistence.SettingDefinition.SettingDefinition(string! key, Tarol.Persistence.SettingKind kind) -> void
+Tarol.Persistence.SettingDefinition.ZeroTurnsOff.get -> bool
+Tarol.Persistence.SettingDefinition.ZeroTurnsOff.init -> void
+Tarol.Persistence.SettingKind
+Tarol.Persistence.SettingKind.Number = 1 -> Tarol.Persistence.SettingKind
+Tarol.Persistence.SettingKind.Secret = 3 -> Tarol.Persistence.SettingKind
+Tarol.Persistence.SettingKind.Switch = 2 -> Tarol.Persistence.SettingKind
+Tarol.Persistence.SettingKind.Text = 0 -> Tarol.Persistence.SettingKind
+Tarol.Persistence.SettingRefusal
+Tarol.Persistence.SettingRefusal.<Clone>$() -> Tarol.Persistence.SettingRefusal!
+Tarol.Persistence.SettingRefusal.Code.get -> string!
+Tarol.Persistence.SettingRefusal.Code.init -> void
+Tarol.Persistence.SettingRefusal.Deconstruct(out string! Code, out string! Key) -> void
+Tarol.Persistence.SettingRefusal.Equals(Tarol.Persistence.SettingRefusal? other) -> bool
+Tarol.Persistence.SettingRefusal.Key.get -> string!
+Tarol.Persistence.SettingRefusal.Key.init -> void
+Tarol.Persistence.SettingRefusal.SettingRefusal(string! Code, string! Key) -> void
+Tarol.Persistence.SettingSource
+Tarol.Persistence.SettingSource.Admin = 2 -> Tarol.Persistence.SettingSource
+Tarol.Persistence.SettingSource.Default = 0 -> Tarol.Persistence.SettingSource
+Tarol.Persistence.SettingSource.Deployment = 1 -> Tarol.Persistence.SettingSource
+Tarol.Persistence.SettingState
+Tarol.Persistence.SettingState.<Clone>$() -> Tarol.Persistence.SettingState!
+Tarol.Persistence.SettingState.ChangedAt.get -> System.DateTimeOffset?
+Tarol.Persistence.SettingState.ChangedAt.init -> void
+Tarol.Persistence.SettingState.ChangedBy.get -> string?
+Tarol.Persistence.SettingState.ChangedBy.init -> void
+Tarol.Persistence.SettingState.Deconstruct(out Tarol.Persistence.SettingDefinition! Definition, out Tarol.Persistence.SettingSource Source, out string? Value, out string? Default, out bool IsSet, out bool Locked, out string? ChangedBy, out System.DateTimeOffset? ChangedAt) -> void
+Tarol.Persistence.SettingState.Default.get -> string?
+Tarol.Persistence.SettingState.Default.init -> void
+Tarol.Persistence.SettingState.Definition.get -> Tarol.Persistence.SettingDefinition!
+Tarol.Persistence.SettingState.Definition.init -> void
+Tarol.Persistence.SettingState.Equals(Tarol.Persistence.SettingState? other) -> bool
+Tarol.Persistence.SettingState.IsSet.get -> bool
+Tarol.Persistence.SettingState.IsSet.init -> void
+Tarol.Persistence.SettingState.Locked.get -> bool
+Tarol.Persistence.SettingState.Locked.init -> void
+Tarol.Persistence.SettingState.SettingState(Tarol.Persistence.SettingDefinition! Definition, Tarol.Persistence.SettingSource Source, string? Value, string? Default, bool IsSet, bool Locked, string? ChangedBy, System.DateTimeOffset? ChangedAt) -> void
+Tarol.Persistence.SettingState.Source.get -> Tarol.Persistence.SettingSource
+Tarol.Persistence.SettingState.Source.init -> void
+Tarol.Persistence.SettingState.Value.get -> string?
+Tarol.Persistence.SettingState.Value.init -> void
+Tarol.Persistence.SettingTest
+Tarol.Persistence.SettingTest.<Clone>$() -> Tarol.Persistence.SettingTest!
+Tarol.Persistence.SettingTest.Deconstruct(out string! Group, out System.Func<System.IServiceProvider!, System.Security.Claims.ClaimsPrincipal!, System.Threading.CancellationToken, System.Threading.Tasks.Task<string?>!>! Run) -> void
+Tarol.Persistence.SettingTest.Equals(Tarol.Persistence.SettingTest? other) -> bool
+Tarol.Persistence.SettingTest.Group.get -> string!
+Tarol.Persistence.SettingTest.Group.init -> void
+Tarol.Persistence.SettingTest.Run.get -> System.Func<System.IServiceProvider!, System.Security.Claims.ClaimsPrincipal!, System.Threading.CancellationToken, System.Threading.Tasks.Task<string?>!>!
+Tarol.Persistence.SettingTest.Run.init -> void
+Tarol.Persistence.SettingTest.SettingTest(string! Group, System.Func<System.IServiceProvider!, System.Security.Claims.ClaimsPrincipal!, System.Threading.CancellationToken, System.Threading.Tasks.Task<string?>!>! Run) -> void
 Tarol.Persistence.SignInCode
 Tarol.Persistence.SignInCode.<Clone>$() -> Tarol.Persistence.SignInCode!
 Tarol.Persistence.SignInCode.CodeHash.get -> string!
@@ -33,6 +108,26 @@ Tarol.Persistence.SignInCode.Tenant.init -> void
 Tarol.Persistence.SignInCode.User.get -> string!
 Tarol.Persistence.SignInCode.User.init -> void
 Tarol.Persistence.SignInCodes
+Tarol.Persistence.StoredSetting
+Tarol.Persistence.StoredSetting.<Clone>$() -> Tarol.Persistence.StoredSetting!
+Tarol.Persistence.StoredSetting.ChangedAt.get -> System.DateTimeOffset
+Tarol.Persistence.StoredSetting.ChangedAt.init -> void
+Tarol.Persistence.StoredSetting.ChangedBy.get -> string!
+Tarol.Persistence.StoredSetting.ChangedBy.init -> void
+Tarol.Persistence.StoredSetting.Deconstruct(out string! Key, out string! Value, out string! ChangedBy, out System.DateTimeOffset ChangedAt) -> void
+Tarol.Persistence.StoredSetting.Equals(Tarol.Persistence.StoredSetting? other) -> bool
+Tarol.Persistence.StoredSetting.Key.get -> string!
+Tarol.Persistence.StoredSetting.Key.init -> void
+Tarol.Persistence.StoredSetting.StoredSetting(string! Key, string! Value, string! ChangedBy, System.DateTimeOffset ChangedAt) -> void
+Tarol.Persistence.StoredSetting.Value.get -> string!
+Tarol.Persistence.StoredSetting.Value.init -> void
+Tarol.Persistence.TarolBuilder.AddAdminSettings() -> Tarol.Persistence.TarolBuilder!
+Tarol.Persistence.TarolSettings
+Tarol.Persistence.TarolSettings.Change(System.Collections.Generic.IReadOnlyDictionary<string!, string?>! values, string! actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Persistence.SettingRefusal?>
+Tarol.Persistence.TarolSettings.IsLocked(string! group) -> bool
+Tarol.Persistence.TarolSettings.List(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.SettingState!>!>
+Tarol.Persistence.TarolSettings.TarolSettings(System.Collections.Generic.IEnumerable<Tarol.Persistence.SettingDefinition!>! definitions, Tarol.Persistence.ISettingStore! store, Microsoft.Extensions.Configuration.IConfiguration? configuration = null, Tarol.Persistence.IKeyStore? keys = null) -> void
+Tarol.Persistence.TarolSettings.Values(string! group, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, string!>!>
 Tarol.Persistence.UserProfile
 Tarol.Persistence.UserProfile.<Clone>$() -> Tarol.Persistence.UserProfile!
 Tarol.Persistence.UserProfile.Deconstruct(out string! Id) -> void
@@ -52,16 +147,42 @@ Tarol.Persistence.UserProfile.UserName.get -> string?
 Tarol.Persistence.UserProfile.UserName.init -> void
 Tarol.Persistence.UserProfile.UserProfile(string! Id) -> void
 Tarol.Persistence.UserProfile.Validate() -> void
+const Tarol.Persistence.SettingDefinition.MaxLength = 320 -> int
+const Tarol.Persistence.TarolSettings.LockedCode = "Settings.Locked" -> string!
+const Tarol.Persistence.TarolSettings.NoKeyStoreCode = "Settings.NoKeyStore" -> string!
+const Tarol.Persistence.TarolSettings.SecretAgainCode = "Settings.SecretAgain" -> string!
+const Tarol.Persistence.TarolSettings.UnknownCode = "Settings.Unknown" -> string!
+const Tarol.Persistence.TarolSettings.ValueCode = "Settings.Value" -> string!
 const Tarol.Persistence.UserNames.MaxValueLength = 320 -> int
+override Tarol.Persistence.SettingRefusal.Equals(object? obj) -> bool
+override Tarol.Persistence.SettingRefusal.GetHashCode() -> int
+override Tarol.Persistence.SettingRefusal.ToString() -> string!
+override Tarol.Persistence.SettingState.Equals(object? obj) -> bool
+override Tarol.Persistence.SettingState.GetHashCode() -> int
+override Tarol.Persistence.SettingState.ToString() -> string!
+override Tarol.Persistence.SettingTest.Equals(object? obj) -> bool
+override Tarol.Persistence.SettingTest.GetHashCode() -> int
+override Tarol.Persistence.SettingTest.ToString() -> string!
 override Tarol.Persistence.SignInCode.Equals(object? obj) -> bool
 override Tarol.Persistence.SignInCode.GetHashCode() -> int
 override Tarol.Persistence.SignInCode.ToString() -> string!
+override Tarol.Persistence.StoredSetting.Equals(object? obj) -> bool
+override Tarol.Persistence.StoredSetting.GetHashCode() -> int
+override Tarol.Persistence.StoredSetting.ToString() -> string!
 override Tarol.Persistence.UserProfile.Equals(object? obj) -> bool
 override Tarol.Persistence.UserProfile.GetHashCode() -> int
 override Tarol.Persistence.UserProfile.ToString() -> string!
+static Tarol.Persistence.SettingRefusal.operator !=(Tarol.Persistence.SettingRefusal? left, Tarol.Persistence.SettingRefusal? right) -> bool
+static Tarol.Persistence.SettingRefusal.operator ==(Tarol.Persistence.SettingRefusal? left, Tarol.Persistence.SettingRefusal? right) -> bool
+static Tarol.Persistence.SettingState.operator !=(Tarol.Persistence.SettingState? left, Tarol.Persistence.SettingState? right) -> bool
+static Tarol.Persistence.SettingState.operator ==(Tarol.Persistence.SettingState? left, Tarol.Persistence.SettingState? right) -> bool
+static Tarol.Persistence.SettingTest.operator !=(Tarol.Persistence.SettingTest? left, Tarol.Persistence.SettingTest? right) -> bool
+static Tarol.Persistence.SettingTest.operator ==(Tarol.Persistence.SettingTest? left, Tarol.Persistence.SettingTest? right) -> bool
 static Tarol.Persistence.SignInCode.operator !=(Tarol.Persistence.SignInCode? left, Tarol.Persistence.SignInCode? right) -> bool
 static Tarol.Persistence.SignInCode.operator ==(Tarol.Persistence.SignInCode? left, Tarol.Persistence.SignInCode? right) -> bool
 static Tarol.Persistence.SignInCodes.HashCode(string! id, string! code) -> string!
 static Tarol.Persistence.SignInCodes.HashId(string! id) -> string!
+static Tarol.Persistence.StoredSetting.operator !=(Tarol.Persistence.StoredSetting? left, Tarol.Persistence.StoredSetting? right) -> bool
+static Tarol.Persistence.StoredSetting.operator ==(Tarol.Persistence.StoredSetting? left, Tarol.Persistence.StoredSetting? right) -> bool
 static Tarol.Persistence.UserProfile.operator !=(Tarol.Persistence.UserProfile? left, Tarol.Persistence.UserProfile? right) -> bool
 static Tarol.Persistence.UserProfile.operator ==(Tarol.Persistence.UserProfile? left, Tarol.Persistence.UserProfile? right) -> bool
