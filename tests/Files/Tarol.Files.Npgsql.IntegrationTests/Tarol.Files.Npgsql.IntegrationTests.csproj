@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Integration tests of Tarol.Files.Npgsql against a real PostgreSQL 17 from Testcontainers: files through the file store,
+    Integration tests of Tarol.Files.Npgsql against a real PostgreSQL from Testcontainers: files through the file store,
     chunk boundaries, duplicates, a failed upload, tenants, delete, tenant erasure, tampering, the schema and the registration.
     Needs Docker; every class carries [Trait("Category", "Integration")].
   -->

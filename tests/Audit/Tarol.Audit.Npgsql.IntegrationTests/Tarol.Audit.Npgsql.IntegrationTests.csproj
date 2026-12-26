@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Integration tests of Tarol.Audit.Npgsql against a real PostgreSQL 17 from Testcontainers: the change log fed from the Npgsql
+    Integration tests of Tarol.Audit.Npgsql against a real PostgreSQL from Testcontainers: the change log fed from the Npgsql
     event store with sealing, erasure, removal, paging, rebuild, reads and denials, retention and tenant erasure.
     Needs Docker; every class carries [Trait("Category", "Integration")].
   -->

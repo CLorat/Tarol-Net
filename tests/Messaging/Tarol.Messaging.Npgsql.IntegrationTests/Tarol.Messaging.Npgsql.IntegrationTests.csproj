@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Integration tests of Tarol.Messaging.Npgsql against a real PostgreSQL 17 from Testcontainers (D-15): the shared
+    Integration tests of Tarol.Messaging.Npgsql against a real PostgreSQL from Testcontainers (D-15): the shared
     transport contract (tests/Messaging/Shared) on a bus schema per test, plus the bus's own rows (roles, row-level
     security, NOTIFY, leases, dead letters, retention, the hosted round trip). Needs Docker; every class carries
     [Trait("Category", "Integration")].

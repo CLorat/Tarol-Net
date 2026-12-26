@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Integration tests of Tarol.Caching over Tarol.Queries.Npgsql with pushed checkpoints, against a real PostgreSQL 17 from
+    Integration tests of Tarol.Caching over Tarol.Queries.Npgsql with pushed checkpoints, against a real PostgreSQL from
     Testcontainers: the "postgres" page rows of docs/migration/caching.md §3. Needs Docker; every class carries
     [Trait("Category", "Integration")].
   -->

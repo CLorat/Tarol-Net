@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Integration tests of Tarol.Sagas on Tarol.Persistence.Npgsql against a real PostgreSQL 17 from Testcontainers (D-15):
+    Integration tests of Tarol.Sagas on Tarol.Persistence.Npgsql against a real PostgreSQL from Testcontainers (D-15):
     the settlement saga through the hosted worker, LISTEN/NOTIFY, concurrent workers, redelivery after a lost lease.
     Needs Docker; every class carries [Trait("Category", "Integration")]. The domain is linked from Tarol.Sagas.Tests.
   -->

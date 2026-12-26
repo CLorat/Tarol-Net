@@ -54,7 +54,7 @@ public sealed partial record AuctionRow(Guid Id, string Title, [Sort] DateTimeOf
 [JsonSerializable(typeof(AuctionRow))]
 public sealed partial class TestJson : JsonSerializerContext;
 
-/// <summary>One PostgreSQL 17 container per run; every test gets a schema of its own.</summary>
+/// <summary>One PostgreSQL container per run; every test gets a schema of its own.</summary>
 public sealed class Postgres : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(ContainerImages.Postgres).Build();
