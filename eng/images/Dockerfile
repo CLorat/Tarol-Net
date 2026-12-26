@@ -24,6 +24,6 @@ FROM ghcr.io/zitadel/zitadel:v4.20.3 AS zitadel
 
 FROM ghcr.io/navikt/mock-oauth2-server:2.1.10 AS mock-oauth2-server
 
-FROM opensearchproject/opensearch:2.19.1 AS opensearch
+FROM opensearchproject/opensearch:3.10.1 AS opensearch
 
 FROM typesense/typesense:30.2 AS typesense
