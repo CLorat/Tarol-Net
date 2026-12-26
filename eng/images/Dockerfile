@@ -22,7 +22,7 @@ FROM nats:2.14 AS nats
 
 FROM ghcr.io/zitadel/zitadel:v4.20.3 AS zitadel
 
-FROM ghcr.io/navikt/mock-oauth2-server:2.1.10 AS mock-oauth2-server
+FROM ghcr.io/navikt/mock-oauth2-server:8.1.0 AS mock-oauth2-server
 
 FROM opensearchproject/opensearch:2.19.1 AS opensearch
 
