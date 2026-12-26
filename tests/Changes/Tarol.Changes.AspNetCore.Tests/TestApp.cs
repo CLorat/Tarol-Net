@@ -33,7 +33,7 @@ internal sealed class TestApp : IAsyncDisposable
     public static async Task<TestApp> Start(bool problemDetailsService = true, Action<ChangeEndpointOptions>? endpoints = null,
         Action<TarolBuilder>? store = null, bool projections = true, bool search = false, Tarol.Search.ISearchIndex? searchIndex = null,
         string? corsOrigin = null, bool scopes = true, Action<DeviceGateOptions>? devices = null, bool findings = false,
-        Action<UserNameOptions>? users = null, Action<IServiceCollection>? services = null, Action<ChangeRoles>? more = null, params System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver[] json)
+        Action<UserNameOptions>? users = null, Action<IServiceCollection>? services = null, Action<ChangeRoles>? more = null, Action<SignInCodeOptions>? codes = null, params System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver[] json)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -71,6 +71,8 @@ internal sealed class TestApp : IAsyncDisposable
             }));
         if (users is not null)
             tarol.AddUserNames(users);
+        if (codes is not null)
+            tarol.AddSignInCodes(codes);
         if (findings)
         {
             Tarol.Queries.QueriesTarolBuilderExtensions.AddFindings(tarol, f => f.Add(AuctionFindings.Rules));
@@ -110,6 +112,8 @@ internal sealed class TestApp : IAsyncDisposable
         app.UseAuthentication();
         if (users is not null)
             app.UseTarolUserNames();                                                           // S-15
+        if (codes is not null)
+            app.UseTarolSignInCodes();
         app.UseDeviceGate(devices);                                                            // TN-60
         app.UseAuthorization();
         app.MapOpenApi();
@@ -122,6 +126,8 @@ internal sealed class TestApp : IAsyncDisposable
         app.MapTarolMe();
         if (users is not null)
             app.MapTarolUsers();
+        if (codes is not null)
+            app.MapTarolSignInCodes();
         await app.StartAsync(TestContext.Current.CancellationToken);
         return new TestApp(app, app.GetTestClient());
     }
@@ -207,6 +213,8 @@ internal sealed class TestApp : IAsyncDisposable
                 claims.Add(new Claim("preferred_username", preferred));
             if (Request.Headers["X-Client"].ToString() is { Length: > 0 } client)
                 claims.Add(new Claim("client_id", client));
+            foreach (var pair in Request.Headers["X-Claims"].ToString().Split(';', StringSplitOptions.RemoveEmptyEntries))
+                claims.Add(new Claim(pair.Split('=')[0], pair.Split('=')[1]));
             if (Request.Headers["X-Auth-Time"].ToString() is { Length: > 0 } signedIn)
                 claims.Add(new Claim("auth_time", signedIn));                                  // TM-3
             claims.AddRange(Request.Headers["X-Amr"].ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(v => new Claim("amr", v)));

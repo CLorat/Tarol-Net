@@ -41,7 +41,8 @@ await store.EnsureSchema(ct);                                                   
 | `outbox_dead` | id (the row's) | rows given up by the worker, with the last error; re-driven by a human |
 | `jobs` | (tenant, name) | one row per (tenant, job): the stored schedule text, `enabled`, the cursor `next_at`, claim id, lease, attempts, last error (step 14) |
 | `jobs_dead` | id | occurrences given up by the job host, with the last error and a pending `redrive` flag |
-| `user_names` | (tenant, id) | the users directory (schema version 6, S-15): a user id's display name and when it was written (`store.Users`, the `IUserNames` that `UseNpgsqlStore` registers; written by `Tarol.Changes.AspNetCore`'s `UseTarolUserNames`) |
+| `user_names` | (tenant, id) | the users directory (schema version 6, S-15): a user id's profile, sealed under a key of its own with a key store, and when the user was last seen (schema version 10) (`store.Users`, the `IUserNames` that `UseNpgsqlStore` registers; written by `Tarol.Changes.AspNetCore`'s `UseTarolUserNames`) |
+| `sign_in_codes` | (tenant, user_id, id_hash) | one-time codes sent for a change (schema version 10): hashes, what each is for, wrong tries, expiry (`store.SignInCodes`); old rows go with the next code |
 | `seeds` | name | the record of a seed (schema version 7, DATA-4): its start, its end (`NULL` = it did not finish) and its error (`store.Seed`, the `IStoreSeed` that `UseNpgsqlStore` registers; written by `TarolStore.SeedIfEmpty`) |
 | `deleted_streams` | (tenant, type, id) | the streams a retention deleted (schema version 8) until everything derived from them is gone; normally empty |
 

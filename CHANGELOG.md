@@ -10,7 +10,18 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 - `roles.FreshSignIn<TChange>(maxAge, secondFactor)`: a change or operation for which the person signed in just now, with a second factor
   or without (Tarol.Security). Refused with 401 and the challenge of RFC 9470; needs `auth_time` (and `amr`) in the access token. See
-  [rest.md §32](docs/migration/rest.md).
+  [rest.md §32](docs/migration/rest.md). `FreshSignIn<TChange>(maxAge, "hwk", "mfa")` names the factors one change accepts.
+- One-time codes by e-mail (Tarol.Changes.AspNetCore), for an identity provider without a second factor: `AddSignInCodes()` with `AddSmtpMail()`
+  or your own `IMailSender`, for the changes that name the factor `email`. See [rest.md §33](docs/migration/rest.md).
+- The users directory keeps user name, e-mail address, first and last name beside the name, sealed under a key of each user when the store has a
+  key store. `UserNameOptions.ProfilePolicy` says who sees them in `GET /users`. See [client-contract.md §37](docs/migration/client-contract.md).
+
+### Changed
+
+- **Users nobody saw for 365 days are forgotten** (`AddUserNames`; `UserNameOptions.ForgetAfter`, `Tarol:Users:ForgetAfterDays`, 0 = never): the row
+  and the key go, and what they did shows their id. Needs a job host. The time starts with the upgrade.
+- Upgrade: PostgreSQL store schema version 10, additive (columns of `user_names`, the table `sign_in_codes`). An `IUserNames` of your own implements
+  `Record(tenant, UserProfile, ct)`, `Profiles` and `ForgetUnseen`.
 
 ## [0.8.0]
 

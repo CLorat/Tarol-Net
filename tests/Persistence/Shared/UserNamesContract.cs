@@ -58,6 +58,52 @@ public abstract class UserNamesContract
     }
 
     [Fact]
+    public async Task A_profile_keeps_what_a_later_token_leaves_out()
+    {
+        var names = await Create();
+        var ada = new UserProfile("ada") { Name = "Ada Lovelace", UserName = "ada@example.com", Email = "ada@example.com", FirstName = "Ada", LastName = "Lovelace" };
+
+        await names.Record(TenantA, new UserProfile("ada") { Email = "ada@example.com" }, Ct);      // no name, nobody known: nothing
+        (await names.Profiles(TenantA, ["ada"], Ct)).ShouldBeEmpty();
+        await names.Record(TenantA, ada, Ct);
+        await names.Record(TenantA, new UserProfile("ada") { Name = "Ada King" }, Ct);
+        await names.Record(TenantA, new UserProfile("ada"), Ct);
+
+        (await names.Profiles(TenantA, ["ada", "ghost"], Ct)).ShouldBe([ada with { Name = "Ada King" }]);
+        (await names.Find(TenantA, ["ada"], Ct)).ShouldBe([new UserName("ada", "Ada King")]);
+        (await names.Profiles(TenantB, ["ada"], Ct)).ShouldBeEmpty();
+        ada.ToString().ShouldNotContain("Lovelace");
+        await Should.ThrowAsync<ArgumentException>(async () => await names.Record(TenantA, ada with { Email = new string('x', UserNames.MaxValueLength + 1) }, Ct));
+    }
+
+    [Fact]
+    public async Task Unseen_users_are_forgotten_in_batches_and_come_back_with_a_sign_in()
+    {
+        var names = await Create();
+        foreach (var id in (string[])["a", "b", "c"])
+            await names.Record(TenantA, id, "User " + id, Ct);
+        var later = TimeProvider.System.GetUtcNow().AddMinutes(1);
+
+        (await names.ForgetUnseen(TimeProvider.System.GetUtcNow().AddDays(-1), 10, Ct)).ShouldBe(0);
+        (await names.ForgetUnseen(later, 2, Ct)).ShouldBe(2);
+        (await names.ForgetUnseen(later, 2, Ct)).ShouldBe(1);
+        (await names.Find(TenantA, ["a", "b", "c"], Ct)).ShouldBeEmpty();
+        await names.Record(TenantA, "a", "User a again", Ct);
+
+        (await names.Find(TenantA, ["a"], Ct)).ShouldBe([new UserName("a", "User a again")]);
+    }
+
+    [Fact]
+    public async Task Many_writers_of_one_user_leave_one_readable_profile()
+    {
+        var names = await Create();
+
+        await Task.WhenAll(Enumerable.Range(0, 16).Select(i => Task.Run(async () => await names.Record(TenantA, new UserProfile("ada") { Name = "Ada " + i }, Ct), Ct)));
+
+        (await names.Find(TenantA, ["ada"], Ct)).ShouldHaveSingleItem().Name.ShouldStartWith("Ada ");
+    }
+
+    [Fact]
     public async Task Record_refuses_empty_and_too_long_values()
     {
         var names = await Create();

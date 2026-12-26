@@ -1174,3 +1174,37 @@ application had to read the claims itself, and nothing told the client to sign i
 | Task | Expected | Mistakes to avoid |
 |---|---|---|
 | a payout needs a sign-in of the last five minutes with MFA | `FreshSignIn<Payout>(TimeSpan.FromMinutes(5), secondFactor: true)` beside `May<Payout>()` | reading `auth_time` in the aggregate or an endpoint filter; `hwk` added to `SecondFactors` without looking at the provider |
+
+## 33. One-time codes by e-mail for a change: the factor `email` (2026-12-26)
+
+Asked for by the owner ("tarol should provide a default way via email ... to send an otp for that release"), for applications whose identity
+provider has no second factor.
+
+* **Flow**: a change whose `FreshSignIn` accepts `email` is refused as in §32, and the challenge also says `code_for="ReleaseVersion:<id>"` (and
+  `code_only="true"` when signing in again would not help). `POST /sign-in-codes` with `{"for": …}` sends six digits to the caller's own address
+  and answers `{id, sentTo, expiresAt}`. The change is sent again with `Tarol-Sign-In-Code: <id>.<code>`.
+* **Public API**: `SignInRules.EmailFactor`, `AcceptsCode`, `OfferCodes`; `SignInCodeIdentity` (Tarol.Security); `SignInAgain.CodeWrongCode` and
+  `Refuse(code, maxAge, acrValues, codeFor, codeOnly)`; `AddSignInCodes`, `SignInCodeOptions`, `SignInCodeText`, `UseTarolSignInCodes`,
+  `MapTarolSignInCodes`, `IMailSender`, `Mail`, `AddSmtpMail`, `SmtpMailOptions`, `TarolHeaders.SignInCode` (Tarol.Changes.AspNetCore);
+  `ISignInCodes`, `SignInCode`, `SignInCodes`, `InMemorySignInCodes` (Tarol.Persistence); `NpgsqlSignInCodes` (Tarol.Persistence.Npgsql).
+* **What a code is good for**: one change of one aggregate, for the person and tenant it was sent to, 5 minutes. It replaces the fresh sign-in,
+  not the grant. It stays right until it expires, so a request sent again after a lost answer does not fail. A change that creates its
+  aggregate, and an operation, have no id: there the code is for the name alone.
+* **Limits against guessing**: 5 wrong tries kill a code, 6 codes an hour per person: 30 guesses an hour out of a million. Counted in the store, so
+  in every process.
+* **What is stored**: hashes with 128 random bits only the browser has; six digits alone could be found from their hash.
+* **The address** is the token's `email` (not with `email_verified: false`), else the users directory's. No other address can be asked for. Logs
+  name neither code nor address.
+* **Weaker than the other factors**: whoever sits at a person's open browser often has their mailbox open too. So it is never on by itself: a
+  change names it, or the application adds it to `SignIn.SecondFactors`.
+* **SMTP**: `System.Net.Mail.SmtpClient` (no new dependency) with STARTTLS and user and password. Not covered: port 465, OAuth. For those, or a
+  mail service's API, implement `IMailSender`. A sending to a real mail server was not tried **[unverified]**.
+* **Suppressions**: none.
+* **Tests** **[verified]**: `SignInCodeTests`, `SmtpMailTests` (against a server that speaks SMTP), `SignInCodesContract` in memory and on PostgreSQL 17
+  (also parallel tries and requests); the AOT smoke app. Broken on purpose: a code for another aggregate accepted, wrong tries not counted: noticed.
+* **Skill**: `tarol-sign-in-codes`. Evaluation:
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| confirm a release with a code by e-mail | `"email"` in the change's `FreshSignIn`, `AddSmtpMail`, `AddSignInCodes`, `Use…`, `Map…` | a code of one's own in an aggregate; the code in an event or a log; an address from the request |
+| send through a mail service's API | an `IMailSender` singleton | a second code endpoint |

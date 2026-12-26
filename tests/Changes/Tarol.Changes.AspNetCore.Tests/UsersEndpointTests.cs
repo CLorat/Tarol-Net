@@ -65,6 +65,63 @@ public sealed class UsersEndpointTests
     }
 
     [Fact]
+    public async Task The_whole_profile_is_for_the_callers_of_the_policy_alone()
+    {
+        await using var app = await Start(users: o => o.ProfilePolicy = "auctions:write");
+        (await app.Get("/me", Bob, h =>
+        {
+            h.Add("X-Preferred", "bob@corp.example");
+            h.Add("X-Claims", "given_name=Bob;family_name=Builder;email=bob@example.com");
+        })).Status.ShouldBe(HttpStatusCode.OK);
+
+        var auditor = await app.Get("/users?id=bob", Alice);
+        var other = await app.Get("/users?id=bob", Bob with { Scope = "" });
+
+        auditor.Body.ShouldBe("""{"items":[{"id":"bob","name":"bob@corp.example","userName":"bob@corp.example","email":"bob@example.com","firstName":"Bob","lastName":"Builder"}]}""");
+        other.Body.ShouldBe("""{"items":[{"id":"bob","name":"bob@corp.example"}]}""");
+    }
+
+    [Fact]
+    public async Task An_unverified_address_is_not_recorded_and_first_and_last_name_make_a_name()
+    {
+        await using var app = await Start(users: o => o.ProfilePolicy = "auctions:write");
+        await app.Get("/me", Bob, h => h.Add("X-Claims", "given_name=Bob;family_name=Builder;email=bob@example.com;email_verified=false"));
+
+        (await app.Get("/users?id=bob", Alice)).Body.ShouldBe("""{"items":[{"id":"bob","name":"Bob Builder","firstName":"Bob","lastName":"Builder"}]}""");
+    }
+
+    [Fact]
+    public async Task Users_not_seen_for_so_long_are_forgotten_and_a_user_who_is_here_is_seen_every_day()
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        await using var app = await Start(users: o => o.ForgetAfter = TimeSpan.FromDays(30), services: s => s.AddSingleton<TimeProvider>(clock));
+        var job = app.App.Services.GetServices<MaintenanceTask>().Single(t => t.Name == UserNamesTarolBuilderExtensions.ForgetJob);
+        await app.Get("/me", Alice, Named("Alice"));
+        await app.Get("/me", Bob, Named("Bob"));
+        clock.Advance(TimeSpan.FromDays(20));
+        await app.Get("/me", Alice);                                                          // a token without a name says that she was here
+        clock.Advance(TimeSpan.FromDays(11));
+
+        (await job.Run(app.App.Services, clock.GetUtcNow(), TestContext.Current.CancellationToken)).ShouldBe(1);
+
+        Items(await app.Get("/users?id=alice&id=bob", Rita)).ShouldBe([("alice", "Alice")]);
+        await app.Get("/me", Bob, Named("Bob"));
+        Items(await app.Get("/users?id=bob", Rita)).ShouldBe([("bob", "Bob")]);                // he comes back
+    }
+
+    [Fact]
+    public async Task Forgetting_can_be_configured_and_turned_off()
+    {
+        await using var app = await Start(users: _ => { }, services: s => s.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(
+            Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(new Microsoft.Extensions.Configuration.ConfigurationBuilder(),
+                [new("Tarol:Users:ForgetAfterDays", "0")]).Build()));
+
+        app.App.Services.GetRequiredService<UserNameOptions>().ForgetAfter.ShouldBeNull();
+        new UserNameOptions().ForgetAfter.ShouldBe(TimeSpan.FromDays(365));
+        await Should.ThrowAsync<ArgumentException>(() => Start(users: o => o.ForgetAfter = TimeSpan.FromDays(1)));
+    }
+
+    [Fact]
     public async Task A_failed_write_never_fails_the_request_and_waits_before_it_is_tried_again()
     {
         var store = new Counting { Fail = true };
@@ -140,17 +197,19 @@ public sealed class UsersEndpointTests
 
         public int Writes => _writes;
 
-        public async ValueTask Record(Option<Id<ITenant>> tenant, string id, string name, CancellationToken cancellationToken)
+        public async ValueTask Record(Option<Id<ITenant>> tenant, UserProfile profile, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _attempts);
             if (Fail)
                 throw new InvalidOperationException("the database is down");
-            await _names.Record(tenant, id, name, cancellationToken);
+            await _names.Record(tenant, profile, cancellationToken);
             Interlocked.Increment(ref _writes);
         }
 
-        public ValueTask<IReadOnlyList<UserName>> Find(Option<Id<ITenant>> tenant, IReadOnlyCollection<string> ids, CancellationToken cancellationToken)
-            => _names.Find(tenant, ids, cancellationToken);
+        public ValueTask<IReadOnlyList<UserProfile>> Profiles(Option<Id<ITenant>> tenant, IReadOnlyCollection<string> ids, CancellationToken cancellationToken)
+            => _names.Profiles(tenant, ids, cancellationToken);
+
+        public ValueTask<int> ForgetUnseen(DateTimeOffset before, int batch, CancellationToken cancellationToken) => _names.ForgetUnseen(before, batch, cancellationToken);
 
         public ValueTask<bool> Forget(Option<Id<ITenant>> tenant, string id, CancellationToken cancellationToken) => _names.Forget(tenant, id, cancellationToken);
     }

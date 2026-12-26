@@ -114,8 +114,11 @@ app.MapChanges();
   the display names of user ids, `GET /users?id=a&id=b` → `{ "items": [ { "id", "name" } ] }` in the order asked, unknown ids
   left out, the caller's tenant only, authenticated callers only, at most 100 ids (operationId `TarolUsers`,
   `x-tarol-kind: me`). Names are recorded from the signed-in user's `name` (else `preferred_username`) claim, once per user
-  and process and again when it changes, into the store's `IUserNames` (PostgreSQL: table `user_names`). Skill
-  `tarol-user-names`.
+  and day and again when it changes, into the store's `IUserNames` (PostgreSQL: table `user_names`, sealed with a key store), with user name,
+  e-mail address, first and last name, which only callers of `UserNameOptions.ProfilePolicy` get. Users not seen for `ForgetAfter` (365 days)
+  are forgotten. Skill `tarol-user-names`.
+* **One-time codes by e-mail** (opt-in; `AddSmtpMail()`, `AddSignInCodes()`, `app.UseTarolSignInCodes()`, `app.MapTarolSignInCodes()`): confirm a
+  change whose `FreshSignIn` accepts the factor `email`. Skill `tarol-sign-in-codes`.
 * **Request id**: every answer of an entry, a list, search and the admin entry carries `Tarol-Request-Id` (the trace id of the
   request's activity, else `HttpContext.TraceIdentifier`), and every problem `traceId` with the same value: what a user quotes
   when reporting an error, and what the traces are found by.

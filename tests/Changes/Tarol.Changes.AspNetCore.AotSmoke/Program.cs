@@ -47,9 +47,12 @@ tarol.AddSecurity(roles =>
     {
         roles.Role("seller").May<CreateAuction>().May<CloseAuction>().May<AppraiseLot>().May<AuctionReport>().May<SuggestReserves>();
         roles.Role("bidder").May<PlaceBid>().May<Read<Auction>>();
+        roles.FreshSignIn<AuctionReport>(TimeSpan.FromMinutes(5), "mfa", "email");
     })
     .AddEndpoints()
-    .AddUserNames();                                                                      // S-15
+    .AddUserNames()                                                                       // S-15
+    .AddSmtpMail(o => (o.Host, o.Port, o.From) = ("127.0.0.1", 1, "smoke@example.com"))   // nobody listens there
+    .AddSignInCodes();
 // BC-25: the UI push's topics in the document (x-tarol-topics), the publication rows only (as the sample's API)
 tarol.WithOutboxRows(GeneratedPublications.Set)
     .AddMessaging("artflow", m => m.UseInMemoryTransport().PushToUi(push =>
@@ -76,11 +79,13 @@ builder.Services.AddOpenApi(o => o.AddTarolEndpoints());
 var app = builder.Build();
 app.UseAuthentication();
 app.UseTarolUserNames();
+app.UseTarolSignInCodes();
 app.UseAuthorization();
 app.MapOpenApi();
 app.MapChanges();
 app.MapTarolMe();
 app.MapTarolUsers();
+app.MapTarolSignInCodes();
 app.MapTarolSearch("/search", "auctions:read");
 await app.StartAsync();
 using var http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
@@ -167,6 +172,14 @@ Check("list: cursor page, bad cursor 400", page.Status == HttpStatusCode.OK && b
 // N-47: operations
 var appraisal = await Send(HttpMethod.Post, "/appraisals", """{"title":"Sunflowers"}""", "alice");
 var report = await Send(HttpMethod.Get, $"/auctions/{id}/report?trail=true", null, "alice");
+var unconfirmed = await Send(HttpMethod.Get, $"/auctions/{id}/report?trail=true", null, "erin");
+var wrongCode = await Send(HttpMethod.Get, $"/auctions/{id}/report?trail=true", null, "erin", h => h.Add(TarolHeaders.SignInCode, "nothing.123456"));
+var unsent = await Send(HttpMethod.Post, "/sign-in-codes", """{"for":"AuctionReport"}""", "erin");
+Check("one-time codes natively: the challenge names what for, a wrong code is refused, a mail server that is away is 503",
+    unconfirmed.R.Headers.WwwAuthenticate.ToString().Contains("code_for=\"AuctionReport\"", StringComparison.Ordinal)
+    && wrongCode.R.Headers.WwwAuthenticate.ToString().Contains("Auth.CodeWrong", StringComparison.Ordinal)
+    && unsent.Status == HttpStatusCode.ServiceUnavailable && unsent.Body.Contains("Auth.CodeNotSent", StringComparison.Ordinal),
+    $"{unconfirmed.R.Headers.WwwAuthenticate} / {wrongCode.R.Headers.WwwAuthenticate} / {unsent.Status} {unsent.Body}");
 var suggested = await Send(HttpMethod.Get, "/reserves?count=1&like=Irises&status=closed&day=2026-12-24", null, "alice");
 Check("operations natively: a service's answer as JSON, a file made from the read aggregate, query members (N-47)",
     appraisal.Status == HttpStatusCode.OK && appraisal.Body.Contains("\"worth\":1000", StringComparison.Ordinal)
@@ -237,7 +250,9 @@ internal sealed class SmokeScheme(IOptionsMonitor<AuthenticationSchemeOptions> o
         if (Request.Headers["X-User"].ToString() is not { Length: > 0 } user)
             return Task.FromResult(AuthenticateResult.NoResult());
         Claim[] claims = [new("sub", user), new("tenant", Request.Headers["X-Tenant"].ToString()), new("role", "seller"), new("role", "bidder"),
-            new("name", char.ToUpperInvariant(user[0]) + user[1..] + " Smoke")];
+            new("name", char.ToUpperInvariant(user[0]) + user[1..] + " Smoke"), new("email", user + "@example.com"),
+            new("auth_time", TimeProvider.System.GetUtcNow().ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            new("amr", user == "erin" ? "pwd" : "mfa")];
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, "smoke", "sub", "role")), "smoke")));
     }
 }

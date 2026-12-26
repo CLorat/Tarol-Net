@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -19,7 +20,8 @@ public static class UsersEndpoint
     /// Maps <c>GET {pattern}?id=a&amp;id=b</c> for authenticated callers: <c>{ "items": [ { "id", "name" } ] }</c>, in the order
     /// asked (each id once), with the names the users directory (<see cref="UserNamesTarolBuilderExtensions.AddUserNames"/>)
     /// knows in the caller's tenant; unknown ids are left out. 400 for more than <see cref="MaxIds"/> ids or an empty or
-    /// too long one, 401 anonymously. The OpenAPI document names it <c>TarolUsers</c> (<c>x-tarol-kind: me</c>, Tarol's identity reads).
+    /// too long one, 401 anonymously. A caller of <see cref="UserNameOptions.ProfilePolicy"/> also gets <c>userName</c>, <c>email</c>,
+    /// <c>firstName</c> and <c>lastName</c>, where known. The OpenAPI document names it <c>TarolUsers</c> (<c>x-tarol-kind: me</c>, Tarol's identity reads).
     /// </summary>
     /// <param name="endpoints">The route builder.</param>
     /// <param name="pattern">The route (default <c>/users</c>).</param>
@@ -76,10 +78,12 @@ public static class UsersEndpoint
                 ids.Add(id);
         }
         var store = http.RequestServices.GetRequiredService<UserNameRecorder>().Store;
-        var found = ids.Count == 0 ? [] : await store.Find(context.Tenant, ids, http.RequestAborted).ConfigureAwait(false);
-        var byId = new Dictionary<string, string>(StringComparer.Ordinal);
+        var found = ids.Count == 0 ? [] : await store.Profiles(context.Tenant, ids, http.RequestAborted).ConfigureAwait(false);
+        var byId = new Dictionary<string, UserProfile>(StringComparer.Ordinal);
         foreach (var user in found)
-            byId[user.Id] = user.Name;
+            byId[user.Id] = user;
+        var whole = byId.Count > 0 && http.RequestServices.GetRequiredService<UserNameOptions>().ProfilePolicy is { } policy
+            && (await http.RequestServices.GetRequiredService<IAuthorizationService>().AuthorizeAsync(http.User, policy).ConfigureAwait(false)).Succeeded;
         var buffer = new ArrayBufferWriter<byte>(256);
         using (var writer = new Utf8JsonWriter(buffer))
         {
@@ -87,11 +91,18 @@ public static class UsersEndpoint
             writer.WriteStartArray("items");
             foreach (var id in ids)
             {
-                if (!byId.TryGetValue(id, out var name))
+                if (!byId.TryGetValue(id, out var user))
                     continue;
                 writer.WriteStartObject();
                 writer.WriteString("id", id);
-                writer.WriteString("name", name);
+                writer.WriteString("name", user.Name);
+                if (whole)
+                {
+                    Write(writer, "userName", user.UserName);
+                    Write(writer, "email", user.Email);
+                    Write(writer, "firstName", user.FirstName);
+                    Write(writer, "lastName", user.LastName);
+                }
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
@@ -100,5 +111,11 @@ public static class UsersEndpoint
         http.Response.StatusCode = StatusCodes.Status200OK;
         http.Response.ContentType = "application/json";
         await http.Response.Body.WriteAsync(buffer.WrittenMemory, http.RequestAborted).ConfigureAwait(false);
+
+        static void Write(Utf8JsonWriter writer, string name, string? value)
+        {
+            if (value is not null)
+                writer.WriteString(name, value);
+        }
     }
 }

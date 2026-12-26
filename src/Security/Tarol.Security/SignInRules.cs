@@ -14,10 +14,18 @@ public sealed class SignInRules
     /// </summary>
     public const string NoSignInTimeCode = "Auth.NoSignInTime";
 
+    /// <summary>
+    /// The factor <c>email</c>: a one-time code Tarol sends to the person's e-mail address for one change (<c>AddSignInCodes</c> of
+    /// <c>Tarol.Changes.AspNetCore</c>), for an identity provider without a second factor. Weaker than the others: whoever has the
+    /// person's open browser often has their mailbox too. Name it per change, or add it to <see cref="SecondFactors"/>.
+    /// </summary>
+    public const string EmailFactor = "email";
+
     // the identity provider's clock may run ahead of ours, as JwtBearer allows for a token's lifetime
     private static readonly TimeSpan Skew = TimeSpan.FromMinutes(5);
 
     private readonly Dictionary<Type, (TimeSpan MaxAge, bool SecondFactor, string[]? Factors)> _changes = [];
+    private volatile bool _offersCodes;
 
     internal SignInRules()
     {
@@ -58,19 +66,47 @@ public sealed class SignInRules
         _changes[change] = (maxAge, secondFactor, factors);
     }
 
+    /// <summary>
+    /// Whether <paramref name="change"/> (the input's type name) may be confirmed with a one-time code sent by e-mail: its rule accepts the
+    /// factor <see cref="EmailFactor"/>, and the application offers codes.
+    /// </summary>
+    /// <param name="change">The name.</param>
+    /// <returns>Whether a code helps.</returns>
+    public bool AcceptsCode(string change) => _offersCodes && _changes.Any(rule => rule.Key.Name == change && AcceptsEmail(rule.Value.Factors));
+
+    /// <summary>Says that the application sends one-time codes (<c>MapTarolSignInCodes</c> calls it), so refusals name what a code is for.</summary>
+    public void OfferCodes() => _offersCodes = true;
+
+    private bool AcceptsEmail(string[]? factors) => factors?.Contains(EmailFactor, StringComparer.Ordinal) ?? SecondFactors.Contains(EmailFactor);
+
     /// <summary>The refusal of <paramref name="change"/> for this caller's sign-in, or <see langword="null"/>.</summary>
-    internal Error? Refusal(Type change, ClaimsPrincipal user, DateTimeOffset now)
+    internal Error? Refusal(Type change, Guid? aggregate, ClaimsPrincipal user, DateTimeOffset now)
     {
         if (!_changes.TryGetValue(change, out var rule) || user.Identity?.AuthenticationType == SystemPrincipal.AuthenticationType)
             return null;                                                                         // the system never signs in
+        if (Missing(rule, user, now) is not { } missing)
+            return null;
+        if (!_offersCodes || !AcceptsEmail(rule.Factors))
+            return missing == NoSignInTimeCode ? Error.Forbidden(missing) : SignInAgain.Refuse(missing, rule.MaxAge, AcrValues);
+        // a code typed in just now is the person and a second factor at once; it counts for this change of this aggregate only
+        var scope = SignInCodeIdentity.ScopeOf(change, aggregate);
+        var typed = user.Identities.OfType<SignInCodeIdentity>().ToArray();
+        if (typed.Any(code => code.Scope == scope))
+            return null;
+        return SignInAgain.Refuse(typed.Length > 0 ? SignInAgain.CodeWrongCode : missing == NoSignInTimeCode ? SignInAgain.SecondFactorCode : missing,
+            rule.MaxAge, AcrValues, scope, codeOnly: missing == NoSignInTimeCode || rule.Factors is [EmailFactor]);
+    }
+
+    private string? Missing((TimeSpan MaxAge, bool SecondFactor, string[]? Factors) rule, ClaimsPrincipal user, DateTimeOffset now)
+    {
         if (!long.TryParse(user.FindFirst("auth_time")?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds))
-            return Error.Forbidden(NoSignInTimeCode);
+            return NoSignInTimeCode;
         var age = now.ToUnixTimeSeconds() - seconds;
         if (age > (long)rule.MaxAge.TotalSeconds || age < -(long)Skew.TotalSeconds)
-            return SignInAgain.Refuse(secondFactor: false, rule.MaxAge, AcrValues);
+            return SignInAgain.RequiredCode;
         // a rule that names its factors takes these alone; one that only says "a second factor" takes the application's
-        if (rule.SecondFactor && !user.FindAll("amr").Any(claim => rule.Factors is { } named ? named.Contains(claim.Value, StringComparer.Ordinal) : SecondFactors.Contains(claim.Value)))
-            return SignInAgain.Refuse(secondFactor: true, rule.MaxAge, AcrValues);
-        return null;
+        return rule.SecondFactor && !user.FindAll("amr").Any(claim => rule.Factors is { } named ? named.Contains(claim.Value, StringComparer.Ordinal) : SecondFactors.Contains(claim.Value))
+            ? SignInAgain.SecondFactorCode
+            : null;
     }
 }

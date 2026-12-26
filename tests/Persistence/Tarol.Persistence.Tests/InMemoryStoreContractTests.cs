@@ -57,6 +57,12 @@ public sealed class InMemoryUserNamesContractTests : UserNamesContract
     protected override Task<IUserNames> Create() => Task.FromResult<IUserNames>(new InMemoryUserNames());
 }
 
+/// <summary>One-time codes in the process.</summary>
+public sealed class InMemorySignInCodesContractTests : SignInCodesContract
+{
+    protected override Task<ISignInCodes> Create() => Task.FromResult<ISignInCodes>(new InMemorySignInCodes());
+}
+
 /// <summary>The seed contract on the in-memory store (DATA-4); a process has one store, so both instances are the same seed.</summary>
 public sealed class InMemoryStoreSeedContractTests : StoreSeedContract
 {

@@ -950,6 +950,10 @@ public static class GeneratedOpenApi
                     {
                         ["id"] = Text("The user id, as asked"),
                         ["name"] = Text("The name to show"),
+                        ["userName"] = Text("The name they sign in with; only for callers of the application's profile policy"),
+                        ["email"] = Text("The e-mail address; only for callers of the application's profile policy"),
+                        ["firstName"] = Text("The first name; only for callers of the application's profile policy"),
+                        ["lastName"] = Text("The last name; only for callers of the application's profile policy"),
                     },
                 },
             },

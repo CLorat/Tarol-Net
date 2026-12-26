@@ -1,1 +1,67 @@
 #nullable enable
+Tarol.Persistence.ISignInCodes
+Tarol.Persistence.ISignInCodes.Add(Tarol.Persistence.SignInCode! code, int mostPerHour, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Persistence.ISignInCodes.Check(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! user, string! idHash, string! codeHash, int tries, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
+Tarol.Persistence.IUserNames.ForgetUnseen(System.DateTimeOffset before, int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
+Tarol.Persistence.IUserNames.Profiles(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.UserProfile!>!>
+Tarol.Persistence.IUserNames.Record(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, Tarol.Persistence.UserProfile! profile, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Persistence.InMemorySignInCodes
+Tarol.Persistence.InMemorySignInCodes.Add(Tarol.Persistence.SignInCode! code, int mostPerHour, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Persistence.InMemorySignInCodes.Check(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, string! user, string! idHash, string! codeHash, int tries, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
+Tarol.Persistence.InMemorySignInCodes.InMemorySignInCodes() -> void
+Tarol.Persistence.InMemoryUserNames.ForgetUnseen(System.DateTimeOffset before, int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
+Tarol.Persistence.InMemoryUserNames.InMemoryUserNames(System.TimeProvider! time) -> void
+Tarol.Persistence.InMemoryUserNames.Profiles(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.UserProfile!>!>
+Tarol.Persistence.InMemoryUserNames.Record(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant, Tarol.Persistence.UserProfile! profile, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Persistence.SignInCode
+Tarol.Persistence.SignInCode.<Clone>$() -> Tarol.Persistence.SignInCode!
+Tarol.Persistence.SignInCode.CodeHash.get -> string!
+Tarol.Persistence.SignInCode.CodeHash.init -> void
+Tarol.Persistence.SignInCode.CreatedAt.get -> System.DateTimeOffset
+Tarol.Persistence.SignInCode.CreatedAt.init -> void
+Tarol.Persistence.SignInCode.Deconstruct(out Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> Tenant, out string! User, out string! IdHash, out string! CodeHash, out string! Scope, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset ExpiresAt) -> void
+Tarol.Persistence.SignInCode.Equals(Tarol.Persistence.SignInCode? other) -> bool
+Tarol.Persistence.SignInCode.ExpiresAt.get -> System.DateTimeOffset
+Tarol.Persistence.SignInCode.ExpiresAt.init -> void
+Tarol.Persistence.SignInCode.IdHash.get -> string!
+Tarol.Persistence.SignInCode.IdHash.init -> void
+Tarol.Persistence.SignInCode.Scope.get -> string!
+Tarol.Persistence.SignInCode.Scope.init -> void
+Tarol.Persistence.SignInCode.SignInCode(Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> Tenant, string! User, string! IdHash, string! CodeHash, string! Scope, System.DateTimeOffset CreatedAt, System.DateTimeOffset ExpiresAt) -> void
+Tarol.Persistence.SignInCode.Tenant.get -> Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>>
+Tarol.Persistence.SignInCode.Tenant.init -> void
+Tarol.Persistence.SignInCode.User.get -> string!
+Tarol.Persistence.SignInCode.User.init -> void
+Tarol.Persistence.SignInCodes
+Tarol.Persistence.UserProfile
+Tarol.Persistence.UserProfile.<Clone>$() -> Tarol.Persistence.UserProfile!
+Tarol.Persistence.UserProfile.Deconstruct(out string! Id) -> void
+Tarol.Persistence.UserProfile.Email.get -> string?
+Tarol.Persistence.UserProfile.Email.init -> void
+Tarol.Persistence.UserProfile.Equals(Tarol.Persistence.UserProfile? other) -> bool
+Tarol.Persistence.UserProfile.FirstName.get -> string?
+Tarol.Persistence.UserProfile.FirstName.init -> void
+Tarol.Persistence.UserProfile.Id.get -> string!
+Tarol.Persistence.UserProfile.Id.init -> void
+Tarol.Persistence.UserProfile.LastName.get -> string?
+Tarol.Persistence.UserProfile.LastName.init -> void
+Tarol.Persistence.UserProfile.Name.get -> string?
+Tarol.Persistence.UserProfile.Name.init -> void
+Tarol.Persistence.UserProfile.Over(Tarol.Persistence.UserProfile! known) -> Tarol.Persistence.UserProfile!
+Tarol.Persistence.UserProfile.UserName.get -> string?
+Tarol.Persistence.UserProfile.UserName.init -> void
+Tarol.Persistence.UserProfile.UserProfile(string! Id) -> void
+Tarol.Persistence.UserProfile.Validate() -> void
+const Tarol.Persistence.UserNames.MaxValueLength = 320 -> int
+override Tarol.Persistence.SignInCode.Equals(object? obj) -> bool
+override Tarol.Persistence.SignInCode.GetHashCode() -> int
+override Tarol.Persistence.SignInCode.ToString() -> string!
+override Tarol.Persistence.UserProfile.Equals(object? obj) -> bool
+override Tarol.Persistence.UserProfile.GetHashCode() -> int
+override Tarol.Persistence.UserProfile.ToString() -> string!
+static Tarol.Persistence.SignInCode.operator !=(Tarol.Persistence.SignInCode? left, Tarol.Persistence.SignInCode? right) -> bool
+static Tarol.Persistence.SignInCode.operator ==(Tarol.Persistence.SignInCode? left, Tarol.Persistence.SignInCode? right) -> bool
+static Tarol.Persistence.SignInCodes.HashCode(string! id, string! code) -> string!
+static Tarol.Persistence.SignInCodes.HashId(string! id) -> string!
+static Tarol.Persistence.UserProfile.operator !=(Tarol.Persistence.UserProfile? left, Tarol.Persistence.UserProfile? right) -> bool
+static Tarol.Persistence.UserProfile.operator ==(Tarol.Persistence.UserProfile? left, Tarol.Persistence.UserProfile? right) -> bool

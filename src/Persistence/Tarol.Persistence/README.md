@@ -105,8 +105,9 @@ change → its reactions with a fake clock; the worker is `Tarol.Sagas`.
 
 `IUserNames` (S-15) keeps the display name of each user id per tenant, so a UI shows a person's name where an event recorded
 their id: `Record(tenant, id, name, ct)` (insert or replace; ids up to `UserNames.MaxIdLength` 255, names up to
-`UserNames.MaxNameLength` 200 characters), `Find(tenant, ids, ct)` (the known ones; unknown ids are left out) and
-`Forget(tenant, id, ct)` (an erasure). `UseInMemoryStore` registers an `InMemoryUserNames` unless one is registered;
+`UserNames.MaxNameLength` 200 characters), `Record(tenant, UserProfile, ct)` with user name, e-mail address, first and last name,
+`Find` and `Profiles(tenant, ids, ct)` (the known ones; unknown ids are left out), `Forget(tenant, id, ct)` (an erasure) and
+`ForgetUnseen(before, batch, ct)`. `UseInMemoryStore` registers an `InMemoryUserNames` unless one is registered;
 `Tarol.Persistence.Npgsql` stores them in `user_names`. `Tarol.Changes.AspNetCore` records them from the token's claims and
 serves `GET /users` (`AddUserNames`, skill `tarol-user-names`).
 

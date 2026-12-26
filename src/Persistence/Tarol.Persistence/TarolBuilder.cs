@@ -118,7 +118,8 @@ public sealed class TarolBuilder
     /// <returns>The builder.</returns>
     public TarolBuilder UseInMemoryStore(StoreLookups? lookups = null)
     {
-        Services.TryAddSingleton<IUserNames>(new InMemoryUserNames());
+        Services.TryAddSingleton<IUserNames>(static provider => new InMemoryUserNames(provider.GetRequiredService<TimeProvider>()));
+        Services.TryAddSingleton<ISignInCodes>(new InMemorySignInCodes());
         UseInMemoryStoreCore(lookups);
         Services.TryAddSingleton<IStoreSeed>(static provider => provider.GetRequiredService<InMemoryAggregateStore>().Seed);
         UsesInMemoryStore = true;

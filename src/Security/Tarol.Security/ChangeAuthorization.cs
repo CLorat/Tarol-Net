@@ -183,7 +183,7 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
         {
             if (_observers is not null && scope is { Sensitive: true } sensitive)
                 await _observers.Report(Record(context, Name(change), typeof(T).Name, aggregate.Id.Value, sensitive, AccessDecision.Allowed, null), cancellationToken).ConfigureAwait(false);
-            return await SignIn(change, typeof(T).Name, aggregate.Id.Value, context, principal, cancellationToken).ConfigureAwait(false);
+            return await SignIn(change, typeof(T).Name, aggregate.Id.Value, aggregate.Version > 0, context, principal, cancellationToken).ConfigureAwait(false);
         }
         var reason = result.Failure?.FailureReasons.FirstOrDefault()?.Message ?? requirement.Refusal;   // a Deny, else N-5 / N-16
         var anonymous = principal.Identity?.IsAuthenticated != true;
@@ -241,7 +241,7 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
         // no resource, like a list: the role map grants May<TInput>; row rules and conditions judge an aggregate
         var result = await _authorization.AuthorizeAsync(principal, null, new ChangeRequirement(input, context)).ConfigureAwait(false);
         if (result.Succeeded)
-            return await SignIn(input, "", null, context, principal, cancellationToken).ConfigureAwait(false);
+            return await SignIn(input, "", null, false, context, principal, cancellationToken).ConfigureAwait(false);
         var anonymous = principal.Identity?.IsAuthenticated != true;
         var code = anonymous ? RequiredCode : result.Failure?.FailureReasons.FirstOrDefault()?.Message ?? ForbiddenCode;
         var name = Name(input);
@@ -258,9 +258,9 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
     private static partial void OperationRefused(ILogger logger, string operation, ActorKind actorKind, string actorId, string reason);
 
     // TM-3: after the grants, so nobody signs in again for a change they may not run
-    private async ValueTask<Result> SignIn(object change, string aggregate, Guid? id, ChangeContext context, ClaimsPrincipal principal, CancellationToken cancellationToken)
+    private async ValueTask<Result> SignIn(object change, string aggregate, Guid? id, bool exists, ChangeContext context, ClaimsPrincipal principal, CancellationToken cancellationToken)
     {
-        if (_roles?.SignIn.Refusal(change.GetType(), principal, context.Now) is not { } refusal)
+        if (_roles?.SignIn.Refusal(change.GetType(), exists ? id : null, principal, context.Now) is not { } refusal)
             return Result.Success();
         var name = Name(change);
         var actor = context.Operation.Actor;

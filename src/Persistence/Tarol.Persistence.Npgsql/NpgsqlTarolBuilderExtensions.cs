@@ -65,6 +65,7 @@ public static class NpgsqlTarolBuilderExtensions
         }, static store => store.Outbox, static store => store.Jobs);
         // S-15: the users directory in the store's schema, unless the application registered one
         builder.Services.TryAddSingleton<IUserNames>(static provider => provider.GetRequiredService<NpgsqlAggregateStore>().Users);
+        builder.Services.TryAddSingleton<ISignInCodes>(static provider => provider.GetRequiredService<NpgsqlAggregateStore>().SignInCodes);
         // DATA-4: a seed asks the store itself whether it is empty, runs once and is recorded
         builder.Services.TryAddSingleton<IStoreSeed>(static provider => provider.GetRequiredService<NpgsqlAggregateStore>().Seed);
         foreach (var signal in NpgsqlStoreSignals.All)

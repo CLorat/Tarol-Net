@@ -1,1 +1,86 @@
 #nullable enable
+Tarol.Changes.AspNetCore.IMailSender
+Tarol.Changes.AspNetCore.IMailSender.Send(Tarol.Changes.AspNetCore.Mail! mail, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Tarol.Changes.AspNetCore.Mail
+Tarol.Changes.AspNetCore.Mail.<Clone>$() -> Tarol.Changes.AspNetCore.Mail!
+Tarol.Changes.AspNetCore.Mail.Deconstruct(out string! To, out string! Subject, out string! Text) -> void
+Tarol.Changes.AspNetCore.Mail.Equals(Tarol.Changes.AspNetCore.Mail? other) -> bool
+Tarol.Changes.AspNetCore.Mail.Mail(string! To, string! Subject, string! Text) -> void
+Tarol.Changes.AspNetCore.Mail.Subject.get -> string!
+Tarol.Changes.AspNetCore.Mail.Subject.init -> void
+Tarol.Changes.AspNetCore.Mail.Text.get -> string!
+Tarol.Changes.AspNetCore.Mail.Text.init -> void
+Tarol.Changes.AspNetCore.Mail.To.get -> string!
+Tarol.Changes.AspNetCore.Mail.To.init -> void
+Tarol.Changes.AspNetCore.MailTarolBuilderExtensions
+Tarol.Changes.AspNetCore.SignInCodeOptions
+Tarol.Changes.AspNetCore.SignInCodeOptions.Address.get -> System.Func<System.Security.Claims.ClaimsPrincipal!, string?>?
+Tarol.Changes.AspNetCore.SignInCodeOptions.Address.set -> void
+Tarol.Changes.AspNetCore.SignInCodeOptions.Compose.get -> System.Func<Tarol.Changes.AspNetCore.SignInCodeText!, (string! Subject, string! Text)>?
+Tarol.Changes.AspNetCore.SignInCodeOptions.Compose.set -> void
+Tarol.Changes.AspNetCore.SignInCodeOptions.Lifetime.get -> System.TimeSpan
+Tarol.Changes.AspNetCore.SignInCodeOptions.Lifetime.set -> void
+Tarol.Changes.AspNetCore.SignInCodeOptions.MostPerHour.get -> int
+Tarol.Changes.AspNetCore.SignInCodeOptions.MostPerHour.set -> void
+Tarol.Changes.AspNetCore.SignInCodeOptions.SignInCodeOptions() -> void
+Tarol.Changes.AspNetCore.SignInCodeOptions.Tries.get -> int
+Tarol.Changes.AspNetCore.SignInCodeOptions.Tries.set -> void
+Tarol.Changes.AspNetCore.SignInCodeText
+Tarol.Changes.AspNetCore.SignInCodeText.<Clone>$() -> Tarol.Changes.AspNetCore.SignInCodeText!
+Tarol.Changes.AspNetCore.SignInCodeText.Change.get -> string!
+Tarol.Changes.AspNetCore.SignInCodeText.Change.init -> void
+Tarol.Changes.AspNetCore.SignInCodeText.Code.get -> string!
+Tarol.Changes.AspNetCore.SignInCodeText.Code.init -> void
+Tarol.Changes.AspNetCore.SignInCodeText.Culture.get -> System.Globalization.CultureInfo!
+Tarol.Changes.AspNetCore.SignInCodeText.Culture.init -> void
+Tarol.Changes.AspNetCore.SignInCodeText.Deconstruct(out string! Code, out System.TimeSpan Lifetime, out string! Change, out System.Globalization.CultureInfo! Culture) -> void
+Tarol.Changes.AspNetCore.SignInCodeText.Equals(Tarol.Changes.AspNetCore.SignInCodeText? other) -> bool
+Tarol.Changes.AspNetCore.SignInCodeText.Lifetime.get -> System.TimeSpan
+Tarol.Changes.AspNetCore.SignInCodeText.Lifetime.init -> void
+Tarol.Changes.AspNetCore.SignInCodeText.SignInCodeText(string! Code, System.TimeSpan Lifetime, string! Change, System.Globalization.CultureInfo! Culture) -> void
+Tarol.Changes.AspNetCore.SignInCodesEndpoint
+Tarol.Changes.AspNetCore.SmtpMailOptions
+Tarol.Changes.AspNetCore.SmtpMailOptions.From.get -> string?
+Tarol.Changes.AspNetCore.SmtpMailOptions.From.set -> void
+Tarol.Changes.AspNetCore.SmtpMailOptions.FromName.get -> string?
+Tarol.Changes.AspNetCore.SmtpMailOptions.FromName.set -> void
+Tarol.Changes.AspNetCore.SmtpMailOptions.Host.get -> string?
+Tarol.Changes.AspNetCore.SmtpMailOptions.Host.set -> void
+Tarol.Changes.AspNetCore.SmtpMailOptions.Password.get -> string?
+Tarol.Changes.AspNetCore.SmtpMailOptions.Password.set -> void
+Tarol.Changes.AspNetCore.SmtpMailOptions.Port.get -> int
+Tarol.Changes.AspNetCore.SmtpMailOptions.Port.set -> void
+Tarol.Changes.AspNetCore.SmtpMailOptions.SmtpMailOptions() -> void
+Tarol.Changes.AspNetCore.SmtpMailOptions.Timeout.get -> System.TimeSpan
+Tarol.Changes.AspNetCore.SmtpMailOptions.Timeout.set -> void
+Tarol.Changes.AspNetCore.SmtpMailOptions.Tls.get -> bool
+Tarol.Changes.AspNetCore.SmtpMailOptions.Tls.set -> void
+Tarol.Changes.AspNetCore.SmtpMailOptions.User.get -> string?
+Tarol.Changes.AspNetCore.SmtpMailOptions.User.set -> void
+Tarol.Changes.AspNetCore.UserNameOptions.EmailClaims.get -> System.Collections.Generic.IList<string!>!
+Tarol.Changes.AspNetCore.UserNameOptions.FirstNameClaims.get -> System.Collections.Generic.IList<string!>!
+Tarol.Changes.AspNetCore.UserNameOptions.ForgetAfter.get -> System.TimeSpan?
+Tarol.Changes.AspNetCore.UserNameOptions.ForgetAfter.set -> void
+Tarol.Changes.AspNetCore.UserNameOptions.LastNameClaims.get -> System.Collections.Generic.IList<string!>!
+Tarol.Changes.AspNetCore.UserNameOptions.ProfilePolicy.get -> string?
+Tarol.Changes.AspNetCore.UserNameOptions.ProfilePolicy.set -> void
+Tarol.Changes.AspNetCore.UserNameOptions.UserNameClaims.get -> System.Collections.Generic.IList<string!>!
+const Tarol.Changes.AspNetCore.SignInCodesEndpoint.NoEmailCode = "Auth.NoEmail" -> string!
+const Tarol.Changes.AspNetCore.SignInCodesEndpoint.NotSentCode = "Auth.CodeNotSent" -> string!
+const Tarol.Changes.AspNetCore.SignInCodesEndpoint.TooManyCode = "Auth.TooManyCodes" -> string!
+const Tarol.Changes.AspNetCore.TarolHeaders.SignInCode = "Tarol-Sign-In-Code" -> string!
+const Tarol.Changes.AspNetCore.UserNamesTarolBuilderExtensions.ForgetJob = "tarol.users" -> string!
+override Tarol.Changes.AspNetCore.Mail.Equals(object? obj) -> bool
+override Tarol.Changes.AspNetCore.Mail.GetHashCode() -> int
+override Tarol.Changes.AspNetCore.Mail.ToString() -> string!
+override Tarol.Changes.AspNetCore.SignInCodeText.Equals(object? obj) -> bool
+override Tarol.Changes.AspNetCore.SignInCodeText.GetHashCode() -> int
+override Tarol.Changes.AspNetCore.SignInCodeText.ToString() -> string!
+static Tarol.Changes.AspNetCore.Mail.operator !=(Tarol.Changes.AspNetCore.Mail? left, Tarol.Changes.AspNetCore.Mail? right) -> bool
+static Tarol.Changes.AspNetCore.Mail.operator ==(Tarol.Changes.AspNetCore.Mail? left, Tarol.Changes.AspNetCore.Mail? right) -> bool
+static Tarol.Changes.AspNetCore.MailTarolBuilderExtensions.AddSmtpMail(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Changes.AspNetCore.SmtpMailOptions!>? configure = null) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Changes.AspNetCore.SignInCodeText.operator !=(Tarol.Changes.AspNetCore.SignInCodeText? left, Tarol.Changes.AspNetCore.SignInCodeText? right) -> bool
+static Tarol.Changes.AspNetCore.SignInCodeText.operator ==(Tarol.Changes.AspNetCore.SignInCodeText? left, Tarol.Changes.AspNetCore.SignInCodeText? right) -> bool
+static Tarol.Changes.AspNetCore.SignInCodesEndpoint.AddSignInCodes(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Changes.AspNetCore.SignInCodeOptions!>? configure = null) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Changes.AspNetCore.SignInCodesEndpoint.MapTarolSignInCodes(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern = "/sign-in-codes") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Tarol.Changes.AspNetCore.SignInCodesEndpoint.UseTarolSignInCodes(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app) -> Microsoft.AspNetCore.Builder.IApplicationBuilder!

@@ -117,7 +117,7 @@ public sealed class FreshSignInTests
     [Fact]
     public void The_challenge_carries_the_age_and_the_classes_and_nothing_else_is_one()
     {
-        SignInAgain.TryChallenge(SignInAgain.Refuse(secondFactor: true, TimeSpan.FromMinutes(5), "a \"b"), out var challenge).ShouldBeTrue();
+        SignInAgain.TryChallenge(SignInAgain.Refuse(SignInAgain.SecondFactorCode, TimeSpan.FromMinutes(5), "a \"b"), out var challenge).ShouldBeTrue();
         challenge.ShouldBe("Bearer error=\"insufficient_user_authentication\", error_description=\"Auth.SecondFactor\", max_age=\"300\", acr_values=\"a \\\"b\"");
         SignInAgain.TryChallenge(Error.Unauthorized(ChangeAuthorization.RequiredCode), out _).ShouldBeFalse();
     }

@@ -63,7 +63,7 @@ Guide: [docs/security/README.md](https://github.com/CLorat/Tarol-Net/blob/main/d
 ```
 
 `roles.FreshSignIn<Payout>(TimeSpan.FromMinutes(5), "hwk", "mfa")` names the factors one change accepts (`hwk`: a security key or passkey);
-`SecondFactors` is not asked then.
+`SecondFactors` is not asked then. `"email"` accepts a one-time code Tarol sends by e-mail (`AddSignInCodes` of Tarol.Changes.AspNetCore).
 
 The access token's `auth_time` must be at most five minutes old, and its `amr` must name a second factor. Otherwise the change is
 refused after the grant was found: 401 with `WWW-Authenticate: Bearer error="insufficient_user_authentication",
