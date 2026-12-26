@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Integration tests of Tarol.Persistence.Npgsql against a real PostgreSQL 17 from Testcontainers (D-15): the shared
+    Integration tests of Tarol.Persistence.Npgsql against a real PostgreSQL from Testcontainers (D-15): the shared
     store contract plus the store's own behaviour. Needs Docker. Every test class carries [Trait("Category", "Integration")],
     so the build job excludes them (filter-not-trait) and the integration job runs them.
   -->

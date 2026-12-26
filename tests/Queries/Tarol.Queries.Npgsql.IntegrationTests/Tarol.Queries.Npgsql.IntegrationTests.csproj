@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Integration tests of Tarol.Queries.Npgsql against a real PostgreSQL 17 from Testcontainers: every "postgres" row of
+    Integration tests of Tarol.Queries.Npgsql against a real PostgreSQL from Testcontainers: every "postgres" row of
     docs/migration/queries.md §3 and a catch-up of 1e5 events. Needs Docker; every class carries [Trait("Category", "Integration")].
   -->
   <ItemGroup>

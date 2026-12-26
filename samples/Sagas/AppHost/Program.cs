@@ -2,7 +2,7 @@
 // worker and billing (step 11, M-15). ARTFLOW_BROKER=rabbitmq switches NATS JetStream for RabbitMQ.
 // ARTFLOW_WORKER_NATIVE / ARTFLOW_API_NATIVE / ARTFLOW_BILLING_NATIVE = <path> run the Native AOT builds instead of the projects.
 var builder = DistributedApplication.CreateBuilder(args);
-var pg = builder.AddPostgres("pg");
+var pg = builder.AddPostgres("pg").WithImageTag("19");                                 // Aspire 13.6.5 starts 18.3
 var db = pg.AddDatabase("tarol");
 var billingDb = pg.AddDatabase("billingdb");                                              // resource names are global: not "billing"
 IResourceBuilder<IResourceWithConnectionString> broker = Environment.GetEnvironmentVariable("ARTFLOW_BROKER") == "rabbitmq"
@@ -15,7 +15,7 @@ if (Directory.Exists(zitadelDir))
 Directory.CreateDirectory(zitadelDir);
 if (!OperatingSystem.IsWindows())
     File.SetUnixFileMode(zitadelDir, (UnixFileMode)0x1FF);                                // the container's user writes the PAT
-var zitadel = builder.AddContainer("zitadel", "ghcr.io/zitadel/zitadel", "v4.20.3")
+var zitadel = builder.AddContainer("zitadel", "ghcr.io/zitadel/zitadel", "v4.23.2")
     .WithArgs("start-from-init", "--masterkey", "MasterkeyNeedsToHave32Characters", "--tlsMode", "disabled")
     .WithHttpEndpoint(port: 8080, targetPort: 8080, name: "http", isProxied: false)       // the issuer is http://localhost:8080
     .WithHttpHealthCheck("/debug/ready")

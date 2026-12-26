@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Integration tests of Tarol.Search.Npgsql against a real PostgreSQL 17 from Testcontainers: the contract suite every index
+    Integration tests of Tarol.Search.Npgsql against a real PostgreSQL from Testcontainers: the contract suite every index
     passes, languages, versions, the index fed from the Npgsql store end to end (erasure through the key store, retention), and the
     hosted search on a fresh schema (N-36).
     Needs Docker; every class carries [Trait("Category", "Integration")].

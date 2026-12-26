@@ -6,7 +6,7 @@ using Testcontainers.PostgreSql;
 
 namespace Tarol.Messaging.Npgsql.IntegrationTests;
 
-/// <summary>One PostgreSQL 17 container per test run; every test gets a bus schema of its own.</summary>
+/// <summary>One PostgreSQL container per test run; every test gets a bus schema of its own.</summary>
 public sealed class Postgres : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(ContainerImages.Postgres)

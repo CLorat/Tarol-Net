@@ -11,19 +11,19 @@ FROM ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee1
 
 FROM ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c AS zap
 
-FROM cyclonedx/cyclonedx-cli:0.29.1@sha256:f025573a1dcc12971d711badf32bff1e030192a051a3a4987204fc6b79f91b6c AS cyclonedx-cli
+FROM cyclonedx/cyclonedx-cli:0.33.1@sha256:252c2e26f468c25fea1e63ecde1bc3198ad6e9dbb57f5ed3236bddcb2281b3a7 AS cyclonedx-cli
 
 # What the tests run against. A short tag moves by itself up to its last number.
-FROM postgres:17 AS postgres
+FROM postgres:19 AS postgres
 
 FROM rabbitmq:4-management AS rabbitmq
 
-FROM nats:2.14 AS nats
+FROM nats:2.15 AS nats
 
-FROM ghcr.io/zitadel/zitadel:v4.20.3 AS zitadel
+FROM ghcr.io/zitadel/zitadel:v4.23.2 AS zitadel
 
-FROM ghcr.io/navikt/mock-oauth2-server:2.1.10 AS mock-oauth2-server
+FROM ghcr.io/navikt/mock-oauth2-server:8.1.0 AS mock-oauth2-server
 
-FROM opensearchproject/opensearch:2.19.1 AS opensearch
+FROM opensearchproject/opensearch:3.10.1 AS opensearch
 
 FROM typesense/typesense:30.2 AS typesense

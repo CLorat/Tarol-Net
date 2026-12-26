@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Integration tests of Tarol.DataProtection against PostgreSQL 17 from Testcontainers (D-15): erasure end to end in two
+    Integration tests of Tarol.DataProtection against PostgreSQL from Testcontainers (D-15): erasure end to end in two
     processes (store, two projections, page caches, personal lookups, the audit row), the admin entry's export and erasure
     behind a policy, retention on a fake clock. Needs Docker; every class carries [Trait("Category", "Integration")].
   -->

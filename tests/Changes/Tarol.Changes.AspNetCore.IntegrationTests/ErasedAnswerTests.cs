@@ -121,7 +121,7 @@ public sealed class ErasedAnswerTests(Postgres postgres)
         {
             var after = await Again(path);
             after.Status.ShouldBe(HttpStatusCode.OK, path);
-            after.Body.ShouldNotContain("Ada");
+            after.Body.ShouldNotContain("Ada", Case.Sensitive);                       // an id in hex may hold "ada"
         }
         tags["/patients"] = (await app.Get("/patients", Doctor)).Response.Headers.ETag!.ToString();
         (await Again("/patients")).Status.ShouldBe(HttpStatusCode.NotModified);

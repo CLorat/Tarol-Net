@@ -8,7 +8,7 @@ using Testcontainers.PostgreSql;
 namespace Tarol.Persistence.Npgsql.IntegrationTests;
 
 /// <summary>
-/// One PostgreSQL 17 container per test run. Tests share the default schema and stay independent through a fresh tenant
+/// One PostgreSQL container per test run. Tests share the default schema and stay independent through a fresh tenant
 /// each; tests that read across tenants (the feed, rebuilds, purges) get a schema of their own.
 /// </summary>
 public sealed class Postgres : IAsyncLifetime

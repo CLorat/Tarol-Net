@@ -12,7 +12,7 @@ using Testcontainers.PostgreSql;
 
 namespace Tarol.Security.Zitadel.IntegrationTests;
 
-/// <summary>Zitadel v4.20.3 and its PostgreSQL in Testcontainers, provisioned like docs/migration/probes/rest/Zitadel/setup.py:
+/// <summary>Zitadel and its PostgreSQL in Testcontainers, provisioned like docs/migration/probes/rest/Zitadel/setup.py:
 /// project "artflow" with the app's roles, machine users (client secrets, JWT access tokens) with role grants.</summary>
 public sealed class Zitadel : IAsyncLifetime
 {

@@ -16,7 +16,7 @@ using Testcontainers.PostgreSql;
 
 namespace Tarol.Sagas.IntegrationTests;
 
-/// <summary>One PostgreSQL 17 container per run; every test gets a schema of its own (claims cross tenants).</summary>
+/// <summary>One PostgreSQL container per run; every test gets a schema of its own (claims cross tenants).</summary>
 public sealed class Postgres : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(ContainerImages.Postgres)
