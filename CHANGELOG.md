@@ -32,6 +32,8 @@ to create it or the script run first; text that starts with `tdp1.` and the char
 and records the application a change came through (upgrade: PostgreSQL store schema version 9 and a column in the audit tables, additive).
 `0.8.0-beta.11` is the same code as `0.8.0-beta.10`, cut for tarol-svelte and Tarol Lens `0.8.0-beta.11`: parts of a page in browser windows
 of their own, and a movable divider (lockstep; upgrade: none).
+`0.8.0-beta.12` is the same code as `0.8.0-beta.10`, cut for tarol-svelte and Tarol Lens `0.8.0-beta.12`: any page of an app in a browser
+window of its own, and Tarol Lens starting at once on a large model (lockstep; upgrade: none).
 
 ### In 0.8.0-beta.10: a slow call holds up only itself, and the application of a change
 
