@@ -66,6 +66,24 @@ public sealed class FreshSignInTests
     public async Task An_old_sign_in_with_a_second_factor_is_still_old()
         => Code(await Close(WithSecondFactor, User(TimeSpan.FromHours(1), ["mfa"]))).ShouldBe(SignInAgain.RequiredCode);
 
+    [Theory]
+    [InlineData("hwk", null)]
+    [InlineData("pwd mfa", null)]
+    [InlineData("pwd otp", SignInAgain.SecondFactorCode)]          // the application's default does not count here
+    [InlineData(null, SignInAgain.SecondFactorCode)]
+    public async Task A_change_names_the_factors_it_accepts(string? amr, string? code)
+        => Code(await Close(static roles => roles.FreshSignIn<CloseAuction>(TimeSpan.FromMinutes(5), "hwk", "mfa"), User(TimeSpan.Zero, amr?.Split(' ')))).ShouldBe(code);
+
+    [Fact]
+    public async Task Factors_said_twice_are_those_of_both()
+    {
+        static void Both(ChangeRoles roles) => roles.FreshSignIn<CloseAuction>(TimeSpan.FromMinutes(5), "hwk", "mfa").FreshSignIn<CloseAuction>(TimeSpan.FromMinutes(5), "mfa", "otp");
+        (await Close(Both, User(TimeSpan.Zero, ["mfa"]))).ShouldBeNull();
+        Code(await Close(Both, User(TimeSpan.Zero, ["hwk"]))).ShouldBe(SignInAgain.SecondFactorCode);
+        Should.Throw<InvalidOperationException>(() => new ChangeRoles().FreshSignIn<CloseAuction>(TimeSpan.FromMinutes(5), "hwk").FreshSignIn<CloseAuction>(TimeSpan.FromMinutes(5), "otp"));
+        Should.Throw<ArgumentException>(() => new ChangeRoles().FreshSignIn<CloseAuction>(TimeSpan.FromMinutes(5), " "));
+    }
+
     [Fact]
     public async Task The_application_names_its_second_factors()
         => (await Close(roles => { WithSecondFactor(roles); roles.SignIn.SecondFactors.Add("hwk"); }, User(TimeSpan.Zero, ["hwk"]))).ShouldBeNull();

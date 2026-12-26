@@ -1,5 +1,6 @@
 #nullable enable
 Tarol.Security.ChangeRoles.FreshSignIn<TChange>(System.TimeSpan maxAge, bool secondFactor = false) -> Tarol.Security.ChangeRoles!
+Tarol.Security.ChangeRoles.FreshSignIn<TChange>(System.TimeSpan maxAge, params string![]! factors) -> Tarol.Security.ChangeRoles!
 Tarol.Security.ChangeRoles.SignIn.get -> Tarol.Security.SignInRules!
 Tarol.Security.SignInRules
 Tarol.Security.SignInRules.AcrValues.get -> string?

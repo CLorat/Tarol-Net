@@ -1154,7 +1154,8 @@ answered 304 without looking whether its content still existed.
 Asked for by the owner for Tarol Workbook (releasing a checklist version: "a reauthentication with best case 2 factor"). Before, an
 application had to read the claims itself, and nothing told the client to sign in again.
 
-* **Public API**: `ChangeRoles.FreshSignIn<TChange>(maxAge, secondFactor)`, `ChangeRoles.SignIn` (`SignInRules`: `SecondFactors`, `AcrValues`)
+* **Public API**: `ChangeRoles.FreshSignIn<TChange>(maxAge, secondFactor)` and `FreshSignIn<TChange>(maxAge, params factors)` (the factors one
+  change accepts; owner, 2026-12-26: "per command what is fine"), `ChangeRoles.SignIn` (`SignInRules`: `SecondFactors`, `AcrValues`)
   in `Tarol.Security`; `SignInAgain` (`Refuse`, `TryChallenge`, the two codes) in `Tarol.Changes`.
 * **Behaviour**: nothing changes without a `FreshSignIn`. With one, changes and operations are refused after the grant: 401 with the
   challenge of RFC 9470, or 403 `Auth.NoSignInTime`. The denial is logged (1009), counted and reported to the access observers.

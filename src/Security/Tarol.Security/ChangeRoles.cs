@@ -44,7 +44,7 @@ public sealed class ChangeRoles
     /// <returns>The grants, to add to.</returns>
     public RoleGrants Authenticated() => new(_authenticated, _authenticatedViews, _authenticatedConditions, _authenticatedRelations);
 
-    /// <summary>What a sign-in must say for <see cref="FreshSignIn{TChange}"/>: the application's identity provider decides it.</summary>
+    /// <summary>What a sign-in must say for <see cref="FreshSignIn{TChange}(TimeSpan, bool)"/>: the application's identity provider decides it.</summary>
     public SignInRules SignIn { get; } = new();
 
     /// <summary>
@@ -66,6 +66,26 @@ public sealed class ChangeRoles
         if (typeof(TChange) is { IsGenericType: true } read && read.GetGenericTypeDefinition() == typeof(Read<>))
             throw new ArgumentException("FreshSignIn is for changes and operations, not for reads.", nameof(TChange));
         SignIn.Require(typeof(TChange), maxAge, secondFactor);
+        return this;
+    }
+
+    /// <summary>
+    /// The same, with the factors this change accepts: the token's <c>amr</c> names one of <paramref name="factors"/> (RFC 8176:
+    /// <c>hwk</c> a security key or passkey, <c>mfa</c> several factors, <c>otp</c> a one-time password), whatever
+    /// <see cref="SignInRules.SecondFactors"/> says. Said twice, the factors of both hold.
+    /// </summary>
+    /// <typeparam name="TChange">The change's (or operation's) input; not a <c>Read&lt;T&gt;</c>.</typeparam>
+    /// <param name="maxAge">The oldest sign-in accepted: one second to one day.</param>
+    /// <param name="factors">The accepted <c>amr</c> values, at least one.</param>
+    /// <returns>The map.</returns>
+    /// <exception cref="InvalidOperationException">Said twice with no factor in common.</exception>
+    public ChangeRoles FreshSignIn<TChange>(TimeSpan maxAge, params string[] factors)
+    {
+        ArgumentNullException.ThrowIfNull(factors);
+        if (factors.Length == 0 || factors.Any(string.IsNullOrWhiteSpace))
+            throw new ArgumentException("Name the accepted amr values, e.g. \"hwk\", \"mfa\".", nameof(factors));
+        FreshSignIn<TChange>(maxAge, secondFactor: true);
+        SignIn.Require(typeof(TChange), maxAge, true, [.. factors]);
         return this;
     }
 
