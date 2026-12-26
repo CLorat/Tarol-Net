@@ -20,7 +20,7 @@ FROM rabbitmq:4-management AS rabbitmq
 
 FROM nats:2.14 AS nats
 
-FROM ghcr.io/zitadel/zitadel:v4.20.3 AS zitadel
+FROM ghcr.io/zitadel/zitadel:v4.23.2 AS zitadel
 
 FROM ghcr.io/navikt/mock-oauth2-server:2.1.10 AS mock-oauth2-server
 
