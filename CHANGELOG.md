@@ -6,11 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Fixed
-
-- Projections with rollups that start for the first time at the same moment no longer fail with `23505` on `pg_class_relname_nsp_index`
-  (Tarol.Queries.Npgsql): the rollups' indexes are created under the same lock as the tables.
-
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
@@ -42,6 +37,14 @@ window of its own, and Tarol Lens starting at once on a large model (lockstep; u
 `0.8.0-beta.13` can ask for a fresh sign-in, a second factor or a code by e-mail before a change, keeps the users' profiles sealed and **forgets
 users not seen for 365 days**, and has technical settings an administrator changes in the application (upgrade: PostgreSQL store schema
 version 10, additive; an `IUserNames` of your own has new members, see below).
+`0.8.0-beta.14` fixes projections with rollups that start for the first time at the same moment (upgrade: none).
+
+### In 0.8.0-beta.14
+
+#### Fixed
+
+- Projections with rollups that start for the first time at the same moment no longer fail with `23505` on `pg_class_relname_nsp_index`
+  (Tarol.Queries.Npgsql): the rollups' indexes are created under the same lock as the tables.
 
 ### In 0.8.0-beta.13: signing in again for a change, users' profiles, technical settings
 
