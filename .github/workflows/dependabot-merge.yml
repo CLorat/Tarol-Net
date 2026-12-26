@@ -1,0 +1,52 @@
+name: Dependabot merge
+
+# Merges Dependabot's minor and patch updates once every check is green (docs/architecture/release.md §6.1, RL-12).
+# eng/dependabot-merge.mjs decides and says why for each pull request (the run's summary). A person merges majors, minors
+# before 1.0, pre-releases, updates of actions, and what BY_HAND names. To stop it: Actions → Dependabot merge → Disable workflow.
+# On a schedule, not on `workflow_run`: this job has a write token, so nothing a pull request does starts it, and it runs
+# main's script only, never the code of a pull request.
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only say what would be merged
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: merge
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # merge the pull request
+      pull-requests: read
+      checks: read
+      actions: write # start the workflows on main: a merge with GITHUB_TOKEN starts none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Merge one update that is green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+          REQUIRED: |
+            build
+            integration
+            aot-smoke
+          AFTER: |
+            ci.yml
+            codeql.yml
+        run: node eng/dependabot-merge.mjs

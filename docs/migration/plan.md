@@ -117,7 +117,8 @@ Every change reaches `main` through a pull request with **one clear feature**:
   tag), `eng/verify-packages.sh`, push the `.nupkg` (PDBs embedded, RL-2) to the owner's GitHub Packages feed
   (and nuget.org since RL-11), GitHub release notes from `CHANGELOG.md` and the `AnalyzerReleases.Shipped.md` files.
   The repository is public under AGPL-3.0 and so are the packages (RL-1, RL-9).
-* **Dependabot** (`.github/dependabot.yml`): NuGet and GitHub Actions, weekly, grouped.
+* **Dependabot** (`.github/dependabot.yml`): NuGet and GitHub Actions, daily, grouped; minor and patch updates of packages
+  merge themselves once green (RL-12, [release.md](../architecture/release.md) §6.1).
 * **CodeQL** for C#: `.github/workflows/codeql.yml` (step 17A; the repository is public, RL-1, RL-7).
 * **Action pinning**: full commit SHAs with the tag as a comment, updated by Dependabot (D-13, step 17A).
 

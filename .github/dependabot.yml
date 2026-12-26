@@ -3,12 +3,18 @@ updates:
   - package-ecosystem: nuget
     directory: /
     schedule:
-      interval: weekly
+      interval: daily
+    # as fast as possible (the owner), but not in a release's first day: many compromised ones are found in it. Unset means 3 days
+    cooldown:
+      default-days: 1
+    # a major update gets a pull request of its own, so it does not hold up its group (dependabot-merge.yml)
     groups:
       microsoft:
         patterns: ["Microsoft.*", "System.*"]
+        update-types: [minor, patch]
       test:
         patterns: ["xunit*", "Shouldly", "Microsoft.Testing.*"]
+        update-types: [minor, patch]
     ignore:
       # The generators must not reference a newer Roslyn than the compiler of the pinned SDK (global.json),
       # or that compiler refuses to load them (CS9057) and no generated code is emitted. Raise these three
@@ -24,7 +30,10 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: daily
+    # as fast as possible (the owner), but not in a release's first day: many compromised ones are found in it. Unset means 3 days
+    cooldown:
+      default-days: 1
     groups:
       actions:
         patterns: ["*"]

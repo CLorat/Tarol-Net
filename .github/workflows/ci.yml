@@ -70,7 +70,9 @@ jobs:
         run: dotnet build samples/Sagas/AppHost -c Release
 
       - name: Tests of the release scripts
-        run: python3 -m unittest discover -s eng/tests -v
+        run: |
+          python3 -m unittest discover -s eng/tests -v
+          node --test eng/tests/dependabot-merge.test.mjs
 
       - name: Pack and verify packages
         run: eng/verify-packages.sh

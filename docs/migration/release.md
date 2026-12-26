@@ -781,6 +781,27 @@ and no public API changes.
 the secret scan reads as a key. The scan covers the whole history, so changing the test would not clear it; every other line and commit
 is still checked.
 
+## 28. Dependabot's updates merge themselves (2026-12-26)
+
+| ID | Question | Owner's answer |
+|---|---|---|
+| RL-12 | May Dependabot's pull requests be merged without a person? | **Yes, if the dependencies are trustworthy and the pipelines green** (2026-12-26). |
+
+The review behind it (owners and prefixes from nuget.org's search API, 2026-12-26):
+
+| Packages | Owner on nuget.org | Reserved prefix |
+|---|---|---|
+| `Microsoft.*` | Microsoft | yes |
+| `Npgsql`, `NATS.Net`, `Testcontainers*`, `xunit.v3.mtp-v2`, `BenchmarkDotNet` | their projects | yes |
+| `RabbitMQ.Client` | the RabbitMQ team | no |
+| `MinVer`, `Shouldly` | their maintainers (build and tests only) | no |
+
+All are taken. The limits (which updates, one merge per run) were chosen while building and are open to the owner's change;
+the owner asked for updates as fast as possible, so a release waits one day, not the 7 proposed first:
+[architecture/release.md](../architecture/release.md) §6.1. PR #195 (Roslyn 5.13) shows the rule working: a minor update, red in every job.
+Not chosen: GitHub's own auto-merge, which needs branch protection with required checks on `main`; without it, it merges at once.
+A trigger on `workflow_run`, which would let a pull request's run start a job with a write token.
+
 ## 15. Lesson from the first publish: 403 when the package name belongs to another repository
 
 The first push of step 17 to GitHub Packages failed with **403 Forbidden** for package ids that already existed in the owner's
