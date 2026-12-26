@@ -21,7 +21,7 @@ public sealed class RabbitMq : IAsyncLifetime
     {
         for (var attempt = 1; ; attempt++)
         {
-            _container = new RabbitMqBuilder("rabbitmq:4-management").Build();
+            _container = new RabbitMqBuilder(ContainerImages.RabbitMq).Build();
             try
             {
                 await _container.StartAsync();

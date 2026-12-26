@@ -10,7 +10,7 @@ namespace Tarol.Search.OpenSearch.IntegrationTests;
 /// <summary>One OpenSearch and one PostgreSQL container per run; every test gets an index prefix and a schema of its own.</summary>
 public sealed class Engine : IAsyncLifetime
 {
-    public const string Image = "opensearchproject/opensearch:2.19.1";
+    public static string Image => ContainerImages.OpenSearch;
     private readonly IContainer _opensearch = new ContainerBuilder(Image)
         .WithPortBinding(9200, true)
         .WithEnvironment(new Dictionary<string, string>
@@ -23,7 +23,7 @@ public sealed class Engine : IAsyncLifetime
         })
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(9200).ForPath("/")))
         .Build();
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17").Build();
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder(ContainerImages.Postgres).Build();
     private int _next;
 
     public NpgsqlDataSource DataSource { get; private set; } = null!;

@@ -23,4 +23,11 @@
     <!-- Snapshot directory for tests/Shared/Tarol.Testing.Generators (read at run time). -->
     <AssemblyMetadata Include="TarolSnapshotRoot" Value="$(MSBuildProjectDirectory)/Snapshots" />
   </ItemGroup>
+
+  <!-- The integration tests' container images come from the list that Dependabot raises. -->
+  <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.IntegrationTests'))">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/Containers/ContainerImages.cs" LinkBase="Shared" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../eng/images/Dockerfile" LogicalName="Tarol.Testing.Containers.Dockerfile" />
+    <Using Include="Tarol.Testing.Containers" />
+  </ItemGroup>
 </Project>

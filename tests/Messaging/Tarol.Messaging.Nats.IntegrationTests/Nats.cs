@@ -44,7 +44,7 @@ public sealed class Nats : IAsyncLifetime
         .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Server is ready"))
         .Build();
 
-    private readonly IContainer _secured = new ContainerBuilder("nats:2.14")              // 2.11 lets a reply subject reach the JetStream API
+    private readonly IContainer _secured = new ContainerBuilder(ContainerImages.Nats)              // 2.11 lets a reply subject reach the JetStream API
         .WithResourceMapping(Encoding.UTF8.GetBytes(SecuredConfig), FilePath.Of("/etc/nats/secured.conf"))
         .WithCommand("-c", "/etc/nats/secured.conf")
         .WithPortBinding(4222, true)

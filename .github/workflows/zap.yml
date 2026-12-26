@@ -13,6 +13,7 @@ on:
       - .github/workflows/zap.yml
       - .github/actions/start-sample/**
       - eng/zap/**
+      - eng/images/**
 
 permissions:
   contents: read
@@ -54,14 +55,14 @@ jobs:
           eng/zap/zap.py prepare http://localhost:5080 "$RUNNER_TEMP/zap/openapi.json" "auction=$auction" kind=reactions
 
       # port 8099: Zitadel has ZAP's default, 8080
-      - name: ZAP 2.17.1
+      - name: ZAP
         env:
           ZAP_USER: ${{ matrix.user }}
         run: |
           ZAP_AUTH_HEADER_VALUE="Bearer $(cat "$RUNNER_TEMP/$ZAP_USER.token")"
           export ZAP_AUTH_HEADER_VALUE
           docker run --rm --network host -e ZAP_AUTH_HEADER_VALUE -v "$RUNNER_TEMP/zap:/zap/wrk" \
-            ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
+            "$(eng/image.sh zap)" \
             zap.sh -cmd -silent -port 8099 -autorun /zap/wrk/plan.yaml
 
       - name: Report

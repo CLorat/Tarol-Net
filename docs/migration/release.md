@@ -752,7 +752,7 @@ zizmor; an operator's token passed as an ordinary user's fails the probe; an Ope
 instead of scanning nothing. `eng/tests/test_security_probe.py` and `test_zap.py` keep the scripts' part of it (they run in CI).
 **[unverified]**: the workflows on GitHub's runners, and the SARIF upload.
 
-The scanners run from container images pinned by digest, which Dependabot does not update: raise them by hand. GitHub stops
+The scanners run from container images pinned by digest in `eng/images/Dockerfile`, which Dependabot raises (§28). GitHub stops
 schedules in a public repository after 60 days without a commit, and mails a failed scheduled run only to whoever last changed
 the schedule.
 
@@ -780,6 +780,27 @@ and no public API changes.
 `.gitleaksignore` names one finding: the made-up webhook secret of an AOT smoke test (`whsec_0123456789_…`) in commit `b43636e4`, which
 the secret scan reads as a key. The scan covers the whole history, so changing the test would not clear it; every other line and commit
 is still checked.
+
+## 28. Dependabot's updates merge themselves (2026-12-26)
+
+| ID | Question | Owner's answer |
+|---|---|---|
+| RL-12 | May Dependabot's pull requests be merged without a person? | **Yes, if the dependencies are trustworthy and the pipelines green; minor updates always, also of container images; a major needs the owner's accept** (2026-12-26). |
+
+The review behind it (owners and prefixes from nuget.org's search API, 2026-12-26):
+
+| Packages | Owner on nuget.org | Reserved prefix |
+|---|---|---|
+| `Microsoft.*` | Microsoft | yes |
+| `Npgsql`, `NATS.Net`, `Testcontainers*`, `xunit.v3.mtp-v2`, `BenchmarkDotNet` | their projects | yes |
+| `RabbitMQ.Client` | the RabbitMQ team | no |
+| `MinVer`, `Shouldly` | their maintainers (build and tests only) | no |
+
+All are taken. The limits (which updates, one merge per run) were chosen while building and are open to the owner's change;
+the owner asked for updates as fast as possible, so a release waits one day, not the 7 proposed first:
+[architecture/release.md](../architecture/release.md) §6.1. PR #195 (Roslyn 5.13) shows the rule working: a minor update, red in every job.
+Not chosen: GitHub's own auto-merge, which needs branch protection with required checks on `main`; without it, it merges at once.
+A trigger on `workflow_run`, which would let a pull request's run start a job with a write token.
 
 ## 15. Lesson from the first publish: 403 when the package name belongs to another repository
 

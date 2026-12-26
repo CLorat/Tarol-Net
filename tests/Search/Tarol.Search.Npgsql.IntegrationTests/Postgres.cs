@@ -8,7 +8,7 @@ namespace Tarol.Search.Npgsql.IntegrationTests;
 /// <summary>One PostgreSQL 17 container per run; every test gets a schema of its own.</summary>
 public sealed class Postgres : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17").Build();
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(ContainerImages.Postgres).Build();
     private int _schemas;
 
     public NpgsqlDataSource DataSource { get; private set; } = null!;

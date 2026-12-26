@@ -70,7 +70,9 @@ jobs:
         run: dotnet build samples/Sagas/AppHost -c Release
 
       - name: Tests of the release scripts
-        run: python3 -m unittest discover -s eng/tests -v
+        run: |
+          python3 -m unittest discover -s eng/tests -v
+          node --test eng/tests/dependabot-merge.test.mjs
 
       - name: Pack and verify packages
         run: eng/verify-packages.sh
@@ -92,7 +94,7 @@ jobs:
 
   integration:
     name: integration
-    runs-on: ubuntu-latest   # Docker is available on the hosted runner; Testcontainers starts postgres:17 (D-15)
+    runs-on: ubuntu-latest   # Docker is available on the hosted runner; Testcontainers starts PostgreSQL (D-15)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -130,14 +132,34 @@ jobs:
           path: artifacts/test-results/
           retention-days: 14
 
+  # `services` can't run a script: the images of aot-smoke's, from eng/images/Dockerfile
+  images:
+    name: images
+    runs-on: ubuntu-latest
+    outputs:
+      postgres: ${{ steps.read.outputs.postgres }}
+      rabbitmq: ${{ steps.read.outputs.rabbitmq }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: read
+        run: |
+          for name in postgres rabbitmq; do
+            image=$(eng/image.sh "$name")
+            echo "$name=$image" >> "$GITHUB_OUTPUT"
+          done
+
   aot-smoke:
     name: aot-smoke
+    needs: images
     runs-on: ubuntu-latest
     # The Npgsql smoke apps run their database checks natively against this service (TAROL_PG), the broker smoke apps
     # their round trips against RabbitMQ (a service) and NATS (started below: JetStream needs the -js argument).
     services:
       postgres:
-        image: postgres:17
+        image: ${{ needs.images.outputs.postgres }} # zizmor: ignore[unpinned-images] a tag from eng/images/Dockerfile, which zizmor cannot see here
         env:
           POSTGRES_PASSWORD: smoke
         ports:
@@ -145,7 +167,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
       rabbitmq:
-        image: rabbitmq:4-management
+        image: ${{ needs.images.outputs.rabbitmq }} # zizmor: ignore[unpinned-images] a tag from eng/images/Dockerfile, which zizmor cannot see here
         env:
           RABBITMQ_DEFAULT_USER: smoke          # guest may connect from loopback only
           RABBITMQ_DEFAULT_PASS: smoke
@@ -173,6 +195,7 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'global.json', '**/*.csproj') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      # 2.11, the older version the transport's contract tests run against too, so not in eng/images/Dockerfile
       - name: Start NATS with JetStream
         run: docker run -d --name nats -p 4222:4222 nats:2.11 -js
 

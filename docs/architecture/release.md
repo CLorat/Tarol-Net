@@ -26,7 +26,7 @@ PRs 17A–17F (§11 there).
 | Packing | `eng/Tarol.Packaging.targets`, `IncludeSymbols` + `snupkg`, `EnablePackageValidation`, `LICENSE` packed | 24 `.nupkg` + 24 `.snupkg` |
 | Package check | `eng/verify-packages.sh`: contents, generators under `analyzers/`, 24 consumer apps | runs in CI `build` |
 | CI | `ci.yml`: `build`, `integration`, `aot-smoke`; actions by major tag (`@v5`, `@v4`) | green on `main` |
-| Dependabot | NuGet and GitHub Actions, weekly, grouped | |
+| Dependabot | NuGet and GitHub Actions, daily, grouped; minor and patch updates of packages merge themselves (§6.1) | |
 | Diagnostics | 10 generators, 83 rules, all in `AnalyzerReleases.Unshipped.md`, every `Shipped.md` empty | |
 | Public API | no analyzer, no files | |
 | Release, CodeQL | none | |
@@ -83,7 +83,7 @@ Every GitHub release has `tarol-net-<version>.cdx.json`, a CycloneDX 1.6 SBOM th
 * each third-party package NuGet resolved for it (`project.assets.json`), with version, licence and the hash of its file. What
   the shared framework provides is not a package and not listed.
 
-`pack` checks it against the schema (`cyclonedx-cli`, an image pinned by digest that Dependabot does not raise); a dry run does
+`pack` checks it against the schema (`cyclonedx-cli`, an image pinned by digest in `eng/images/Dockerfile`); a dry run does
 the same. The release is created after the push, so an SBOM on a release also says that its packages are on the feed. `tarol upgrade`
 and the `roll-forward` workflow of Tarol-Language, with which products move to a new version, rely on that order:
 [roll-forward.md](https://github.com/CLorat/Tarol-Language/blob/main/docs/roll-forward.md). The SBOM is not signed.
@@ -150,6 +150,28 @@ the rolling-deploy rule DP-10 (a sealing store raises `compatible_from` to 3; pl
 Every `uses:` names a full commit SHA with the tag as a comment (`actions/checkout@<sha> # v5.1.0`). Dependabot's
 `github-actions` ecosystem updates SHA pins and their comments **[unverified]**. Only `actions/*` and `github/*` actions are
 used: releases go through the preinstalled `gh` CLI, not a third-party action.
+
+### 6.1 Dependabot's updates merge themselves (RL-12)
+
+`dependabot-merge.yml` runs every 30 minutes and merges at most one Dependabot pull request: the oldest whose checks are all green, and
+only while `ci.yml` is green on `main`'s head. It then starts `ci.yml` and `codeql.yml` on `main`, so each merge is proved before the
+next. `eng/dependabot-merge.mjs` decides, and the run's summary says why a pull request was not taken.
+
+| Merged without a person | Left to a person |
+|---|---|
+| NuGet minor and patch updates, with `build`, `integration` and `aot-smoke` green | majors, pre-releases |
+| minor, patch and digest updates of the images in `eng/images/Dockerfile`, with the jobs that run them green as well | an image's major |
+| | updates of actions: workflows hold the rights to publish, and `GITHUB_TOKEN` may not change them |
+| | a pull request that is not exactly one commit signed as Dependabot's, or changes more than package manifests or that list |
+
+* Dependabot looks every working day and proposes a release one day after it came out (`cooldown`; unset, it would be 3); security updates do not wait.
+* A merge reaches nobody by itself: a release still needs the owner's tag, and runs the whole CI again.
+* Each pull request was tested against `main` as it was then. Two that are green alone and red together turn `main` red, and nothing
+  more is merged until a person has fixed it.
+* `eng/images/Dockerfile` lists the images of the workflows (`eng/image.sh`) and of the integration tests (`ContainerImages`). Not in it:
+  NATS 2.11, the older version the transport is tested against, and the sample's Zitadel.
+* To stop it: Actions → Dependabot merge → Disable workflow. Started by hand, it is a dry run by default.
+* **[unverified]** until its first merge: that `GITHUB_TOKEN` may merge and start the workflows here.
 
 ## 7. CodeQL (RL-7)
 
