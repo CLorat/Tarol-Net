@@ -45,3 +45,16 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Auction>())
 * Discovery and signing keys come from the authority (`<instance><tenant>/v2.0`, or `organizations/v2.0`); Native-AOT ready
   (0 IL warnings). Not a dependency of any other Tarol package. Tests use an OIDC provider in a container that issues
   Entra-shaped tokens (`tests/Security/Tarol.Security.EntraId.IntegrationTests`); no real directory is needed.
+
+## A fresh sign-in before a change (`FreshSignIn`)
+
+`roles.FreshSignIn<ReleaseVersion>(TimeSpan.FromMinutes(5), secondFactor: true)` reads `auth_time` and `amr` from the access token. v2.0
+tokens carry them only when the **API's** app registration asks for them, in its manifest:
+
+```json
+"optionalClaims": { "accessToken": [ { "name": "auth_time" }, { "name": "amr" } ] }
+```
+
+Without `auth_time` the change answers 403 `Auth.NoSignInTime`. Entra puts `mfa` into `amr` only when the user has completed MFA, so
+`secondFactor: true` also needs a Conditional Access policy that requires MFA for the app (Entra ID P1).
+The client signs in again with `prompt=login`.

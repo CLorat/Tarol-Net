@@ -1,1 +1,8 @@
 #nullable enable
+Tarol.Security.ChangeRoles.FreshSignIn<TChange>(System.TimeSpan maxAge, bool secondFactor = false) -> Tarol.Security.ChangeRoles!
+Tarol.Security.ChangeRoles.SignIn.get -> Tarol.Security.SignInRules!
+Tarol.Security.SignInRules
+Tarol.Security.SignInRules.AcrValues.get -> string?
+Tarol.Security.SignInRules.AcrValues.set -> void
+Tarol.Security.SignInRules.SecondFactors.get -> System.Collections.Generic.ISet<string!>!
+const Tarol.Security.SignInRules.NoSignInTimeCode = "Auth.NoSignInTime" -> string!

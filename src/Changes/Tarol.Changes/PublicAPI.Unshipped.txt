@@ -1,1 +1,6 @@
 #nullable enable
+Tarol.Changes.SignInAgain
+const Tarol.Changes.SignInAgain.RequiredCode = "Auth.SignInAgain" -> string!
+const Tarol.Changes.SignInAgain.SecondFactorCode = "Auth.SecondFactor" -> string!
+static Tarol.Changes.SignInAgain.Refuse(bool secondFactor, System.TimeSpan maxAge, string? acrValues = null) -> Tarol.Results.Error!
+static Tarol.Changes.SignInAgain.TryChallenge(Tarol.Results.Violation! violation, out string? challenge) -> bool

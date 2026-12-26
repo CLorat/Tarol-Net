@@ -183,7 +183,7 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
         {
             if (_observers is not null && scope is { Sensitive: true } sensitive)
                 await _observers.Report(Record(context, Name(change), typeof(T).Name, aggregate.Id.Value, sensitive, AccessDecision.Allowed, null), cancellationToken).ConfigureAwait(false);
-            return Result.Success();
+            return await SignIn(change, typeof(T).Name, aggregate.Id.Value, context, principal, cancellationToken).ConfigureAwait(false);
         }
         var reason = result.Failure?.FailureReasons.FirstOrDefault()?.Message ?? requirement.Refusal;   // a Deny, else N-5 / N-16
         var anonymous = principal.Identity?.IsAuthenticated != true;
@@ -241,7 +241,7 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
         // no resource, like a list: the role map grants May<TInput>; row rules and conditions judge an aggregate
         var result = await _authorization.AuthorizeAsync(principal, null, new ChangeRequirement(input, context)).ConfigureAwait(false);
         if (result.Succeeded)
-            return Result.Success();
+            return await SignIn(input, "", null, context, principal, cancellationToken).ConfigureAwait(false);
         var anonymous = principal.Identity?.IsAuthenticated != true;
         var code = anonymous ? RequiredCode : result.Failure?.FailureReasons.FirstOrDefault()?.Message ?? ForbiddenCode;
         var name = Name(input);
@@ -256,6 +256,24 @@ public sealed partial class ChangeAuthorization : IChangeAuthorization
 
     [LoggerMessage(EventId = 1007, Level = LogLevel.Warning, Message = "Refused the operation {Operation} for {ActorKind} {ActorId}: {Reason}")]
     private static partial void OperationRefused(ILogger logger, string operation, ActorKind actorKind, string actorId, string reason);
+
+    // TM-3: after the grants, so nobody signs in again for a change they may not run
+    private async ValueTask<Result> SignIn(object change, string aggregate, Guid? id, ChangeContext context, ClaimsPrincipal principal, CancellationToken cancellationToken)
+    {
+        if (_roles?.SignIn.Refusal(change.GetType(), principal, context.Now) is not { } refusal)
+            return Result.Success();
+        var name = Name(change);
+        var actor = context.Operation.Actor;
+        _denied.Add(1, new KeyValuePair<string, object?>("change", name), new KeyValuePair<string, object?>("reason", refusal.Code),
+            new KeyValuePair<string, object?>("actor.kind", actor.Kind.ToString()));
+        SignInRefused(_log, name, actor.Kind, actor.Id, refusal.Code);
+        if (_observers is not null)
+            await _observers.Report(Record(context, name, aggregate, id, null, AccessDecision.Denied, refusal.Code), cancellationToken).ConfigureAwait(false);
+        return refusal;
+    }
+
+    [LoggerMessage(EventId = 1009, Level = LogLevel.Warning, Message = "Refused {Change} for the sign-in of {ActorKind} {ActorId}: {Reason} (Auth.NoSignInTime: the identity provider puts no auth_time into the access token)")]
+    private static partial void SignInRefused(ILogger logger, string change, ActorKind actorKind, string actorId, string reason);
 
     private static AccessRecord Record(ChangeContext context, string intent, string aggregate, Guid? id, ReadScope? scope, AccessDecision decision, string? code)
         => new(context.Operation.Actor, context.Operation.Tenant, intent, aggregate, id, scope?.View.Name, decision, code, context.Now);

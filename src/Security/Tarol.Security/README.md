@@ -51,3 +51,20 @@ public sealed class CloseAuctionRule : ChangeHandler<CloseAuction, Auction>
 * Works without a web host (`AddAuthorizationCore`); Native-AOT ready, no reflection. Handlers are singletons.
 
 Guide: [docs/security/README.md](https://github.com/CLorat/Tarol-Net/blob/main/docs/security/README.md). Design: `docs/architecture/rest.md` §3.
+## A fresh sign-in, with a second factor
+
+```csharp
+.AddSecurity(roles =>
+{
+    roles.Role("admin").May<ReleaseVersion>();
+    roles.FreshSignIn<ReleaseVersion>(TimeSpan.FromMinutes(5), secondFactor: true);   // for every role that may run it
+    roles.SignIn.SecondFactors.Add("hwk");                                            // more than the default, mfa
+})
+```
+
+The access token's `auth_time` must be at most five minutes old, and its `amr` must name a second factor. Otherwise the change is
+refused after the grant was found: 401 with `WWW-Authenticate: Bearer error="insufficient_user_authentication",
+error_description="Auth.SignInAgain", max_age="300"` (RFC 9470; `Auth.SecondFactor` when only the factor is missing), and the client
+lets the person sign in again. A token without `auth_time` gets 403 `Auth.NoSignInTime`, because a new one would lack it too. For five
+minutes the sign-in then holds for every change with such a rule: it says who is there, not that they agreed to this one change.
+

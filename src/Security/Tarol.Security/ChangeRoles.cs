@@ -44,6 +44,31 @@ public sealed class ChangeRoles
     /// <returns>The grants, to add to.</returns>
     public RoleGrants Authenticated() => new(_authenticated, _authenticatedViews, _authenticatedConditions, _authenticatedRelations);
 
+    /// <summary>What a sign-in must say for <see cref="FreshSignIn{TChange}"/>: the application's identity provider decides it.</summary>
+    public SignInRules SignIn { get; } = new();
+
+    /// <summary>
+    /// <typeparamref name="TChange"/> needs a sign-in just now (TM-3): the token's <c>auth_time</c> is at most
+    /// <paramref name="maxAge"/> old, and with <paramref name="secondFactor"/> its <c>amr</c> names a second factor
+    /// (<see cref="SignInRules.SecondFactors"/>). It grants nothing: it is asked after the grants, of every role. Refused with
+    /// <see cref="SignInAgain.RequiredCode"/> or <see cref="SignInAgain.SecondFactorCode"/> (401, the challenge of RFC 9470), and a token
+    /// without <c>auth_time</c> with <see cref="SignInRules.NoSignInTimeCode"/> (403). Said twice, the stricter holds. Runs without a
+    /// principal and a <see cref="SystemPrincipal"/> are not asked.
+    /// </summary>
+    /// <typeparam name="TChange">The change's (or operation's) input; not a <c>Read&lt;T&gt;</c>.</typeparam>
+    /// <param name="maxAge">The oldest sign-in accepted: one second to one day.</param>
+    /// <param name="secondFactor">Whether the sign-in needs a second factor.</param>
+    /// <returns>The map.</returns>
+    public ChangeRoles FreshSignIn<TChange>(TimeSpan maxAge, bool secondFactor = false)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxAge, TimeSpan.FromSeconds(1));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxAge, TimeSpan.FromDays(1));
+        if (typeof(TChange) is { IsGenericType: true } read && read.GetGenericTypeDefinition() == typeof(Read<>))
+            throw new ArgumentException("FreshSignIn is for changes and operations, not for reads.", nameof(TChange));
+        SignIn.Require(typeof(TChange), maxAge, secondFactor);
+        return this;
+    }
+
     /// <summary>
     /// Whether the role map grants the read <paramref name="read"/> (a <c>Read&lt;T&gt;</c>) of <paramref name="scope"/>'s view (TN-43,
     /// VA-2): its own grant (<c>MayRead&lt;T, TView&gt;</c>), or <c>Read&lt;T&gt;</c> when the view is not restricted.

@@ -207,6 +207,9 @@ internal sealed class TestApp : IAsyncDisposable
                 claims.Add(new Claim("preferred_username", preferred));
             if (Request.Headers["X-Client"].ToString() is { Length: > 0 } client)
                 claims.Add(new Claim("client_id", client));
+            if (Request.Headers["X-Auth-Time"].ToString() is { Length: > 0 } signedIn)
+                claims.Add(new Claim("auth_time", signedIn));                                  // TM-3
+            claims.AddRange(Request.Headers["X-Amr"].ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(v => new Claim("amr", v)));
             var identity = new ClaimsIdentity(claims, "test", "sub", "role");
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), "test")));
         }

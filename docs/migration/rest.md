@@ -1148,3 +1148,28 @@ answered 304 without looking whether its content still existed.
 | Task | Expected | Mistakes to avoid |
 |---|---|---|
 | record which app a change came from | nothing to do, or `ChangeEndpointOptions.Client` | a request header, a member on every event |
+
+## 32. A fresh sign-in before a change: `FreshSignIn` (TM-3, 2026-12-26)
+
+Asked for by the owner for Tarol Workbook (releasing a checklist version: "a reauthentication with best case 2 factor"). Before, an
+application had to read the claims itself, and nothing told the client to sign in again.
+
+* **Public API**: `ChangeRoles.FreshSignIn<TChange>(maxAge, secondFactor)`, `ChangeRoles.SignIn` (`SignInRules`: `SecondFactors`, `AcrValues`)
+  in `Tarol.Security`; `SignInAgain` (`Refuse`, `TryChallenge`, the two codes) in `Tarol.Changes`.
+* **Behaviour**: nothing changes without a `FreshSignIn`. With one, changes and operations are refused after the grant: 401 with the
+  challenge of RFC 9470, or 403 `Auth.NoSignInTime`. The denial is logged (1009), counted and reported to the access observers.
+* **Differs from the proposal of TM-3** (`RequireSecondFactor` on an authorization policy): the rule stands in the role map, because a
+  policy runs before the grant, belongs to an endpoint instead of the change (MCP tools and hand-written entries call the pipeline), and
+  can't be generated beside the roles. And the default second factor is `mfa` alone, not `mfa, otp, hwk, swk, user`: RFC 8176 uses `otp` and
+  `hwk` for a sign-in with that one factor too. **The owner may still decide otherwise.**
+* **Not covered**: reads; a proof bound to the one change (within `maxAge` the sign-in holds for others too); Entra ID's authentication
+  contexts (`acrs`), which Conditional Access can ask for per action.
+* **Providers**: Entra ID documents `auth_time` and `amr` as optional claims of the access token **[verified by reading Microsoft's
+  documentation]**, not tried against a directory **[unverified]**. Whether Zitadel puts them into its JWT access token is **[unverified]**.
+* **Suppressions**: none.
+* **Tests** **[verified]**: `FreshSignInTests`, `FreshSignInEndpointTests`.
+* **Skill**: `tarol-security` rule 9. Evaluation:
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| a payout needs a sign-in of the last five minutes with MFA | `FreshSignIn<Payout>(TimeSpan.FromMinutes(5), secondFactor: true)` beside `May<Payout>()` | reading `auth_time` in the aggregate or an endpoint filter; `otp` added to `SecondFactors` without looking at the provider |

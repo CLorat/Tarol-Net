@@ -3,7 +3,7 @@ name: tarol-security
 description: >-
   Use when deciding who may run a Tarol change or read an aggregate: mapping the app's roles onto changes and reads
   (AddSecurity, ChangeRoles, Read<T>), conditioned grants (May<TChange, TAggregate>(condition, code)), row rules on the
-  loaded or new aggregate (ChangeHandler<TChange, TAggregate>, Deny),
+  loaded or new aggregate (ChangeHandler<TChange, TAggregate>, Deny), a fresh sign-in or second factor (FreshSignIn),
   which runs are checked (ChangeOptions.Principal, SystemPrincipal), and the results (Auth.Forbidden, Auth.Required).
   Do not write a policy engine, check permissions inside aggregates, or decompile ASP.NET Core authorization.
 ---
@@ -41,6 +41,12 @@ description: >-
 8. Access log (TN-59): a singleton `IAccessObserver` gets an `AccessRecord` (actor, tenant, intent, aggregate, id, view,
    `AccessDecision`, code, time) for every denial, and for every granted read of `[Endpoint("GET …", Sensitive = true)]`, a
    304 included. Ids and codes only; a failing observer is logged (1004) and never changes the answer.
+
+9. **A change for which the person signs in again** (a release, a payout): `roles.FreshSignIn<ReleaseVersion>(TimeSpan.FromMinutes(5),
+   secondFactor: true)` beside the grants. The access token's `auth_time` is at most that old, and its `amr` names a second factor
+   (`roles.SignIn.SecondFactors`, default `mfa`). Asked after the grant. Refused with 401 `Auth.SignInAgain` or `Auth.SecondFactor` and
+   the challenge of RFC 9470, which tarol-client turns into a button; jobs and `SystemPrincipal` are not asked. The identity
+   provider must put `auth_time` (and `amr`) into the **access** token.
 
 ## Example
 
@@ -96,6 +102,9 @@ public sealed class CloseAuctionRule : ChangeHandler<CloseAuction, Auction>
 | forgetting `Read<TAggregate>` in the map | GET answers 403 |
 | roles not arriving (`IsInRole` false) | the identity's role claim type differs: set `RoleClaimType` in JwtBearer or map claims in an `IClaimsTransformation` |
 | a scoped handler | captive dependency of the singleton authorization; make it a singleton |
+
+| `FreshSignIn` and a provider without `auth_time` in the access token | 403 `Auth.NoSignInTime`, log event 1009: configure the provider |
+| `FreshSignIn` without `May` | 403 `Auth.Forbidden`: it grants nothing |
 
 ## AOT
 

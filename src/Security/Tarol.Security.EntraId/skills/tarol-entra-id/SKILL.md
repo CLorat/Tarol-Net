@@ -8,6 +8,9 @@ description: >-
 ---
 # Entra ID as Tarol's identity provider
 
+**`FreshSignIn` (Tarol.Security)** needs two optional claims in the API registration's **access** token: `auth_time` and `amr`
+(manifest `optionalClaims.accessToken`). Entra writes `mfa` into `amr` only after MFA, so a Conditional Access policy must ask for it.
+
 ## Rules
 
 1. Call `.AddEntraId(o => …)` after `.AddEndpoints()`; set `TenantId` (the directory id, a Guid) and `ClientId` (the API's

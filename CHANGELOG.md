@@ -6,6 +6,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+- `roles.FreshSignIn<TChange>(maxAge, secondFactor)`: a change or operation for which the person signed in just now, with a second factor
+  or without (Tarol.Security). Refused with 401 and the challenge of RFC 9470; needs `auth_time` (and `amr`) in the access token. See
+  [rest.md §32](docs/migration/rest.md).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
