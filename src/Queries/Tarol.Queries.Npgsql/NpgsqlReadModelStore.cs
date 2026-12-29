@@ -168,7 +168,7 @@ public sealed partial class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
     private static async ValueTask LockPreparation(string schema, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext($1))", connection, transaction);
-        command.Parameters.Add(new NpgsqlParameter { Value = "tarol.read-models:" + schema });
+        command.Parameters.Add(new NpgsqlParameter { Value = NpgsqlReadModelSchema.PreparationLock(schema) });
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 

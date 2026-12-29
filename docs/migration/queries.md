@@ -2228,6 +2228,21 @@ None.
 * Task: "users nest folders; show the highest rating within each folder". Expected: `Within`, and a rule in the aggregate that limits
   the depth. Mistake to avoid: relying on the 10,000 levels of the framework, which quarantine the stream.
 
+## 33. The checkpoint table under one lock, and a cursor with U+0000 (Tarol Meridian, 2026-12-29)
+
+* **Finding**: `NpgsqlReadModelSchema.ProjectionsTable` creates the tables `projections` and `projection_quarantine`. The read tables ran it under
+  an advisory lock; the quarantine, the change log (Tarol.Audit.Npgsql) and the search checkpoints ran it without. `CREATE TABLE IF NOT EXISTS` does not
+  see another session's uncommitted table, so on a new database the later one failed with `23505` on `pg_type_typname_nsp_index`; the hosts tried again.
+* **Change**: the script takes the lock itself (`SELECT pg_advisory_xact_lock(…)` first), so every caller has it. Npgsql runs the script as one transaction. In a
+  migration tool the line does no harm. The scripts of `NpgsqlReadModelSchema`, `NpgsqlAuditStore` and the search index have it too.
+* **A cursor of a list sorted by a text** that was made up with U+0000 was a 500 (`22021`). `ColumnValues.TryParse` refuses such text, so it is
+  400 `after`/`Query.Cursor`, as any other cursor that is not valid.
+* **Public API**: none. **Suppressions**: none.
+* **Tests** **[verified]** (each fails without its change): `QuarantineTests.Quarantines_and_read_tables_that_create_the_checkpoint_table_at_the_same_time_all_succeed`
+  (PostgreSQL), `ColumnTests.A_text_with_U0000_is_no_stored_value`, `NpgsqlReadModelTests.A_cursor_made_up_with_U0000_is_refused` (PostgreSQL).
+* **An older test that could fail**: `A_missing_column_and_a_column_every_row_violates_…` caught up once and expected an error, but another test's open
+  transaction can hide the commits for a moment. It now waits for the last commit (`Setup.CatchUp`), as the others do.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

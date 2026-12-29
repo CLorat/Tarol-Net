@@ -21,13 +21,17 @@ public static partial class NpgsqlReadModelSchema
     /// </summary>
     internal static string Quote(string column) => "\"" + column + "\"";
 
-    /// <summary>The checkpoint table: one row per projection version.</summary>
+    /// <summary>
+    /// The checkpoint table: one row per projection version. The script takes the preparation's advisory lock first: every host creates
+    /// these tables, and <c>IF NOT EXISTS</c> does not see a table another session has not committed yet (23505 on the catalog).
+    /// </summary>
     /// <param name="schema">The schema.</param>
     /// <returns>The SQL (idempotent).</returns>
     public static string ProjectionsTable(string schema = DefaultSchema)
     {
         Validate(schema);
         return $"""
+            SELECT pg_advisory_xact_lock(hashtext('{PreparationLock(schema)}'));
             CREATE SCHEMA IF NOT EXISTS {schema};
             CREATE TABLE IF NOT EXISTS {schema}.projections (
                 name        text        NOT NULL,
@@ -40,6 +44,9 @@ public static partial class NpgsqlReadModelSchema
             {QuarantineTable(schema)}
             """;
     }
+
+    /// <summary>The name of the advisory lock that lets one session at a time create tables in <paramref name="schema"/>.</summary>
+    internal static string PreparationLock(string schema) => "tarol.read-models:" + schema;
 
     /// <summary>The streams the projections set aside (<see cref="NpgsqlProjectionQuarantine"/>; queries.md §31).</summary>
     internal static string QuarantineTable(string schema) => $"""
