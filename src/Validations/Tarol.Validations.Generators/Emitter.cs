@@ -854,21 +854,24 @@ internal sealed class Emitter
         return name;
     }
 
+    // the inline option (?m) at this very place: an escaped bracket or one in a set opens no group
+    private static readonly Regex Multiline = new(@"\G\(\?[imnsx]*m[imnsx-]*[:)]", RegexOptions.CultureInvariant);
+
     /// <summary>
     /// The pattern with <c>\z</c> for <c>$</c>. In JavaScript <c>$</c> is the end of the text; in .NET it also matches before a final line
     /// break, so the server accepted <c>"12345\n"</c> for <c>^\d{5}$</c>. The pattern a client gets stays as written.
     /// </summary>
     internal static string EndOfText(string pattern)
     {
-        if (Regex.IsMatch(pattern, @"\(\?[imnsx]*m[imnsx-]*[:)]", RegexOptions.CultureInvariant))
-            return pattern;                                                     // (?m): the end of each line is meant
-
         var text = new StringBuilder(pattern.Length + 1);
         var sets = 0;                                                           // the open […]: a $ in one is a character
         var plain = -1;                                                         // a - here is a character: it is escaped, or the first in its set
         for (var i = 0; i < pattern.Length; i++)
         {
             var c = pattern[i];
+            if (c == '(' && sets == 0 && Multiline.IsMatch(pattern, i))
+                return pattern;                                                 // (?m): the end of each line is meant
+
             text.Append(c == '$' && sets == 0 ? "\\z" : c.ToString());
             if (c == '\\' && i + 1 < pattern.Length)
             {

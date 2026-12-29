@@ -31,7 +31,8 @@ description: >-
    `[Length(Max = 100)]`; `[Pattern(@"^\d{5}$")]` (100 ms timeout, timeout = `Pattern` error; runs after the other rules; `$` is the end of the text, no line break after it); `[Email]`; `[NotEmpty]`
    (blank, `Guid.Empty`, `Id.Empty`); `[Count(1, 50)]` on arrays/`IReadOnlyList<T>`; `[Scale(2)]` on a `decimal` (at most two
    digits after the point, code `Scale`, detail `2`; schema `multipleOf: 0.01`). Codes: `ValidationCodes`. One error per
-   value: the first failing rule. An **enum** needs no rule: a number without a member is a `Format` error (a `[Flags]` enum is not checked).
+   value: the first failing rule. An **enum** parameter needs no rule: a number without a member is a `Format` error (not for a
+   `[Flags]` enum). Only an `IValidatable` input or a value object is checked: no diagnostic tells you that an input with an enum forgot it.
    **Bound every list with `[Count]`**: a list that fails it is refused without looking at its elements. A run keeps 100 errors, and all
    patterns of one input share 500 ms (1 ms more per match while nothing is refused); then further values are `Pattern` errors.
    A `Pattern` error with the detail `Budget` has no verdict (time ran out), one without a detail is a wrong value.

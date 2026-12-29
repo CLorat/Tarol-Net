@@ -29,8 +29,9 @@ public static class ValidationCodes
     public const string Scale = "Scale";
 
     /// <summary>
-    ///     A value its type does not have: a number that names no member of an enum (JSON may write an enum as a number). Checked for every
-    ///     enum of an input or a value object, except a <c>[Flags]</c> enum.
+    ///     A value its type does not have: a number without a member of an enum (JSON may write an enum as a number, or as several names,
+    ///     whose numbers are combined). Checked for the enums among the constructor parameters of a value object or of an input that is
+    ///     <see cref="IValidatable" />, except a <c>[Flags]</c> enum. An input that is not <see cref="IValidatable" /> is not checked.
     /// </summary>
     public const string Format = "Format";
 }

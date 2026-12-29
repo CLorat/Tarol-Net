@@ -41,6 +41,17 @@ public class InputTests
     }
 
     [Fact]
+    public void Several_Names_For_An_Enum_Without_Flags_Are_Refused_When_They_Give_No_Member()
+    {
+        // the converter combines the names' numbers for any enum: 1 and 2 give 3
+        static Result<Shirt> Read(string size) => JsonSerializer.Deserialize($$"""{"size":"{{size}}"}""", SettingsJson.Default.Shirt)!.Validated();
+
+        Read("Medium").IsSuccess.ShouldBeTrue();
+        Read("Medium, Large").ShouldBe(Invalid.Field("Size", "Format"));
+        Read("Small, Large").GetValueOrThrow().Size.ShouldBe(Size.Large);                      // 0 and 2 give 2: nothing tells it from "Large"
+    }
+
+    [Fact]
     public void A_Valid_Input_Is_Returned_Unchanged()
     {
         var order = ValidOrder();
@@ -123,8 +134,12 @@ public class InputTests
 [Flags]
 public enum Weekdays { None = 0, Monday = 1, Tuesday = 2 }
 
+public enum Size { Small, Medium, Large }
+
+public sealed partial record Shirt(Size Size) : IValidatable;
+
 public sealed partial record Settings(Currency Main, Currency? Other, IReadOnlyList<Currency> More, Weekdays Days) : IValidatable;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
-[JsonSerializable(typeof(Settings))]
+[JsonSerializable(typeof(Settings)), JsonSerializable(typeof(Shirt))]
 internal sealed partial class SettingsJson : JsonSerializerContext;

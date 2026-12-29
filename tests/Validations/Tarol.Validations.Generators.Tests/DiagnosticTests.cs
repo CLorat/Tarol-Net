@@ -207,6 +207,9 @@ public class DiagnosticTests
     [InlineData(@"^\$[$][^]$][]$][a-z-[$]]$|b$", @"^\$[$][^]$][]$][a-z-[$]]\z|b\z")]     // an escaped $, and one in a set, is the character
     [InlineData(@"^\\$", @"^\\\z")]                                                   // an escaped backslash before it
     [InlineData("(?m)^a$", "(?m)^a$")]                                               // the end of each line is meant
+    [InlineData("a$|(?m:b$)", "a$|(?m:b$)")]
+    [InlineData(@"^\(?m:\d+$", @"^\(?m:\d+\z")]                                        // an optional bracket and then "m:", no option
+    [InlineData("^[(?m:]$", @"^[(?m:]\z")]
     [InlineData(@"^[\w\-[]$", @"^[\w\-[]\z")]                                         // after an escaped - the [ opens no set
     public void A_Dollar_Is_The_End_Of_The_Text_On_The_Server(string pattern, string expected)
         => GeneratorTestHost.Run(GeneratorTestHost.Compile($$"""
