@@ -20,7 +20,7 @@ public static class UsersEndpoint
     /// Maps <c>GET {pattern}?id=a&amp;id=b</c> for authenticated callers: <c>{ "items": [ { "id", "name" } ] }</c>, in the order
     /// asked (each id once), with the names the users directory (<see cref="UserNamesTarolBuilderExtensions.AddUserNames"/>)
     /// knows in the caller's tenant; unknown ids are left out. 400 for more than <see cref="MaxIds"/> ids or an empty or
-    /// too long one, 401 anonymously. A caller of <see cref="UserNameOptions.ProfilePolicy"/> also gets <c>userName</c>, <c>email</c>,
+    /// too long one or one with U+0000, 401 anonymously. A caller of <see cref="UserNameOptions.ProfilePolicy"/> also gets <c>userName</c>, <c>email</c>,
     /// <c>firstName</c> and <c>lastName</c>, where known. The OpenAPI document names it <c>TarolUsers</c> (<c>x-tarol-kind: me</c>, Tarol's identity reads).
     /// </summary>
     /// <param name="endpoints">The route builder.</param>
@@ -69,9 +69,9 @@ public static class UsersEndpoint
         var ids = new List<string>(asked.Count);
         foreach (var id in asked)
         {
-            if (string.IsNullOrEmpty(id) || id.Length > UserNames.MaxIdLength)
+            if (string.IsNullOrEmpty(id) || id.Length > UserNames.MaxIdLength || id.Contains('\0', StringComparison.Ordinal))      // PostgreSQL refuses U+0000 (22021)
             {
-                await entries.Problem(http, Invalid.Field("id", "Format", $"A user id of 1 to {UserNames.MaxIdLength} characters.")).ConfigureAwait(false);
+                await entries.Problem(http, Invalid.Field("id", "Format", $"A user id of 1 to {UserNames.MaxIdLength} characters, none of them U+0000.")).ConfigureAwait(false);
                 return;
             }
             if (!ids.Contains(id, StringComparer.Ordinal))

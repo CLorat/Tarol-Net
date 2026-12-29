@@ -43,6 +43,16 @@ public sealed class UsersEndpointTests
         Items(await app.Get("/users", Alice)).ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("a%00")]                                                                      // PostgreSQL refuses the parameter
+    public async Task An_empty_id_and_one_with_U0000_are_400(string id)
+    {
+        await using var app = await Start(users: _ => { });
+
+        (await app.Get("/users?id=alice&id=" + id, Alice)).Status.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task A_user_is_written_once_per_process_and_again_when_the_name_changes()
     {

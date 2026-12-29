@@ -154,7 +154,9 @@ public static class TarolAdminEndpoints
             if (q["tenant"] is [{ } tenant])
                 query = query with { Tenant = (Id<ITenant>)Guid.Parse(tenant, CultureInfo.InvariantCulture) };
             if (q["name"] is [{ Length: > 0 } name])
-                query = query with { Name = name };
+                query = name.Contains('\0', StringComparison.Ordinal)             // PostgreSQL refuses the parameter (22021)
+                    ? throw new FormatException("The character U+0000 is not allowed in name.")
+                    : query with { Name = name };
             return query;
         }
         catch (Exception e) when (e is FormatException or OverflowException or ArgumentOutOfRangeException)
@@ -371,7 +373,7 @@ public static class TarolAdminEndpoints
 /// <summary>The <c>code</c>s of the admin entry's problems (BC-10).</summary>
 public static class AdminProblems
 {
-    /// <summary>400: a malformed query parameter (<c>after</c>, <c>limit</c>, <c>tenant</c>, <c>max</c>).</summary>
+    /// <summary>400: a malformed query parameter (<c>after</c>, <c>limit</c>, <c>tenant</c>, <c>name</c>, <c>max</c>).</summary>
     public const string Query = "Admin.Query";
 
     /// <summary>400: a data-subject call without a valid <c>tenant</c>.</summary>
