@@ -1015,3 +1015,13 @@ that one, so new documents were missing there, and a later change of a `[SearchA
 * **Upgrade**: replace every process before relying on a raised version. One that still runs the old package keeps the behaviour above.
 
 Suppressions: none.
+
+## 26. No lock when nothing is missing, and U+0000 (Tarol Meridian, 2026-12-29)
+
+* `NpgsqlSearchSchema.Prepare` took its two advisory locks and, with the checkpoint table, that of the read tables at every start. It
+  takes each only when an extension, a configuration, a table or an index is missing, so the index starts while a read table fills a new column
+  ([queries.md §33](queries.md)). `NpgsqlSearchCheckpoints` likewise.
+* A search text with U+0000 is 400 `q`/`Search.Text` for every index (`SearchText.Validate`). PostgreSQL refused the parameter (`22021`), a 500.
+* **Public API**: none. **Suppressions**: none.
+* **Tests** **[verified]** (each fails without its change): `NpgsqlSearchTests.A_prepared_index_does_not_wait_for_a_read_tables_upgrade_or_another_index`,
+  `SearchTextTests.Limit_text_length_and_U0000_are_checked`, `NulTextTests` (over HTTP on PostgreSQL).

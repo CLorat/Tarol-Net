@@ -2228,18 +2228,29 @@ None.
 * Task: "users nest folders; show the highest rating within each folder". Expected: `Within`, and a rule in the aggregate that limits
   the depth. Mistake to avoid: relying on the 10,000 levels of the framework, which quarantine the stream.
 
-## 33. The checkpoint table under one lock, and a cursor with U+0000 (Tarol Meridian, 2026-12-29)
+## 33. The checkpoint table under one lock, and text with U+0000 (Tarol Meridian, 2026-12-29)
 
 * **Finding**: `NpgsqlReadModelSchema.ProjectionsTable` creates the tables `projections` and `projection_quarantine`. The read tables ran it under
   an advisory lock; the quarantine, the change log (Tarol.Audit.Npgsql) and the search checkpoints ran it without. `CREATE TABLE IF NOT EXISTS` does not
   see another session's uncommitted table, so on a new database the later one failed with `23505` on `pg_type_typname_nsp_index`; the hosts tried again.
-* **Change**: the script takes the lock itself (`SELECT pg_advisory_xact_lock(…)` first), so every caller has it. Npgsql runs the script as one transaction. In a
-  migration tool the line does no harm. The scripts of `NpgsqlReadModelSchema`, `NpgsqlAuditStore` and the search index have it too.
-* **A cursor of a list sorted by a text** that was made up with U+0000 was a 500 (`22021`). `ColumnValues.TryParse` refuses such text, so it is
-  400 `after`/`Query.Cursor`, as any other cursor that is not valid.
+* **Change**: the script takes the lock itself (`SELECT pg_advisory_xact_lock(…) WHERE …` first), so every caller has it, also an erasure that finds a schema of before
+  the quarantine. Npgsql runs the script as one transaction. In a migration tool the line does no harm.
+* **Only when something is missing**: `WHERE` asks `to_regclass` for the tables and indexes the script creates, and for the columns of a read table. A preparation that
+  adds a column holds the lock while it fills it from every row, which can take minutes. The change log, the search index and every other
+  list start meanwhile when their own tables are complete; before, they waited and ran into the command timeout. The `IF NOT EXISTS` statements after the
+  lock look again. The change log creates its own tables under a lock of its own (`tarol.audit:<schema>`), the search index as before under its two.
+* **Still under the lock every time**: an `ISqlProjection`, because the framework does not know what its `Prepare` creates.
+* **Text with U+0000**: PostgreSQL has no such character and refuses the parameter (`22021`), which was a 500. Now 400:
+  * in a filter, a set or a range of a list: the plan (`ListQueryPlan<TRow>.Create`) refuses it for every store and every caller, code `Format` on the member. A range has a
+    name of its own in the query string (`?from=`), which the plan does not know, so the generated endpoint refuses that one itself;
+  * in a search text: `SearchText.Validate`, `q`/`Search.Text`, for every index;
+  * in a cursor made up for a list sorted by a text: `ColumnValues.TryParse`, `after`/`Query.Cursor`, as any other cursor that is not valid.
 * **Public API**: none. **Suppressions**: none.
 * **Tests** **[verified]** (each fails without its change): `QuarantineTests.Quarantines_and_read_tables_that_create_the_checkpoint_table_at_the_same_time_all_succeed`
-  (PostgreSQL), `ColumnTests.A_text_with_U0000_is_no_stored_value`, `NpgsqlReadModelTests.A_cursor_made_up_with_U0000_is_refused` (PostgreSQL).
+  (PostgreSQL), `QuarantineTests.An_erasure_that_creates_the_quarantine_while_a_read_table_is_prepared_succeeds` (PostgreSQL),
+  `NpgsqlReadModelTests.A_prepared_table_does_not_wait_for_the_upgrade_of_another_one` and the same for the change log and the search index (PostgreSQL),
+  `NulTextTests` (filter, set, range and search over HTTP on PostgreSQL), `QueryTests.Filter_text_with_U0000_is_refused_on_its_member`,
+  `ColumnTests.A_text_with_U0000_is_no_stored_value`, `NpgsqlReadModelTests.A_cursor_made_up_with_U0000_is_refused` (PostgreSQL).
 * **An older test that could fail**: `A_missing_column_and_a_column_every_row_violates_…` caught up once and expected an error, but another test's open
   transaction can hide the commits for a moment. It now waits for the last commit (`Setup.CatchUp`), as the others do.
 
