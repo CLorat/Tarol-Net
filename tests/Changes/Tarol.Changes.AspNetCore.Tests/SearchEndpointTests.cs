@@ -124,6 +124,8 @@ public sealed class SearchEndpointTests : IAsyncLifetime
         (await Search("q=x&prefix=maybe", Alice)).Status.ShouldBe(HttpStatusCode.BadRequest);
         (await Search("limit=5", Alice)).Status.ShouldBe(HttpStatusCode.BadRequest);
         (await Search("q=x&after=not-a-cursor", Alice)).Status.ShouldBe(HttpStatusCode.BadRequest);
+        (await Search("q=x&after=!!", Alice)).Status.ShouldBe(HttpStatusCode.BadRequest);                  // no Base64Url
+        (await Search("q=x&after=%00", Alice)).Status.ShouldBe(HttpStatusCode.BadRequest);
         (await Search("q=x", Alice, readAfter: "nope")).Status.ShouldBe(HttpStatusCode.BadRequest);
         (await Search("q=x", Nobody)).Status.ShouldBe(HttpStatusCode.Unauthorized);
     }

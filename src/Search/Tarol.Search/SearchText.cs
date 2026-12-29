@@ -199,8 +199,15 @@ public static class SearchText
         if (request.After is null)
             return null;
         Span<byte> bytes = stackalloc byte[64];
-        if (!Base64Url.TryDecodeFromChars(request.After, bytes, out var length) || length != 16 + 8)
+        try
+        {
+            if (!Base64Url.TryDecodeFromChars(request.After, bytes, out var length) || length != 16 + 8)
+                return BadCursor;
+        }
+        catch (FormatException)                                                 // not Base64Url: false only says that it is too long
+        {
             return BadCursor;
+        }
         var at = BitConverter.ToInt32(bytes[..4]);
         var forVersion = BitConverter.ToInt32(bytes.Slice(4, 4));
         Span<byte> hash = stackalloc byte[16];

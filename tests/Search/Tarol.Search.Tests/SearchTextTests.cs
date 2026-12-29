@@ -60,6 +60,15 @@ public sealed class SearchTextTests
         SearchText.WithinOneEdit(b, a).ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("!!")]                          // no Base64Url at all
+    [InlineData("\0")]
+    [InlineData("a")]                           // no length of Base64Url
+    [InlineData("not-a-cursor")]
+    public void A_malformed_cursor_is_refused(string cursor)
+        => SearchText.Offset(new SearchRequest(Guid.Empty, "x") { After = cursor }, 1, out _).ShouldNotBeNull().Errors.Single().Field.ShouldBe("after");
+
     [Fact]
     public void No_cursor_at_the_depth_limit() => SearchText.Cursor(new SearchRequest(Guid.Empty, "x"), 1, SearchLimits.MaxDepth).ShouldBeNull();
 
