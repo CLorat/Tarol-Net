@@ -144,6 +144,37 @@ public sealed class NpgsqlReadModelTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task A_prepared_table_does_not_wait_for_the_upgrade_of_another_one()
+    {
+        // an upgrade holds the preparation's lock while it fills a new column from every row
+        var setup = await postgres.Create();
+        await PrepareAll();
+        await using var upgrade = await postgres.DataSource.OpenConnectionAsync(Ct);
+        await using var transaction = await upgrade.BeginTransactionAsync(Ct);
+        await using (var hold = new NpgsqlCommand($"SELECT pg_advisory_xact_lock(hashtext('tarol.read-models:{setup.Schema}'))", upgrade, transaction))
+            await hold.ExecuteNonQueryAsync(Ct);
+
+        await PrepareAll().WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        // a missing column or index is created under the lock
+        await postgres.Execute($"DROP INDEX {setup.Schema}.rm_auction_list_v1_s3; ALTER TABLE {setup.Schema}.rm_log_list_v1 DROP COLUMN text");
+        Task[] waits = [Task.Run(async () => await setup.ReadModels.Store<AuctionRow>().Prepare(Ct), Ct), Task.Run(async () => await setup.ReadModels.Store<LogRow>().Prepare(Ct), Ct)];
+        await Task.Delay(500, Ct);
+        waits.ShouldAllBe(w => !w.IsCompleted);
+        await transaction.RollbackAsync(Ct);
+        await Task.WhenAll(waits);
+        (await postgres.Scalar($"SELECT to_regclass('{setup.Schema}.rm_auction_list_v1_s3') IS NOT NULL")).ShouldBe(true);
+        (await postgres.Scalar($"SELECT count(*) FROM pg_attribute WHERE attrelid = '{setup.Schema}.rm_log_list_v1'::regclass AND attname = 'text'")).ShouldBe(1L);
+
+        async Task PrepareAll()
+        {
+            await setup.ReadModels.Store<AuctionRow>().Prepare(Ct);
+            await setup.ReadModels.Store<LogRow>().Prepare(Ct);                       // arrays
+            await setup.ReadModels.Store<DeckRow>().Prepare(Ct);                      // rollups and a hierarchy, with indexes of their own
+        }
+    }
+
+    [Fact]
     public async Task A_cursor_made_up_with_U0000_is_refused()
     {
         // the character is no value of a text column: PostgreSQL refuses the parameter (22021)

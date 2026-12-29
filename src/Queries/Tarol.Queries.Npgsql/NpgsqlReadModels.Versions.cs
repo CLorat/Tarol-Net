@@ -80,7 +80,7 @@ public sealed partial class NpgsqlReadModels : IReadModelVersions
             return [];                                                                     // no projection prepared yet
         }
         if (others.Count > 0 && !quarantines)
-            await using (var create = _db.CreateCommand(NpgsqlReadModelSchema.QuarantineTable(Schema)))
+            await using (var create = _db.CreateCommand(NpgsqlReadModelSchema.ProjectionsTable(Schema)))
                 await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         return others;
     }

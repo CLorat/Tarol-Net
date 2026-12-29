@@ -22,8 +22,9 @@ public static partial class NpgsqlReadModelSchema
     internal static string Quote(string column) => "\"" + column + "\"";
 
     /// <summary>
-    /// The checkpoint table: one row per projection version. The script takes the preparation's advisory lock first: every host creates
-    /// these tables, and <c>IF NOT EXISTS</c> does not see a table another session has not committed yet (23505 on the catalog).
+    /// The checkpoint table: one row per projection version. When one of the tables is missing, the script takes the preparation's
+    /// advisory lock first: every host creates these tables, and <c>IF NOT EXISTS</c> does not see a table another session has not
+    /// committed yet (23505 on the catalog). When they exist it takes no lock, so it does not wait for a read table's long upgrade.
     /// </summary>
     /// <param name="schema">The schema.</param>
     /// <returns>The SQL (idempotent).</returns>
@@ -31,7 +32,7 @@ public static partial class NpgsqlReadModelSchema
     {
         Validate(schema);
         return $"""
-            SELECT pg_advisory_xact_lock(hashtext('{PreparationLock(schema)}'));
+            {LockIfMissing(schema, Shared)}
             CREATE SCHEMA IF NOT EXISTS {schema};
             CREATE TABLE IF NOT EXISTS {schema}.projections (
                 name        text        NOT NULL,
@@ -41,31 +42,39 @@ public static partial class NpgsqlReadModelSchema
                 state       text        NOT NULL DEFAULT 'building',   -- 'building' until the head of the feed, then 'current'
                 updated_at  timestamptz NOT NULL DEFAULT now(),
                 PRIMARY KEY (name, version));
-            {QuarantineTable(schema)}
+            CREATE TABLE IF NOT EXISTS {schema}.projection_quarantine (  -- the streams the projections set aside (queries.md §31)
+                id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                name         text        NOT NULL,
+                version      integer     NOT NULL,
+                tenant       uuid        NOT NULL,
+                type         text        NOT NULL,
+                stream_id    uuid        NOT NULL,
+                tx           xid8        NOT NULL,                     -- (tx, pos): the first event that was not applied
+                pos          bigint      NOT NULL,
+                event_id     uuid        NOT NULL,
+                attempts     integer     NOT NULL,
+                error        text        NOT NULL,                     -- the exception's type and SQL state, no values
+                dead_at      timestamptz NOT NULL,
+                retry        boolean     NOT NULL DEFAULT false,       -- requested: the runner applies the stream again
+                discarded_at timestamptz NULL,                         -- accepted: not reported, still not applied
+                UNIQUE (name, version, tenant, type, stream_id));
+
             """;
     }
+
+    // the tables every read table's script creates
+    private static readonly string[] Shared = ["projections", "projection_quarantine"];
 
     /// <summary>The name of the advisory lock that lets one session at a time create tables in <paramref name="schema"/>.</summary>
     internal static string PreparationLock(string schema) => "tarol.read-models:" + schema;
 
-    /// <summary>The streams the projections set aside (<see cref="NpgsqlProjectionQuarantine"/>; queries.md §31).</summary>
-    internal static string QuarantineTable(string schema) => $"""
-        CREATE TABLE IF NOT EXISTS {schema}.projection_quarantine (
-            id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-            name         text        NOT NULL,
-            version      integer     NOT NULL,
-            tenant       uuid        NOT NULL,
-            type         text        NOT NULL,
-            stream_id    uuid        NOT NULL,
-            tx           xid8        NOT NULL,                     -- (tx, pos): the first event that was not applied
-            pos          bigint      NOT NULL,
-            event_id     uuid        NOT NULL,
-            attempts     integer     NOT NULL,
-            error        text        NOT NULL,                     -- the exception's type and SQL state, no values
-            dead_at      timestamptz NOT NULL,
-            retry        boolean     NOT NULL DEFAULT false,       -- requested: the runner applies the stream again
-            discarded_at timestamptz NULL,                         -- accepted: not reported, still not applied
-            UNIQUE (name, version, tenant, type, stream_id));
+    /// <summary>
+    /// Takes the preparation's lock until the transaction ends, but only when a table or an index of <paramref name="relations"/> (or
+    /// what <paramref name="orMissing"/> tests) is not there. The <c>IF NOT EXISTS</c> statements after it look again under the lock.
+    /// </summary>
+    internal static string LockIfMissing(string schema, IEnumerable<string> relations, string? orMissing = null) => $"""
+        SELECT pg_advisory_xact_lock(hashtext('{PreparationLock(schema)}'))
+        WHERE EXISTS (SELECT FROM unnest(ARRAY[{string.Join(", ", relations.Select(r => $"'{schema}.{r}'"))}]) AS r WHERE to_regclass(r) IS NULL){(orMissing is null ? "" : " OR " + orMissing)};
         """;
 
     /// <summary>
@@ -79,13 +88,19 @@ public static partial class NpgsqlReadModelSchema
         where TRow : class, IProjection<TRow>
         => TableScript<TRow>(schema) + IndexScript<TRow>(schema);
 
-    /// <summary>The checkpoint table, the checkpoint row and the read table (without its indexes).</summary>
+    /// <summary>
+    /// The checkpoint table, the checkpoint row and the read table (without its indexes). It starts with the preparation's lock, held
+    /// for what follows, when anything of the read table is missing: a table, a column (the upgrade adds it) or an index.
+    /// </summary>
     internal static string TableScript<TRow>(string schema)
         where TRow : class, IProjection<TRow>
     {
         Validate(schema);
         var table = $"{schema}.{Projections.TableOf<TRow>()}";
-        var sb = new StringBuilder(ProjectionsTable(schema));
+        var sb = new StringBuilder(LockIfMissing(schema, [.. Shared, Projections.TableOf<TRow>(), .. Indexes<TRow>(schema).Select(static i => i.Name)], $"""
+            EXISTS (SELECT FROM unnest(ARRAY[{string.Join(", ", TRow.Columns.Select(static c => $"'{c.Name}'"))}]::text[]) AS c
+                    WHERE NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid = to_regclass('{table}') AND attname = c AND NOT attisdropped))
+            """)).Append('\n').Append(ProjectionsTable(schema));
         sb.Append(CultureInfo.InvariantCulture, $"INSERT INTO {schema}.projections (name, version) VALUES ('{TRow.Name}', {TRow.Version}) ON CONFLICT DO NOTHING;\n");
         sb.Append(CultureInfo.InvariantCulture, $"CREATE TABLE IF NOT EXISTS {table} (\n");
         sb.Append("    tenant      uuid        NOT NULL,\n    id          uuid        NOT NULL,\n    version     bigint      NOT NULL,\n");
@@ -97,25 +112,29 @@ public static partial class NpgsqlReadModelSchema
         return sb.ToString();
     }
 
-    /// <summary>
-    /// The read table's indexes: (tenant, column, id) per sort, a GIN index per array column (set filters), (tenant, reference)
-    /// per reference column of a copy (the re-copy after a referenced row changed, queries.md §21).
-    /// </summary>
+    /// <summary>The read table's indexes.</summary>
     internal static string IndexScript<TRow>(string schema)
         where TRow : class, IProjection<TRow>
+        => string.Concat(Indexes<TRow>(schema).Select(static i => $"CREATE INDEX IF NOT EXISTS {i.Name} {i.On};\n"));
+
+    // (tenant, column, id) per sort, a GIN index per array column (set filters), (tenant, reference) per reference column of a
+    // copy (the re-copy after a referenced row changed, queries.md §21)
+    private static List<(string Name, string On)> Indexes<TRow>(string schema)
+        where TRow : class, IProjection<TRow>
     {
-        var table = $"{schema}.{Projections.TableOf<TRow>()}";
-        var sb = new StringBuilder();
+        var name = Projections.TableOf<TRow>();
+        var table = $"{schema}.{name}";
+        var indexes = new List<(string, string)>();
         if (TRow.PerEntity)
-            sb.Append(CultureInfo.InvariantCulture, $"CREATE INDEX IF NOT EXISTS {Projections.TableOf<TRow>()}_stream ON {table} (tenant, stream_id);\n");
+            indexes.Add(($"{name}_stream", $"ON {table} (tenant, stream_id)"));
         var i = 0;
         foreach (var column in TRow.Columns)
         {
             i++;
             if (column.Sortable)
-                sb.Append(CultureInfo.InvariantCulture, $"CREATE INDEX IF NOT EXISTS {Projections.TableOf<TRow>()}_s{i} ON {table} (tenant, {Quote(column.Name)}, id);\n");
+                indexes.Add(($"{name}_s{i}", $"ON {table} (tenant, {Quote(column.Name)}, id)"));
             if (column.IsArray)
-                sb.Append(CultureInfo.InvariantCulture, $"CREATE INDEX IF NOT EXISTS {Projections.TableOf<TRow>()}_a{i} ON {table} USING gin ({Quote(column.Name)});\n");
+                indexes.Add(($"{name}_a{i}", $"ON {table} USING gin ({Quote(column.Name)})"));
         }
         var references = TRow.Copies.Select(static c => c.ReferenceColumn.Name).ToHashSet(StringComparer.Ordinal);
         i = 0;
@@ -123,9 +142,9 @@ public static partial class NpgsqlReadModelSchema
         {
             i++;
             if (references.Contains(column.Name))
-                sb.Append(CultureInfo.InvariantCulture, $"CREATE INDEX IF NOT EXISTS {Projections.TableOf<TRow>()}_r{i} ON {table} (tenant, {Quote(column.Name)});\n");
+                indexes.Add(($"{name}_r{i}", $"ON {table} (tenant, {Quote(column.Name)})"));
         }
-        return sb.ToString();
+        return indexes;
     }
 
     /// <summary>The PostgreSQL type of a column (text with <c>COLLATE "C"</c>: ordinal, as the in-memory store orders it).</summary>

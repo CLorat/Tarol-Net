@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Time.Testing;
+using Npgsql;
 using Tarol.Audit.Tests;
 using Tarol.Kernel;
 using Tarol.Options;
@@ -185,6 +186,28 @@ public sealed class NpgsqlAuditTests(Postgres postgres)
         {
             await postgres.Execute($"DROP EVENT TRIGGER {schema}_slow_table");
         }
+    }
+
+    [Fact]
+    public async Task A_prepared_change_log_does_not_wait_for_a_read_tables_upgrade()
+    {
+        // the preparation of a read table holds its lock while it fills a new column from every row
+        var schema = postgres.Schema();
+        await new NpgsqlAuditStore(postgres.DataSource, schema).Prepare(1, Ct);
+        await using var upgrade = await postgres.DataSource.OpenConnectionAsync(Ct);
+        await using var transaction = await upgrade.BeginTransactionAsync(Ct);
+        await using (var hold = new NpgsqlCommand($"SELECT pg_advisory_xact_lock(hashtext('tarol.read-models:{schema}')), pg_advisory_xact_lock(hashtext('tarol.audit:{schema}'))", upgrade, transaction))
+            await hold.ExecuteNonQueryAsync(Ct);
+
+        await new NpgsqlAuditStore(postgres.DataSource, schema).Prepare(1, Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        // what is missing is created under the lock
+        await postgres.Execute($"DROP INDEX {schema}.audit_access_purge");
+        var waits = Task.Run(async () => await new NpgsqlAuditStore(postgres.DataSource, schema).Prepare(1, Ct), Ct);
+        (await Task.WhenAny(waits, Task.Delay(500, Ct))).ShouldNotBe(waits);
+        await transaction.RollbackAsync(Ct);
+        await waits;
+        (await postgres.Scalar($"SELECT to_regclass('{schema}.audit_access_purge') IS NOT NULL")).ShouldBe(true);
     }
 
     [Fact]

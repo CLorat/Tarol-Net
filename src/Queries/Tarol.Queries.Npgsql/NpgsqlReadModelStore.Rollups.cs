@@ -48,40 +48,30 @@ public sealed partial class NpgsqlReadModelStore<TRow> : INpgsqlRollups
             if (rollup.ReferenceIsArray || rollup.ReferenceColumn == "id")         // §29: the row's own key has its index
                 continue;
             var from = $"rm_{rollup.FromName.Replace('-', '_')}_v{rollup.FromVersion.ToString(CultureInfo.InvariantCulture)}";
-            await CreateIndex(SourceSchema,
-                $"CREATE INDEX IF NOT EXISTS {IndexName(from, "ref", rollup.ReferenceColumn)} ON {SourceSchema}.{from} (tenant, {NpgsqlReadModelSchema.Quote(rollup.ReferenceColumn)})", cancellationToken).ConfigureAwait(false);
+            await CreateIndex(SourceSchema, IndexName(from, "ref", rollup.ReferenceColumn),
+                $"ON {SourceSchema}.{from} (tenant, {NpgsqlReadModelSchema.Quote(rollup.ReferenceColumn)})", cancellationToken).ConfigureAwait(false);
         }
         // §27: the rows below a row are found by their parent column
         var own = $"rm_{TRow.Name.Replace('-', '_')}_v{TRow.Version.ToString(CultureInfo.InvariantCulture)}";
         // §29: a referencing row's change finds the rows matched by their own column On
         foreach (var on in TRow.Rollups.Select(static r => r.OnColumn?.Name).OfType<string>().Distinct(StringComparer.Ordinal))
         {
-            await CreateIndex(_schema,
-                $"CREATE INDEX IF NOT EXISTS {IndexName(own, "on", on)} ON {Table} (tenant, {NpgsqlReadModelSchema.Quote(on)})", cancellationToken).ConfigureAwait(false);
+            await CreateIndex(_schema, IndexName(own, "on", on),
+                $"ON {Table} (tenant, {NpgsqlReadModelSchema.Quote(on)})", cancellationToken).ConfigureAwait(false);
         }
         foreach (var parent in ProjectionRollups<TRow>.Hierarchies.Select(static h => h.Within.Name).Distinct(StringComparer.Ordinal))
         {
-            await CreateIndex(_schema,
-                $"CREATE INDEX IF NOT EXISTS {IndexName(own, "within", parent)} ON {Table} (tenant, {NpgsqlReadModelSchema.Quote(parent)})", cancellationToken).ConfigureAwait(false);
+            await CreateIndex(_schema, IndexName(own, "within", parent),
+                $"ON {Table} (tenant, {NpgsqlReadModelSchema.Quote(parent)})", cancellationToken).ConfigureAwait(false);
         }
     }
 
-    // parallel CREATE … IF NOT EXISTS race on the catalog: under the lock of PrepareIn. One transaction per index, so it never
-    // holds the lock of one table while it waits for another.
-    private async ValueTask CreateIndex(string schema, string sql, CancellationToken cancellationToken)
+    // parallel CREATE … IF NOT EXISTS race on the catalog: under the preparation's lock when the index is missing. One transaction
+    // per index, so it never holds the lock of one table while it waits for another.
+    private async ValueTask CreateIndex(string schema, string name, string on, CancellationToken cancellationToken)
     {
-        var connection = await Db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using (connection.ConfigureAwait(false))
-        {
-            var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            await using (transaction.ConfigureAwait(false))
-            {
-                await LockPreparation(schema, connection, transaction, cancellationToken).ConfigureAwait(false);
-                await using (var index = new NpgsqlCommand(sql, connection, transaction))
-                    await index.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-                await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
-            }
-        }
+        await using var command = Db.CreateCommand($"{NpgsqlReadModelSchema.LockIfMissing(schema, [name])} CREATE INDEX IF NOT EXISTS {name} {on}");
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     // rm_<name>_v<n>_<kind>_<column>, at most 63 bytes (a hash of the column when longer)

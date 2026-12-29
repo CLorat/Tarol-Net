@@ -56,6 +56,31 @@ public sealed class NpgsqlSearchTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task A_prepared_index_does_not_wait_for_a_read_tables_upgrade_or_another_index()
+    {
+        // the preparation of a read table holds its lock while it fills a new column from every row
+        var ct = TestContext.Current.CancellationToken;
+        var schema = postgres.Schema();
+        var definition = new SearchRegistry().Add<Artwork>().Definition();
+        await new NpgsqlSearchIndex(postgres.DataSource, schema).Prepare(definition, ct);
+        await using var upgrade = await postgres.DataSource.OpenConnectionAsync(ct);
+        await using var transaction = await upgrade.BeginTransactionAsync(ct);
+        await using (var hold = new NpgsqlCommand($"SELECT pg_advisory_xact_lock(hashtext(k)) FROM unnest(ARRAY['tarol.read-models:{schema}', 'tarol.search.extensions', '{schema}.search']) AS k", upgrade, transaction))
+            await hold.ExecuteNonQueryAsync(ct);
+
+        await new NpgsqlSearchIndex(postgres.DataSource, schema).Prepare(definition, ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
+        await new NpgsqlSearchCheckpoints(postgres.DataSource, schema).Prepare(1, ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        // what is missing is created under the lock
+        await postgres.Execute($"DROP INDEX {schema}.search_v1_exact");
+        var waits = Task.Run(async () => await new NpgsqlSearchIndex(postgres.DataSource, schema).Prepare(definition, ct), ct);
+        (await Task.WhenAny(waits, Task.Delay(500, ct))).ShouldNotBe(waits);
+        await transaction.RollbackAsync(ct);
+        await waits;
+        (await postgres.Scalar($"SELECT to_regclass('{schema}.search_v1_exact') IS NOT NULL")).ShouldBe(true);
+    }
+
+    [Fact]
     public async Task Without_a_current_version_the_building_one_answers_and_says_so()
     {
         var index = new NpgsqlSearchIndex(postgres.DataSource, postgres.Schema());

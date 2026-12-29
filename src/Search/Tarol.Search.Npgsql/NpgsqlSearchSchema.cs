@@ -23,7 +23,10 @@ public static partial class NpgsqlSearchSchema
         _ => "simple",
     });
 
-    /// <summary>Everything one index version needs, idempotent, serialized by an advisory lock of the transaction.</summary>
+    /// <summary>
+    /// Everything one index version needs, idempotent. While something is missing, one session at a time creates it (an advisory lock of
+    /// the transaction); when everything exists the script takes no lock.
+    /// </summary>
     /// <param name="schema">The schema.</param>
     /// <param name="version">The index version.</param>
     /// <returns>The script.</returns>
@@ -32,9 +35,13 @@ public static partial class NpgsqlSearchSchema
         Validate(schema);
         var table = schema + "." + TableOf(version);
         var name = TableOf(version);
+        string[] relations = ["search_versions", name, $"{name}_tsv", $"{name}_typo", $"{name}_exact", $"{name}_aggregate"];
         return $$"""
-            SELECT pg_advisory_xact_lock(hashtext('tarol.search.extensions'));   -- extensions are per database: one creator at a time
-            SELECT pg_advisory_xact_lock(hashtext('{{schema}}.search'));
+            SELECT pg_advisory_xact_lock(hashtext('tarol.search.extensions'))    -- extensions are per database: one creator at a time
+            WHERE (SELECT count(*) FROM pg_extension WHERE extname IN ('pg_trgm', 'btree_gin', 'unaccent')) < 3;
+            SELECT pg_advisory_xact_lock(hashtext('{{schema}}.search'))
+            WHERE EXISTS (SELECT FROM unnest(ARRAY[{{string.Join(", ", relations.Select(r => $"'{schema}.{r}'"))}}]) AS r WHERE to_regclass(r) IS NULL)
+               OR (SELECT count(*) FROM pg_ts_config WHERE cfgnamespace = to_regnamespace('{{schema}}') AND cfgname IN ('german', 'english', 'simple')) < 3;
             CREATE EXTENSION IF NOT EXISTS pg_trgm;
             CREATE EXTENSION IF NOT EXISTS btree_gin;
             CREATE EXTENSION IF NOT EXISTS unaccent;

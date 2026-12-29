@@ -180,7 +180,8 @@ public sealed class NpgsqlProjectionQuarantine : IProjectionQuarantine
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UndefinedTable)
         {
             // read tables in a schema of their own, without the store's audit table
-            await using (var create = _db.CreateCommand(NpgsqlReadModelSchema.ProjectionsTable(Schema) + NpgsqlSchema.AuditScript(Schema)))
+            await using (var create = _db.CreateCommand(NpgsqlReadModelSchema.LockIfMissing(Schema, ["operations_audit"])
+                + NpgsqlReadModelSchema.ProjectionsTable(Schema) + NpgsqlSchema.AuditScript(Schema)))
                 await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             return await Run().ConfigureAwait(false);
         }
