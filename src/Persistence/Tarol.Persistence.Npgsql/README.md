@@ -60,9 +60,11 @@ Query the state with SQL (`state->>'lot'`); add expression or GIN indexes for yo
   states ahead of time.
 * **Events are the truth**: an alias or version without an event or upcaster throws on load.
 * **The feed** (`ReadAll(GlobalPosition after, limit)`) returns events in (transaction id, position) order and only from
-  transactions older than the oldest running one, so it never skips a late commit. Consequence: **a long-running or
-  idle-in-transaction session anywhere in the cluster holds the feed back** until it ends; set
-  `idle_in_transaction_session_timeout`.
+  transactions older than the oldest running one, so it never skips a late commit. Consequence: **a transaction that has written and
+  stays open holds the feed back until it ends, in whatever database of the server it runs**: PostgreSQL counts transactions per
+  server, not per database. All read models and the change log then stand still. Set
+  `idle_in_transaction_session_timeout` for the whole server, keep long imports and maintenance of other applications off it, and look for
+  the cause in `pg_stat_activity` of every database (`backend_xid IS NOT NULL ORDER BY xact_start`).
 * **Keys** are kept until you purge them: `PurgeKeys(now - TimeSpan.FromDays(7), 1000)` in a periodic job; a redelivery
   after its key was purged commits again.
 * **Outbox** (`IOutbox`): with `Reactions` (the generated `GeneratedReactions.Set`, or `OutboxReactions.From(table)`),
@@ -115,6 +117,12 @@ its warning (8020) and `tarol-store` of `Tarol.Operations` is Degraded.
   small counts, read once per poll.
 * Dead letters: paged queries, `Discard`, and the audited `IDeadLetterSource` acts (`operations_audit` in the same
   statement as the re-drive or discard).
+
+* **Prepared statements and a filtered page**: `UseNpgsqlStore(connectionString)` lets Npgsql prepare what runs often. From the sixth run
+  PostgreSQL may use one generic plan for every value. That suits commits and loads, but for a page of your own SQL with a filter
+  that is sometimes rare and an `ORDER BY … LIMIT`, it can walk the sort's index over all rows. If such a query is slow only after a few runs, look at it with
+  `auto_explain`, and give it a data source of its own whose connection string has `Options=-c plan_cache_mode=force_custom_plan` (or
+  `Max Auto Prepare=0`). Do not set it for the whole database: the store's own statements gain from the kept plan.
 
 ## Unique keys
 

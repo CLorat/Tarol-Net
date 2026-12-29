@@ -30,7 +30,8 @@ description: >-
    `Committed`. Conflicts are results (`StoreErrors.IsVersionConflict`), never exceptions; the tenant comes from the
    `OperationContext`.
 6. **Projections** read `ReadAll(checkpoint, limit, ct)` and persist `PositionedEvent.Position` (a `GlobalPosition`).
-   The feed waits for every older transaction: keep transactions short, set `idle_in_transaction_session_timeout`.
+   The feed waits for every older transaction that has written, **in every database of the server**: keep transactions short, set
+   `idle_in_transaction_session_timeout` for the server, and do not put applications with long transactions on it.
 7. **Model changed?** Loads replay old states automatically; `RebuildStates<T>(ct)` rewrites them ahead of time.
 8. **Keys**: call `PurgeKeys(now - window, batch, ct)` periodically (default window 7 days) until it returns less than `batch`.
 9. **Outbox**: set `NpgsqlStoreOptions.Reactions = GeneratedReactions.Set` (or `OutboxReactions.From(table)` over static
@@ -119,7 +120,8 @@ await store.EnsureSchema(ct);                       // version 4, compatible_fro
 | `Load<T>` of an aggregate not added to the codec | `InvalidOperationException`: "not registered with the event codec" |
 | `Schema = "MyApp"` or with spaces | `ArgumentException`: plain lowercase identifiers only |
 | `SELECT … FROM tarol.events WHERE position > @last` in a projection | skips late commits; use `ReadAll` and `GlobalPosition` |
-| a projection that never sees new events | an idle transaction holds the feed back (`pg_stat_activity`, `state = 'idle in transaction'`) |
+| a projection that never sees new events | an open transaction holds the feed back, maybe one of another database (`pg_stat_activity`, `backend_xid IS NOT NULL`, the oldest `xact_start`) |
+| a filtered page of your own SQL that gets slow after a few runs | automatic preparation: PostgreSQL chose a generic plan; a data source of its own with `Options=-c plan_cache_mode=force_custom_plan` |
 | catching the exception of an unknown alias | data is hidden; pin the alias with `[EventType]` or add an `IEventUpcaster` |
 | `e => e is Bid.Placed ? ["Notify"] : []` as the `ReactionTable` | CS9203: return spans over `static readonly string[]` |
 | one reaction listed twice for an event | `InvalidOperationException` (unique (reaction, event_id)); nothing is committed |
