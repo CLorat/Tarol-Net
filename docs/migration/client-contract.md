@@ -734,3 +734,14 @@ in the audit trail (data sensitive), and we shred the key after a certain time a
 * **Entra ID**: `email`, `given_name`, `family_name` and `upn` are optional claims of the access token and must be configured **[unverified]** against a
   directory.
 * **Tests** **[verified]**: `UsersEndpointTests`.
+
+## 38. A value type used only inside `Option<T>` (Tarol Meridian, 2026-12-29)
+
+* **Finding**: `Option<DateOnly>` in a record puts `Option<DateOnly>` into a source-generated JSON context, not `DateOnly`: the option's converter hides
+  it. Requests and answers worked, because the converter has metadata of its own for twelve plain types, but the document asks for the schema of the value,
+  and `GET /openapi/v1.json` answered 500 (`NotSupportedException`) where reflection-based JSON is off.
+* **Change**: `AddEndpoints` appends metadata for the same twelve types (`string`, `bool`, `int`, `long`, `decimal`, `double`, `Guid`, `DateTime`,
+  `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`) to ASP.NET Core's JSON options, last, so the application's own context answers first. Every other type inside
+  an option must still be in the context: without it the converter fails too.
+* **Public API**: none. **Suppressions**: none.
+* **Test** **[verified]** (fails without the change): `OpenApiOptionTests.A_value_type_used_only_inside_an_option_is_described`.
