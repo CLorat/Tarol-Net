@@ -178,6 +178,17 @@ public sealed class QueryTests
     }
 
     [Fact]
+    public async Task Filter_text_with_U0000_is_refused_on_its_member()
+    {
+        var (test, _) = await Seeded(2);
+
+        Bad(await test.Search(Query(A) with { Filters = [new ColumnFilter("seller", "a\0")] })).ShouldBe("Seller");
+        Bad(await test.Search(Query(A) with { Sets = [SetFilter.Of("seller", ["a", "a\0"])] })).ShouldBe("Seller");
+        Bad(await test.Search(Query(A) with { Ranges = [new RangeFilter("seller", RangeBound.AtLeast, "a\0")] })).ShouldBe("Seller");
+        (await test.Search(Query(A) with { Filters = [new ColumnFilter("seller", "a")] })).IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Offset_repeats_a_row_under_an_insert_before_the_page_and_the_cursor_does_not()
     {
         var (test, _) = await Seeded(10);

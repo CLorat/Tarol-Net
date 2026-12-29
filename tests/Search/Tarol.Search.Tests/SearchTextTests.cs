@@ -64,10 +64,11 @@ public sealed class SearchTextTests
     public void No_cursor_at_the_depth_limit() => SearchText.Cursor(new SearchRequest(Guid.Empty, "x"), 1, SearchLimits.MaxDepth).ShouldBeNull();
 
     [Fact]
-    public void Limit_and_text_length_are_checked()
+    public void Limit_text_length_and_U0000_are_checked()
     {
         SearchText.Validate(new SearchRequest(Guid.Empty, "x") { Limit = SearchLimits.MaxLimit + 1 }).ShouldNotBeNull();
         SearchText.Validate(new SearchRequest(Guid.Empty, new string('x', SearchLimits.MaxText + 1))).ShouldNotBeNull();
+        SearchText.Validate(new SearchRequest(Guid.Empty, "x\0")).ShouldNotBeNull().Errors.Single().Field.ShouldBe("q");
         SearchText.Validate(new SearchRequest(Guid.Empty, "x")).ShouldBeNull();
     }
 }

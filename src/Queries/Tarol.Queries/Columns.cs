@@ -262,6 +262,9 @@ public static class ColumnValues
         }
     }
 
+    /// <summary>Whether a value is a text with U+0000: no stored text has it, PostgreSQL refuses even the parameter (22021).</summary>
+    internal static bool HasNul(object? value) => value is string text && text.Contains('\0', StringComparison.Ordinal);
+
     /// <summary>
     /// The invariant text of a stored value (the cursor carries it): a time as UTC ticks, a uuid without hyphens, a day as its
     /// day number, a time of day as its ticks.
@@ -297,7 +300,7 @@ public static class ColumnValues
             case ColumnType.Uuid when Guid.TryParseExact(text, "N", out var g):
                 value = g;
                 return true;
-            case ColumnType.Text when !text.Contains('\0', StringComparison.Ordinal):          // no stored text has it: PostgreSQL refuses it
+            case ColumnType.Text when !HasNul(text):
                 value = text;
                 return true;
             case ColumnType.Boolean when text is "0" or "1":

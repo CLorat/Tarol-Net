@@ -182,6 +182,8 @@ public static class SearchText
             return Invalid.Field("limit", "Search.Limit", $"The limit must be between 1 and {SearchLimits.MaxLimit}.");
         if (request.Text is null || request.Text.Length > SearchLimits.MaxText)
             return Invalid.Field("q", "Search.Text", $"The query must have at most {SearchLimits.MaxText} characters.");
+        if (request.Text.Contains('\0', StringComparison.Ordinal))              // PostgreSQL refuses the parameter (22021)
+            return Invalid.Field("q", "Search.Text", "The character U+0000 is not allowed.");
         return null;
     }
 
