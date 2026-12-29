@@ -15,7 +15,7 @@ public interface IAuditLog
     /// <param name="query">The filters and the cursor.</param>
     /// <param name="context">The caller: its tenant is the log's, never a request value.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The page, or 400 for a bad limit or cursor.</returns>
+    /// <returns>The page, or 400 for a bad limit or cursor, or for text with the character U+0000.</returns>
     ValueTask<Result<AuditPage>> Query(AuditQuery query, OperationContext context, CancellationToken cancellationToken);
 }
 
@@ -43,6 +43,10 @@ internal sealed class AuditLog(AuditHost host, IKeyStore? keys) : IAuditLog
             return Invalid.Field("limit", "Range", $"between 1 and {AuditQuery.MaxLimit}");
         if (query.Targets is { Count: > AuditQuery.MaxTargets })
             return Invalid.Field("target", "Range", $"at most {AuditQuery.MaxTargets} targets");
+        // no row can hold it, and PostgreSQL refuses it as a parameter
+        foreach (var (name, text) in new[] { ("actor", query.Actor), ("streamType", query.StreamType), ("field", query.Field) })
+            if (text?.Contains('\0', StringComparison.Ordinal) == true)
+                return Invalid.Field(name, "Format", "the character U+0000 is not allowed");
         (DateTimeOffset, Guid)? after = null;
         if (query.After is { } cursor)
         {

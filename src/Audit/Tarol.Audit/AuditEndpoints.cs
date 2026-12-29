@@ -20,8 +20,9 @@ public static class AuditEndpoints
     /// <summary>
     /// Maps <c>GET {pattern}</c>: the caller's tenant's change log, newest first, with the optional filters <c>target</c> (repeat it for
     /// several objects in one list, at most <see cref="AuditQuery.MaxTargets"/>), <c>actor</c>,
-    /// <c>streamType</c>, <c>field</c>, <c>kind</c> (<c>Created</c>, <c>Changed</c>, <c>Removed</c>, <c>Read</c>, <c>Denied</c>), <c>from</c>,
-    /// <c>to</c> (RFC 3339) and the paging keys <c>after</c> and <c>limit</c>. The answer is <c>{ "items": [<see cref="AuditRow"/>…], "next": "…" | null }</c>;
+    /// <c>streamType</c>, <c>field</c>, <c>kind</c> (<c>Created</c>, <c>Changed</c>, <c>Removed</c>, <c>Read</c>, <c>Denied</c>; repeat it
+    /// for several, e.g. the changes without reads and refusals), <c>from</c>, <c>to</c> (RFC 3339) and the paging keys <c>after</c>
+    /// and <c>limit</c>. The answer is <c>{ "items": [<see cref="AuditRow"/>…], "next": "…" | null }</c>;
     /// a bad value is 400 with the field. Who may read the log is the policy's: name one (it holds personal data).
     /// Like a generated list entry it waits for <c>Tarol-Read-After</c> (then <c>Tarol-Stale: true</c>), answers the log's
     /// <c>Tarol-Position</c> and a weak <c>ETag</c> (304 for a matching <c>If-None-Match</c>), and 503 with <c>Retry-After</c> while the
@@ -50,7 +51,7 @@ public static class AuditEndpoints
         new("actor", "string", [], "One actor's rows (its id)"),
         new("streamType", "string", [], "One aggregate type's rows"),
         new("field", "string", [], "One field's rows"),
-        new("kind", "enum", Enum.GetNames<AuditKind>(), "One kind of row"),
+        new("kind", "enum", Enum.GetNames<AuditKind>(), "One kind of row; repeat it for several, e.g. Created, Changed and Removed for the changes only") { Multiple = true },
         new("from", "date-time", [], "Rows recorded at or after this time (RFC 3339)"),
         new("to", "date-time", [], "Rows recorded at or before this time (RFC 3339)"),
         new("after", "string", [], "The cursor of the previous page (its next)"),
@@ -168,8 +169,18 @@ public static class AuditEndpoints
             query = query with { StreamType = streamType };
         if (One("field") is { } field)
             query = query with { Field = field };
-        if (One("kind") is { } kind)
-            query = Enum.TryParse<AuditKind>(kind, ignoreCase: true, out var k) && Enum.IsDefined(k) && !char.IsDigit(kind[0]) ? query with { Kind = k } : Bad("kind");
+        if (q.TryGetValue("kind", out var names) && names.Count > 0)
+        {
+            // ?kind=Created&kind=Changed: several kinds in one list (one value stays the single Kind)
+            var kinds = new List<AuditKind>(names.Count);
+            foreach (var name in names)
+                if (Enum.TryParse<AuditKind>(name, ignoreCase: true, out var k) && k.ToString().Equals(name, StringComparison.OrdinalIgnoreCase))   // no number, no list
+                    kinds.Add(k);
+            if (kinds.Count < names.Count)
+                query = Bad("kind");
+            else
+                query = kinds.Count == 1 ? query with { Kind = kinds[0] } : query with { Kinds = kinds };
+        }
         if (One("from") is { } from)
             query = Time(from) is { } f ? query with { From = f } : Bad("from");
         if (One("to") is { } to)

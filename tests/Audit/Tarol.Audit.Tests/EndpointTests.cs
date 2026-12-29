@@ -238,4 +238,43 @@ public sealed class EndpointTests : IAsyncLifetime
         many.Body.ShouldContain("\"target\"");
         bad.Status.ShouldBe(HttpStatusCode.BadRequest);
     }
+
+    [Fact]
+    public async Task A_repeated_kind_keeps_the_changes_in_view_behind_a_page_of_refusals()
+    {
+        var store = _app.Services.GetRequiredService<IAuditStore>();
+        var child = Guid.Parse(JsonElement.Parse((await Get("/protokoll")).Body).GetProperty("items")[0].GetProperty("target").GetString()!);
+        for (var i = 0; i < 60; i++)
+            await store.Record(new AuditEntry(Guid.CreateVersion7(), TenantA, TimeProvider.System.GetUtcNow().AddMinutes(1), AuditKind.Denied, Actor.User("nobody"), "Child", child, null, null, null),
+                TestContext.Current.CancellationToken);
+
+        static IEnumerable<string?> Kinds(string body) => JsonElement.Parse(body).GetProperty("items").EnumerateArray().Select(i => i.GetProperty("kind").GetString());
+        var all = await Get($"/protokoll?target={child}");
+        var changes = await Get($"/protokoll?target={child}&kind=Created&kind=Changed&kind=removed");
+        var one = await Get($"/protokoll?target={child}&kind=Created");
+        var bad = await Get("/protokoll?kind=Created&kind=Moved");
+        var joined = await Get("/protokoll?kind=Created,Changed");
+
+        Kinds(all.Body).ShouldAllBe(k => k == "Denied");                                        // the default page shows no change any more
+        changes.Status.ShouldBe(HttpStatusCode.OK, changes.Body);
+        Kinds(changes.Body).ShouldBe(["Created", "Created"]);
+        Kinds(one.Body).ShouldBe(["Created", "Created"]);
+        bad.Status.ShouldBe(HttpStatusCode.BadRequest);
+        bad.Body.ShouldContain("\"kind\"");
+        joined.Status.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Theory]
+    [InlineData("actor")]
+    [InlineData("streamType")]
+    [InlineData("field")]
+    public async Task Text_with_U0000_is_a_field_error(string name)
+    {
+        // PostgreSQL refuses the character in a parameter (22021): it was a 500
+        var (status, body) = await Get($"/protokoll?{name}=a%00b");
+
+        status.ShouldBe(HttpStatusCode.BadRequest);
+        body.ShouldContain($"\"{name}\"");
+        body.ShouldContain("Format");
+    }
 }

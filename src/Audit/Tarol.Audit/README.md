@@ -8,7 +8,7 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Child>().Add<Guard
     .UseInMemoryStore()
     .AddAudit(a => a.Add<Child>().Add<Guardian>())      // every event of these aggregates; or a.AddModule(GeneratedModule.Module)
     .UseInMemoryAudit();                                 // or UseNpgsqlAudit() from Tarol.Audit.Npgsql
-app.MapAudit("/protokoll", policy: "audit:read");       // GET ?target=(repeatable)&actor=&streamType=&field=&kind=&from=&to=&after=&limit=
+app.MapAudit("/protokoll", policy: "audit:read");       // GET ?target=(repeatable)&actor=&streamType=&field=&kind=(repeatable)&from=&to=&after=&limit=
                                                         // a list entry in the OpenAPI document: { items: AuditRow[], next }
 ```
 
@@ -23,7 +23,8 @@ app.MapAudit("/protokoll", policy: "audit:read");       // GET ?target=(repeatab
 * **Erasure-proof.** A `[PersonalData]` value is stored sealed under its subject's key and reads as `null` once the subject is
   erased; the rows stay. Tenant erasure deletes the tenant's rows.
 * **Reads and denials** from `Tarol.Security` (`Sensitive = true` entries and every refusal) are rows of the same log; refusals
-  of anonymous callers are only counted (`tarol.audit.anonymous_denials`).
+  of anonymous callers are only counted (`tarol.audit.anonymous_denials`). A page is the newest rows of every kind, so refusals can
+  fill it: a history of changes asks for `?kind=Created&kind=Changed&kind=Removed` (`AuditQuery.Kinds`).
 * **Rebuild.** Row ids are derived from the event and the field: raising `a.Version` rebuilds the same rows from the feed.
 * **Retention** of its own: `Tarol:Audit:RetentionDays` (or `a.RetentionDays`), run by the maintenance task `tarol.audit.purge`.
 

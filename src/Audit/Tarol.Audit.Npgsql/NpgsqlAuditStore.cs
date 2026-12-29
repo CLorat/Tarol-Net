@@ -262,6 +262,8 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
             Add("field = @", field);
         if (query.Kind is { } kind)
             Add("kind = @", kind.ToString());
+        if (query.Kinds is { Count: > 0 } kinds)
+            Add("kind = ANY(@)", kinds.Select(static k => k.ToString()).Distinct().ToArray());
         if (query.From is { } from)
             Add("at >= @", from.ToUniversalTime());
         if (query.To is { } to)
@@ -275,14 +277,15 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
         }
         command.Parameters.Add(new() { Value = take });
         var limit = "$" + command.Parameters.Count.ToString(CultureInfo.InvariantCulture);
-        var rows = $"audit_rows_v{version.ToString(CultureInfo.InvariantCulture)}";
-        command.CommandText = $"""
-            SELECT {Columns} FROM (
-                (SELECT {Columns} FROM {Schema}.{rows} WHERE {where} ORDER BY at DESC, id DESC LIMIT {limit})
-                UNION ALL
-                (SELECT {Columns} FROM {Schema}.audit_access WHERE {where} ORDER BY at DESC, id DESC LIMIT {limit})) r
-            ORDER BY at DESC, id DESC LIMIT {limit}
-            """;
+        // only reads and denials are in audit_access: without them the changes do not wait for a scan of all refusals
+        IReadOnlyList<AuditKind> asked = query.Kinds is { Count: > 0 } several ? several : query.Kind is { } single ? [single] : Enum.GetValues<AuditKind>();
+        var tables = new List<string>(2);
+        if (asked.Any(static k => k is not (AuditKind.Read or AuditKind.Denied)))
+            tables.Add($"audit_rows_v{version.ToString(CultureInfo.InvariantCulture)}");
+        if (asked.Any(static k => k is AuditKind.Read or AuditKind.Denied))
+            tables.Add("audit_access");
+        var pages = tables.Select(table => $"(SELECT {Columns} FROM {Schema}.{table} WHERE {where} ORDER BY at DESC, id DESC LIMIT {limit})");
+        command.CommandText = $"SELECT {Columns} FROM ({string.Join(" UNION ALL ", pages)}) r ORDER BY at DESC, id DESC LIMIT {limit}";
         var found = new List<AuditEntry>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))

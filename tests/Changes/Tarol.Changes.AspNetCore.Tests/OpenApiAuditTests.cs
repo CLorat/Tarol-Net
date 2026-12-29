@@ -54,7 +54,10 @@ public sealed class OpenApiAuditTests
         limit.GetProperty("name").GetString().ShouldBe("limit");
         limit.GetProperty("schema").GetProperty("minimum").GetInt32().ShouldBe(1);
         limit.GetProperty("schema").GetProperty("maximum").GetInt32().ShouldBe(AuditQuery.MaxLimit);
-        get.GetProperty("parameters")[4].GetProperty("schema").GetProperty("enum").EnumerateArray().Select(v => v.GetString())
+        // a repeated kind lists the changes without reads and refusals
+        var kind = get.GetProperty("parameters")[4].GetProperty("schema");
+        kind.GetProperty("type").GetString().ShouldBe("array");
+        kind.GetProperty("items").GetProperty("enum").EnumerateArray().Select(v => v.GetString())
             .ShouldBe(["Created", "Changed", "Removed", "Read", "Denied"]);
         var page = get.GetProperty("responses").GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema");
         page.GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("$ref").GetString().ShouldBe("#/components/schemas/AuditRow");

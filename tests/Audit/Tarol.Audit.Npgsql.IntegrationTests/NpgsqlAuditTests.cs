@@ -164,6 +164,53 @@ public sealed class NpgsqlAuditTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task Hosts_that_create_the_audit_tables_at_the_same_time_all_succeed()
+    {
+        // CREATE TABLE IF NOT EXISTS does not see another session's uncommitted table and then fails on the catalog (23505). The
+        // event trigger keeps each table of this schema uncommitted for a moment, so without a lock the hosts always collide.
+        var schema = postgres.Schema();
+        await postgres.Execute($"""
+            CREATE SCHEMA {schema};
+            CREATE FUNCTION {schema}.slow_table() RETURNS event_trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF EXISTS (SELECT FROM pg_event_trigger_ddl_commands() WHERE schema_name = '{schema}') THEN PERFORM pg_sleep(0.1); END IF;
+            END $$;
+            CREATE EVENT TRIGGER {schema}_slow_table ON ddl_command_end WHEN TAG IN ('CREATE TABLE') EXECUTE FUNCTION {schema}.slow_table();
+            """);
+        try
+        {
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(async () => await new NpgsqlAuditStore(postgres.DataSource, schema).Prepare(1, Ct), Ct)));
+        }
+        finally
+        {
+            await postgres.Execute($"DROP EVENT TRIGGER {schema}_slow_table");
+        }
+    }
+
+    [Fact]
+    public async Task Several_kinds_give_the_changes_without_reads_and_refusals()
+    {
+        var s = await Create();
+        var child = Child.Register(Id<Child>.New(s.Time), "Mia", "Bären");
+        await s.Commit(child);
+        child.Rename("Mila").ShouldBe(Result.Success());
+        await s.Commit(child);
+        await s.Host.CatchUp(Ct);                                                              // creates the tables
+        foreach (var kind in new[] { AuditKind.Read, AuditKind.Denied, AuditKind.Denied })
+            await s.Store.Record(new AuditEntry(Guid.CreateVersion7(), TenantA.Value, s.Time.GetUtcNow(), kind, Actor.User("nobody"), "Child", child.Id.Value, null, null, null), Ct);
+
+        var changes = await s.All(new AuditQuery { Target = child.Id.Value, Kinds = [AuditKind.Created, AuditKind.Changed, AuditKind.Removed], Limit = 1 });
+        var access = await s.All(new AuditQuery { Kinds = [AuditKind.Read, AuditKind.Denied] });
+        var none = await s.All(new AuditQuery { Kinds = [AuditKind.Read], Kind = AuditKind.Denied });
+        var nul = await s.Log.Query(new AuditQuery { Actor = "a\0" }, s.As("reader"), Ct);
+
+        changes.Select(r => r.Kind).ShouldBe([AuditKind.Changed, AuditKind.Created, AuditKind.Created]);
+        access.Count.ShouldBe(3);
+        none.ShouldBeEmpty();                                                                  // both must hold
+        nul.IsFailure.ShouldBeTrue();                                                          // not a PostgresException (22021)
+    }
+
+    [Fact]
     public async Task A_new_version_rebuilds_the_same_rows_and_a_second_runner_cannot_write_a_moved_batch()
     {
         var s = await Create();

@@ -96,6 +96,12 @@ public sealed record AuditQuery
     /// <summary>One kind of row.</summary>
     public AuditKind? Kind { get; init; }
 
+    /// <summary>
+    /// Several kinds in one list, e.g. <see cref="AuditKind.Created"/>, <see cref="AuditKind.Changed"/> and <see cref="AuditKind.Removed"/>
+    /// for the changes without reads and refusals (empty = no filter). With <see cref="Kind"/> as well, both must hold.
+    /// </summary>
+    public IReadOnlyList<AuditKind>? Kinds { get; init; }
+
     /// <summary>Rows recorded at or after this time.</summary>
     public DateTimeOffset? From { get; init; }
 
