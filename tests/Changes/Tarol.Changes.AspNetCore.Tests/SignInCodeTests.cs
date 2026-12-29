@@ -147,6 +147,7 @@ public sealed partial class SignInCodeTests
         Challenge(refused).ShouldNotContain("code_for");
         (await app.Post("/sign-in-codes", $$"""{"for":"RenameAuction:{{at.Split('/')[^1]}}"}""", Alice, With())).Status.ShouldBe(HttpStatusCode.BadRequest);
         (await app.Post("/sign-in-codes", """{"for":"CloseAuction"}""", Alice, With())).Status.ShouldBe(HttpStatusCode.BadRequest);
+        (await app.Post("/sign-in-codes", """{"for":"\ud800"}""", Alice, With())).Status.ShouldBe(HttpStatusCode.BadRequest);   // half a surrogate pair
         (await app.Post("/sign-in-codes", "[]", Alice, With())).Status.ShouldBe(HttpStatusCode.BadRequest);
         _mail.Sent.ShouldBeEmpty();
     }

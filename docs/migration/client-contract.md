@@ -751,6 +751,9 @@ in the audit trail (data sensitive), and we shred the key after a certain time a
 * **Finding**: both go to PostgreSQL as text parameters, which refuses the character (`22021`): a 500. A sender repeats a delivery that got a 500.
 * **Change**: `?id=a%00` is 400 `id`/`Format`, as an empty id. A signed delivery whose `id` has the character is a broken envelope: 400. Lists, the search and the change log:
   [queries.md §33](queries.md), [search.md §26](search.md), [audit.md](audit.md). Paths and headers need no check: Kestrel refuses the character there with 400 **[verified]**.
+* **Also**: half a surrogate pair (`"\ud800"`) in `for` of `POST /sign-in-codes` or in a delivery's texts, and a delivery's `version` that is no whole
+  number: the JSON reader throws `InvalidOperationException` or `FormatException` for them, not `JsonException`: a 500. They are 400 as any broken body.
 * **Public API**: none. **Suppressions**: none.
 * **Tests** **[verified]** (each fails without its change): `NulTextTests` (both over HTTP on PostgreSQL), `UsersEndpointTests.An_empty_id_and_one_with_U0000_are_400`,
-  `WebhookTests.An_invalid_mapping_and_data_off_contract_are_422_and_a_broken_envelope_400`.
+  `WebhookTests.An_invalid_mapping_and_data_off_contract_are_422_and_a_broken_envelope_400`,
+  `SignInCodeTests.A_change_that_does_not_name_email_offers_no_code_and_takes_none`.

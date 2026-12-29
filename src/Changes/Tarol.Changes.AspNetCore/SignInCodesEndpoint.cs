@@ -228,7 +228,7 @@ public static partial class SignInCodesEndpoint
             return json.ValueKind == JsonValueKind.Object && json.TryGetProperty("for", out var scope) && scope.ValueKind == JsonValueKind.String
                 && scope.GetString() is { Length: > 0 and <= 300 } value ? value : null;
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException)   // the second: half a surrogate pair in the text
         {
             return null;
         }

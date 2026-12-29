@@ -231,7 +231,8 @@ public sealed class Webhooks
                 }
             }
         }
-        catch (JsonException)
+        // half a surrogate pair in a text, and a version that is no whole number
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException)
         {
             return false;
         }

@@ -27,6 +27,8 @@ Rebuild the application: the two fixes in Tarol.Validations, and the one for U+0
 - The character U+0000 in a filter, a set or a range of a list, in a search text, in the change log's `actor`, `streamType` or `field`, and in a made-up cursor
   of a list sorted by a text, is 400; it was 500 on PostgreSQL. The same for `name` of the admin entry's dead letters (Tarol.Operations), an `id` of `GET /users`
   and the delivery id of a webhook (Tarol.Changes.AspNetCore).
+- `POST /sign-in-codes` and a webhook's delivery whose JSON holds half a surrogate pair (`"\ud800"`), and a delivery whose `version` is not a whole number, are 400;
+  they were 500 (Tarol.Changes.AspNetCore).
 - `GET /search` with an `after` that is not Base64Url is 400, as any other cursor that is not valid; it was 500 (Tarol.Search).
 - Hosts that start together on a new database no longer log or fail with `23505` for the table `projections` or for a schema that does not exist yet
   (Tarol.Queries.Npgsql, Tarol.Audit.Npgsql, Tarol.Search.Npgsql): the script takes the preparation's lock itself.
