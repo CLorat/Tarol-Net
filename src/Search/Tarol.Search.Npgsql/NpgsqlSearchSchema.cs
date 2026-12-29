@@ -40,8 +40,9 @@ public static partial class NpgsqlSearchSchema
             SELECT pg_advisory_xact_lock(hashtext('tarol.search.extensions'))    -- extensions are per database: one creator at a time
             WHERE (SELECT count(*) FROM pg_extension WHERE extname IN ('pg_trgm', 'btree_gin', 'unaccent')) < 3;
             SELECT pg_advisory_xact_lock(hashtext('{{schema}}.search'))
-            WHERE EXISTS (SELECT FROM unnest(ARRAY[{{string.Join(", ", relations.Select(r => $"'{schema}.{r}'"))}}]) AS r WHERE to_regclass(r) IS NULL)
-               OR (SELECT count(*) FROM pg_ts_config WHERE cfgnamespace = to_regnamespace('{{schema}}') AND cfgname IN ('german', 'english', 'simple')) < 3;
+            WHERE EXISTS (SELECT FROM unnest(ARRAY[{{string.Join(", ", relations.Select(static r => $"'{r}'"))}}]::name[]) AS r    -- by query: to_regclass would remember a missing schema
+                          WHERE NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '{{schema}}' AND c.relname = r))
+               OR (SELECT count(*) FROM pg_ts_config c JOIN pg_namespace n ON n.oid = c.cfgnamespace WHERE n.nspname = '{{schema}}' AND c.cfgname IN ('german', 'english', 'simple')) < 3;
             CREATE EXTENSION IF NOT EXISTS pg_trgm;
             CREATE EXTENSION IF NOT EXISTS btree_gin;
             CREATE EXTENSION IF NOT EXISTS unaccent;

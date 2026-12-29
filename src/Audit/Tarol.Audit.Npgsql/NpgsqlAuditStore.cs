@@ -49,7 +49,8 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
         var v = version.ToString(CultureInfo.InvariantCulture);
         var s = Schema;
         // IF NOT EXISTS does not see what another session has not committed yet (23505 on the catalog): one creator at a time, on a lock of
-        // its own and only while something is missing, so the log waits neither for a read table's long upgrade nor for another host
+        // its own and only while something is missing, so the log waits neither for a read table's long upgrade nor for another host. The
+        // catalogs are asked by query: to_regclass makes the session remember that a schema is missing, also after the wait
         string[] relations =
         [
             $"audit_rows_v{v}", $"audit_rows_v{v}_tenant_at", $"audit_rows_v{v}_target", $"audit_rows_v{v}_actor", $"audit_rows_v{v}_purge",
@@ -57,7 +58,11 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
         ];
         return NpgsqlReadModelSchema.ProjectionsTable(s) + $"""
             SELECT pg_advisory_xact_lock(hashtext('tarol.audit:{s}'))
-            WHERE EXISTS (SELECT FROM unnest(ARRAY[{string.Join(", ", relations.Select(r => $"'{s}.{r}'"))}]) AS r WHERE to_regclass(r) IS NULL);
+            WHERE EXISTS (SELECT FROM unnest(ARRAY[{string.Join(", ", relations.Select(static r => $"'{r}'"))}]::name[]) AS r
+                          WHERE NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '{s}' AND c.relname = r))
+               OR EXISTS (SELECT FROM unnest(ARRAY['audit_rows_v{v}', 'audit_access']::name[]) AS r
+                          WHERE NOT EXISTS (SELECT FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+                                            WHERE n.nspname = '{s}' AND c.relname = r AND a.attname = 'client' AND NOT a.attisdropped));
             INSERT INTO {s}.projections (name, version) VALUES ('{AuditHost.ProjectionName}', {v}) ON CONFLICT DO NOTHING;
             CREATE TABLE IF NOT EXISTS {s}.audit_rows_v{v} ({Table()});
             CREATE INDEX IF NOT EXISTS audit_rows_v{v}_tenant_at ON {s}.audit_rows_v{v} (tenant, at DESC, id DESC);

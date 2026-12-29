@@ -33,6 +33,7 @@ public static partial class NpgsqlReadModelSchema
         Validate(schema);
         return $"""
             {LockIfMissing(schema, Shared)}
+            SELECT FROM pg_namespace WHERE nspname = '{schema}';               -- shows this session a schema another one created during the wait
             CREATE SCHEMA IF NOT EXISTS {schema};
             CREATE TABLE IF NOT EXISTS {schema}.projections (
                 name        text        NOT NULL,
@@ -72,9 +73,16 @@ public static partial class NpgsqlReadModelSchema
     /// Takes the preparation's lock until the transaction ends, but only when a table or an index of <paramref name="relations"/> (or
     /// what <paramref name="orMissing"/> tests) is not there. The <c>IF NOT EXISTS</c> statements after it look again under the lock.
     /// </summary>
+    /// <remarks>
+    /// <c>to_regclass</c>, a failed statement and <c>"$user"</c> in the search path make the session remember that a schema does not exist.
+    /// Waiting for an advisory lock does not correct that, and <c>CREATE SCHEMA IF NOT EXISTS</c> then creates it a second time (23505). So the
+    /// condition asks the catalogs by query, and <see cref="ProjectionsTable"/> reads a table after the lock: a statement that names a table
+    /// first takes in what other sessions changed.
+    /// </remarks>
     internal static string LockIfMissing(string schema, IEnumerable<string> relations, string? orMissing = null) => $"""
         SELECT pg_advisory_xact_lock(hashtext('{PreparationLock(schema)}'))
-        WHERE EXISTS (SELECT FROM unnest(ARRAY[{string.Join(", ", relations.Select(r => $"'{schema}.{r}'"))}]) AS r WHERE to_regclass(r) IS NULL){(orMissing is null ? "" : " OR " + orMissing)};
+        WHERE EXISTS (SELECT FROM unnest(ARRAY[{string.Join(", ", relations.Select(static r => $"'{r}'"))}]::name[]) AS r
+                      WHERE NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '{schema}' AND c.relname = r)){(orMissing is null ? "" : "\n   OR " + orMissing)};
         """;
 
     /// <summary>
@@ -98,8 +106,9 @@ public static partial class NpgsqlReadModelSchema
         Validate(schema);
         var table = $"{schema}.{Projections.TableOf<TRow>()}";
         var sb = new StringBuilder(LockIfMissing(schema, [.. Shared, Projections.TableOf<TRow>(), .. Indexes<TRow>(schema).Select(static i => i.Name)], $"""
-            EXISTS (SELECT FROM unnest(ARRAY[{string.Join(", ", TRow.Columns.Select(static c => $"'{c.Name}'"))}]::text[]) AS c
-                    WHERE NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid = to_regclass('{table}') AND attname = c AND NOT attisdropped))
+            EXISTS (SELECT FROM unnest(ARRAY[{string.Join(", ", TRow.Columns.Select(static c => $"'{c.Name}'"))}]::name[]) AS m
+                    WHERE NOT EXISTS (SELECT FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+                                      WHERE n.nspname = '{schema}' AND c.relname = '{Projections.TableOf<TRow>()}' AND a.attname = m AND NOT a.attisdropped))
             """)).Append('\n').Append(ProjectionsTable(schema));
         sb.Append(CultureInfo.InvariantCulture, $"INSERT INTO {schema}.projections (name, version) VALUES ('{TRow.Name}', {TRow.Version}) ON CONFLICT DO NOTHING;\n");
         sb.Append(CultureInfo.InvariantCulture, $"CREATE TABLE IF NOT EXISTS {table} (\n");

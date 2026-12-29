@@ -189,6 +189,55 @@ public sealed class NpgsqlAuditTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task A_host_that_waited_while_another_one_created_the_schema_succeeds()
+    {
+        // a session keeps "there is no such schema" in its catalog cache, and waiting for an advisory lock does not refresh it (23505)
+        var schema = postgres.Schema();
+        await using var db = new NpgsqlSlimDataSourceBuilder(postgres.ConnectionString + ";Maximum Pool Size=1").EnableArrays().Build();
+        await new NpgsqlAuditStore(db, schema + "_warm").Prepare(1, Ct);
+        await using var pid = db.CreateCommand("SELECT pg_backend_pid()");
+        var session = (int)(await pid.ExecuteScalarAsync(Ct))!;
+        await using var first = await postgres.DataSource.OpenConnectionAsync(Ct);
+        await using var transaction = await first.BeginTransactionAsync(Ct);
+        await using (var create = new NpgsqlCommand($"SELECT pg_advisory_xact_lock(hashtext('tarol.read-models:{schema}')); CREATE SCHEMA {schema}", first, transaction))
+            await create.ExecuteNonQueryAsync(Ct);
+
+        var second = Task.Run(async () => await new NpgsqlAuditStore(db, schema).Prepare(1, Ct), Ct);
+        while (!second.IsCompleted && (long)(await postgres.Scalar($"SELECT count(*) FROM pg_locks WHERE pid = {session} AND locktype = 'advisory' AND NOT granted"))! == 0)
+            await Task.Delay(10, Ct);
+        second.IsCompleted.ShouldBeFalse();                                                    // it waits for the lock
+        await transaction.CommitAsync(Ct);
+
+        await second;
+        (await postgres.Scalar($"SELECT to_regclass('{schema}.audit_rows_v1') IS NOT NULL")).ShouldBe(true);
+    }
+
+    [Fact]
+    public async Task Hosts_that_add_the_client_column_at_the_same_time_all_succeed()
+    {
+        // tables of before the column: CREATE INDEX IF NOT EXISTS takes a SHARE lock, which every host gets, and ALTER TABLE then waits
+        // for the others' (40P01) unless one host at a time prepares
+        var schema = postgres.Schema();
+        await new NpgsqlAuditStore(postgres.DataSource, schema).Prepare(1, Ct);
+        await postgres.Execute($"ALTER TABLE {schema}.audit_rows_v1 DROP COLUMN client; ALTER TABLE {schema}.audit_access DROP COLUMN client");
+        await using var writer = await postgres.DataSource.OpenConnectionAsync(Ct);
+        await using var transaction = await writer.BeginTransactionAsync(Ct);
+        await using (var hold = new NpgsqlCommand($"LOCK TABLE {schema}.audit_rows_v1 IN ROW EXCLUSIVE MODE", writer, transaction))
+            await hold.ExecuteNonQueryAsync(Ct);
+
+        var hosts = Task.WhenAll(Enumerable.Range(0, 3).Select(_ => Task.Run(async () => await new NpgsqlAuditStore(postgres.DataSource, schema).Prepare(1, Ct), Ct)));
+        while (!hosts.IsCompleted && (long)(await postgres.Scalar($"""
+            SELECT count(*) FROM pg_locks WHERE NOT granted
+            AND (relation = '{schema}.audit_rows_v1'::regclass OR (locktype = 'advisory' AND objid::bigint = (hashtext('tarol.audit:{schema}')::bigint & 4294967295)))
+            """))! < 3)
+            await Task.Delay(10, Ct);
+        await transaction.RollbackAsync(Ct);                                                   // until here all three wait, so they go on together
+
+        await hosts;
+        (await postgres.Scalar($"SELECT count(*) FROM pg_attribute WHERE attrelid IN ('{schema}.audit_rows_v1'::regclass, '{schema}.audit_access'::regclass) AND attname = 'client'")).ShouldBe(2L);
+    }
+
+    [Fact]
     public async Task A_prepared_change_log_does_not_wait_for_a_read_tables_upgrade()
     {
         // the preparation of a read table holds its lock while it fills a new column from every row
