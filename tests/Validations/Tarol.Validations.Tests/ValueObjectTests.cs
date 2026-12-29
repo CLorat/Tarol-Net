@@ -25,6 +25,25 @@ public class ValueObjectTests
     }
 
     [Fact]
+    public void A_Pattern_Ends_At_The_End_Of_The_Text_As_In_JavaScript()
+    {
+        // .NET's $ also matches before a final line break
+        Zip.Create("12345").IsSuccess.ShouldBeTrue();
+        Zip.Create("12345\n").ShouldBe(Invalid.Field("", ValidationCodes.Pattern));
+        Amount.Create("5$").IsSuccess.ShouldBeTrue();                                        // \$ and [$] are the character
+        Amount.Create("$5$\n").ShouldBe(Invalid.Field("", ValidationCodes.Pattern));
+        Marker.Create("a").IsSuccess.ShouldBeTrue();
+        Marker.Create("a\n").ShouldBe(Invalid.Field("", ValidationCodes.Pattern));
+    }
+
+    [Fact]
+    public void An_Enum_Number_Without_A_Member_Is_A_Field_Error()
+    {
+        Money.Create(1m, (Currency)99).ShouldBe(Invalid.Field("Currency", ValidationCodes.Format));
+        Money.Create(1m, Currency.Usd).IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
     public void A_Missing_String_Is_Required()
     {
         Title.Create(null!).ShouldBe(Invalid.Field("", ValidationCodes.Required));

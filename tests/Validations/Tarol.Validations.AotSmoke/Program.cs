@@ -39,6 +39,9 @@ Check("input: every field with its path", bad.Validated() == new Invalid(
     new FieldError("Lines[1].Product", "Required"), new FieldError("Lines[1].Quantity", "Range", "1..100"),
     new FieldError("Nickname", "Length", "3..10")));
 
+Check("an enum number without a member is a field error", new Painted((Colour)99).Validated() == Invalid.Field("Colour", ValidationCodes.Format)
+    && new Painted(Colour.Blue).Validated().IsSuccess);
+
 var options = ValueObjectJson.Options(SmokeJson.Default);
 var placed = new OrderPlaced(Title.Create("Lamp").GetValueOrThrow(), Quantity.Create(40).GetValueOrThrow(), Option.None);
 var json = JsonSerializer.Serialize(placed, options.GetTypeInfo<OrderPlaced>());
@@ -59,6 +62,10 @@ namespace Tarol.Validations.AotSmoke
     public sealed class Order;
 
     public sealed class Product;
+
+    public enum Colour { Red, Blue }
+
+    public sealed partial record Painted(Colour Colour) : IValidatable;
 
     public readonly partial record struct Quantity([Range(1, 100)] int Value);
 

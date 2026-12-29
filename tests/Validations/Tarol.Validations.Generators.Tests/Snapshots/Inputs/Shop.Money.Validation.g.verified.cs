@@ -29,6 +29,10 @@ readonly partial record struct Money
         if (!(value.Amount >= 0M))
             errors.Add("Range", "0..");
         errors.Exit();
+        errors.Enter("Currency");
+        if (!global::System.Enum.IsDefined(value.Currency))
+            errors.Add("Format");
+        errors.Exit();
     }
 }
 }

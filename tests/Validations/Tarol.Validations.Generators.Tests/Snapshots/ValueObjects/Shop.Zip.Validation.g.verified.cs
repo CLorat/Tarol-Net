@@ -75,6 +75,6 @@ readonly partial record struct Zip
     [global::System.Runtime.CompilerServices.ModuleInitializer]
     internal static void RegisterValueJsonConverter() => global::Tarol.Validations.ValueObjectJson.Register(new ValueJsonConverter());
 
-    private static readonly global::System.Text.RegularExpressions.Regex TarolPattern_Value_0 = new("^\\d{5}$", global::System.Text.RegularExpressions.RegexOptions.CultureInvariant, global::System.TimeSpan.FromMilliseconds(50));
+    private static readonly global::System.Text.RegularExpressions.Regex TarolPattern_Value_0 = new("^\\d{5}\\z", global::System.Text.RegularExpressions.RegexOptions.CultureInvariant, global::System.TimeSpan.FromMilliseconds(50));
 }
 }

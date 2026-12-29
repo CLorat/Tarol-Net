@@ -28,10 +28,10 @@ description: >-
    is required: `null`, `Id<T>.Empty`, a missing string value object → `Required`. A missing `int` value object reads as
    `0` and reports its own rule.
 7. **Rules**: `[Range(1, 100)]`, `[Range("0.01", "9999.99")]` (decimal), `[Range(Min = 0)]`; `[Length(3, 80)]`,
-   `[Length(Max = 100)]`; `[Pattern(@"^\d{5}$")]` (100 ms timeout, timeout = `Pattern` error; runs after the other rules); `[Email]`; `[NotEmpty]`
+   `[Length(Max = 100)]`; `[Pattern(@"^\d{5}$")]` (100 ms timeout, timeout = `Pattern` error; runs after the other rules; `$` is the end of the text, no line break after it); `[Email]`; `[NotEmpty]`
    (blank, `Guid.Empty`, `Id.Empty`); `[Count(1, 50)]` on arrays/`IReadOnlyList<T>`; `[Scale(2)]` on a `decimal` (at most two
    digits after the point, code `Scale`, detail `2`; schema `multipleOf: 0.01`). Codes: `ValidationCodes`. One error per
-   value: the first failing rule.
+   value: the first failing rule. An **enum** needs no rule: a number without a member is a `Format` error (a `[Flags]` enum is not checked).
    **Bound every list with `[Count]`**: a list that fails it is refused without looking at its elements. A run keeps 100 errors, and all
    patterns of one input share 500 ms (1 ms more per match while nothing is refused); then further values are `Pattern` errors.
    A `Pattern` error with the detail `Budget` has no verdict (time ran out), one without a detail is a wrong value.

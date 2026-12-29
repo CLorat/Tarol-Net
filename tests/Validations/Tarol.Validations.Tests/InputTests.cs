@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Tarol.Options;
 using Tarol.Results;
 using Tarol.StronglyTypedId;
@@ -25,6 +27,18 @@ public class InputTests
         [ValidLines[0], new Line(Id<Product>.Empty, new Quantity(0))],
         new Title("n"), new Money(-2m, Currency.Eur), new Address(" ", new Zip("1")), new string('c', 201));
 #pragma warning restore TVAL006
+
+    [Fact]
+    public void An_Enum_From_JSON_Has_A_Member_Wherever_It_Stands()
+    {
+        // a string enum converter still reads numbers, so {"kind":99} was accepted and stored
+        static Result<Settings> Read(string json) => JsonSerializer.Deserialize(json, SettingsJson.Default.Settings)!.Validated();
+
+        Read("""{"main":"Usd","other":1,"more":["Eur"],"days":3}""").IsSuccess.ShouldBeTrue();    // the bits of a [Flags] enum combine
+        Read("""{"main":99,"other":98,"more":["Eur",97],"days":3}""").ShouldBe(new Invalid(
+            new FieldError("Main", "Format"), new FieldError("Other", "Format"), new FieldError("More[1]", "Format")));
+        Read("""{"main":"99","more":[],"days":0}""").ShouldBe(Invalid.Field("Main", "Format"));
+    }
 
     [Fact]
     public void A_Valid_Input_Is_Returned_Unchanged()
@@ -105,3 +119,12 @@ public class InputTests
     public void Validated_Rejects_Null()
         => Should.Throw<ArgumentNullException>(() => ((PlaceOrder)null!).Validated());
 }
+
+[Flags]
+public enum Weekdays { None = 0, Monday = 1, Tuesday = 2 }
+
+public sealed partial record Settings(Currency Main, Currency? Other, IReadOnlyList<Currency> More, Weekdays Days) : IValidatable;
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
+[JsonSerializable(typeof(Settings))]
+internal sealed partial class SettingsJson : JsonSerializerContext;
