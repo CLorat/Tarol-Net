@@ -96,6 +96,15 @@ public sealed class ColumnTests
     }
 
     [Fact]
+    public void A_text_with_U0000_is_no_stored_value()
+    {
+        // PostgreSQL refuses the character in a parameter (22021): a cursor made up with it was a 500
+        ColumnValues.TryParse(ColumnType.Text, "a\0b", out _).ShouldBeFalse();
+        ColumnValues.TryParse(ColumnType.Text, "a b", out var value).ShouldBeTrue();
+        value.ShouldBe("a b");
+    }
+
+    [Fact]
     public void A_cursor_round_trips_and_carries_no_readable_structure_the_caller_could_rely_on()
     {
         var id = Guid.NewGuid();

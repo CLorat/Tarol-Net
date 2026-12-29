@@ -297,7 +297,7 @@ public static class ColumnValues
             case ColumnType.Uuid when Guid.TryParseExact(text, "N", out var g):
                 value = g;
                 return true;
-            case ColumnType.Text:
+            case ColumnType.Text when !text.Contains('\0', StringComparison.Ordinal):          // no stored text has it: PostgreSQL refuses it
                 value = text;
                 return true;
             case ColumnType.Boolean when text is "0" or "1":

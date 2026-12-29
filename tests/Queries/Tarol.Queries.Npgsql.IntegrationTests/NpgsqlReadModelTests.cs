@@ -144,6 +144,20 @@ public sealed class NpgsqlReadModelTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task A_cursor_made_up_with_U0000_is_refused()
+    {
+        // the character is no value of a text column: PostgreSQL refuses the parameter (22021)
+        var setup = await postgres.Create();
+        await setup.CatchUp(setup.Host<DogRow>());
+        var query = Query(TenantA) with { Sort = "name" };
+        var hash = Cursor.Hash([]);
+
+        (await setup.ReadModels.Store<DogRow>().Search(query with { After = Cursor.Encode("name", hash, "a", Guid.Empty) }, Ct)).Ok().Items.ShouldBeEmpty();
+        (await setup.ReadModels.Store<DogRow>().Search(query with { After = Cursor.Encode("name", hash, "a\0", Guid.Empty) }, Ct))
+            .ShouldBe(Invalid.Field("after", "Query.Cursor", "The cursor is not valid for this sort and these filters; start again without 'after'."));
+    }
+
+    [Fact]
     public async Task The_page_ETag_is_stable_then_changed_by_a_bid_on_the_page()
     {
         var setup = await postgres.Create();
