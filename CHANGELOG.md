@@ -25,9 +25,12 @@ Rebuild the application: the two fixes in Tarol.Validations, and the one for U+0
 #### Fixed
 
 - The character U+0000 in a filter, a set or a range of a list, in a search text, in the change log's `actor`, `streamType` or `field`, and in a made-up cursor
-  of a list sorted by a text, is 400; it was 500 on PostgreSQL.
-- Hosts that start together on a new database no longer log or fail with `23505` for the table `projections` (Tarol.Queries.Npgsql, Tarol.Audit.Npgsql,
-  Tarol.Search.Npgsql): its script takes the preparation's lock itself.
+  of a list sorted by a text, is 400; it was 500 on PostgreSQL. The same for `name` of the admin entry's dead letters (Tarol.Operations), an `id` of `GET /users`
+  and the delivery id of a webhook (Tarol.Changes.AspNetCore).
+- `GET /search` with an `after` that is not Base64Url is 400, as any other cursor that is not valid; it was 500 (Tarol.Search).
+- Hosts that start together on a new database no longer log or fail with `23505` for the table `projections` or for a schema that does not exist yet
+  (Tarol.Queries.Npgsql, Tarol.Audit.Npgsql, Tarol.Search.Npgsql): the script takes the preparation's lock itself.
+- Hosts that add the column `client` to an older change log at the same time no longer deadlock (`40P01`, Tarol.Audit.Npgsql).
 - A change log, a search index or a list whose tables are complete starts while another list fills a new column; it no longer waits for that list's lock.
 - The OpenAPI document of an application that uses `DateOnly` or another plain type only inside `Option<T>` no longer answers 500 (Tarol.Changes.AspNetCore).
 - Documented: an open transaction in any database of the PostgreSQL server holds the feed back, and automatic preparation can give a filtered page a bad

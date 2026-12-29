@@ -152,9 +152,12 @@ the audit, which reads the feed (design §5); it is not built.
 ### Hosts that create the tables at the same time (2026-12-29)
 
 `Script(version)` creates `projections` under the lock of the read tables' preparation ([queries.md §33](queries.md)) and its own tables under
-`tarol.audit:<schema>`, so hosts that start together on a new database no longer log `23505`, or fail with it. It takes each lock only when one of the tables or
-indexes is missing: the change log starts while a read table fills a new column. Tests, each fails without its change **[verified]**:
-`NpgsqlAuditTests.Hosts_that_create_the_audit_tables_at_the_same_time_all_succeed`, `NpgsqlAuditTests.A_prepared_change_log_does_not_wait_for_a_read_tables_upgrade`.
+`tarol.audit:<schema>`, so hosts that start together on a new database no longer log `23505`, or fail with it, also when the schema does not exist yet. It takes each
+lock only when one of the tables, one of the indexes or the column `client` is missing: the change log starts while a read table fills a new column. Hosts that added `client`
+to older tables at the same time deadlocked (`40P01`): each held a `SHARE` lock from `CREATE INDEX IF NOT EXISTS` and waited for the others' with `ALTER TABLE`. Tests, each
+fails without its change **[verified]**: `NpgsqlAuditTests.Hosts_that_create_the_audit_tables_at_the_same_time_all_succeed`,
+`NpgsqlAuditTests.A_host_that_waited_while_another_one_created_the_schema_succeeds`, `NpgsqlAuditTests.Hosts_that_add_the_client_column_at_the_same_time_all_succeed`,
+`NpgsqlAuditTests.A_prepared_change_log_does_not_wait_for_a_read_tables_upgrade`.
 
 ## Tests and verification
 

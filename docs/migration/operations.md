@@ -1066,3 +1066,11 @@ audit row). Broken on purpose (the password's protection): two tests noticed. **
 | let an administrator set the mail server | `AddAdminSettings`, `AddSmtpMail` without `Tarol:Mail` in the configuration, `UseNpgsqlKeyStore`, `MapTarolAdmin` | a settings aggregate of one's own; the password in an event |
 | keep users for two years | `Tarol:Users:ForgetAfterDays` 730, in the configuration or in the application | a job of one's own |
 | why does the mail form refuse changes | the configuration names a `Tarol:Mail` value | editing the table by hand |
+
+## 22. U+0000 in `name` of the dead letters (Tarol Meridian, 2026-12-29)
+
+* `GET dead/{kind}?name=` and `POST dead/{kind}/redrive?name=` passed the text to PostgreSQL, which refuses U+0000 in a parameter (`22021`): a 500. Now 400 `Admin.Query`, as any
+  other malformed parameter. The entry's other texts need nothing: `kind` is looked up in memory, a projection's `name` is part of the path, where Kestrel refuses the
+  character itself, and a setting's value has no control characters.
+* **Public API**: none. **Suppressions**: none.
+* **Test** **[verified]** (fails without the change): `AdminTests.Every_admin_error_is_a_problem_with_a_code`.

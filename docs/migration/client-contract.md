@@ -745,3 +745,12 @@ in the audit trail (data sensitive), and we shred the key after a certain time a
   an option must still be in the context: without it the converter fails too.
 * **Public API**: none. **Suppressions**: none.
 * **Test** **[verified]** (fails without the change): `OpenApiOptionTests.A_value_type_used_only_inside_an_option_is_described`.
+
+## 39. U+0000 in `GET /users` and in a webhook's delivery id (Tarol Meridian, 2026-12-29)
+
+* **Finding**: both go to PostgreSQL as text parameters, which refuses the character (`22021`): a 500. A sender repeats a delivery that got a 500.
+* **Change**: `?id=a%00` is 400 `id`/`Format`, as an empty id. A signed delivery whose `id` has the character is a broken envelope: 400. Lists, the search and the change log:
+  [queries.md §33](queries.md), [search.md §26](search.md), [audit.md](audit.md). Paths and headers need no check: Kestrel refuses the character there with 400 **[verified]**.
+* **Public API**: none. **Suppressions**: none.
+* **Tests** **[verified]** (each fails without its change): `NulTextTests` (both over HTTP on PostgreSQL), `UsersEndpointTests.An_empty_id_and_one_with_U0000_are_400`,
+  `WebhookTests.An_invalid_mapping_and_data_off_contract_are_422_and_a_broken_envelope_400`.

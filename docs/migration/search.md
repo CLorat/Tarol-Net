@@ -1016,12 +1016,16 @@ that one, so new documents were missing there, and a later change of a `[SearchA
 
 Suppressions: none.
 
-## 26. No lock when nothing is missing, and U+0000 (Tarol Meridian, 2026-12-29)
+## 26. No lock when nothing is missing, U+0000 and malformed cursors (Tarol Meridian, 2026-12-29)
 
 * `NpgsqlSearchSchema.Prepare` took its two advisory locks and, with the checkpoint table, that of the read tables at every start. It
   takes each only when an extension, a configuration, a table or an index is missing, so the index starts while a read table fills a new column
   ([queries.md §33](queries.md)). `NpgsqlSearchCheckpoints` likewise.
+* Indexes and checkpoints that several hosts prepare at once in a schema that does not exist yet all succeed (the same section).
 * A search text with U+0000 is 400 `q`/`Search.Text` for every index (`SearchText.Validate`). PostgreSQL refused the parameter (`22021`), a 500.
+* An `after` that is not Base64Url (`?after=!!`) is 400 `after`/`Search.Cursor` for every index, as any other cursor that is not valid (`SearchText.Offset`). It was a 500: decoding threw.
 * **Public API**: none. **Suppressions**: none.
 * **Tests** **[verified]** (each fails without its change): `NpgsqlSearchTests.A_prepared_index_does_not_wait_for_a_read_tables_upgrade_or_another_index`,
+  `NpgsqlSearchTests.A_host_that_waited_while_another_one_created_the_schema_succeeds`, `SearchTextTests.A_malformed_cursor_is_refused`,
+  `SearchEndpointTests.Bad_requests_are_400_and_an_anonymous_caller_401`,
   `SearchTextTests.Limit_text_length_and_U0000_are_checked`, `NulTextTests` (over HTTP on PostgreSQL).

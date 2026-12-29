@@ -2235,10 +2235,15 @@ None.
   see another session's uncommitted table, so on a new database the later one failed with `23505` on `pg_type_typname_nsp_index`; the hosts tried again.
 * **Change**: the script takes the lock itself (`SELECT pg_advisory_xact_lock(…) WHERE …` first), so every caller has it, also an erasure that finds a schema of before
   the quarantine. Npgsql runs the script as one transaction. In a migration tool the line does no harm.
-* **Only when something is missing**: `WHERE` asks `to_regclass` for the tables and indexes the script creates, and for the columns of a read table. A preparation that
+* **Only when something is missing**: `WHERE` asks for the tables and indexes the script creates, and for the columns of a read table. A preparation that
   adds a column holds the lock while it fills it from every row, which can take minutes. The change log, the search index and every other
   list start meanwhile when their own tables are complete; before, they waited and ran into the command timeout. The `IF NOT EXISTS` statements after the
   lock look again. The change log creates its own tables under a lock of its own (`tarol.audit:<schema>`), the search index as before under its two.
+* **A schema that does not exist yet**: once a session has looked a schema up in vain, it remembers so until it takes in other sessions' changes, and waiting for an
+  advisory lock does not do that. `CREATE SCHEMA IF NOT EXISTS` after the wait then failed with `23505` on `pg_namespace_nspname_index`. `to_regclass` is such a look-up, so the
+  condition asks `pg_class` and `pg_attribute` by query. Two others stay: a statement that failed because the schema is missing (the quarantine's first `INSERT`), and `"$user"` in the
+  search path of a database role named like the schema, which failed before the condition existed too. So the script also reads `pg_namespace` between the lock and `CREATE SCHEMA`: a
+  statement that names a table takes in the changes first.
 * **Still under the lock every time**: an `ISqlProjection`, because the framework does not know what its `Prepare` creates.
 * **Text with U+0000**: PostgreSQL has no such character and refuses the parameter (`22021`), which was a 500. Now 400:
   * in a filter, a set or a range of a list: the plan (`ListQueryPlan<TRow>.Create`) refuses it for every store and every caller, code `Format` on the member. A range has a
@@ -2248,6 +2253,8 @@ None.
 * **Public API**: none. **Suppressions**: none.
 * **Tests** **[verified]** (each fails without its change): `QuarantineTests.Quarantines_and_read_tables_that_create_the_checkpoint_table_at_the_same_time_all_succeed`
   (PostgreSQL), `QuarantineTests.An_erasure_that_creates_the_quarantine_while_a_read_table_is_prepared_succeeds` (PostgreSQL),
+  `NewSchemaTests` (PostgreSQL: a read table, rollups, an `ISqlProjection` and the quarantine, each in a schema another session creates during the wait, also with a role of the
+  schema's name; the `ISqlProjection` fails without the change only with that role),
   `NpgsqlReadModelTests.A_prepared_table_does_not_wait_for_the_upgrade_of_another_one` and the same for the change log and the search index (PostgreSQL),
   `NulTextTests` (filter, set, range and search over HTTP on PostgreSQL), `QueryTests.Filter_text_with_U0000_is_refused_on_its_member`,
   `ColumnTests.A_text_with_U0000_is_no_stored_value`, `NpgsqlReadModelTests.A_cursor_made_up_with_U0000_is_refused` (PostgreSQL).
