@@ -303,11 +303,22 @@ public sealed class NpgsqlReadModelTests(Postgres postgres)
         var one = setup.Host<AuctionRow>(new ProjectionOptions { Batch = 4 });
         var two = setup.Host<AuctionRow>(new ProjectionOptions { Batch = 4 });
 
-        await one.RunOnce(Ct);
-        await two.RunOnce(Ct);
-        await one.RunOnce(Ct);
+        await Batch(one);
+        await Batch(two);
+        await Batch(one);
 
         one.Conflicts.ShouldBe(1);
+
+        // a batch reads nothing while a parallel test holds an older transaction open (as above): again until it reads events
+        static async Task Batch(ProjectionHost host)
+        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (await host.RunOnce(Ct) == 0)
+            {
+                waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60));
+                await Task.Delay(20, Ct);
+            }
+        }
     }
 
     [Fact]
