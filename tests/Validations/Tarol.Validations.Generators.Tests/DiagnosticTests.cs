@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Tarol.Validations.Generators.Tests;
 
@@ -200,6 +201,22 @@ public class DiagnosticTests
         ], ignoreOrder: true, customMessage: string.Join("\n", found.Select(Message)));
         found.ShouldAllBe(d => d.Severity == DiagnosticSeverity.Warning);
     }
+
+    [Theory]
+    [InlineData("^a$", @"^a\z")]
+    [InlineData(@"^\$[$][^]$][]$][a-z-[$]]$|b$", @"^\$[$][^]$][]$][a-z-[$]]\z|b\z")]     // an escaped $, and one in a set, is the character
+    [InlineData(@"^\\$", @"^\\\z")]                                                   // an escaped backslash before it
+    [InlineData("(?m)^a$", "(?m)^a$")]                                               // the end of each line is meant
+    [InlineData("a$|(?m:b$)", "a$|(?m:b$)")]
+    [InlineData(@"^\(?m:\d+$", @"^\(?m:\d+\z")]                                        // an optional bracket and then "m:", no option
+    [InlineData("^[(?m:]$", @"^[(?m:]\z")]
+    [InlineData(@"^[\w\-[]$", @"^[\w\-[]\z")]                                         // after an escaped - the [ opens no set
+    public void A_Dollar_Is_The_End_Of_The_Text_On_The_Server(string pattern, string expected)
+        => GeneratorTestHost.Run(GeneratorTestHost.Compile($$"""
+                using Tarol.Validations;
+                public readonly partial record struct A([Pattern({{SymbolDisplay.FormatLiteral(pattern, quote: true)}})] string Value);
+                """)).Generated("A")
+            .ShouldContain("Regex TarolPattern_Value_0 = new(" + SymbolDisplay.FormatLiteral(expected, quote: true) + ", ");
 
     [Fact]
     public void TVAL006_Construction_Outside_The_Value_Object()

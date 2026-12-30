@@ -234,6 +234,8 @@ public sealed class AdminTests
         await Problem(await app.Client.SendAsync(As(HttpMethod.Get, "/tarol/admin/dead/reactions?limit=201"), Ct), HttpStatusCode.BadRequest, AdminProblems.Query);
         await Problem(await app.Client.SendAsync(As(HttpMethod.Get, "/tarol/admin/dead/reactions?after=x"), Ct), HttpStatusCode.BadRequest, AdminProblems.Query);
         await Problem(await app.Client.SendAsync(As(HttpMethod.Post, "/tarol/admin/dead/reactions/redrive?max=0"), Ct), HttpStatusCode.BadRequest, AdminProblems.Query);
+        await Problem(await app.Client.SendAsync(As(HttpMethod.Get, "/tarol/admin/dead/reactions?name=a%00"), Ct), HttpStatusCode.BadRequest, AdminProblems.Query);
+        await Problem(await app.Client.SendAsync(As(HttpMethod.Post, "/tarol/admin/dead/reactions/redrive?name=a%00"), Ct), HttpStatusCode.BadRequest, AdminProblems.Query);
         await Problem(await app.Client.SendAsync(As(HttpMethod.Get, "/tarol/admin/dead/sagas"), Ct), HttpStatusCode.NotFound, AdminProblems.Kind);
         await Problem(await app.Client.SendAsync(As(HttpMethod.Post, "/tarol/admin/dead/reactions/99/redrive"), Ct), HttpStatusCode.NotFound, AdminProblems.NotFound);
         await Problem(await app.Client.SendAsync(As(HttpMethod.Delete, "/tarol/admin/dead/reactions/99"), Ct), HttpStatusCode.NotFound, AdminProblems.NotFound);

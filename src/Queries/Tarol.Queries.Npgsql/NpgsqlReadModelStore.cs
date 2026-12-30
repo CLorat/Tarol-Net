@@ -152,24 +152,16 @@ public sealed partial class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
         await PrepareRollups(cancellationToken).ConfigureAwait(false);                // §23: the referencing tables and their index
     }
 
-    // the table, its upgrade and its indexes, in the caller's transaction
+    // the table, its upgrade and its indexes, in the caller's transaction. The script takes the preparation's lock when anything is
+    // missing; a table that is complete does not wait for the long upgrade of another one.
     internal async ValueTask PrepareIn(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
-        await LockPreparation(_schema, connection, transaction, cancellationToken).ConfigureAwait(false);
         await using (var create = new NpgsqlCommand(NpgsqlReadModelSchema.TableScript<TRow>(_schema), connection, transaction))
             await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         await Upgrade(connection, transaction, cancellationToken).ConfigureAwait(false);
         await using (var indexes = new NpgsqlCommand(NpgsqlReadModelSchema.IndexScript<TRow>(_schema), connection, transaction))
             if (indexes.CommandText.Length > 0)
                 await indexes.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    // parallel CREATE … IF NOT EXISTS race on the catalog: one preparer at a time per schema
-    private static async ValueTask LockPreparation(string schema, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext($1))", connection, transaction);
-        command.Parameters.Add(new NpgsqlParameter { Value = "tarol.read-models:" + schema });
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     // rows as given (an SQL projection decides them; no version guard), in the caller's transaction

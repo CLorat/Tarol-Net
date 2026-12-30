@@ -41,6 +41,7 @@ after `EraseSubject` it reads as `null`, the row (who, when, which field) stays.
 
 `GET /protokoll?target=&actor=&streamType=&field=&kind=&from=&to=&limit=&after=` answers
 `{ "items": [{ id, at, kind, actor, streamType, target, stream, event, field, before, after, capturedAt, device, view, code }], "next" }`.
+`target` and `kind` can be repeated: `?kind=Created&kind=Changed&kind=Removed` is the history of changes, which refusals cannot fill.
 In code: `IAuditLog.Query(new AuditQuery { Target = id }, context, ct)`. The tenant is always the caller's.
 
 ## Operating it

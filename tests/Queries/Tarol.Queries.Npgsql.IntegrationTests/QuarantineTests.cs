@@ -170,7 +170,7 @@ public sealed class QuarantineTests(Postgres postgres)
         async Task Stops(string state)
         {
             for (var attempt = 0; attempt < 3; attempt++)
-                (await Should.ThrowAsync<PostgresException>(() => host.CatchUp(Ct))).SqlState.ShouldBe(state);
+                (await Should.ThrowAsync<PostgresException>(() => setup.CatchUp(host))).SqlState.ShouldBe(state);
             host.Position.ShouldBe(GlobalPosition.Start);
             (await Quarantine(setup).Load("systems", 1, Ct)).ShouldBeEmpty();
         }
@@ -323,6 +323,59 @@ public sealed class QuarantineTests(Postgres postgres)
 
         (await quarantine.Load("old-list", 1, Ct)).ShouldBeEmpty();
         (await quarantine.Load("old-list", 2, Ct)).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Quarantines_and_read_tables_that_create_the_checkpoint_table_at_the_same_time_all_succeed()
+    {
+        var schema = $"quarantine_race_{Environment.ProcessId}";
+        await postgres.Execute($"CREATE SCHEMA {schema}");
+        await SlowTables(schema, async () =>
+        {
+            var quarantine = new NpgsqlProjectionQuarantine(postgres.DataSource, schema);
+            var saves = Enumerable.Range(0, 3).Select(i => Task.Run(async () => await quarantine.Save(new QuarantineEntry("search", 1,
+                new StreamRef(TenantA.Value, SoftwareSystem.StreamType, Guid.NewGuid()), new GlobalPosition(1, 1), Guid.NewGuid(), 1, "x", Postgres.Now), Ct), Ct));
+
+            await Task.WhenAll([.. saves, Task.Run(async () => await new NpgsqlReadModelStore<SystemRow>(postgres.DataSource, Postgres.Json, schema).Prepare(Ct), Ct)]);
+
+            (await quarantine.Load("search", 1, Ct)).Count.ShouldBe(3);
+        });
+    }
+
+    [Fact]
+    public async Task An_erasure_that_creates_the_quarantine_while_a_read_table_is_prepared_succeeds()
+    {
+        // a database prepared before the table existed, with a version this process does not run
+        var setup = await postgres.Create();
+        await setup.ReadModels.Store<AuctionRow>().Prepare(Ct);
+        await postgres.Execute($"DROP TABLE {setup.Schema}.projection_quarantine");
+
+        await SlowTables(setup.Schema, () => Task.WhenAll(
+            Task.Run(async () => await setup.ReadModels.RemoveStreams("auction-list", [2], Auction.StreamType, [new StreamRef(TenantA.Value, Auction.StreamType, Guid.NewGuid())], [], Ct), Ct),
+            Task.Run(async () => await setup.ReadModels.Store<DogRow>().Prepare(Ct), Ct)));
+
+        (await postgres.Scalar($"SELECT to_regclass('{setup.Schema}.projection_quarantine') IS NOT NULL")).ShouldBe(true);
+    }
+
+    // CREATE TABLE IF NOT EXISTS does not see another session's uncommitted table and then fails on the catalog (23505). The event
+    // trigger keeps each table of the schema uncommitted for a moment, so without a lock the sessions always collide.
+    private async Task SlowTables(string schema, Func<Task> run)
+    {
+        await postgres.Execute($"""
+            CREATE FUNCTION {schema}.slow_table() RETURNS event_trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF EXISTS (SELECT FROM pg_event_trigger_ddl_commands() WHERE schema_name = '{schema}') THEN PERFORM pg_sleep(0.2); END IF;
+            END $$;
+            CREATE EVENT TRIGGER {schema}_slow_table ON ddl_command_end WHEN TAG IN ('CREATE TABLE') EXECUTE FUNCTION {schema}.slow_table();
+            """);
+        try
+        {
+            await run();
+        }
+        finally
+        {
+            await postgres.Execute($"DROP EVENT TRIGGER {schema}_slow_table");
+        }
     }
 
     [Fact]

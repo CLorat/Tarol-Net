@@ -1212,3 +1212,13 @@ Tests **[verified]** (PostgreSQL 17 and in memory): `OutboxContract.A_claim_can_
 
 Tests **[verified]** (PostgreSQL 17 and in memory): `UserNamesContract` (also sealed), `SealedUserNamesContractTests`, `SignInCodesContract`. Broken on
 purpose (the key not erased): noticed. Suppressions: none.
+
+## 42. Documented: the feed's horizon is the server's, and generic plans (Tarol Meridian, 2026-12-29)
+
+No change of code. README and skill of `Tarol.Persistence.Npgsql` now say:
+
+* The feed waits for every open transaction with a transaction id in **any database of the server**, not only in the store's. **[verified]** on PostgreSQL 19: a
+  transaction that had asked for its id in another database kept a committed row below the horizon until it ended; one that only read did not.
+* Automatic preparation (§25) can give a filtered page a bad generic plan. Measured by Tarol Meridian with `auto_explain` on its own list query: 70 to 128 ms
+  instead of 21 to 41 ms, because the generic plan expected 500 matches and walked the sort's index; `plan_cache_mode = force_custom_plan` removed it. Not reproduced
+  here **[unverified]**. The setting is not a default of Tarol: every commit and load would be planned again, which §25 removed.

@@ -55,6 +55,63 @@ public sealed class NpgsqlSearchTests(Postgres postgres)
         (await postgres.Scalar($"SELECT count(*) FROM {schema}.projections WHERE name = 'search'")).ShouldBe(2L);
     }
 
+    [Theory]
+    [InlineData(true)]                                                          // the index
+    [InlineData(false)]                                                         // an engine's checkpoints
+    public async Task A_host_that_waited_while_another_one_created_the_schema_succeeds(bool index)
+    {
+        // a session keeps "there is no such schema" in its catalog cache, and waiting for an advisory lock does not refresh it (23505)
+        var ct = TestContext.Current.CancellationToken;
+        var schema = postgres.Schema();
+        var definition = new SearchRegistry().Add<Artwork>().Definition();
+        await using var db = new NpgsqlSlimDataSourceBuilder(postgres.ConnectionString + ";Maximum Pool Size=1").EnableArrays().Build();
+        await Prepare(schema + "_warm");
+        await using var pid = db.CreateCommand("SELECT pg_backend_pid()");
+        var session = (int)(await pid.ExecuteScalarAsync(ct))!;
+        await using var first = await postgres.DataSource.OpenConnectionAsync(ct);
+        await using var transaction = await first.BeginTransactionAsync(ct);
+        await using (var create = new NpgsqlCommand($"SELECT pg_advisory_xact_lock(hashtext('tarol.read-models:{schema}')); CREATE SCHEMA {schema}", first, transaction))
+            await create.ExecuteNonQueryAsync(ct);
+
+        var second = Task.Run(() => Prepare(schema), ct);
+        while (!second.IsCompleted && (long)(await postgres.Scalar($"SELECT count(*) FROM pg_locks WHERE pid = {session} AND locktype = 'advisory' AND NOT granted"))! == 0)
+            await Task.Delay(10, ct);
+        second.IsCompleted.ShouldBeFalse();                                     // it waits for the lock
+        await transaction.CommitAsync(ct);
+
+        await second;
+        (await postgres.Scalar($"SELECT count(*) FROM {schema}.projections WHERE name = 'search'")).ShouldBe(1L);
+
+        Task Prepare(string into) => index
+            ? new NpgsqlSearchIndex(db, into).Prepare(definition, ct).AsTask()
+            : new NpgsqlSearchCheckpoints(db, into).Prepare(1, ct).AsTask();
+    }
+
+    [Fact]
+    public async Task A_prepared_index_does_not_wait_for_a_read_tables_upgrade_or_another_index()
+    {
+        // the preparation of a read table holds its lock while it fills a new column from every row
+        var ct = TestContext.Current.CancellationToken;
+        var schema = postgres.Schema();
+        var definition = new SearchRegistry().Add<Artwork>().Definition();
+        await new NpgsqlSearchIndex(postgres.DataSource, schema).Prepare(definition, ct);
+        await using var upgrade = await postgres.DataSource.OpenConnectionAsync(ct);
+        await using var transaction = await upgrade.BeginTransactionAsync(ct);
+        await using (var hold = new NpgsqlCommand($"SELECT pg_advisory_xact_lock(hashtext(k)) FROM unnest(ARRAY['tarol.read-models:{schema}', 'tarol.search.extensions', '{schema}.search']) AS k", upgrade, transaction))
+            await hold.ExecuteNonQueryAsync(ct);
+
+        await new NpgsqlSearchIndex(postgres.DataSource, schema).Prepare(definition, ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
+        await new NpgsqlSearchCheckpoints(postgres.DataSource, schema).Prepare(1, ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        // what is missing is created under the lock
+        await postgres.Execute($"DROP INDEX {schema}.search_v1_exact");
+        var waits = Task.Run(async () => await new NpgsqlSearchIndex(postgres.DataSource, schema).Prepare(definition, ct), ct);
+        (await Task.WhenAny(waits, Task.Delay(500, ct))).ShouldNotBe(waits);
+        await transaction.RollbackAsync(ct);
+        await waits;
+        (await postgres.Scalar($"SELECT to_regclass('{schema}.search_v1_exact') IS NOT NULL")).ShouldBe(true);
+    }
+
     [Fact]
     public async Task Without_a_current_version_the_building_one_answers_and_says_so()
     {

@@ -19,6 +19,10 @@ public readonly partial record struct Email([Email] string Value);
 
 public readonly partial record struct Zip([Pattern(@"^\d{5}$")] string Value);
 
+public readonly partial record struct Amount([Pattern(@"^[$€]?\d+\$?$")] string Value);
+
+public readonly partial record struct Marker([Pattern(@"^(a$|[]$]|[^]$]x|[a-z-[$]]b$)")] string Value);
+
 public readonly partial record struct Price([Range("0.01", "9999.99")] decimal Value);
 
 public readonly partial record struct Weight([Range(Min = 0)] double Kilograms);

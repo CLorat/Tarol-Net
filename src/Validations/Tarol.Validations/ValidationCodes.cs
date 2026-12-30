@@ -27,4 +27,11 @@ public static class ValidationCodes
 
     /// <summary>A decimal has more digits after the decimal point than <see cref="ScaleAttribute"/> allows; detail: the digits.</summary>
     public const string Scale = "Scale";
+
+    /// <summary>
+    ///     A value its type does not have: a number without a member of an enum (JSON may write an enum as a number, or as several names,
+    ///     whose numbers are combined). Checked for the enums among the constructor parameters of a value object or of an input that is
+    ///     <see cref="IValidatable" />, except a <c>[Flags]</c> enum. An input that is not <see cref="IValidatable" /> is not checked.
+    /// </summary>
+    public const string Format = "Format";
 }

@@ -45,8 +45,8 @@ batches, re-folds and deletes recompute the rolled-up rows they referenced befor
 rollup, in their transaction, under `pg_advisory_xact_lock(hashtextextended('tarol.rollups:<table>', 0))` per rolled-up table;
 the rolled-up projection's own writes take the same lock and compute their rows' rollups from the referencing table.
 
-`NpgsqlReadModelSchema.Script<TRow>(schema)` returns the script (idempotent) for a migration tool; the host runs it under an
-advisory lock when it starts. Text columns are `COLLATE "C"` so pages sort as in memory.
+`NpgsqlReadModelSchema.Script<TRow>(schema)` returns the script (idempotent) for a migration tool; the host runs it when it
+starts, under an advisory lock when a table, a column or an index is missing: a list that is complete starts while another one fills a new column. Text columns are `COLLATE "C"` so pages sort as in memory.
 
 | Piece | Behaviour |
 |---|---|

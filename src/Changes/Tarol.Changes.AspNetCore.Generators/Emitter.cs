@@ -414,7 +414,12 @@ internal static class Emitter
                 if (f.Bound is null)
                     sb.Append("            filters.Add(new(").Append(Literal(f.Column)).Append(", q_").Append(f.Member).Append("));\n");
                 else
-                    sb.Append("            ranges.Add(new(").Append(Literal(f.Column)).Append(", global::Tarol.Queries.RangeBound.").Append(f.Bound).Append(", q_").Append(f.Member).Append("));\n");
+                {
+                    // the list plan refuses U+0000 too, but it knows a range only by its column, not by the caller's name for it
+                    sb.Append("            if (q_").Append(f.Member).Append(".Contains('\\0', global::System.StringComparison.Ordinal))\n");
+                    sb.Append("                (errors ??= new()).Add(new(\"").Append(f.Member).Append("\", \"Format\", \"the character U+0000 is not allowed\"));\n            else\n");
+                    sb.Append("                ranges.Add(new(").Append(Literal(f.Column)).Append(", global::Tarol.Queries.RangeBound.").Append(f.Bound).Append(", q_").Append(f.Member).Append("));\n");
+                }
             }
             else
             {

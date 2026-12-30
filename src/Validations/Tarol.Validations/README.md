@@ -41,8 +41,11 @@ What the generator writes for a value object: `Create(…) : Result<T>`, `Check(
 ## Rules
 
 * **Rules**: `[Range]` (numbers; decimal bounds as strings, `Min =`/`Max =` for one side), `[Length]` (strings),
-  `[Pattern]` (regex with a 100 ms timeout, run after the value's other rules; a timeout is a field error), `[Email]`, `[NotEmpty]` (blank text, `Guid.Empty`,
-  `Id.Empty`), `[Count]` (arrays, `IReadOnlyList<T>`). Codes in `ValidationCodes`; limits in the error's detail.
+  `[Pattern]` (regex with a 100 ms timeout, run after the value's other rules; a timeout is a field error; `$` is the end of the text, as in JavaScript), `[Email]`, `[NotEmpty]` (blank text, `Guid.Empty`,
+  `Id.Empty`), `[Count]` (arrays, `IReadOnlyList<T>`). Codes in `ValidationCodes`; limits in the error's detail. An enum needs no
+  rule: as a constructor parameter of a value object or an `IValidatable` input, a number without a member is a `Format` error (JSON may write an enum
+  as a number, or as `"Medium, Large"`, whose numbers are combined). Not checked: a `[Flags]` enum, an enum in an init-only property, and any
+  input that is not `IValidatable`.
 * **Custom rule**: `static void Validate(T value, ref ValidationErrors errors)` in the value object; it runs after the
   attribute rules when they passed.
 * **The type decides what is required**: `Option<T>` (and `T?`) is optional and its value is validated when present;

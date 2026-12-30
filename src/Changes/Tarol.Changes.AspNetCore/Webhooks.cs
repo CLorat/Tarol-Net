@@ -231,11 +231,13 @@ public sealed class Webhooks
                 }
             }
         }
-        catch (JsonException)
+        // half a surrogate pair in a text, and a version that is no whole number
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException)
         {
             return false;
         }
-        if (foundId is not { Length: > 0 and <= 255 } || foundType is null || foundData is null)
+        // the id becomes a text in the database, which has no U+0000
+        if (foundId is not { Length: > 0 and <= 255 } || foundId.Contains('\0', StringComparison.Ordinal) || foundType is null || foundData is null)
             return false;
         (id, type, data) = (foundId, foundType, foundData);
         return true;

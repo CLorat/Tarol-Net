@@ -792,3 +792,37 @@ Public API and behaviour changes of this family in round 3 are listed item by it
 |---|---|---|
 | "order lines get an optional postcode" | `Option<Zip> Postcode` as a parameter of `Line` | `public Zip? Postcode { get; init; }` (TVAL012), or `[JsonIgnore]` on it, which drops the value |
 | "a request takes up to 50 tags" | `[Count(Max = 50)] IReadOnlyList<Tag> Tags` | a list without `[Count]`; a check in the behaviour |
+
+## A pattern ends at the end of the text, and an enum has a member (Tarol Meridian, Dec 29, 2026)
+
+* **Finding, `[Pattern]`**: in .NET `$` also matches before a final line break, so `^\d{5}$` accepted `"12345\n"`, although the documentation said that `^…$` matches
+  the whole text and a browser refuses it.
+* **Change**: the generated `Regex` has `\z` where the pattern has `$` (not an escaped one, not one in `[…]`). The pattern in `x-tarol-rules` and in the
+  document stays as written, because JavaScript does not know `\z`. A pattern with the inline option `(?m)` (TVAL010) is not changed. A `Regex` of your own in a
+  custom rule keeps .NET's `$`.
+* **Finding, enums**: a string enum converter also reads numbers, so `{"kind":99}` was accepted and stored for good.
+* **Change**: the generated check refuses an enum value without a member, code **`Format`** (as a route or query value that names no member). It covers the
+  constructor parameters of a value object and of an input that is `IValidatable`, also inside `Option<T>`, `T?` and lists. **Public API**: `ValidationCodes.Format`.
+* **Several names**: the converter also reads `"Medium, Large"` for an enum without `[Flags]` and combines the numbers: 1 and 2 give 3, which has no member and is
+  refused.
+* **Why here and not in the JSON**: the same converters read the event store. If they refused such a number, an event that already holds one could
+  not be loaded any more. Constructors and JSON still trust, inputs are checked.
+* **Behaviour changes**: both apply after a rebuild. An enum member that JSON leaves out reads as 0: it is refused when the enum has no member 0.
+* **Not changed**: a number that names a member (`"kind":1`) is still read; a `[Flags]` enum is not checked, its bits combine; an enum in an init-only
+  property outside the primary constructor is not checked and not reported (TVAL012 stays as it was). An
+  input that is not `IValidatable` is not checked at all, as with every other rule. Names whose combined number is another member (`"Small, Large"`, 0 and 2)
+  are read as that member: after JSON nothing tells them apart.
+* **Open question for the owner**: TWEB009, and TCHG005 for a change, say that an input's rules will not run because it is not `IValidatable`. They count
+  value objects only, not an enum, so `record SetMood(Mood Mood)` accepts 99 and nothing reports it. Should an enum count too? It would be a new diagnostic, and
+  so a broken build, for applications that have such an input today. Models of Tarol-Language are not affected: they always write `IValidatable`.
+* **Suppressions**: none.
+* **Tests** **[verified]** (each fails without its change): `ValueObjectTests.A_Pattern_Ends_At_The_End_Of_The_Text_As_In_JavaScript`,
+  `ValueObjectTests.An_Enum_Number_Without_A_Member_Is_A_Field_Error`, `InputTests.An_Enum_From_JSON_Has_A_Member_Wherever_It_Stands`, `DiagnosticTests.A_Dollar_Is_The_End_Of_The_Text_On_The_Server` (sets, escapes,
+  `(?m)`, and `^\(?m:` where the bracket is escaped and `m:` is text), `InputTests.Several_Names_For_An_Enum_Without_Flags_Are_Refused_When_They_Give_No_Member`;
+  the generator snapshots show the new lines.
+* **Skill**: `tarol-validations` rule 7. Evaluation, added to the checklist of §13:
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| "the key is lowercase letters only" | `[Pattern("^[a-z]+$")]` | `\z` (TVAL010), a second check for line breaks |
+| "the kind of a field is one of three" | the enum as the member's type | `Enum.IsDefined` in a custom rule; an input that is not `IValidatable` |

@@ -27,8 +27,9 @@ description: >-
    (`Tarol-Read-After`, `Tarol-Position`, `ETag`/304, 503 while building) whose OpenAPI operation `Tarol.Audit` answers
    `{ items: AuditRow[], next }`, so a generated client types it; do not type the rows by hand. Several objects in one list:
    `new AuditQuery { Targets = [system, component, link] }` or `?target=a&target=b` (at most 100, one cursor); not one request
-   per object. Name a policy:
-   the log holds personal data.
+   per object. **A history of changes names its kinds**: `Kinds = [AuditKind.Created, AuditKind.Changed, AuditKind.Removed]` or
+   `?kind=Created&kind=Changed&kind=Removed`; else refused calls, as many as anyone sends, fill the page. Name a policy: the log holds
+   personal data.
    `client` is the application the change came through (the token's client id; absent for older changes, reads and denials): give
    the ids names in your app, and show the actor with it.
 9. Raise `a.Version` after changing marks to rebuild from the feed; the rows keep their ids. Retention: `Tarol:Audit:RetentionDays`.
@@ -57,6 +58,7 @@ foreach (var row in page.Items)        // row.Kind, row.Field, row.Before, row.A
 | `AddAudit` without `UseInMemoryAudit`/`UseNpgsqlAudit` | `InvalidOperationException` "The audit has no store" when the host is resolved |
 | an aggregate added to the audit but not to the codec | its events are skipped (the codec cannot describe them) |
 | `Limit = 500` or a hand-made `After` | 400: `limit` `Range`, `after` `Query.Cursor` |
+| leaving out `Read` and `Denied` rows after reading a page | a page of refusals shows no change at all; ask for the kinds |
 | expecting plain names in the database | personal values are sealed (`tdp1.…`); read them through `IAuditLog` |
 | filtering reads by `StreamType = "child"` | reads and denials carry the aggregate's CLR name (`Child`) |
 

@@ -144,6 +144,51 @@ public sealed class NpgsqlReadModelTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task A_prepared_table_does_not_wait_for_the_upgrade_of_another_one()
+    {
+        // an upgrade holds the preparation's lock while it fills a new column from every row
+        var setup = await postgres.Create();
+        await PrepareAll();
+        await using var upgrade = await postgres.DataSource.OpenConnectionAsync(Ct);
+        await using var transaction = await upgrade.BeginTransactionAsync(Ct);
+        await using (var hold = new NpgsqlCommand($"SELECT pg_advisory_xact_lock(hashtext('tarol.read-models:{setup.Schema}'))", upgrade, transaction))
+            await hold.ExecuteNonQueryAsync(Ct);
+
+        await PrepareAll().WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        // a missing column or index is created under the lock
+        await postgres.Execute($"DROP INDEX {setup.Schema}.rm_auction_list_v1_s3; ALTER TABLE {setup.Schema}.rm_log_list_v1 DROP COLUMN text");
+        Task[] waits = [Task.Run(async () => await setup.ReadModels.Store<AuctionRow>().Prepare(Ct), Ct), Task.Run(async () => await setup.ReadModels.Store<LogRow>().Prepare(Ct), Ct)];
+        await Task.Delay(500, Ct);
+        waits.ShouldAllBe(w => !w.IsCompleted);
+        await transaction.RollbackAsync(Ct);
+        await Task.WhenAll(waits);
+        (await postgres.Scalar($"SELECT to_regclass('{setup.Schema}.rm_auction_list_v1_s3') IS NOT NULL")).ShouldBe(true);
+        (await postgres.Scalar($"SELECT count(*) FROM pg_attribute WHERE attrelid = '{setup.Schema}.rm_log_list_v1'::regclass AND attname = 'text'")).ShouldBe(1L);
+
+        async Task PrepareAll()
+        {
+            await setup.ReadModels.Store<AuctionRow>().Prepare(Ct);
+            await setup.ReadModels.Store<LogRow>().Prepare(Ct);                       // arrays
+            await setup.ReadModels.Store<DeckRow>().Prepare(Ct);                      // rollups and a hierarchy, with indexes of their own
+        }
+    }
+
+    [Fact]
+    public async Task A_cursor_made_up_with_U0000_is_refused()
+    {
+        // the character is no value of a text column: PostgreSQL refuses the parameter (22021)
+        var setup = await postgres.Create();
+        await setup.CatchUp(setup.Host<DogRow>());
+        var query = Query(TenantA) with { Sort = "name" };
+        var hash = Cursor.Hash([]);
+
+        (await setup.ReadModels.Store<DogRow>().Search(query with { After = Cursor.Encode("name", hash, "a", Guid.Empty) }, Ct)).Ok().Items.ShouldBeEmpty();
+        (await setup.ReadModels.Store<DogRow>().Search(query with { After = Cursor.Encode("name", hash, "a\0", Guid.Empty) }, Ct))
+            .ShouldBe(Invalid.Field("after", "Query.Cursor", "The cursor is not valid for this sort and these filters; start again without 'after'."));
+    }
+
+    [Fact]
     public async Task The_page_ETag_is_stable_then_changed_by_a_bid_on_the_page()
     {
         var setup = await postgres.Create();
@@ -258,11 +303,22 @@ public sealed class NpgsqlReadModelTests(Postgres postgres)
         var one = setup.Host<AuctionRow>(new ProjectionOptions { Batch = 4 });
         var two = setup.Host<AuctionRow>(new ProjectionOptions { Batch = 4 });
 
-        await one.RunOnce(Ct);
-        await two.RunOnce(Ct);
-        await one.RunOnce(Ct);
+        await Batch(one);
+        await Batch(two);
+        await Batch(one);
 
         one.Conflicts.ShouldBe(1);
+
+        // a batch reads nothing while a parallel test holds an older transaction open (as above): again until it reads events
+        static async Task Batch(ProjectionHost host)
+        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (await host.RunOnce(Ct) == 0)
+            {
+                waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60));
+                await Task.Delay(20, Ct);
+            }
+        }
     }
 
     [Fact]

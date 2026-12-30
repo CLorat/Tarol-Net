@@ -8,7 +8,8 @@ namespace Tarol.Validations;
 ///     <see cref="System.Text.RegularExpressions.RegexOptions.CultureInvariant" /> and a timeout of
 ///     <see cref="TimeoutMilliseconds" />; all matches of one input share <see cref="ValidationErrors.PatternBudget" />. A match that times out is a <see cref="ValidationCodes.Pattern" /> error (detail <c>Budget</c>), not an
 ///     exception. A pattern that does not parse is TVAL005. It runs after the value's other rules,
-///     wherever it is written, so a [Length] keeps a long text away from it.
+///     wherever it is written, so a [Length] keeps a long text away from it. <c>$</c> is the end of the text, as in JavaScript: the
+///     server does not accept a final line break after it, as .NET's own <c>$</c> does.
 /// </remarks>
 /// <param name="pattern">The regular expression; anchor it (<c>^…$</c>) to match the whole text.</param>
 [AttributeUsage(AttributeTargets.Parameter, AllowMultiple = false, Inherited = false)]

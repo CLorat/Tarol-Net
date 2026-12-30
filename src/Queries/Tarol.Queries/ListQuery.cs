@@ -589,7 +589,10 @@ public sealed class ListQueryPlan<TRow>
 
     /// <summary>Checks a query.</summary>
     /// <param name="query">The query.</param>
-    /// <returns>The plan, or <see cref="Invalid"/> (<c>limit</c>, <c>offset</c>, <c>after</c>) for values a caller sent.</returns>
+    /// <returns>
+    /// The plan, or <see cref="Invalid"/> for values a caller sent: <c>limit</c>, <c>offset</c>, <c>after</c>, or the member of a
+    /// filter, set or range whose text contains U+0000 (code <c>Format</c>), which no stored text has.
+    /// </returns>
     /// <exception cref="ArgumentException">
     /// A filter, a set filter or the sort names no column, the sort column is not a <see cref="SortAttribute"/>, an equality
     /// filter names an array column, or a set holds a <see langword="null"/> or a value that does not fit its column.
@@ -609,7 +612,10 @@ public sealed class ListQueryPlan<TRow>
                 ?? throw new ArgumentException($"The projection '{TRow.Name}' has no column '{filter.Column}'.", nameof(query));
             if (column.IsArray)
                 throw new ArgumentException($"The column '{column.Name}' of '{TRow.Name}' is an array: filter it with a set (SetFilter), not for equality.", nameof(query));
-            filters.Add((column, ColumnValues.Normalize(column.Type, filter.Value)));
+            var value = ColumnValues.Normalize(column.Type, filter.Value);
+            if (ColumnValues.HasNul(value))
+                return Nul(column);
+            filters.Add((column, value));
         }
         var sets = new List<SetFilterPlan<TRow>>(query.Sets.Count);
         foreach (var set in query.Sets)
@@ -624,6 +630,8 @@ public sealed class ListQueryPlan<TRow>
             foreach (var value in set.Values)
                 values.Add(ColumnValues.Normalize(type, value
                     ?? throw new ArgumentException($"The set filter on '{set.Column}' holds a null; filter nulls with a ColumnFilter.", nameof(query)))!);
+            if (column is not null && values.Exists(ColumnValues.HasNul))
+                return Nul(column);
             values.Sort((a, b) => ColumnValues.Compare(type, a, b));
             var distinct = new List<object>(values.Count);
             foreach (var value in values)
@@ -640,8 +648,11 @@ public sealed class ListQueryPlan<TRow>
                 throw new ArgumentException($"The column '{column.Name}' of '{TRow.Name}' is an array: it takes set filters, not ranges.", nameof(query));
             if (range.Bound is not (RangeBound.AtLeast or RangeBound.AtMost or RangeBound.Above or RangeBound.Below))
                 throw new ArgumentOutOfRangeException(nameof(query), range.Bound, "A range is bounded AtLeast, AtMost, Above or Below.");
-            ranges.Add((column, range.Bound, ColumnValues.Normalize(column.Type, range.Value
-                ?? throw new ArgumentException($"The range filter on '{range.Column}' has no value.", nameof(query)))!));
+            var value = ColumnValues.Normalize(column.Type, range.Value
+                ?? throw new ArgumentException($"The range filter on '{range.Column}' has no value.", nameof(query)))!;
+            if (ColumnValues.HasNul(value))
+                return Nul(column);
+            ranges.Add((column, range.Bound, value));
         }
         if (query.Facets.Count > ListQuery.MaxFacets)
             return Invalid.Field("facets", "Query.Facets", $"At most {ListQuery.MaxFacets} facets.");
@@ -729,6 +740,9 @@ public sealed class ListQueryPlan<TRow>
             typed[i] = (facets![i], Facets[i].Type);
         return new Page<TRow>(items, next, Cursor.ETag(pairs, next, total, typed), position, total) { Facets = facets };
     }
+
+    // no stored text has the character and PostgreSQL refuses the parameter (22021), so a caller who sends it is told
+    private static Invalid Nul(ProjectionColumn<TRow> column) => Invalid.Field(column.Member, "Format", "the character U+0000 is not allowed");
 
     private static ProjectionColumn<TRow>? Column(IReadOnlyList<ProjectionColumn<TRow>> columns, string name)
     {

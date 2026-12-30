@@ -182,6 +182,8 @@ public static class SearchText
             return Invalid.Field("limit", "Search.Limit", $"The limit must be between 1 and {SearchLimits.MaxLimit}.");
         if (request.Text is null || request.Text.Length > SearchLimits.MaxText)
             return Invalid.Field("q", "Search.Text", $"The query must have at most {SearchLimits.MaxText} characters.");
+        if (request.Text.Contains('\0', StringComparison.Ordinal))              // PostgreSQL refuses the parameter (22021)
+            return Invalid.Field("q", "Search.Text", "The character U+0000 is not allowed.");
         return null;
     }
 
@@ -197,8 +199,15 @@ public static class SearchText
         if (request.After is null)
             return null;
         Span<byte> bytes = stackalloc byte[64];
-        if (!Base64Url.TryDecodeFromChars(request.After, bytes, out var length) || length != 16 + 8)
+        try
+        {
+            if (!Base64Url.TryDecodeFromChars(request.After, bytes, out var length) || length != 16 + 8)
+                return BadCursor;
+        }
+        catch (FormatException)                                                 // not Base64Url: false only says that it is too long
+        {
             return BadCursor;
+        }
         var at = BitConverter.ToInt32(bytes[..4]);
         var forVersion = BitConverter.ToInt32(bytes.Slice(4, 4));
         Span<byte> hash = stackalloc byte[16];

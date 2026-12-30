@@ -6,6 +6,38 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+Rebuild the application: the two fixes in Tarol.Validations, and the one for U+0000 in a range over a text, are in generated code. A client generated anew passes `kind` of the change log as an array.
+
+#### Added
+
+- The change log lists several kinds at once: `?kind=Created&kind=Changed&kind=Removed`, `AuditQuery.Kinds` (Tarol.Audit). A history of changes asks for them,
+  because refused calls, as many as anyone sends, could fill the page and hide every change. One `kind` works as before
+  ([docs/migration/audit.md](docs/migration/audit.md)).
+
+#### Changed
+
+- An enum value without a member (`"kind": 99`, or `"Medium, Large"` when the combined number has none) is refused with the code `Format` (Tarol.Validations); it was
+  stored. Checked are the constructor parameters of a value object and of an input that is `IValidatable`; any other input is not checked, as before. A number that
+  names a member is still read, and a `[Flags]` enum is not checked. An enum that has no member 0 is now refused when JSON leaves it out.
+- `$` in a `[Pattern]` is the end of the text, as in JavaScript (Tarol.Validations): the server accepted `"12345\n"` for `^\d{5}$`. The pattern a client gets is unchanged
+  ([docs/migration/validations.md](docs/migration/validations.md)).
+
+#### Fixed
+
+- The character U+0000 in a filter, a set or a range of a list, in a search text, in the change log's `actor`, `streamType` or `field`, and in a made-up cursor
+  of a list sorted by a text, is 400; it was 500 on PostgreSQL. The same for `name` of the admin entry's dead letters (Tarol.Operations), an `id` of `GET /users`
+  and the delivery id of a webhook (Tarol.Changes.AspNetCore).
+- `POST /sign-in-codes` and a webhook's delivery whose JSON holds half a surrogate pair (`"\ud800"`), and a delivery whose `version` is not a whole number, are 400;
+  they were 500 (Tarol.Changes.AspNetCore).
+- `GET /search` with an `after` that is not Base64Url is 400, as any other cursor that is not valid; it was 500 (Tarol.Search).
+- Hosts that start together on a new database no longer log or fail with `23505` for the table `projections` or for a schema that does not exist yet
+  (Tarol.Queries.Npgsql, Tarol.Audit.Npgsql, Tarol.Search.Npgsql): the script takes the preparation's lock itself.
+- Hosts that add the column `client` to an older change log at the same time no longer deadlock (`40P01`, Tarol.Audit.Npgsql).
+- A change log, a search index or a list whose tables are complete starts while another list fills a new column; it no longer waits for that list's lock.
+- The OpenAPI document of an application that uses `DateOnly` or another plain type only inside `Option<T>` no longer answers 500 (Tarol.Changes.AspNetCore).
+- Documented: an open transaction in any database of the PostgreSQL server holds the feed back, and automatic preparation can give a filtered page a bad
+  generic plan (Tarol.Persistence.Npgsql).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

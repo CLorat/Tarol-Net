@@ -23,6 +23,7 @@ internal sealed class Emitter
     private readonly List<string> _fields = [];
     private readonly List<string> _constants = [];
     private int _temp;
+    private bool _probing;
 
     public Emitter(INamedTypeSymbol type, CancellationToken ct)
     {
@@ -316,8 +317,10 @@ internal sealed class Emitter
     {
         var reported = _diagnostics.Count;
         var body = new StringBuilder();
+        _probing = true;                                                        // an enum alone is no reason to refuse the declaration
         EmitValue(body, string.Empty, member.Name, type, type.NullableAnnotation, ImmutableArray<AttributeData>.Empty,
             member.Name, location, isInput: true, depth: 0, singleField: false);
+        _probing = false;
         if (body.Length == 0)
             return false;
 
@@ -562,6 +565,10 @@ internal sealed class Emitter
                     break;
             }
         }
+
+        // JSON reads a number into any enum, also one without a member. The bits of a [Flags] enum combine, so those are not checked.
+        if (type.TypeKind == TypeKind.Enum && !_probing && !type.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "System.FlagsAttribute"))
+            chain.Add(new RuleCheck("!global::System.Enum.IsDefined(" + value + ")", "Format", ""));
 
         chain.AddRange(last);
         AppendChain(sb, indent, chain);
@@ -842,9 +849,51 @@ internal sealed class Emitter
         // No RegexOptions.Compiled: it is ignored under Native AOT (finding 16). The timeout bounds one match of a
         // ReDoS input, ValidationErrors.Matches those of the whole input.
         _fields.Add("    private static readonly global::System.Text.RegularExpressions.Regex " + name +
-                    " = new(" + SyntaxNames.Literal(pattern!) + ", " + options + ", global::System.TimeSpan.FromMilliseconds(" +
+                    " = new(" + SyntaxNames.Literal(EndOfText(pattern!)) + ", " + options + ", global::System.TimeSpan.FromMilliseconds(" +
                     timeout.ToString(CultureInfo.InvariantCulture) + "));\n");
         return name;
+    }
+
+    // the inline option (?m) at this very place: an escaped bracket or one in a set opens no group
+    private static readonly Regex Multiline = new(@"\G\(\?[imnsx]*m[imnsx-]*[:)]", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The pattern with <c>\z</c> for <c>$</c>. In JavaScript <c>$</c> is the end of the text; in .NET it also matches before a final line
+    /// break, so the server accepted <c>"12345\n"</c> for <c>^\d{5}$</c>. The pattern a client gets stays as written.
+    /// </summary>
+    internal static string EndOfText(string pattern)
+    {
+        var text = new StringBuilder(pattern.Length + 1);
+        var sets = 0;                                                           // the open […]: a $ in one is a character
+        var plain = -1;                                                         // a - here is a character: it is escaped, or the first in its set
+        for (var i = 0; i < pattern.Length; i++)
+        {
+            var c = pattern[i];
+            if (c == '(' && sets == 0 && Multiline.IsMatch(pattern, i))
+                return pattern;                                                 // (?m): the end of each line is meant
+
+            text.Append(c == '$' && sets == 0 ? "\\z" : c.ToString());
+            if (c == '\\' && i + 1 < pattern.Length)
+            {
+                text.Append(pattern[++i]);
+                plain = i;
+            }
+            else if (c == '[' && (sets == 0 || (pattern[i - 1] == '-' && plain != i - 1)))      // -[…] is taken away from the set around it
+            {
+                sets++;
+                if (i + 1 < pattern.Length && pattern[i + 1] == '^')
+                    text.Append(pattern[++i]);
+                if (i + 1 < pattern.Length && pattern[i + 1] == ']')
+                    text.Append(pattern[++i]);                                  // the first ] of a set is a character
+                plain = i + 1;
+            }
+            else if (c == ']' && sets > 0)
+            {
+                sets--;
+            }
+        }
+
+        return text.ToString();
     }
 
     /// <summary>Why a pattern does not mean the same in JavaScript's RegExp (BC-4), or <see langword="null"/>: it must parse with

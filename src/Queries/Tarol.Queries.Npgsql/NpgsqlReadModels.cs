@@ -211,7 +211,7 @@ public sealed partial class NpgsqlReadModels : IReadModels, ISqlProjectionStore,
             {
                 await using (var lockCommand = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext($1))", connection, transaction))
                 {
-                    lockCommand.Parameters.Add(new NpgsqlParameter { Value = "tarol.read-models:" + Schema });
+                    lockCommand.Parameters.Add(new NpgsqlParameter { Value = NpgsqlReadModelSchema.PreparationLock(Schema) });
                     await lockCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 }
                 await using (var table = new NpgsqlCommand(NpgsqlReadModelSchema.ProjectionsTable(Schema), connection, transaction))

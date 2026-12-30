@@ -54,7 +54,7 @@ A client collects the user ids of a page, asks `GET /users` once, and shows the 
 | `AddUserNames()` without `AddEndpoints()` | `UseTarolUserNames()` throws at startup |
 | `UseTarolUserNames()` before `UseAuthentication()` | nobody is signed in yet: nothing is recorded, `GET /users` answers no items |
 | the access token carries no name claim (an IdP's default) | nothing is recorded: add the claim to the token, or its mapped type to `NameClaims` |
-| more than 100 `id`s, an empty one, or one over 255 characters | 400 with field `id` (`Length` / `Format`) |
+| more than 100 `id`s, an empty one, one over 255 characters or one with U+0000 | 400 with field `id` (`Length` / `Format`) |
 | expecting another tenant's users | left out: the directory answers the caller's tenant only |
 | `ForgetAfter` without a job host | nobody is forgotten |
 | anonymous call | 401 |

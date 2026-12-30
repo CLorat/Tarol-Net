@@ -48,7 +48,21 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
     {
         var v = version.ToString(CultureInfo.InvariantCulture);
         var s = Schema;
+        // IF NOT EXISTS does not see what another session has not committed yet (23505 on the catalog): one creator at a time, on a lock of
+        // its own and only while something is missing, so the log waits neither for a read table's long upgrade nor for another host. The
+        // catalogs are asked by query: to_regclass makes the session remember that a schema is missing, also after the wait
+        string[] relations =
+        [
+            $"audit_rows_v{v}", $"audit_rows_v{v}_tenant_at", $"audit_rows_v{v}_target", $"audit_rows_v{v}_actor", $"audit_rows_v{v}_purge",
+            $"audit_values_v{v}", "audit_access", "audit_access_tenant_at", "audit_access_purge",
+        ];
         return NpgsqlReadModelSchema.ProjectionsTable(s) + $"""
+            SELECT pg_advisory_xact_lock(hashtext('tarol.audit:{s}'))
+            WHERE EXISTS (SELECT FROM unnest(ARRAY[{string.Join(", ", relations.Select(static r => $"'{r}'"))}]::name[]) AS r
+                          WHERE NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '{s}' AND c.relname = r))
+               OR EXISTS (SELECT FROM unnest(ARRAY['audit_rows_v{v}', 'audit_access']::name[]) AS r
+                          WHERE NOT EXISTS (SELECT FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+                                            WHERE n.nspname = '{s}' AND c.relname = r AND a.attname = 'client' AND NOT a.attisdropped));
             INSERT INTO {s}.projections (name, version) VALUES ('{AuditHost.ProjectionName}', {v}) ON CONFLICT DO NOTHING;
             CREATE TABLE IF NOT EXISTS {s}.audit_rows_v{v} ({Table()});
             CREATE INDEX IF NOT EXISTS audit_rows_v{v}_tenant_at ON {s}.audit_rows_v{v} (tenant, at DESC, id DESC);
@@ -262,6 +276,8 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
             Add("field = @", field);
         if (query.Kind is { } kind)
             Add("kind = @", kind.ToString());
+        if (query.Kinds is { Count: > 0 } kinds)
+            Add("kind = ANY(@)", kinds.Select(static k => k.ToString()).Distinct().ToArray());
         if (query.From is { } from)
             Add("at >= @", from.ToUniversalTime());
         if (query.To is { } to)
@@ -275,14 +291,15 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
         }
         command.Parameters.Add(new() { Value = take });
         var limit = "$" + command.Parameters.Count.ToString(CultureInfo.InvariantCulture);
-        var rows = $"audit_rows_v{version.ToString(CultureInfo.InvariantCulture)}";
-        command.CommandText = $"""
-            SELECT {Columns} FROM (
-                (SELECT {Columns} FROM {Schema}.{rows} WHERE {where} ORDER BY at DESC, id DESC LIMIT {limit})
-                UNION ALL
-                (SELECT {Columns} FROM {Schema}.audit_access WHERE {where} ORDER BY at DESC, id DESC LIMIT {limit})) r
-            ORDER BY at DESC, id DESC LIMIT {limit}
-            """;
+        // only reads and denials are in audit_access: without them the changes do not wait for a scan of all refusals
+        IReadOnlyList<AuditKind> asked = query.Kinds is { Count: > 0 } several ? several : query.Kind is { } single ? [single] : Enum.GetValues<AuditKind>();
+        var tables = new List<string>(2);
+        if (asked.Any(static k => k is not (AuditKind.Read or AuditKind.Denied)))
+            tables.Add($"audit_rows_v{version.ToString(CultureInfo.InvariantCulture)}");
+        if (asked.Any(static k => k is AuditKind.Read or AuditKind.Denied))
+            tables.Add("audit_access");
+        var pages = tables.Select(table => $"(SELECT {Columns} FROM {Schema}.{table} WHERE {where} ORDER BY at DESC, id DESC LIMIT {limit})");
+        command.CommandText = $"SELECT {Columns} FROM ({string.Join(" UNION ALL ", pages)}) r ORDER BY at DESC, id DESC LIMIT {limit}";
         var found = new List<AuditEntry>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))

@@ -36,6 +36,7 @@ public sealed record MyAuctions([FromClaim("sub")] string Seller) : IQuery<Aucti
   the column's (TQRY005 otherwise); mark the column `[Sort]` when the range is the common case, for the index.
 * `?sort=HighestBid` names an enum member (case-insensitive); a member without `[Descending]` ascends. The default is
   the `Sort` member's default value.
+* A text filter with the character U+0000 is 400 `Format` on its member: no stored text has it. Do not check for it yourself.
 * `[FromClaim("sub")]` binds the caller's claim (403 without it); never add a request parameter for "my" rows. The row's
   column must hold the same value (store the actor's id, e.g. `context.Operation.Actor.Id`, in the event).
 * Paging keys: `limit` (default 50, ≤ 200), `after` = the previous page's `next`, `offset` (≤ 1,000), `count=true`. Answer:

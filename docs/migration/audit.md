@@ -132,6 +132,33 @@ the audit, which reads the feed (design §5); it is not built.
 * **Tests** **[verified]**: `ChangeLogTests.Each_row_names_the_application_the_change_came_through`,
   `NpgsqlAuditTests.The_application_is_a_column_and_tables_of_before_it_get_it_once`, `EndpointTests` and `OpenApiAuditTests` (the answer).
 
+### Several kinds in one list, and U+0000 (Tarol Meridian, 2026-12-29)
+
+* **Need:** a history of changes read the newest 50 rows of every kind and left the refusals out itself. 50 refused calls of any signed-in
+  caller filled the page, and the history looked empty. `kind` took one value (a repeated one used the last).
+* **Public API:** `AuditQuery.Kinds` (`IReadOnlyList<AuditKind>?`: rows of any of them; empty = no filter; with `Kind` as well, both must
+  hold), as `Targets` beside `Target`.
+* **Behaviour:** `MapAudit` reads every `kind` value (`?kind=Created&kind=Changed`): one value is `Kind` as before, several are `Kinds`. A malformed
+  value among them is 400 `kind`/`Format`, also `Created,Changed` in one value, which was read as `Changed`. PostgreSQL: a query for changes only does
+  not read `audit_access`, one for reads and denials only does not read the rows. No schema change.
+* **Document:** the `kind` parameter is an array, so a client generated anew takes `['Changed']` where it took `'Changed'`.
+* **U+0000** in `Actor`, `StreamType` or `Field` is 400 with the code `Format`. PostgreSQL refuses the character in a parameter (`22021`): it was a 500.
+* **Not built:** a filter by `stream` (an aggregate with every entity it ever had). The rows have the column, but no index leads with it, so it
+  would read the tenant's whole log; it needs an index on existing tables. Until then a caller lists the ids as targets.
+* **Tests** **[verified]** (each fails without its change): `EndpointTests.A_repeated_kind_keeps_the_changes_in_view_behind_a_page_of_refusals`,
+  `EndpointTests.Text_with_U0000_is_a_field_error`, `OpenApiAuditTests` (the array),
+  `NpgsqlAuditTests.Several_kinds_give_the_changes_without_reads_and_refusals`.
+
+### Hosts that create the tables at the same time (2026-12-29)
+
+`Script(version)` creates `projections` under the lock of the read tables' preparation ([queries.md §33](queries.md)) and its own tables under
+`tarol.audit:<schema>`, so hosts that start together on a new database no longer log `23505`, or fail with it, also when the schema does not exist yet. It takes each
+lock only when one of the tables, one of the indexes or the column `client` is missing: the change log starts while a read table fills a new column. Hosts that added `client`
+to older tables at the same time deadlocked (`40P01`): each held a `SHARE` lock from `CREATE INDEX IF NOT EXISTS` and waited for the others' with `ALTER TABLE`. Tests, each
+fails without its change **[verified]**: `NpgsqlAuditTests.Hosts_that_create_the_audit_tables_at_the_same_time_all_succeed`,
+`NpgsqlAuditTests.A_host_that_waited_while_another_one_created_the_schema_succeeds`, `NpgsqlAuditTests.Hosts_that_add_the_client_column_at_the_same_time_all_succeed`,
+`NpgsqlAuditTests.A_prepared_change_log_does_not_wait_for_a_read_tables_upgrade`.
+
 ## Tests and verification
 
 * `Tarol.Audit.Tests` (13): `ChangeLogTests` (7: before/after, device time, entities and removal, sealing and erasure, same name
@@ -160,4 +187,5 @@ Full verification 2026-11-26 **[verified]**: `dotnet format --verify-no-changes`
 | erase a child but keep "who changed what when" | `EraseSubject`; values read `null`, rows stay | deleting rows |
 | a typed history in the UI client | `MapAudit` + `AddOpenApi(o => o.AddTarolEndpoints())`; the generated `tarolAudit` read, `AuditRow` | typing the rows by hand from the JSON |
 | "changed by Anna through the assistant" | `AuditRow.client` with the actor; the app maps ids to names | taking the client for the actor |
+| "show what changed on this asset" | `?kind=Created&kind=Changed&kind=Removed` or `AuditQuery.Kinds` | reading every kind and dropping `Denied` rows from the page |
 | log sensitive reads | `[Endpoint(…, Sensitive = true)]` with `AddAudit` | a path-matching middleware |

@@ -111,6 +111,9 @@ public sealed class WebhookTests : IAsyncLifetime
         (await Deliver(Envelope("evt_9", "2", V2(id, 0, "pay_0")))).Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await Deliver(Envelope("evt_10", "2", """{"paymentId":7}"""))).Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await Deliver("""{"type":"payment.succeeded"}""")).Status.ShouldBe(HttpStatusCode.BadRequest);
+        (await Deliver(Envelope("evt\\u0000", "2", V2(id)))).Status.ShouldBe(HttpStatusCode.BadRequest);   // PostgreSQL cannot store the id
+        (await Deliver(Envelope("evt\\ud800", "2", V2(id)))).Status.ShouldBe(HttpStatusCode.BadRequest);   // half a surrogate pair
+        (await Deliver("""{"id":"evt_12","type":"payment.succeeded","version":1.5,"data":{}}""")).Status.ShouldBe(HttpStatusCode.BadRequest);
         (await Deliver($$$"""{"id":"evt_11","type":"payment.succeeded","data":{"pad":"{{{new string('x', 70_000)}}}"}}""")).Status
             .ShouldBe(HttpStatusCode.RequestEntityTooLarge);
     }
