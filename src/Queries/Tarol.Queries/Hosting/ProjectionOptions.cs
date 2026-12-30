@@ -45,7 +45,10 @@ public sealed class ProjectionOptions
 /// </summary>
 public interface IFeedSignal
 {
-    /// <summary>Returns when a commit may have happened, or after <paramref name="max"/>.</summary>
+    /// <summary>
+    /// Returns when a commit may have happened, or after <paramref name="max"/>. A host calls it before it reads the feed, so a
+    /// commit during the read ends the wait too: count from the call, not from when the result is awaited.
+    /// </summary>
     /// <param name="max">The longest wait.</param>
     /// <param name="cancellationToken">Cancels the wait.</param>
     /// <returns>A task.</returns>

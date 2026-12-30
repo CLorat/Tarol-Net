@@ -375,6 +375,7 @@ public abstract partial class ProjectionHost : BackgroundService
 
     private async Task Loop(TimeSpan poll, int failures, CancellationToken stoppingToken)
     {
+        Task? word = null;                                                             // the wait for the signal's next word
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -384,6 +385,7 @@ public abstract partial class ProjectionHost : BackgroundService
                     await Task.Delay(_runnerGate!.RetryEvery, _time, stoppingToken).ConfigureAwait(false);
                     continue;
                 }
+                word ??= _signal?.Wait(poll, stoppingToken).AsTask();                  // before the read: a word that comes during it counts
                 var read = await Batch(stoppingToken).ConfigureAwait(false);
                 failures = 0;
                 Volatile.Write(ref _failure, null);
@@ -391,10 +393,9 @@ public abstract partial class ProjectionHost : BackgroundService
                     continue;
                 if (read > 0)
                     continue;                                                          // a partial batch: one more read finds nothing or the next commits
-                if (_signal is not null)
-                    await _signal.Wait(poll, stoppingToken).ConfigureAwait(false);
-                else
-                    await Task.Delay(poll, _time, stoppingToken).ConfigureAwait(false);
+                var idle = word ?? Task.Delay(poll, _time, stoppingToken);
+                word = null;
+                await idle.ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

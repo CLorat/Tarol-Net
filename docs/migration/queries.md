@@ -2261,6 +2261,16 @@ None.
 * **An older test that could fail**: `A_missing_column_and_a_column_every_row_violates_…` caught up once and expected an error, but another test's open
   transaction can hide the commits for a moment. It now waits for the last commit (`Setup.CatchUp`), as the others do.
 
+## 34. The word of a commit during a read is not lost (Tarol Meridian, 2026-12-30)
+
+* **Finding**: `ProjectionHost` read the feed, found nothing and only then waited for the signal. `NpgsqlFeedSignal.Wait` waits for the next word after the call, so the
+  `NOTIFY` of a commit between the end of the read's snapshot and the call was lost, and the row came with the poll, up to 1 s late.
+* **Change**: the host asks the signal before the read and keeps that wait until it ends. A word during the read, or during a write, ends it, and the host reads once more.
+* **Public API**: none. `IFeedSignal.Wait` is now called before the read; its documentation says so. A signal of your own must count from the call.
+* **Behaviour**: at most one more empty read when a word comes while the host works.
+* **Suppressions**: none.
+* **Test** **[verified]** (red without the change: 1 read instead of 4): `ProjectionConcurrencyTests.A_word_that_comes_while_the_host_reads_is_not_lost`.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

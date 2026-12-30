@@ -24,6 +24,7 @@ Rebuild the application: the two fixes in Tarol.Validations, and the one for U+0
 
 #### Fixed
 
+- A list no longer misses the word of a commit that lands while its projection reads the feed (Tarol.Queries): the row came with the poll, up to 1 s late.
 - The character U+0000 in a filter, a set or a range of a list, in a search text, in the change log's `actor`, `streamType` or `field`, and in a made-up cursor
   of a list sorted by a text, is 400; it was 500 on PostgreSQL. The same for `name` of the admin entry's dead letters (Tarol.Operations), an `id` of `GET /users`
   and the delivery id of a webhook (Tarol.Changes.AspNetCore).
