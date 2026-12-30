@@ -48,7 +48,7 @@ public sealed record MyAuctions([FromClaim("sub")] string Seller) : IQuery<Aucti
   add the filter member to count by a column. Never page through a list to count it.
 * Read your own write: send the change answer's `Tarol-Position` (text `<transaction>.<position>`, e.g. `7341.1000412`;
   copy it as it is) as `Tarol-Read-After`; after 2 s the list answers with
-  `Tarol-Stale: true`. 503 + `Retry-After` while a new projection version builds. A test or start-up step waits for all hosts of
+  `Tarol-Stale: true`. 503 + `Retry-After` while a new projection version builds (also while an open transaction holds events back from it). A test or start-up step waits for all hosts of
   the process with `ProjectionHosts.WaitUntilCurrent(timeout, ct)` (`Building` names the rest) instead of retrying on 503;
   `p.ReadyWhenCurrent()` keeps readiness down until then. A host that keeps failing names why in `host.LastFailure`
   (`ProjectionHosts.Failing`, also in the readiness text).

@@ -88,6 +88,19 @@ public sealed class NpgsqlSearchTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task An_engines_current_checkpoint_is_not_taken_back_to_building()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var checkpoints = new NpgsqlSearchCheckpoints(postgres.DataSource, postgres.Schema());
+        await checkpoints.Prepare(1, ct);
+
+        (await checkpoints.Move(1, GlobalPosition.Start, GlobalPosition.Start, ProjectionState.Current, ct)).ShouldBeTrue();
+        (await checkpoints.Move(1, GlobalPosition.Start, GlobalPosition.Start, ProjectionState.Building, ct)).ShouldBeFalse();
+
+        (await checkpoints.Checkpoint(1, ct)).State.ShouldBe(ProjectionState.Current);
+    }
+
+    [Fact]
     public async Task A_prepared_index_does_not_wait_for_a_read_tables_upgrade_or_another_index()
     {
         // the preparation of a read table holds its lock while it fills a new column from every row

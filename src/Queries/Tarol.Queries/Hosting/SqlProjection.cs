@@ -71,8 +71,9 @@ public interface ISqlProjectionStore
     /// <returns>The checkpoint.</returns>
     ValueTask<ProjectionCheckpoint> Checkpoint(ISqlProjection projection, CancellationToken cancellationToken);
 
-    /// <summary>In one transaction: moves the checkpoint from <paramref name="from"/> to <paramref name="through"/> (guarded), then
-    /// calls <see cref="ISqlProjection.Apply"/>; commits both or nothing.</summary>
+    /// <summary>In one transaction: moves the checkpoint from <paramref name="from"/> to <paramref name="through"/> (guarded: it must
+    /// still be at <paramref name="from"/>, and a current projection is not taken back to building), then calls
+    /// <see cref="ISqlProjection.Apply"/>; commits both or nothing.</summary>
     /// <param name="projection">The projection.</param>
     /// <param name="events">Its events of the batch.</param>
     /// <param name="from">The checkpoint the batch read after.</param>

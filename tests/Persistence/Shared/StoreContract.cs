@@ -315,6 +315,18 @@ public abstract class StoreContract
     }
 
     [Fact]
+    public async Task The_head_of_the_feed_is_the_newest_commit_at_once()
+    {
+        var feed = (IEventFeed)Store;
+        var before = await feed.Head(Ct);
+
+        (await Store.Append(NewMember("head@x"), 0, Alice, Option.None, Ct)).TryGetValue(out GlobalPosition position).ShouldBeTrue();
+
+        position.ShouldBeGreaterThan(before);
+        (await feed.Head(Ct)).ShouldBeGreaterThanOrEqualTo(position);          // also while ReadAll still leaves it out (P-14); other tests commit too
+    }
+
+    [Fact]
     public async Task Concurrent_appends_to_one_stream_commit_exactly_one()
     {
         var member = await Committed(NewMember("a@x"));

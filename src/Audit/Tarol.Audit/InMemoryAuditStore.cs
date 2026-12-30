@@ -46,7 +46,8 @@ public sealed class InMemoryAuditStore : IAuditStore
         ArgumentNullException.ThrowIfNull(batch);
         lock (_gate)
         {
-            if (_checkpoints.GetValueOrDefault(version).Position != batch.From)
+            var stored = _checkpoints.GetValueOrDefault(version);
+            if (stored.Position != batch.From || stored.State > batch.State)
                 return ValueTask.FromResult(false);
             var rows = _rows.TryGetValue(version, out var r) ? r : _rows[version] = [];
             var values = _values.TryGetValue(version, out var v) ? v : _values[version] = [];

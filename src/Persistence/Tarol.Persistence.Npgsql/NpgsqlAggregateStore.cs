@@ -633,6 +633,17 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
             yield return e;
     }
 
+    /// <inheritdoc />
+    public async ValueTask<GlobalPosition> Head(CancellationToken cancellationToken)
+    {
+        await using var command = _db.CreateCommand(_sql.Head);
+        var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+            return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                ? new GlobalPosition(ulong.Parse(reader.GetString(0), CultureInfo.InvariantCulture), reader.GetInt64(1))
+                : GlobalPosition.Start;
+    }
+
     private async Task<List<RecordedEvents.Raw>> FeedPage(GlobalPosition after, int limit, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
@@ -1368,6 +1379,9 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
             ORDER BY events.tx_id, events.position
             LIMIT $3
             """;
+
+        // the newest committed event, whether ReadAll shows it yet or not; one look at the end of events_feed
+        public string Head => field ??= $"SELECT tx_id::text, position FROM {schema}.events ORDER BY events.tx_id DESC, events.position DESC LIMIT 1";
 
         public string StaleStates => field ??= $"""
             SELECT tenant, id, version FROM {schema}.streams

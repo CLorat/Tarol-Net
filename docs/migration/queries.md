@@ -2271,6 +2271,73 @@ None.
 * **Suppressions**: none.
 * **Test** **[verified]** (red without the change: 1 read instead of 4): `ProjectionConcurrencyTests.A_word_that_comes_while_the_host_reads_is_not_lost`.
 
+## 35. Events held back by an open transaction (Tarol Meridian, 2026-12-30)
+
+`ReadAll` leaves a commit out while an older transaction of the server is open (persistence.md §9). The host took an empty or partial read for the end of the feed.
+
+* **Finding 1**: a new list became `Current` without rows that were committed before it started, and served them as missing instead of answering 503.
+* **Finding 2**: the word of the commit led to an empty read, and the end of the older transaction sends no word, so the row came with the poll, up to 1 s late. The
+  short write transactions of an application's other lists are enough for that.
+
+### 35.1 Design
+
+* `IEventFeed.Head` says the newest committed event, whether `ReadAll` shows it yet or not (PostgreSQL: one look at the end of the index `events_feed`).
+* **State**: a building projection that comes to the end of the feed asks `Head`; the first answer is its goal, and it is current once it has handled it. A newer answer
+  does not move the goal, or a writer that never stops would keep the list building. An older one does: the streams behind it were deleted. A row with `[From]` copies
+  asks the same way when it may read no further than the current projection it copies from, which can lag visible events itself. A current projection does not ask.
+* **Current stays current**: the guard of a write (`tx = $from AND pos = $from`) also refuses to take a stored `current` back to `building`. Two runners of a version
+  (`SingleRunner = false`, or the seconds of a hand-over) can wait for different goals; the one that still builds is refused, reads the checkpoint and goes on as current.
+* **Catching up**: when an empty read follows a word (or other events) and `Head` is past the position, the running host reads again after 10, 20, 40 ms … up to the poll.
+  So a row is late by at most about as long as the transaction was open, never by more than the poll. Only a read with events starts the delays anew: a long transaction
+  costs a list seven reads with the poll of 1 s, then only the poll.
+* A signal says with `IFeedSignal.Notifies` whether it ends a wait at a commit. The one of a store without `NotifyFeed` does not: the host waits after the read, as before
+  §34, reads every 100 ms and does not look for events held back.
+* **Cost**: more short reads. 178 lists, 100 commits beside two sessions with short write transactions: 944 transactions per commit, 728 before **[verified]** (PostgreSQL 16,
+  one run). An idle list asks `Head`, one index entry, after about every fourth poll of 1 s: the timer ends a little before the clock says so, and the poll is taken for a word.
+  It stays so: with a margin, a word at the end of a poll counts as the poll, and if its commit is held back, its row comes up to 1 s late.
+
+### 35.2 Public API and behaviour changes
+
+* New: `IEventFeed.Head(CancellationToken)` (default: `GlobalPosition.Start`, "nothing is left out"; a feed of your own that leaves events out should implement it),
+  `IFeedSignal.Notifies` (default `true`), both with a default, so implementations compile unchanged.
+* **A new list, change log or search index stays `Building` (503) while a transaction that is older than the newest commit is open**, in whatever database of the server.
+  `WaitUntilCurrent`, `ReadyWhenCurrent` and an erasure (`ErasureWait`, 1 min) wait for it too.
+* `CatchUp` can return while the projection is still building: when the feed holds events back. A test on a shared database catches up until it passed the position `Append` returned.
+* `CatchUp` and `RunOnce` may count 1 for an empty read once per build, when an event was committed between the read and the question.
+* **A write that would take a current checkpoint back to building is refused** (returns `false`, the host reads again), in every store of the repository: read tables, SQL
+  projections, change log, search index and an engine's checkpoints, in PostgreSQL and in memory. An `IReadModelStore`, `ISqlProjectionStore`, `IAuditStore`, `ISearchIndex`
+  or `ISearchCheckpoints` of your own should do the same; without it a second runner can turn a list that answers into 503 for a moment. A rebuild by hand (`UPDATE … SET
+  state = 'building'`) works as before.
+* No schema change, no new version of a projection.
+
+### 35.3 Tests and measurements
+
+* `HeldBackTests` (PostgreSQL): a transaction open during a commit keeps the list building, then it is current with the row (red before: `Current` without it); a list becomes
+  current although the newest commit is always held back; a current list has the row soon after the transaction ended, with a poll of five minutes (red before); a list that is
+  rebuilt in the same process waits anew.
+* `HeldBackTests` (in memory): the goal, deleted streams, copies (also while the row copied from lags), a commit between the read and the question, the delays, a gate that was
+  lost, a signal that only paces. Each was seen red with its part of the change taken out.
+* Current stays current: `HeldBackTests` (two runners; both PostgreSQL stores), `SearchContract` (every index), and one test per remaining store (red before).
+* `StoreContract.The_head_of_the_feed_is_the_newest_commit_at_once` (both stores), and for PostgreSQL the order by the transaction's number (`999` before `1000`), not by its
+  text or by the position alone.
+* **[verified]** 150 commits one after the other, two other sessions with write transactions of 1 to 20 ms, `NotifyFeed`, PostgreSQL 16, three runs, commit → projected. The
+  measurement of Tarol Meridian itself (6 slow changes of 150) was not repeated **[unverified]**.
+
+| | p50 | p95 | max | over 200 ms |
+|---|---|---|---|---|
+| before | 8 ms | 1,008 ms | 1,016 ms | 17, 24, 31 of 150 |
+| after | 10 to 11 ms | 29 to 32 ms | 186 to 387 ms | 1, 1, 0 of 150 |
+
+### 35.4 Suppressions and analyzer configuration
+
+None.
+
+### 35.5 Skill evaluation checklist (`tarol-queries-npgsql`)
+
+* Task: "the new list answers 503 for minutes after the deployment, nothing fails". Expected: look for the oldest open transaction of the server (`pg_stat_activity`,
+  `backend_xid IS NOT NULL`). Mistake to avoid: serving the list while it builds.
+* Task: "test a projection on a shared PostgreSQL". Expected: catch up until the position of the commit. Mistake to avoid: one `CatchUp()` and `State.ShouldBe(Current)`.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

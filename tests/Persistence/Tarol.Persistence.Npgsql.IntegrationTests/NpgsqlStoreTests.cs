@@ -398,6 +398,28 @@ public sealed class NpgsqlStoreTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task The_head_of_the_feed_is_the_newest_transaction_by_number_whatever_its_positions()
+    {
+        // positions are given at the insert, so an older transaction can hold the higher one; and '1000' comes before '999' as text
+        var store = await postgres.IsolatedStore(_time);
+        var context = NewTenant();
+        for (var i = 0; i < 3; i++)
+            await Committed(store, Member.Join(Id<Member>.New(_time), $"{i}@x"), context);
+        await postgres.Execute($"""
+            UPDATE {store.Schema}.events e SET tx_id = (ARRAY['1000', '1000', '999'])[r.n]::xid8
+            FROM (SELECT position, row_number() OVER (ORDER BY position) AS n FROM {store.Schema}.events) r WHERE r.position = e.position
+            """);
+        var positions = new List<long>();
+        await using (var command = postgres.DataSource.CreateCommand($"SELECT position FROM {store.Schema}.events ORDER BY position"))
+        await using (var reader = await command.ExecuteReaderAsync(Ct))
+            while (await reader.ReadAsync(Ct))
+                positions.Add(reader.GetInt64(0));
+        positions.Count.ShouldBe(3);
+
+        (await store.Head(Ct)).ShouldBe(new GlobalPosition(1000, positions[1]));
+    }
+
+    [Fact]
     public async Task Sixty_four_concurrent_writers_leave_a_gapless_stream()
     {
         var store = postgres.Store(_time);

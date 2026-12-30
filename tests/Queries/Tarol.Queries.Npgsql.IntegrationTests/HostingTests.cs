@@ -81,6 +81,7 @@ public sealed class HostingTests(Postgres postgres)
 
         provider.GetRequiredService<NpgsqlReadModels>().Schema.ShouldBe(schema);
         provider.GetRequiredService<IFeedSignal>().ShouldBeOfType<NpgsqlFeedSignal>().Channel.ShouldBe(schema + "_feed");
+        provider.GetRequiredService<IFeedSignal>().Notifies.ShouldBeTrue();
         provider.GetRequiredService<ISqlProjectionStore>().ShouldBeSameAs(provider.GetRequiredService<IReadModels>());
         var hosted = provider.GetServices<IHostedService>().ToList();
         foreach (var service in hosted)
@@ -115,7 +116,9 @@ public sealed class HostingTests(Postgres postgres)
             .UseNpgsqlReadModels();
         await using var provider = services.BuildServiceProvider();
 
-        provider.GetRequiredService<IFeedSignal>().ShouldNotBeOfType<NpgsqlFeedSignal>();
+        var signal = provider.GetRequiredService<IFeedSignal>();
+        signal.ShouldNotBeOfType<NpgsqlFeedSignal>();
+        signal.Notifies.ShouldBeFalse();                                                // the end of its wait says nothing about a commit (queries.md §35)
     }
 
     [Fact]

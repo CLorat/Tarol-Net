@@ -8,7 +8,8 @@ public sealed class ProjectionOptions
 
     /// <summary>
     /// How long an idle host waits before it reads again. <see langword="null"/> (default): 1 s with an
-    /// <see cref="IFeedSignal"/> (a NOTIFY wakes it sooner; the poll catches commits the xmin horizon held back), 100 ms without.
+    /// <see cref="IFeedSignal"/> (a NOTIFY wakes it sooner; for a commit that an older open transaction holds back the host reads
+    /// again after 10, 20, 40 ms … up to the poll), 100 ms without.
     /// </summary>
     public TimeSpan? Poll { get; set; }
 
@@ -46,8 +47,15 @@ public sealed class ProjectionOptions
 public interface IFeedSignal
 {
     /// <summary>
+    /// Whether a commit ends the wait (default). <see langword="false"/>: the signal only paces the reads, so a host waits after
+    /// each empty read and does not look for commits an open transaction holds back.
+    /// </summary>
+    bool Notifies => true;
+
+    /// <summary>
     /// Returns when a commit may have happened, or after <paramref name="max"/>. A host calls it before it reads the feed, so a
-    /// commit during the read ends the wait too: count from the call, not from when the result is awaited.
+    /// commit during the read ends the wait too: count from the call, not from when the result is awaited
+    /// (with <see cref="Notifies"/>; without, the host calls it after an empty read).
     /// </summary>
     /// <param name="max">The longest wait.</param>
     /// <param name="cancellationToken">Cancels the wait.</param>

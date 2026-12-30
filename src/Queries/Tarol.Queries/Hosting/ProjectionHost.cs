@@ -39,6 +39,8 @@ public abstract partial class ProjectionHost : BackgroundService
     private bool _prepared;
     private long _conflicts;
     private ProjectionFailure? _failure;
+    private GlobalPosition? _goal;                                                     // what a building projection must have handled to be current
+    private GlobalPosition? _head;                                                     // the feed's newest event, when this batch asked for it
 
     /// <summary>Creates a host. A host outside Tarol.Queries (search, step 18) derives from this class and implements
     /// <see cref="Prepare"/>, <see cref="LoadCheckpoint"/> and <see cref="Write"/>; the loop, gate, meters and waits are the same.</summary>
@@ -173,19 +175,41 @@ public abstract partial class ProjectionHost : BackgroundService
         var cap = await Cap(cancellationToken).ConfigureAwait(false);
         var capped = await Read(current.Position, cap?.Position, events, unreadable, cancellationToken).ConfigureAwait(false);
         var read = events.Count + unreadable.Count;
-        var state = capped
-            ? (cap!.Value.State == ProjectionState.Current ? ProjectionState.Current : current.State)
-            : read < _options.Batch ? ProjectionState.Current : current.State;
-        if (read == 0 && state == current.State)
-            return _untried ? 1 : 0;                                                   // 1: quarantined streams wait for their first try here
-
         var to = events.Count > 0 ? events[^1].Position : current.Position;
         if (unreadable.Count > 0 && unreadable[^1].Position > to)
             to = unreadable[^1].Position;
+        var state = current.State;
+        _head = null;
+        var first = false;
+        if (state == ProjectionState.Current)
+            _goal = null;
+        else if (capped ? cap!.Value.State == ProjectionState.Current : read < _options.Batch)
+        {
+            first = _goal is null;
+            if (await Reached(to, cancellationToken).ConfigureAwait(false))
+                state = ProjectionState.Current;
+        }
+        if (read == 0 && state == current.State)
+            return _untried || first ? 1 : 0;                                          // 1: quarantined streams wait for their first try here, or the newest event may have come after the read
+
         var written = Isolates
             ? await WriteIsolated(events, unreadable, to, state, cancellationToken).ConfigureAwait(false)
             : await Commit(events, to, state, cancellationToken).ConfigureAwait(false);
         return written ? read : Math.Max(read, 1);
+    }
+
+    /// <summary>
+    /// Whether a building projection that handled <paramref name="to"/> is current: it handled the event that was the newest when it
+    /// first came to the end of the feed. An open transaction can hold that one back (§35). The newest of today would be a goal that
+    /// moves while somebody writes; it only counts when it is older, because the streams behind it were deleted.
+    /// </summary>
+    private async ValueTask<bool> Reached(GlobalPosition to, CancellationToken cancellationToken)
+    {
+        var head = await _feed.Head(cancellationToken).ConfigureAwait(false);
+        _head = head;
+        if (_goal is not { } goal || head < goal)
+            _goal = goal = head;
+        return to >= goal;
     }
 
     // a page of the feed up to the cap; whether the cap cut it. With a quarantine an undecodable event does not fail the page
@@ -254,7 +278,10 @@ public abstract partial class ProjectionHost : BackgroundService
         Refused(_log, Name, Version, at.Transaction, at.Position);
     }
 
-    /// <summary>Runs batches until the projection has reached the head of the feed (tests, one-off rebuilds).</summary>
+    /// <summary>
+    /// Runs batches until the feed has no more events (tests, one-off rebuilds). While an open transaction holds events back
+    /// (persistence.md §9) it returns without them, and a projection that is <see cref="ProjectionState.Building"/> stays so.
+    /// </summary>
     /// <param name="cancellationToken">Cancels the catch-up.</param>
     /// <returns>The number of feed events read.</returns>
     public async Task<long> CatchUp(CancellationToken cancellationToken = default)
@@ -300,7 +327,7 @@ public abstract partial class ProjectionHost : BackgroundService
     }
 
     /// <summary>
-    /// Waits until this host has reached the head of the feed once (<see cref="ProjectionState.Current"/>), up to
+    /// Waits until this host has handled every commit there was once (<see cref="ProjectionState.Current"/>), up to
     /// <paramref name="timeout"/> (TN-26, Tatalu FB-INT2-3). The host must be running (or a test must drive it).
     /// </summary>
     /// <param name="timeout">The longest wait.</param>
@@ -375,27 +402,50 @@ public abstract partial class ProjectionHost : BackgroundService
 
     private async Task Loop(TimeSpan poll, int failures, CancellationToken stoppingToken)
     {
+        var notifies = _signal is { Notifies: true };
         Task? word = null;                                                             // the wait for the signal's next word
+        long asked = 0;                                                                // when that wait began
+        var news = notifies;                                                           // whether something may have been committed that no read has shown
+        var retry = TimeSpan.Zero;                                                     // the next look for events held back; zero = none are
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 if (!await Gate(stoppingToken).ConfigureAwait(false))
                 {
+                    (news, retry) = (notifies, TimeSpan.Zero);
                     await Task.Delay(_runnerGate!.RetryEvery, _time, stoppingToken).ConfigureAwait(false);
                     continue;
                 }
-                word ??= _signal?.Wait(poll, stoppingToken).AsTask();                  // before the read: a word that comes during it counts
-                var read = await Batch(stoppingToken).ConfigureAwait(false);
+                if (notifies && word is null)
+                {
+                    asked = _time.GetTimestamp();
+                    word = _signal!.Wait(poll, stoppingToken).AsTask();                // before the read: a word that comes during it counts
+                }
+                var (read, held) = await Batch(news && retry == TimeSpan.Zero, stoppingToken).ConfigureAwait(false);
                 failures = 0;
                 Volatile.Write(ref _failure, null);
-                if (read >= _options.Batch)
-                    continue;
                 if (read > 0)
-                    continue;                                                          // a partial batch: one more read finds nothing or the next commits
-                var idle = word ?? Task.Delay(poll, _time, stoppingToken);
+                {
+                    (news, retry) = (notifies, TimeSpan.Zero);
+                    continue;                                                          // after a partial batch too: one more read finds nothing or the next commits
+                }
+                if (held)
+                    retry = FirstRetry;
+                if (retry > TimeSpan.Zero && retry < poll)                             // the transaction that holds them back ends without a word
+                {
+                    await word!.WaitAsync(retry, _time, stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                    if (!word.IsCompleted)
+                    {
+                        retry *= 2;                                                    // up to the poll: a long transaction costs a handful of reads
+                        continue;
+                    }
+                }
+                var idle = word ?? _signal?.Wait(poll, stoppingToken).AsTask() ?? Task.Delay(poll, _time, stoppingToken);
                 word = null;
+                var busy = idle.IsCompleted;                                           // it ended while the host worked: no telling by what
                 await idle.ConfigureAwait(false);
+                news = notifies && (busy || _time.GetElapsedTime(asked) < poll);       // a word, not the poll
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -423,13 +473,25 @@ public abstract partial class ProjectionHost : BackgroundService
         }
     }
 
-    /// <summary>One batch of the running loop, inside a slot of <see cref="Concurrency"/> (it holds a pooled connection).</summary>
-    private async Task<int> Batch(CancellationToken cancellationToken)
+    /// <summary>The first look for events that an open transaction holds back; each further one waits twice as long, up to the poll.</summary>
+    internal static readonly TimeSpan FirstRetry = TimeSpan.FromMilliseconds(10);
+
+    /// <summary>
+    /// One batch of the running loop, inside a slot of <see cref="Concurrency"/> (it holds a pooled connection); with
+    /// <paramref name="look"/> an empty one also says whether the feed holds events back.
+    /// </summary>
+    private async Task<(int Read, bool Held)> Batch(bool look, CancellationToken cancellationToken)
     {
         if (Concurrency is null)
-            return await RunOnce(cancellationToken).ConfigureAwait(false);
+            return await Once().ConfigureAwait(false);
         using var slot = await Concurrency.Enter(cancellationToken).ConfigureAwait(false);
-        return await RunOnce(cancellationToken).ConfigureAwait(false);
+        return await Once().ConfigureAwait(false);
+
+        async Task<(int Read, bool Held)> Once()
+        {
+            var read = await RunOnce(cancellationToken).ConfigureAwait(false);
+            return (read, look && read == 0 && (_head ?? await _feed.Head(cancellationToken).ConfigureAwait(false)) > Position);
+        }
     }
 
     private void Tell(IReadOnlyList<PositionedEvent> events, int rows, GlobalPosition to, ProjectionState state)

@@ -144,9 +144,10 @@ public enum AuctionSort { EndsAt, [Descending] HighestBid }
   signal) p50 3.7 / p99 6.4 ms; from the API's process (polling the checkpoint row every 5 ms) p50 8.2 / p99 11.2 ms
   **[verified]**.
 * **Wake-up**: the store sends `NOTIFY <schema>_feed` with every commit when asked (`NpgsqlStoreOptions.NotifyFeed`,
-  opt-in like S-10; the probe's trigger costs nothing measurable per commit); the host polls as the fallback, because
-  `pg_snapshot_xmin` holds a commit back while any older transaction in the cluster runs (persistence.md §9) — an open
-  transaction elsewhere held the projection back until it ended **[verified]**.
+  opt-in like S-10; the probe's trigger costs nothing measurable per commit). `pg_snapshot_xmin` holds a commit back while any
+  older transaction in the cluster runs (persistence.md §9), and its end sends no word: the host asks `IEventFeed.Head` whether
+  something is held back and reads again after 10, 20, 40 ms … up to its poll. A new projection is not current before it has
+  what was held back when it first came to the end of the feed **[verified]** (migration/queries.md §35).
 * **ETag of a list**: a weak hash of the page's (id, version) pairs (for a row with copies or rollups, the version mixed
   with those columns' values, which change without a new version), its `next` cursor and its total: equal while the page's
   rows, `next` and the count are unchanged, different after a bid on one of them **[verified]** and after a row appended behind
@@ -231,8 +232,8 @@ columns); until then the language refuses them.
 3. **Typed columns cannot be derived from `jsonb` by PostgreSQL** when the cast is not immutable (`timestamptz`), so the
    host writes them.
 4. **Offset is wrong before it is slow**: an insert before the page repeats a row, at any depth.
-5. **The feed is only as fresh as the oldest transaction in the cluster**: NOTIFY wakes the host, the poll catches
-   commits that an older transaction held back.
+5. **The feed is only as fresh as the oldest transaction in the cluster**: NOTIFY wakes the host, further reads catch
+   commits that an older transaction held back. An empty read is not the end of the feed.
 6. **The stored state and the events disagree on representation** (enum as name vs number): one more reason the state is
    not a query surface.
 

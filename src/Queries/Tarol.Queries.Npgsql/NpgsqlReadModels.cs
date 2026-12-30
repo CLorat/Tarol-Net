@@ -253,7 +253,7 @@ public sealed partial class NpgsqlReadModels : IReadModels, ISqlProjectionStore,
             {
                 await using (var advance = new NpgsqlCommand($"""
                     UPDATE {Schema}.projections SET tx = $3::text::xid8, pos = $4, state = $5, updated_at = now()
-                    WHERE name = $1 AND version = $2 AND tx = $6::text::xid8 AND pos = $7
+                    WHERE name = $1 AND version = $2 AND tx = $6::text::xid8 AND pos = $7 AND state IN ('building', $5)
                     """, connection, transaction))
                 {
                     CheckpointSql.Add(advance.Parameters, projection.Name, projection.Version, from, through, state);

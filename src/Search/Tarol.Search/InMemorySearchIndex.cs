@@ -57,7 +57,7 @@ public sealed class InMemorySearchIndex : ISearchIndex
         cancellationToken.ThrowIfCancellationRequested();
         lock (_gate)
         {
-            if (_checkpoint.Position != batch.From)
+            if (_checkpoint.Position != batch.From || _checkpoint.State > batch.State)
                 return ValueTask.FromResult(false);
             Apply(batch.Streams);
             _checkpoint = new ProjectionCheckpoint(batch.To, batch.State);

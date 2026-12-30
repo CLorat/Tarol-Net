@@ -33,6 +33,15 @@ public interface IEventFeed
     /// <returns>The readable events.</returns>
     IAsyncEnumerable<PositionedEvent> ReadAll(GlobalPosition after, int limit, ICollection<UnreadableEvent> unreadable, CancellationToken cancellationToken)
         => ReadAll(after, limit, cancellationToken);
+
+    /// <summary>
+    /// The position of the newest committed event, also of one that <see cref="ReadAll(GlobalPosition, int, CancellationToken)"/>
+    /// still leaves out because an older transaction is open: a reader behind it that reads nothing has not seen everything yet.
+    /// The default (a feed of your own that leaves nothing out) says <see cref="GlobalPosition.Start"/>.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The position; <see cref="GlobalPosition.Start"/> without events.</returns>
+    ValueTask<GlobalPosition> Head(CancellationToken cancellationToken) => ValueTask.FromResult(GlobalPosition.Start);
 }
 
 /// <summary>An event of the <see cref="IEventFeed"/> whose stored data cannot be decoded.</summary>

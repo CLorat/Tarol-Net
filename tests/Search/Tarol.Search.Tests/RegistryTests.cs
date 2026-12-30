@@ -34,6 +34,19 @@ public sealed class RegistryTests
     }
 
     [Fact]
+    public async Task Checkpoints_in_memory_are_not_taken_back_to_building()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var checkpoints = new InMemorySearchCheckpoints();
+        await checkpoints.Prepare(1, ct);
+
+        (await checkpoints.Move(1, GlobalPosition.Start, GlobalPosition.Start, ProjectionState.Current, ct)).ShouldBeTrue();
+        (await checkpoints.Move(1, GlobalPosition.Start, GlobalPosition.Start, ProjectionState.Building, ct)).ShouldBeFalse();
+
+        (await checkpoints.Checkpoint(1, ct)).State.ShouldBe(ProjectionState.Current);
+    }
+
+    [Fact]
     public void An_aggregate_added_twice_is_refused()
         => Should.Throw<InvalidOperationException>(() => new SearchRegistry().Add<Artwork>().Add<Artwork>());
 

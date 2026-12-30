@@ -546,6 +546,8 @@ public abstract class SearchContract
 
         (await test.Index.Write(new SearchBatch([], GlobalPosition.Start, at, ProjectionState.Current), CancellationToken.None)).ShouldBeFalse();
         (await test.Index.Checkpoint(CancellationToken.None)).Position.ShouldBe(at);
+        (await test.Index.Write(new SearchBatch([], at, at, ProjectionState.Building), CancellationToken.None)).ShouldBeFalse();   // nor back (queries.md §35)
+        (await test.Index.Checkpoint(CancellationToken.None)).ShouldBe(new ProjectionCheckpoint(at, ProjectionState.Current));
         test.Host.State.ShouldBe(ProjectionState.Current);
     }
 }

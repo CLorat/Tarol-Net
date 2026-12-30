@@ -162,6 +162,8 @@ public static class NpgsqlQueriesTarolBuilderExtensions
     {
         public static readonly NoSignal Instance = new();
 
+        public bool Notifies => false;
+
         public ValueTask Wait(TimeSpan max, CancellationToken cancellationToken) => new(Task.Delay(TimeSpan.FromTicks(Math.Min(max.Ticks, TimeSpan.FromMilliseconds(100).Ticks)), cancellationToken));
     }
 }

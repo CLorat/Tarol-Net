@@ -125,7 +125,7 @@ public sealed class NpgsqlSearchIndex : ISearchIndex, ISearchIndexVersions
             {
                 await using (var guard = new NpgsqlCommand($"""
                     UPDATE {Schema}.projections SET tx = $4::text::xid8, pos = $5, state = $6, updated_at = now()
-                    WHERE name = '{SearchIndexDefinition.Name}' AND version = $1 AND tx = $2::text::xid8 AND pos = $3
+                    WHERE name = '{SearchIndexDefinition.Name}' AND version = $1 AND tx = $2::text::xid8 AND pos = $3 AND state IN ('building', $6)
                     """, connection, tx))
                 {
                     guard.Parameters.Add(new() { Value = _version });
