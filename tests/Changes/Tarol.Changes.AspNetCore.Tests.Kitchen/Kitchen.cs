@@ -94,10 +94,10 @@ public sealed partial record CookRecipe(Id<Recipe> Recipe, Doneness Doneness) : 
 }
 
 /// <summary>A step of a plan: a nested input record (Tatalu FB-F02.1-3: a missing DateOnly read as 0001-01-01).</summary>
-public sealed record PlanStep(DateOnly On, Pantry.Shade Shade, string? Note);
+public sealed record PlanStep(DateOnly On, Pantry.Shade Shade, string? Note, Option<string> Tool);
 
 [Endpoint("PUT /recipes/{recipe}/plan")]
-public sealed partial record PlanRecipe(Id<Recipe> Recipe, PlanStep First, IReadOnlyList<PlanStep> Steps) : IChange<Recipe>
+public sealed partial record PlanRecipe(Id<Recipe> Recipe, PlanStep First, IReadOnlyList<PlanStep> Steps, string? Note, Option<string> Remark, Option<PlanStep> Last) : IChange<Recipe>
 {
     public Result Execute(Recipe recipe, ChangeContext context) => recipe.Scale(Steps.Count + 1);
 }

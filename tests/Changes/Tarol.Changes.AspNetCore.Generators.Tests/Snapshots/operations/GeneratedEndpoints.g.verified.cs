@@ -214,8 +214,6 @@ public static class GeneratedEndpoints
         }
         if (!has_Wish && errors?.Exists(static f => f.Field == "Wish") != true)
             (errors ??= new()).Add(new("Wish", "Required"));
-        if (!has_Base && errors?.Exists(static f => f.Field == "Base") != true)
-            (errors ??= new()).Add(new("Base", "Required"));
         if (errors is not null)
             return new global::Tarol.Results.Invalid(errors);
         input = new global::Shop.DraftQuote(route_Order, v_Wish, v_Like, v_Base);

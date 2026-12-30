@@ -875,7 +875,7 @@ never run the entry, and the body (up to `MaxBody`) was parsed for them.
   type's name) and reported to the access observers with an empty aggregate name and no id, like an operation's.
 * **Cost**: for a caller who may be granted the entry, one lookup per role of the map that names the input type and one pass
   over the registered handlers **[verified by reading]**; not measured against §2's numbers **[unverified]**.
-* **Not done**: WS-27 (an absent optional body member is `Required`) is a separate change.
+* **Not done**: WS-27 (an absent optional body member is `Required`) is a separate change (done: §34).
 * **Suppressions**: none.
 * **Tests** **[verified]**: `GrantFirstTests` (5, over HTTP: operation and change refused before binding, the granted caller's
   400 kept, conditioned / relation / row-rule grants read the input first, an authorization that cannot tell, the endpoint
@@ -1208,3 +1208,32 @@ provider has no second factor.
 |---|---|---|
 | confirm a release with a code by e-mail | `"email"` in the change's `FreshSignIn`, `AddSmtpMail`, `AddSignInCodes`, `Use…`, `Map…` | a code of one's own in an aggregate; the code in an event or a log; an address from the request |
 | send through a mail service's API | an `IMailSender` singleton | a second code endpoint |
+
+## 34. A left-out `Option<T>` member of an input is none (TN-12 b, WS-27, 2026-12-30)
+
+The binder read `"note": null` as none, but answered `Required` when `note` was missing, at the top level and in nested records. So a client had to
+send every optional member, and a new one refused every client that did not know it yet. In a query string a missing `Option<T>` was none already.
+
+* **Behaviour**: a missing `Option<T>` member of a change, a creation or an operation is none, at the top level, in a nested record and in the
+  records of a list. The type decides, as [validations.md](validations.md) V-4 says and as the validation rules, `T?` and a member with a default did
+  before. Nothing that was accepted is refused now.
+* **Decided** on 2026-12-30 on the owner's standing instruction to follow the recommendations. It reverses the sentence of TN-23
+  ([tatalu-round-2.md](tatalu-round-2.md)) that a missing `Option<T>` is `Required`.
+* **As before**: a missing id, date, enum, value object, record or list is `Required`; a value that is there is checked (`last.on: Required`).
+* **Mind**: a change replaces what it names. A page loaded before the member existed leaves it out, and the change then clears what another page
+  stored; before, that page got 400. Send `If-Match`, or give a new member a change of its own, where that matters.
+* **OpenAPI document: unchanged.** `required` lists every constructor parameter without a default, a nullable one and an `Option<T>` too, and their
+  type has `null`. An input and an answer share a component, and an answer always writes the member, so a generated client still names every member and
+  sends `null`. The probe of [options.md](options.md) §3 took `Option<T>` out of `required`; that would make the fields of every generated
+  client optional and is not done here.
+* **Rebuild**: the binder is generated code; an application gets this when it is built anew.
+* **Suppressions**: none.
+* **Tests** **[verified]**: `ModuleTests.An_Option_member_that_is_left_out_is_none_in_every_depth` (red before: 400 `Required` three times),
+  `ModuleTests.A_member_missing_in_a_nested_record_is_required` (its records have an `Option<T>` member now; red before), the snapshot `operations`
+  (without the `Required` of `Base`). `ModuleTests.An_Option_member_is_described_like_a_nullable_one` holds the document as it is.
+* **Skill**: `tarol-endpoints` rule 1. Evaluation:
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| an input with an optional note | `Option<Title> Note`; clients may leave it out | `Option<Title> Note = default` (TWEB007); a check for "missing" in the change |
+| refuse a request without a list | `IReadOnlyList<Line> Lines`, `Required` by itself | expecting an empty list for a missing one |

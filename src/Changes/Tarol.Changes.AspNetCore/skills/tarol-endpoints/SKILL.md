@@ -12,7 +12,8 @@ description: >-
 
 1. **An endpoint is an attribute on the change**: `[Endpoint("POST /auctions/{auction}/bids", Policy = "auctions:bid")]`
    on the `partial record`. Route values bind the members of the same name (`Id<T>`, `Guid`, `string`, `int`, `long`, an enum by its name, case-insensitive); the
-   others come from the JSON body, every missing (`Required`) or mistyped (`Json`) member reported at once (at most 100 errors). List the record
+   others come from the JSON body, every missing (`Required`) or mistyped (`Json`) member reported at once (at most 100 errors). A left-out
+   `Option<T>`, `T?` or member with a default is none, null or the default, in nested records too; a missing list or date is `Required`. List the record
    in the app's `JsonSerializerContext`.
 2. **Register once, map once**: `AddTarol(…).UseNpgsqlStore(…).AddSecurity(roles => …).AddEndpoints()`, then
    `app.MapChanges()` (a route group: `app.MapGroup("/v1").MapChanges(names: "V1")`). `AddSecurity` is required.
@@ -105,7 +106,7 @@ version is current, a weak `ETag` answers 304. A hit's `snippet` is plain text; 
 | a second `MapChanges()` without `names:` | "Duplicate endpoint name" at the first request |
 | the input not in the JSON context | `NotSupportedException` for its member types at the first request |
 | a role claim the identity does not use (`IsInRole` false) | 403 `Auth.Forbidden`: set `RoleClaimType` or map claims |
-| `Option<T> X = default` on an input or view member | TWEB007 (the OpenAPI document would throw): drop the default |
+| `Option<T> X = default` on an input or view member | TWEB007 (the OpenAPI document would throw): drop the default, a left-out member is none without it |
 | `If-Match: W/"2"` | 400 `If-Match: Format` (strong ETags only) |
 | decoding the IdP's JWT in the UI to find the roles or the tenant | `app.MapTarolMe()` answers `GET /me` with `subject`, `actor`, `tenant`, `roles` as Tarol sees them |
 | showing user ids (`qa-specialist-2`) where a person's name belongs | `app.MapTarolUsers()` answers `GET /users?id=…` with names (skill `tarol-user-names`) |

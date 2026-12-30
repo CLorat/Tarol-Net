@@ -312,6 +312,42 @@ public sealed class ModuleTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_Option_member_that_is_left_out_is_none_in_every_depth()
+    {
+        // TN-12 (b): the type decides (V-4); only null was read as none
+        var recipe = await Send(HttpMethod.Post, "/recipes", """{"title":"Soup"}""");
+        var id = JsonElement.Parse(recipe.Body).GetProperty("id").GetString();
+
+        var top = await Send(HttpMethod.Put, $"/recipes/{id}/plan", """{"first":{"on":"2026-11-25","shade":"Dark","tool":null},"steps":[]}""");
+        var nested = await Send(HttpMethod.Put, $"/recipes/{id}/plan", """{"first":{"on":"2026-11-25","shade":"Dark"},"steps":[],"remark":null,"last":null}""");
+        var list = await Send(HttpMethod.Put, $"/recipes/{id}/plan", """{"first":{"on":"2026-11-25","shade":"Dark","tool":null},"steps":[{"on":"2026-11-25","shade":"Dark"}],"remark":null,"last":null}""");
+        var inside = await Send(HttpMethod.Put, $"/recipes/{id}/plan", """{"first":{"on":"2026-11-25","shade":"Dark"},"steps":[],"last":{"shade":"Dark"}}""");
+        var others = await Send(HttpMethod.Put, $"/recipes/{id}/plan", "{}");
+
+        (top.Status, nested.Status, list.Status).ShouldBe((HttpStatusCode.NoContent, HttpStatusCode.NoContent, HttpStatusCode.NoContent), top.Body + nested.Body + list.Body);
+        Errors(inside.Body).ShouldBe(["last.on:Required"]);                               // a value that is there is checked as before
+        Errors(others.Body).ShouldBe(["first:Required", "steps:Required"]);               // a record and a list stay required
+
+        static IEnumerable<string> Errors(string body)
+            => JsonElement.Parse(body).GetProperty("errors").EnumerateObject().Select(e => $"{e.Name}:{e.Value[0].GetString()}").Order(StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_Option_member_is_described_like_a_nullable_one()
+    {
+        // both may be left out; the document still lists them, so a generated client writes null and names every member
+        var schemas = JsonElement.Parse(await _client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken))
+            .GetProperty("components").GetProperty("schemas");
+        string[] Required(string schema) => [.. schemas.GetProperty(schema).GetProperty("required").EnumerateArray().Select(e => e.GetString()!)];
+
+        Required("PlanRecipe").ShouldBe(["first", "steps", "note", "remark", "last"]);
+        Required("PlanStep").ShouldBe(["on", "shade", "note", "tool"]);
+        foreach (var member in (string[])["note", "remark"])
+            schemas.GetProperty("PlanRecipe").GetProperty("properties").GetProperty(member).GetProperty("type").EnumerateArray()
+                .Select(t => t.GetString()!).Order(StringComparer.Ordinal).ShouldBe(["null", "string"]);
+    }
+
+    [Fact]
     public async Task A_list_of_empty_records_answers_a_hundred_errors()
     {
         // http-02: every item added its errors after a scan of all errors before it; 64 KB of "{}" took a core for most of a minute
