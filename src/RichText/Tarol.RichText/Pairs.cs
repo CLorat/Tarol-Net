@@ -53,17 +53,34 @@ internal static class Pairs
             List<int> open = [.. Enumerable.Range(0, pairs.Length).Where(i => pairs[i] < 0 && !now[i].Blank)];
             if ((long)open.Count * free.Count > MaxAlike)
                 return;
-            List<(int At, HashSet<string> Words)> old = [.. free.Order().Select(i => (i, WordsOf(was[i].Words))).Where(o => o.Item2.Count > 0)];
+            // for each word the old items that have it: so a word costs something only where it is in both
+            var holders = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            List<int> old = [.. free.Order()];
+            var sizes = new int[was.Count];
+            foreach (var at in old)
+                foreach (var word in WordsOf(was[at].Words))
+                {
+                    (holders.TryGetValue(word, out var list) ? list : holders[word] = []).Add(at);
+                    sizes[at]++;
+                }
+
+            var common = new int[was.Count];
             foreach (var i in open)
             {
+                Array.Clear(common);
                 var words = WordsOf(now[i].Words);
+                foreach (var word in words)
+                    if (holders.TryGetValue(word, out var list))
+                        foreach (var at in list)
+                            common[at]++;
+
                 var (best, share) = (-1, 0.0);
-                foreach (var (at, others) in old)
+                foreach (var at in old)
                 {
-                    if (!free.Contains(at) || was[at].Family != now[i].Family)
+                    if (common[at] == 0 || !free.Contains(at) || was[at].Family != now[i].Family)
                         continue;
-                    var alike = 2.0 * words.Count(others.Contains) / (words.Count + others.Count);
-                    if (alike > share || (alike == share && best >= 0 && Math.Abs(at - i) < Math.Abs(best - i)))
+                    var alike = 2.0 * common[at] / (words.Count + sizes[at]);
+                    if (alike > share || (alike == share && Math.Abs(at - i) < Math.Abs(best - i)))
                         (best, share) = (at, alike);
                 }
 

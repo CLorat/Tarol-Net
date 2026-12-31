@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text.Json;
 using static Tarol.RichText.Tests.Write;
 
 namespace Tarol.RichText.Tests;
@@ -21,6 +23,16 @@ public sealed class CompareTests
         $"{p.Op}{(p.Moved ? " moved" : "")} {(p.After ?? p.Before)!.Id}{What(p.What)}{(p.Words is null ? "" : " " + Runs(p.Words))}"
         + (p.Columns is null ? "" : " [" + string.Join(' ', p.Columns.Select(static c => $"{c.Op} {c.Id}{(c.Was is null ? "" : "=" + c.Was)}")) + "]")
         + (p.Rows is null ? "" : " " + string.Join(" / ", p.Rows.Select(static r => $"{r.Op}{(r.Moved ? " moved" : "")}: {string.Join(" ; ", r.Cells.Select(static c => $"{c.Op}{What(c.What)}{(c.Words is null ? "" : " " + Runs(c.Words))}"))}"))))];
+
+    /// <summary>Under new ids: both parts' words count, and what one part has in common with an old one says nothing about the next.</summary>
+    [Fact]
+    public void A_rewritten_part_Should_be_paired_by_what_both_say()
+    {
+        Diff(Text(P("aaaaa1", "one two three four five six seven eight")), Text(P("bbbbb1", "one two"))).ShouldBe(["Added bbbbb1", "Removed aaaaa1"], ignoreOrder: true);
+        Diff(Text(P("aaaaa1", "one two three four"), P("aaaaa2", "x")), Text(P("bbbbb1", "one nine ten eleven"), P("bbbbb2", "one twelve ten eleven"))).ShouldNotContain(static d => d.StartsWith("Changed", StringComparison.Ordinal));
+        // as alike as the first one, and nearer
+        Diff(Text(P("aaaaa1", "one two three four"), P("aaaaa2", "one two three five")), Text(P("bbbbb1", "alpha"), P("bbbbb2", "one two three six"))).ShouldContain("Changed bbbbb2 one two three {-five}{+six}");
+    }
 
     [Fact]
     public void Words_a_look_and_a_target_Should_be_named()
@@ -170,5 +182,74 @@ public sealed class CompareTests
         static string Part(string id, char with) => P(id, string.Join(' ', Enumerable.Range(0, 900).Select(i => $"{with}{i}")));
         TextComparer.Compare(Text(Part("aaaaa1", 'a')), Text(Part("aaaaa1", 'b'))).Rough.ShouldBeFalse();
         TextComparer.Compare(Text(Part("aaaaa1", 'a'), Part("aaaaa2", 'a')), Text(Part("aaaaa1", 'b'), Part("aaaaa2", 'b'))).Rough.ShouldBeTrue();
+    }
+
+    /// <summary>What nobody here can read is written into the text again for each of its words: once a line's worth of it is enough to know.</summary>
+    [Theory]
+    [InlineData("note", 1_000)]
+    [InlineData("note", 100_000)]
+    [InlineData("link", 100_000)]
+    public void A_long_member_beside_many_words_Should_not_be_read_for_each_of_them(string member, int length)
+    {
+        var words = string.Join(' ', Enumerable.Repeat("a", 20_000));
+        FormattedText One(char with) => Text($$"""{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"{{words}}","{{member}}":"{{new string(with, length)}}"}]}""");
+        var (before, after) = (One('x'), One('y'));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var watch = Stopwatch.StartNew();
+
+        var part = TextComparer.Compare(before, after).Parts.ShouldHaveSingleItem();
+
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        (GC.GetAllocatedBytesForCurrentThread() - allocated).ShouldBeLessThan(100_000_000);
+        part.Words!.Select(static w => w.Op).ShouldBe(member == "link" ? [TextChange.Removed, TextChange.Added] : [TextChange.Look]);
+    }
+
+    /// <summary>Each piece of a line is said with its look: with a long one, many pieces would be an answer of gigabytes.</summary>
+    [Fact]
+    public void A_long_member_beside_many_changes_Should_not_be_said_for_each_of_them()
+    {
+        static FormattedText One(int every) => Text($$"""{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"{{string.Join(' ', Enumerable.Range(0, 1_000).Select(i => i % 2 == 0 ? "same" : $"w{i * every}"))}}","note":"{{new string('x', 100_000)}}"}]}""");
+
+        var result = TextComparer.Compare(One(1), One(7));
+
+        result.Rough.ShouldBeTrue();
+        result.Parts[0].Words!.Select(static w => w.Op).ShouldBe([TextChange.Removed, TextChange.Added]);
+        JsonSerializer.Serialize(result, OddJson.Default.TextComparison).Length.ShouldBeLessThan(1_000_000);
+    }
+
+    /// <summary>The check knows no such table. An import that stores one unchecked must not cost the reader of a comparison a gigabyte.</summary>
+    [Fact]
+    public void A_table_of_more_cells_than_any_text_has_Should_be_shown_as_replaced()
+    {
+        static FormattedText Grid(char with, int rows) => Text(Table("aaaaa1", string.Join(' ', Enumerable.Range(0, 3_000).Select(i => $"{with}{i}")), [.. Enumerable.Range(0, rows).Select(i => $$"""{"id":"{{with}}{{i}}","cells":[]}""")]));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+
+        var result = TextComparer.Compare(Grid('a', 3_000), Grid('a', 3_001));
+
+        (GC.GetAllocatedBytesForCurrentThread() - allocated).ShouldBeLessThan(100_000_000);
+        result.Rough.ShouldBeTrue();
+        result.Parts.Select(static p => p.Op).ShouldBe([TextChange.Removed, TextChange.Added]);
+        TextComparer.Compare(Grid('a', 3_000), Grid('b', 3_000)).ShouldSatisfyAllConditions(static c => c.Changed.ShouldBe(0), static c => c.Rough.ShouldBeFalse());
+    }
+
+    [Fact]
+    public void Too_many_parts_with_new_ids_Should_not_be_compared_by_their_words()
+    {
+        // one more than 200 × 200: then everything is another text anyway
+        static FormattedText Lines(char id, string last, int count) => Text([.. Enumerable.Range(0, count).Select(i => P($"{id}{i:00000}", $"this is line w{i} {last}"))]);
+
+        TextComparer.Compare(Lines('a', "old", 200), Lines('b', "new", 200)).Parts.ShouldAllBe(static p => p.Op == TextChange.Changed);
+        TextComparer.Compare(Lines('a', "old", 200), Lines('b', "new", 201)).Parts.ShouldAllBe(static p => p.Op == TextChange.Added || p.Op == TextChange.Removed);
+    }
+
+    [Fact]
+    public void A_change_beside_the_parts_Should_never_look_like_none()
+    {
+        FormattedText none = FormattedText.Parse("""{"v":1,"parts":[]}"""), one = FormattedText.Parse("""{"v":1,"parts":[],"x":1}"""), two = FormattedText.Parse("""{"v":1,"parts":[],"x":2}""");
+
+        TextComparer.Compare(one, two).Rough.ShouldBeTrue();
+        TextComparer.Compare(none, one).Rough.ShouldBeTrue();
+        TextComparer.Compare(one, none).Rough.ShouldBeTrue();
+        TextComparer.Compare(one, FormattedText.Parse("""{"x":1.0,"parts":[],"v":1}""")).Rough.ShouldBeFalse();
     }
 }

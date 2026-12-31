@@ -36,7 +36,11 @@ public enum TextChange
 /// settings are. In JSON a member that is false or has nothing to say is left out.
 /// </summary>
 /// <param name="Parts">The parts in the order of the new text; a removed one stands behind the one it stood behind.</param>
-/// <param name="Rough">Something was too long to be compared word by word and is shown as replaced, or one of the two is a text of another version, whose parts nobody knows.</param>
+/// <param name="Rough">
+/// Not everything that is different is said: something was too long to be compared word by word and is shown as replaced, one of the two is a
+/// text of another version, whose parts nobody knows, or something of a newer version beside the parts changed. So nothing changed only when
+/// <see cref="Changed"/> is 0 and this is <see langword="false"/>.
+/// </param>
 [JsonNumberHandling(JsonNumberHandling.Strict)]
 public sealed record TextComparison(
     [property: JsonPropertyName("parts")] IReadOnlyList<TextPartChange> Parts,

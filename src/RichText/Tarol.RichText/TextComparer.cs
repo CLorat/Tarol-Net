@@ -6,7 +6,16 @@ namespace Tarol.RichText;
 /// </summary>
 public static class TextComparer
 {
-    /// <summary>Compares two texts. Pure, and bounded: what is too long to be compared word by word is shown as replaced.</summary>
+    /// <summary>
+    /// A larger table is shown as replaced. The largest one that may be written anew has 2,400 cells; one that nobody checked can say it has
+    /// millions, in rows without any.
+    /// </summary>
+    private const int MaxCells = 10_000;
+
+    /// <summary>
+    /// Compares two texts. Pure, and bounded for any text that can be read: what is too long to be compared word by word is shown as
+    /// replaced (<see cref="TextComparison.Rough"/>).
+    /// </summary>
     /// <param name="before">The older one.</param>
     /// <param name="after">The newer one.</param>
     /// <returns>The difference. <b>It holds both texts</b>: what this reader may not see, the application takes out of them first, and says so.</returns>
@@ -21,9 +30,11 @@ public static class TextComparer
             : now is null ? new TextPartChange(TextChange.Removed, Before: was)
             : Content(was) == Content(now) ? new TextPartChange(TextChange.Same, moved, After: now)
             : Changed(was, now, moved, words));
-        // a text of another version has no parts here: never "nothing changed"
-        var unread = (before.Version != FormattedText.CurrentVersion || after.Version != FormattedText.CurrentVersion) && before != after;
-        return new TextComparison(parts, words.Rough || unread);
+        // a text of another version has no parts here, and what stands beside the parts isn't in them: never "nothing changed"
+        var unread = before.Version != FormattedText.CurrentVersion || after.Version != FormattedText.CurrentVersion ? before != after
+            : TextJsonWriter.Of(FormattedText.CurrentVersion, [], before.Unknown) != TextJsonWriter.Of(FormattedText.CurrentVersion, [], after.Unknown);
+        var replaced = parts.Any(p => p.Op is TextChange.Added or TextChange.Removed && IsHuge((p.After ?? p.Before)!));
+        return new TextComparison(parts, words.Rough || unread || replaced);
     }
 
     private static TextPartChange Changed(TextPart before, TextPart after, bool moved, WordComparer comparer)
@@ -152,9 +163,11 @@ public static class TextComparer
 
     private static Pairs.Item RowItem(TextRow row) => new(row.Id, "", TextJsonWriter.Of(row with { Id = "" }), Words(row));
 
-    /// <summary>Only parts of one family can be the same one: a paragraph becomes a heading, a table never does.</summary>
+    private static bool IsHuge(TextPart part) => (long)(part.Columns?.Count ?? 0) * (part.Rows?.Count ?? 0) > MaxCells;
+
+    /// <summary>Only parts of one family can be the same one: a paragraph becomes a heading, a table never does. A huge table is a family of its own: only its equal is the same one.</summary>
     private static string Family(TextPart part)
-        => part.Kind is TextPartKinds.Heading or TextPartKinds.Paragraph or TextPartKinds.Bullet or TextPartKinds.Number || (part.Runs is not null && TextForm.IsOwn(part.Kind)) ? "line" : part.Kind;
+        => IsHuge(part) ? Content(part) : part.Kind is TextPartKinds.Heading or TextPartKinds.Paragraph or TextPartKinds.Bullet or TextPartKinds.Number || (part.Runs is not null && TextForm.IsOwn(part.Kind)) ? "line" : part.Kind;
 
     private static string Content(TextPart part) => TextJsonWriter.Of(part with
     {

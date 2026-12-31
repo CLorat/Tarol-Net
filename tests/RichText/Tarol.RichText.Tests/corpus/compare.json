@@ -99,6 +99,14 @@
     { "name": "what a newer version wrote: changed, but nobody here can say how",
       "before": {"v":1,"parts":[{"id":"aaaaa1","kind":"columns","left":"a"}]},
       "after": {"v":1,"parts":[{"id":"aaaaa1","kind":"columns","left":"b"}]},
-      "result": {"changed":1,"rough":false,"parts":[{"op":"changed","before":{"id":"aaaaa1","kind":"columns","left":"a"},"after":{"id":"aaaaa1","kind":"columns","left":"b"},"what":["other"]}]} }
+      "result": {"changed":1,"rough":false,"parts":[{"op":"changed","before":{"id":"aaaaa1","kind":"columns","left":"a"},"after":{"id":"aaaaa1","kind":"columns","left":"b"},"what":["other"]}]} },
+    { "name": "something beside the parts: rough, never nothing",
+      "before": {"v":1,"parts":[{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"x"}]}],"tone":1},
+      "after": {"v":1,"parts":[{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"x"}]}],"tone":2},
+      "result": {"changed":0,"rough":true,"parts":[{"op":"same","after":{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"x"}]}}]} },
+    { "name": "rewritten under a new id: just half of the words are the same, and one less",
+      "before": {"v":1,"parts":[{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"one two three four"}]},{"id":"aaaaa2","kind":"paragraph","runs":[{"text":"red green blue grey"}]}]},
+      "after": {"v":1,"parts":[{"id":"bbbbb1","kind":"paragraph","runs":[{"text":"one two five six"}]},{"id":"bbbbb2","kind":"paragraph","runs":[{"text":"red pink gold white"}]}]},
+      "result": {"changed":3,"rough":false,"parts":[{"op":"changed","before":{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"one two three four"}]},"after":{"id":"bbbbb1","kind":"paragraph","runs":[{"text":"one two five six"}]},"words":[{"op":"same","run":{"text":"one two "}},{"op":"removed","run":{"text":"three four"}},{"op":"added","run":{"text":"five six"}}]},{"op":"removed","before":{"id":"aaaaa2","kind":"paragraph","runs":[{"text":"red green blue grey"}]}},{"op":"added","after":{"id":"bbbbb2","kind":"paragraph","runs":[{"text":"red pink gold white"}]}}]} }
   ]
 }

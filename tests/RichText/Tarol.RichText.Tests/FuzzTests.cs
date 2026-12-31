@@ -125,6 +125,32 @@ public sealed class FuzzTests
         watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(3));
     }
 
+    /// <summary>Two texts the check accepts whose parts share all their words and nothing else: each new part is compared with each old one.</summary>
+    [Theory]
+    [InlineData(200, 310, 200, 310)]                                                    // as many pairs as are looked at, as many words as fit
+    [InlineData(1_500, 1, 17, 3_844)]                                                   // small ones against large ones
+    [InlineData(17, 3_844, 1_500, 1)]
+    public void Many_words_that_are_the_same_Should_be_paired_in_no_time(int before, int wordsBefore, int after, int wordsAfter)
+    {
+        const string letters = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        string[] all = [.. letters.SelectMany(static a => letters.Select(b => $"{a}{b}"))];
+        string Part(string id, int words, int from) => Write.P(id, string.Join(' ', Enumerable.Range(from, words).Select(i => all[i % all.Length])));
+        FormattedText old = Write.Text([.. Enumerable.Range(0, before).Select(i => Part($"a{i:00000}", wordsBefore, i))]), now = Write.Text([.. Enumerable.Range(0, after).Select(i => Part($"b{i:00000}", wordsAfter, i * 5))]);
+        TextCheck.Check(Write.Full, now, old, Write.Known).ShouldBeEmpty();
+        TextCheck.Check(Write.Full, old, null, Write.Known).ShouldBeEmpty();
+        TextComparer.Compare(old, now).Parts.Count.ShouldBeGreaterThan(0);                // compiled now
+
+        var least = TimeSpan.MaxValue;
+        for (var i = 0; i < 5; i++)
+        {
+            var watch = Stopwatch.StartNew();
+            _ = TextComparer.Compare(old, now);
+            least = watch.Elapsed < least ? watch.Elapsed : least;
+        }
+
+        least.ShouldBeLessThan(TimeSpan.FromSeconds(1));
+    }
+
     /// <summary>Taking the changes as they are said gives both texts back: nothing is left out, nothing invented.</summary>
     private static void Explains(TextComparison comparison, FormattedText before, FormattedText after)
     {
