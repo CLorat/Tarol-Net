@@ -1,2 +1,1 @@
 #nullable enable
-Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Head(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Persistence.GlobalPosition>

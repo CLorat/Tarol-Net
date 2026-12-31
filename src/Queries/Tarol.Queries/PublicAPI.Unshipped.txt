@@ -1,2 +1,1 @@
 #nullable enable
-Tarol.Queries.IFeedSignal.Notifies.get -> bool

@@ -6,6 +6,44 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+## [0.8.0]
+
+Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
+and that the API may still change before 1.0. The first pre-release is `0.8.0-beta.1`, in lockstep with Tarol-Svelte and
+`@clorat/tarol`. Nothing breaks against `0.1.0-preview.36`: upgrading is changing the version.
+`0.8.0-beta.2` makes a seed run once and be recorded, refuses or reports an in-memory store outside Development, renews
+the lease of a running reaction, and checks the caller's grant before it reads the request (upgrade: PostgreSQL store schema
+version 7, additive, the table `seeds`; a caller without a grant gets 403 where a broken request got 400, 404 or 422; a seed
+that stopped half-way is refused at the next start; `/health/tarol` has the entry `tarol-store`).
+`0.8.0-beta.3` is the same code as `0.8.0-beta.2`, cut for tarol-svelte `0.8.0-beta.3` (the outbox sends a change stored while
+a send is running, CLorat/Tarol-Svelte#141) and `@clorat/tarol` of the same version (lockstep; upgrade: none).
+`0.8.0-beta.4` closes five security findings of high severity. **Upgrade every application**, and read this first:
+rebuild it, because part of the fixes is in generated code (a row endpoint that was not rebuilt answers 500); stop the old
+instances of an application that consumes from RabbitMQ before the new ones start; `MapChanges` now throws when a registered
+row rule can never run; the projection hosts create the table `projection_quarantine`, so their database role needs the right
+to create it or the script run first; text that starts with `tdp1.` and the character U+0000 are refused with 400.
+`0.8.0-beta.5` is the same code as `0.8.0-beta.4`; it is the first release with an SBOM (lockstep; upgrade: none).
+`0.8.0-beta.6` closes the findings of medium severity in the packages. **Upgrade every application, and replace all of its processes**; the section below says what breaks.
+`0.8.0-beta.7` is the same code as `0.8.0-beta.6`, cut for `@clorat/tarol` `0.8.0-beta.7`, which ships the licences of what it bundles
+(lockstep; upgrade: none).
+`0.8.0-beta.8` is the same code as `0.8.0-beta.7`; it is the first release meant for nuget.org too (upgrade: none).
+`0.8.0-beta.9` adds to the test kit of reactions what the generated tests of `@clorat/tarol` `0.8.0-beta.9` need (upgrade: none).
+`0.8.0-beta.10` keeps a service that does not answer from holding up the other reactions, effects and timeouts of its host,
+and records the application a change came through (upgrade: PostgreSQL store schema version 9 and a column in the audit tables, additive).
+`0.8.0-beta.11` is the same code as `0.8.0-beta.10`, cut for tarol-svelte and Tarol Lens `0.8.0-beta.11`: parts of a page in browser windows
+of their own, and a movable divider (lockstep; upgrade: none).
+`0.8.0-beta.12` is the same code as `0.8.0-beta.10`, cut for tarol-svelte and Tarol Lens `0.8.0-beta.12`: any page of an app in a browser
+window of its own, and Tarol Lens starting at once on a large model (lockstep; upgrade: none).
+`0.8.0-beta.13` can ask for a fresh sign-in, a second factor or a code by e-mail before a change, keeps the users' profiles sealed and **forgets
+users not seen for 365 days**, and has technical settings an administrator changes in the application (upgrade: PostgreSQL store schema
+version 10, additive; an `IUserNames` of your own has new members, see below).
+`0.8.0-beta.14` fixes projections with rollups that start for the first time at the same moment (upgrade: none).
+`0.8.0-beta.15` shows a change in its lists within milliseconds also while other transactions are open, never calls a new list current too early,
+and takes a left-out `Option<T>` as none (upgrade: **rebuild the application**; an enum value without a member is refused where it was stored; a new
+list, change log or search index answers 503 until older open transactions have ended; a page that doesn't know a new optional member clears it).
+
+### In 0.8.0-beta.15
+
 Rebuild the application: the two fixes in Tarol.Validations, the one for U+0000 in a range over a text, and the left-out `Option<T>` are in generated code. A client generated anew passes `kind` of the change log as an array.
 
 #### Added
@@ -48,39 +86,6 @@ Rebuild the application: the two fixes in Tarol.Validations, the one for U+0000 
 - The OpenAPI document of an application that uses `DateOnly` or another plain type only inside `Option<T>` no longer answers 500 (Tarol.Changes.AspNetCore).
 - Documented: an open transaction in any database of the PostgreSQL server holds the feed back, and automatic preparation can give a filtered page a bad
   generic plan (Tarol.Persistence.Npgsql).
-
-## [0.8.0]
-
-Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
-and that the API may still change before 1.0. The first pre-release is `0.8.0-beta.1`, in lockstep with Tarol-Svelte and
-`@clorat/tarol`. Nothing breaks against `0.1.0-preview.36`: upgrading is changing the version.
-`0.8.0-beta.2` makes a seed run once and be recorded, refuses or reports an in-memory store outside Development, renews
-the lease of a running reaction, and checks the caller's grant before it reads the request (upgrade: PostgreSQL store schema
-version 7, additive, the table `seeds`; a caller without a grant gets 403 where a broken request got 400, 404 or 422; a seed
-that stopped half-way is refused at the next start; `/health/tarol` has the entry `tarol-store`).
-`0.8.0-beta.3` is the same code as `0.8.0-beta.2`, cut for tarol-svelte `0.8.0-beta.3` (the outbox sends a change stored while
-a send is running, CLorat/Tarol-Svelte#141) and `@clorat/tarol` of the same version (lockstep; upgrade: none).
-`0.8.0-beta.4` closes five security findings of high severity. **Upgrade every application**, and read this first:
-rebuild it, because part of the fixes is in generated code (a row endpoint that was not rebuilt answers 500); stop the old
-instances of an application that consumes from RabbitMQ before the new ones start; `MapChanges` now throws when a registered
-row rule can never run; the projection hosts create the table `projection_quarantine`, so their database role needs the right
-to create it or the script run first; text that starts with `tdp1.` and the character U+0000 are refused with 400.
-`0.8.0-beta.5` is the same code as `0.8.0-beta.4`; it is the first release with an SBOM (lockstep; upgrade: none).
-`0.8.0-beta.6` closes the findings of medium severity in the packages. **Upgrade every application, and replace all of its processes**; the section below says what breaks.
-`0.8.0-beta.7` is the same code as `0.8.0-beta.6`, cut for `@clorat/tarol` `0.8.0-beta.7`, which ships the licences of what it bundles
-(lockstep; upgrade: none).
-`0.8.0-beta.8` is the same code as `0.8.0-beta.7`; it is the first release meant for nuget.org too (upgrade: none).
-`0.8.0-beta.9` adds to the test kit of reactions what the generated tests of `@clorat/tarol` `0.8.0-beta.9` need (upgrade: none).
-`0.8.0-beta.10` keeps a service that does not answer from holding up the other reactions, effects and timeouts of its host,
-and records the application a change came through (upgrade: PostgreSQL store schema version 9 and a column in the audit tables, additive).
-`0.8.0-beta.11` is the same code as `0.8.0-beta.10`, cut for tarol-svelte and Tarol Lens `0.8.0-beta.11`: parts of a page in browser windows
-of their own, and a movable divider (lockstep; upgrade: none).
-`0.8.0-beta.12` is the same code as `0.8.0-beta.10`, cut for tarol-svelte and Tarol Lens `0.8.0-beta.12`: any page of an app in a browser
-window of its own, and Tarol Lens starting at once on a large model (lockstep; upgrade: none).
-`0.8.0-beta.13` can ask for a fresh sign-in, a second factor or a code by e-mail before a change, keeps the users' profiles sealed and **forgets
-users not seen for 365 days**, and has technical settings an administrator changes in the application (upgrade: PostgreSQL store schema
-version 10, additive; an `IUserNames` of your own has new members, see below).
-`0.8.0-beta.14` fixes projections with rollups that start for the first time at the same moment (upgrade: none).
 
 ### In 0.8.0-beta.14
 
