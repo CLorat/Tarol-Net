@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Native-AOT smoke test of Tarol.RichText (the shared samples of the form and the comparison, a text in an application's
+    source-generated JSON, a check with an own kind, the words). Publish with
+      dotnet publish tests/RichText/Tarol.RichText.AotSmoke -c Release -r linux-x64
+    It must report 0 IL2xxx/IL3xxx warnings and exit 0 (eng/aot-smoke.sh does both).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="../Tarol.RichText.Tests/corpus/form.json" LogicalName="form.json" />
+    <EmbeddedResource Include="../Tarol.RichText.Tests/corpus/compare.json" LogicalName="compare.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/RichText/Tarol.RichText/Tarol.RichText.csproj" />
+    <ProjectReference Include="../../../src/Results/Tarol.Results.Generators/Tarol.Results.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../../src/Options/Tarol.Options.Generators/Tarol.Options.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

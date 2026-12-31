@@ -6,6 +6,16 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `Tarol.RichText`: a formatted text as a member of an event, a command, a state or a view. `FormattedText` is a flat list of parts with stable ids
+  (headings, lists, tables, pictures, links to the application's own things, blocks of its own) in one normal form whatever the application's JSON settings are;
+  `TextCheck` checks a new text against its field's rules and the stored text, `TextComparer` compares two versions by part, row and word, `TextWords` gives plain
+  text, search text and Markdown. The page's half is `@clorat/tarol-richtext`. Guide: [docs/richtext](docs/richtext/README.md), note:
+  [migration/richtext.md](docs/migration/richtext.md). Upgrade: none.
+* `Tarol.Changes.AspNetCore`: the OpenAPI document of an application that references `Tarol.RichText` names `FormattedText`, `TextPart` and `TextRun` with
+  `x-tarol-type`. Others get the same generated code as before.
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
