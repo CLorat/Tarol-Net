@@ -1,6 +1,6 @@
 namespace Tarol.Primitives.Generators.Tests;
 
-/// <summary>Step 16A: the data-protection marks, TPRM030–TPRM034 (data-protection.md §6.1).</summary>
+/// <summary>Step 16A: the data-protection marks, TPRM030–TPRM034 and TPRM038 (data-protection.md §6.1).</summary>
 public class PersonalDataDiagnosticTests
 {
     private const string Usings = "using System; using System.Collections.Generic; using Tarol.Primitives; using Tarol.StronglyTypedId;\n";
@@ -128,4 +128,22 @@ public class PersonalDataDiagnosticTests
     public void TPRM034_An_Event_Without_Personal_Data_May_Compute()
         => Ids(Noted.Replace("[property: PersonalData] string? Text", "string? Text", StringComparison.Ordinal).Replace("BODY", "public string? Preview => Text;", StringComparison.Ordinal))
             .ShouldBeEmpty();
+
+    [Theory]
+    [InlineData("[property: AuditItem, PersonalData] string? Mail", "is [PersonalData]")]        // the log keeps an item in plain text (AU-3)
+    [InlineData("[AuditItem] [property: PersonalData] string? Mail", "is [PersonalData]")]
+    [InlineData("[property: AuditItem, NotAudited(Reason = \"x\")] string Key", "is [NotAudited]")]
+    [InlineData("[property: AuditItem] string Key, [property: AuditItem] int Line", "second item after 'Key'")]
+    public void TPRM038_An_Item_The_Log_Cannot_Keep(string @event, string why)
+    {
+        var found = GeneratorTestHost.Diagnose(Usings + Customer.Replace("MEMBER", "", StringComparison.Ordinal).Replace("EVENT", @event, StringComparison.Ordinal))
+            .Where(static d => d.Id == "TPRM038").ShouldHaveSingleItem();
+        found.GetMessage(System.Globalization.CultureInfo.InvariantCulture).ShouldContain(why);
+    }
+
+    [Theory]
+    [InlineData("[property: AuditItem] string Key, [property: PersonalData] string? Text")]
+    [InlineData("[AuditItem] Guid Line, string Text")]
+    public void TPRM038_An_Item_Next_To_Personal_Data_Passes(string @event)
+        => With(@event: @event).ShouldBeEmpty();
 }

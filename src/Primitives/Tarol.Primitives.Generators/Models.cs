@@ -75,7 +75,7 @@ internal sealed record StateField(
 /// for the naming policy), and the member holding its subject (C# and pinned JSON name; <see langword="null"/> = the stream id).
 /// </summary>
 /// <summary>An event's audit marks (TN-64): excluded, removing, the members left out, the device-time member.</summary>
-internal sealed record AuditModel(bool Excluded, bool Removed, EquatableArray<PersonalModel> NotAudited, PersonalModel? Time);
+internal sealed record AuditModel(bool Excluded, bool Removed, EquatableArray<PersonalModel> NotAudited, PersonalModel? Time, PersonalModel? Item = null);
 
 internal sealed record PersonalModel(string Name, string? JsonName, string? Subject, string? SubjectJsonName);
 

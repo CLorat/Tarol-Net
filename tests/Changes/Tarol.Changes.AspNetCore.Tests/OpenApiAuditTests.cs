@@ -41,7 +41,7 @@ public sealed class OpenApiAuditTests
         get.GetProperty("x-tarol-kind").GetString().ShouldBe("list");
         get.GetProperty("x-tarol-errors").EnumerateArray().Select(c => c.GetString()).ShouldBe(["Auth.Forbidden", "Auth.Tenant"]);
         get.GetProperty("parameters").EnumerateArray().Select(p => (p.GetProperty("name").GetString(), p.GetProperty("in").GetString())).ShouldBe([
-            ("target", "query"), ("actor", "query"), ("streamType", "query"), ("field", "query"), ("kind", "query"), ("from", "query"), ("to", "query"),
+            ("target", "query"), ("actor", "query"), ("streamType", "query"), ("field", "query"), ("item", "query"), ("kind", "query"), ("from", "query"), ("to", "query"),
             ("after", "query"), ("limit", "query"), ("Tarol-Read-After", "header"),
         ]);
         // a repeated target lists several objects' rows: an array of UUIDs (form, exploded by default; Tarol-Net 05, Tarol-Atlas)
@@ -50,12 +50,12 @@ public sealed class OpenApiAuditTests
         target.GetProperty("schema").GetProperty("items").GetProperty("format").GetString().ShouldBe("uuid");
         // the server's bounds, so a client splits many targets by the published maximum (Tarol-Svelte BC-27)
         target.GetProperty("schema").GetProperty("maxItems").GetInt32().ShouldBe(AuditQuery.MaxTargets);
-        var limit = get.GetProperty("parameters")[8];
+        var limit = get.GetProperty("parameters")[9];
         limit.GetProperty("name").GetString().ShouldBe("limit");
         limit.GetProperty("schema").GetProperty("minimum").GetInt32().ShouldBe(1);
         limit.GetProperty("schema").GetProperty("maximum").GetInt32().ShouldBe(AuditQuery.MaxLimit);
         // a repeated kind lists the changes without reads and refusals
-        var kind = get.GetProperty("parameters")[4].GetProperty("schema");
+        var kind = get.GetProperty("parameters")[5].GetProperty("schema");
         kind.GetProperty("type").GetString().ShouldBe("array");
         kind.GetProperty("items").GetProperty("enum").EnumerateArray().Select(v => v.GetString())
             .ShouldBe(["Created", "Changed", "Removed", "Read", "Denied"]);
@@ -68,7 +68,7 @@ public sealed class OpenApiAuditTests
         row.GetProperty("required").EnumerateArray().Select(r => r.GetString())
             .ShouldBe(["id", "at", "kind", "actor", "streamType", "target", "stream", "before", "after"], ignoreOrder: true);
         row.GetProperty("properties").EnumerateObject().Select(p => p.Name).ShouldBe(
-            ["id", "at", "kind", "actor", "streamType", "target", "stream", "before", "after", "event", "field", "capturedAt", "device", "client", "view", "code"], ignoreOrder: true);
+            ["id", "at", "kind", "actor", "streamType", "target", "stream", "before", "after", "event", "field", "item", "capturedAt", "device", "client", "view", "code"], ignoreOrder: true);
         row.GetProperty("properties").GetProperty("kind").GetProperty("$ref").GetString().ShouldBe("#/components/schemas/AuditKind");
         schemas.GetProperty("AuditKind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()).ShouldBe(["Created", "Changed", "Removed", "Read", "Denied"]);
         row.GetProperty("properties").GetProperty("before").GetProperty("oneOf")[1].GetProperty("$ref").GetString().ShouldBe("#/components/schemas/JsonNode");

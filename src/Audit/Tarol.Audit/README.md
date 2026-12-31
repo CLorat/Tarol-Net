@@ -8,16 +8,18 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Child>().Add<Guard
     .UseInMemoryStore()
     .AddAudit(a => a.Add<Child>().Add<Guardian>())      // every event of these aggregates; or a.AddModule(GeneratedModule.Module)
     .UseInMemoryAudit();                                 // or UseNpgsqlAudit() from Tarol.Audit.Npgsql
-app.MapAudit("/protokoll", policy: "audit:read");       // GET ?target=(repeatable)&actor=&streamType=&field=&kind=(repeatable)&from=&to=&after=&limit=
+app.MapAudit("/protokoll", policy: "audit:read");       // GET ?target=(repeatable)&actor=&streamType=&field=&item=&kind=(repeatable)&from=&to=&after=&limit=
                                                         // a list entry in the OpenAPI document: { items: AuditRow[], next }
 ```
 
 * **Complete by construction.** One row per event and changed field: every member of every event of the added aggregates is a
   field (its JSON name). `[NotAudited(Reason = …)]` leaves a member or an event out; `[AuditRemoved]` (or an entity's `Deleted`
-  event) writes one `Removed` row; an event without an audited member (a lifecycle step such as `Retired`) writes one row
-  without a field, its alias in `Event`; `[AuditTime]` names the member with the time on the device (else `Tarol-Captured-At`).
-* **Before and after.** The before of a field is its last value; the same value again writes no row. An entity event's target is
+  event) writes one `Removed` row; an event that changes no field (a lifecycle step such as `Retired`, or the same values again)
+  writes one row without a field, its alias in `Event`, so every event leaves a row; `[AuditTime]` names the member with the time on the device (else `Tarol-Captured-At`).
+* **Before and after.** The before of a field is its last value; the same value again is no row for the field. An entity event's target is
   the entity, the stream is its aggregate.
+* **The items of a list.** `[AuditItem]` on the member that names the item (`FieldRelabelled([property: AuditItem] string Key, …)`) keeps the values
+  of each item for itself: `Item` is on every row of the event, `AuditQuery.Item` and `?item=` answer one item's rows.
 * **Through what.** `Client` is the application the change came through (the client id of the caller's token), so a history can say
   "by Anna, through the assistant"; map the ids to names in your application. Reads and denials do not have it.
 * **Erasure-proof.** A `[PersonalData]` value is stored sealed under its subject's key and reads as `null` once the subject is

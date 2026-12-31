@@ -44,7 +44,7 @@ internal sealed class AuditLog(AuditHost host, IKeyStore? keys) : IAuditLog
         if (query.Targets is { Count: > AuditQuery.MaxTargets })
             return Invalid.Field("target", "Range", $"at most {AuditQuery.MaxTargets} targets");
         // no row can hold it, and PostgreSQL refuses it as a parameter
-        foreach (var (name, text) in new[] { ("actor", query.Actor), ("streamType", query.StreamType), ("field", query.Field) })
+        foreach (var (name, text) in new[] { ("actor", query.Actor), ("streamType", query.StreamType), ("field", query.Field), ("item", query.Item) })
             if (text?.Contains('\0', StringComparison.Ordinal) == true)
                 return Invalid.Field(name, "Format", "the character U+0000 is not allowed");
         (DateTimeOffset, Guid)? after = null;

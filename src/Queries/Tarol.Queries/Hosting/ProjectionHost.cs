@@ -33,6 +33,7 @@ public abstract partial class ProjectionHost : BackgroundService
     private readonly TimeProvider _time;
     private readonly ILogger _log;
     private readonly Lock _gate = new();
+    private readonly SemaphoreSlim _batch = new(1, 1);                                 // one batch at a time: another would write its events from the checkpoint this one moved
     private TaskCompletionSource _moved = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private ProjectionCheckpoint _checkpoint;
     private bool _loaded;
@@ -144,13 +145,26 @@ public abstract partial class ProjectionHost : BackgroundService
     /// </summary>
     public ProjectionConcurrency? Concurrency { get; init; }
 
-    /// <summary>Reads and writes one batch.</summary>
+    /// <summary>Reads and writes one batch. While another one of this host runs, it waits for that one.</summary>
     /// <param name="cancellationToken">Cancels the batch (nothing is written).</param>
     /// <returns>
     /// 0 when there is nothing to do now. Otherwise the number of feed events read, or 1 when it read none and has to be called again:
     /// another runner moved the checkpoint, a quarantined stream is to be tried, or a building projection came to the end of the feed.
     /// </returns>
     public async Task<int> RunOnce(CancellationToken cancellationToken = default)
+    {
+        await _batch.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await RunBatch(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _batch.Release();
+        }
+    }
+
+    private async Task<int> RunBatch(CancellationToken cancellationToken)
     {
         if (!_prepared)
         {

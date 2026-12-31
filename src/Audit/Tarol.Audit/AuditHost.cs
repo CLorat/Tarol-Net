@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics.Metrics;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Tarol.Kernel;
@@ -12,8 +13,9 @@ namespace Tarol.Audit;
 
 /// <summary>
 /// Feeds the change log from the event feed (TN-64, AU-1 option B): one row per event and changed field, the "before" from the last
-/// value of the field, both written with the checkpoint (exactly once); an event without an audited member is one row without a field. Every member of every event of the audited aggregates is a
-/// field (its JSON name) unless <c>[NotAudited]</c>; a <c>[PersonalData]</c> value is kept sealed under its subject's key, so it reads as
+/// value of the field, both written with the checkpoint (exactly once); an event that changed no audited field is one row without a field, so
+/// every event leaves one. Every member of every event of the audited aggregates is a field (its JSON name) unless <c>[NotAudited]</c>; an
+/// <c>[AuditItem]</c> member names the item of a list whose fields the event sets; a <c>[PersonalData]</c> value is kept sealed under its subject's key, so it reads as
 /// <c>null</c> once the subject is erased (crypto-shredding, AU-3). A new version rebuilds the rows from the feed.
 /// </summary>
 public sealed class AuditHost : ProjectionHost
@@ -25,6 +27,12 @@ public sealed class AuditHost : ProjectionHost
     public new const string MeterName = "Tarol.Audit";
 
     private const string RowScope = "tarol.audit.row";
+
+    // a value's key is its field, after the item's key for an item's: JSON holds no such character unescaped
+    private const char ItemEnd = '\u001f';
+
+    // a longer item is its hash in the key: an index entry of PostgreSQL holds 2.7 KB
+    private const int LongestItem = 256;
     private static readonly Meter SharedMeter = new(MeterName);
     private readonly AuditRegistry _registry;
     private readonly IAuditStore _store;
@@ -86,20 +94,55 @@ public sealed class AuditHost : ProjectionHost
         var known = objects.Count == 0
             ? new Dictionary<AuditValueKey, string?>()
             : new Dictionary<AuditValueKey, string?>(await _store.Values(_registry.Version, objects, cancellationToken).ConfigureAwait(false));
-        var touched = new HashSet<(Guid, Guid)>(known.Keys.Select(static k => (k.Tenant, k.Target)));
+        // the objects and items an event named before, each as the key of its values without a field
+        var touched = new HashSet<AuditValueKey>(known.Keys.SelectMany(static k => new[] { k with { Field = "" }, k with { Field = k.Field[..(k.Field.IndexOf(ItemEnd, StringComparison.Ordinal) + 1)] } }));
+        var batch = new Collected(known, touched, new Dictionary<AuditValueKey, string?>(), [], []);
         var entries = new List<AuditEntry>();
-        var values = new Dictionary<AuditValueKey, string?>();
-        var removed = new HashSet<(Guid, Guid)>();
         foreach (var e in mine)
-            await Collect(e, known, touched, entries, values, removed, cancellationToken).ConfigureAwait(false);
-        var written = await _store.Write(_registry.Version, new AuditBatch(entries, values, removed, from, through, state), cancellationToken).ConfigureAwait(false);
+            await Collect(e, batch, entries, cancellationToken).ConfigureAwait(false);
+        var written = await _store.Write(_registry.Version, new AuditBatch(entries, batch.Values, batch.Removed, from, through, state) { RemovedValues = batch.RemovedValues }, cancellationToken)
+            .ConfigureAwait(false);
         if (written && entries.Count > 0)
             _rows.Add(entries.Count);
         return (written, entries.Count);
     }
 
-    private async ValueTask Collect(PositionedEvent positioned, Dictionary<AuditValueKey, string?> known, HashSet<(Guid, Guid)> touched,
-        List<AuditEntry> entries, Dictionary<AuditValueKey, string?> values, HashSet<(Guid, Guid)> removed, CancellationToken cancellationToken)
+    /// <summary>What a batch knows and changes besides its rows: the values of before and of its own events, and what it forgets.</summary>
+    private sealed record Collected(Dictionary<AuditValueKey, string?> Known, HashSet<AuditValueKey> Touched, Dictionary<AuditValueKey, string?> Values,
+        HashSet<(Guid Tenant, Guid Target)> Removed, HashSet<AuditValueKey> RemovedValues)
+    {
+        public void Set(AuditValueKey key, string? value)
+        {
+            Known[key] = value;
+            Values[key] = value;
+        }
+
+        /// <summary>The first event that names the object or item <paramref name="scope"/>; kept with the values, so a later batch knows.</summary>
+        public bool Touch(AuditValueKey scope)
+        {
+            if (!Touched.Add(scope))
+                return false;
+            Set(scope, null);
+            return true;
+        }
+
+        /// <summary>Forgets the object, or only the item.</summary>
+        public void Forget(AuditValueKey scope)
+        {
+            foreach (var key in Known.Keys.Where(k => k.Tenant == scope.Tenant && k.Target == scope.Target && k.Field.StartsWith(scope.Field, StringComparison.Ordinal)).ToList())
+            {
+                Known.Remove(key);
+                Values.Remove(key);
+                if (scope.Field.Length > 0)
+                    RemovedValues.Add(key);
+            }
+            if (scope.Field.Length == 0)
+                Removed.Add((scope.Tenant, scope.Target));
+            Touched.RemoveWhere(k => k.Tenant == scope.Tenant && k.Target == scope.Target && k.Field.StartsWith(scope.Field, StringComparison.Ordinal));
+        }
+    }
+
+    private async ValueTask Collect(PositionedEvent positioned, Collected batch, List<AuditEntry> entries, CancellationToken cancellationToken)
     {
         var recorded = positioned.Event;
         if (!_codec.TryDescribe(positioned.StreamType, recorded.Event.Event, out var entry) || entry.Audit is { Excluded: true })
@@ -116,56 +159,60 @@ public sealed class AuditHost : ProjectionHost
             Device = capture?.Device,
             Client = recorded.Context.Client,
         };
+        using var plainDocument = JsonDocument.Parse(plain);
+        var whole = new AuditValueKey(tenant, obj, "");
+        var scope = whole;
+        if (entry.Audit?.Item is { } member && plainDocument.RootElement.TryGetProperty(JsonName(member), out var named) && Text(named) is { } item)
+        {
+            row = row with { Item = named.ValueKind == JsonValueKind.String ? named.GetString() : item };
+            scope = whole with { Field = (item.Length <= LongestItem ? item : "#" + Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(item)))) + ItemEnd };
+        }
 
         if (entry.Audit is { Removed: true })
         {
             entries.Add(row with { Id = RowId(recorded.EventId, ""), Kind = AuditKind.Removed });
-            foreach (var key in known.Keys.Where(k => k.Tenant == tenant && k.Target == obj).ToList())
-                known.Remove(key);
-            foreach (var key in values.Keys.Where(k => k.Tenant == tenant && k.Target == obj).ToList())
-                values.Remove(key);
-            removed.Add((tenant, obj));
-            touched.Remove((tenant, obj));
+            batch.Forget(scope);
+            if (scope != whole)
+                batch.Touch(whole);
             return;
         }
 
         var skip = Skipped(entry.Audit);
-        var isNew = touched.Add((tenant, obj));
-        using var plainDocument = JsonDocument.Parse(plain);
+        var isNew = batch.Touch(whole);
+        if (scope != whole)
+            isNew = batch.Touch(scope);
         using var storedDocument = stored is null ? null : JsonDocument.Parse(stored);
         if (entry.Audit?.Time is { } time && plainDocument.RootElement.TryGetProperty(JsonName(time), out var device)
             && device.ValueKind == JsonValueKind.String && device.TryGetDateTimeOffset(out var at))
             row = row with { CapturedAt = at };
-        var members = 0;
+        var before = entries.Count;
         foreach (var property in plainDocument.RootElement.EnumerateObject())
         {
             if (skip.Contains(property.Name))
                 continue;
-            members++;
             var plainAfter = Text(property.Value);
             var after = storedDocument is not null && storedDocument.RootElement.TryGetProperty(property.Name, out var sealedValue)
                 ? Text(sealedValue)
                 : plainAfter;
-            var key = new AuditValueKey(tenant, obj, property.Name);
-            var had = known.TryGetValue(key, out var before);
+            var key = scope with { Field = scope.Field + property.Name };
+            var had = batch.Known.TryGetValue(key, out var last);
             // compare in plain text: a sealed value is sealed with a fresh nonce each time
-            if (had && string.Equals(await Plain(before, tenant, cancellationToken).ConfigureAwait(false), plainAfter, StringComparison.Ordinal))
-                continue;                                                                       // the same value: no row
+            if (had && string.Equals(await Plain(last, tenant, cancellationToken).ConfigureAwait(false), plainAfter, StringComparison.Ordinal))
+                continue;                                                                       // the same value: no row of its own
             if (!had && plainAfter is null && !isNew)
                 continue;                                                                       // null on a field never set
-            known[key] = after;
-            values[key] = after;
+            batch.Set(key, after);
             entries.Add(row with
             {
                 Id = RowId(recorded.EventId, property.Name),
                 Kind = isNew ? AuditKind.Created : AuditKind.Changed,
                 Field = property.Name,
-                Before = had ? before : null,
+                Before = had ? last : null,
                 After = after,
             });
         }
-        // an event without an audited member (a lifecycle step such as Retired) is a fact of its own: one row with its alias
-        if (members == 0)
+        // an event that changed no field (a lifecycle step such as Retired, or the same value again) is a fact of its own: one row with its alias
+        if (entries.Count == before)
             entries.Add(row with { Id = RowId(recorded.EventId, ""), Kind = isNew ? AuditKind.Created : AuditKind.Changed });
     }
 
@@ -228,6 +275,8 @@ public sealed class AuditHost : ProjectionHost
             return skip;
         foreach (var member in audit.NotAudited)
             skip.Add(JsonName(member));
+        if (audit.Item is { } item)
+            skip.Add(JsonName(item));                                                           // the row's, not a field
         if (audit.Time is { } time)
             skip.Add(JsonName(time));                                                           // the device time is the row's, not a field
         return skip;
