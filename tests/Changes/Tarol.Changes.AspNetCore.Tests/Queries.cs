@@ -46,6 +46,10 @@ public sealed record AuctionsByDay(DateOnly? EndsOn, TimeOnly? EndsAtTime, DaySo
 public sealed record AuctionsBetween([AtLeast(nameof(AuctionRow.EndsOn))] DateOnly? From, [AtMost(nameof(AuctionRow.EndsOn))] DateOnly? Until,
     [AtLeast(nameof(AuctionRow.HighestBid))] decimal? MinBid, DaySort Sort = DaySort.EndsOn) : IQuery<AuctionRow>;
 
+/// <summary>The auctions whose title or seller contains a text (queries.md §36).</summary>
+[Endpoint("GET /auctions/search")]
+public sealed record AuctionsContaining([Contains(nameof(AuctionRow.Title), nameof(AuctionRow.Seller))] string? Q, AuctionStatus? Status, DaySort Sort = DaySort.EndsOn) : IQuery<AuctionRow>;
+
 /// <summary>N-19: the words of an auction's title as an array column, found by a set filter from the query string.</summary>
 [Projection("auction-words")]
 public sealed partial record AuctionWordsRow(Guid Id, string Title, string Seller, string[] Words, AuctionStatus Status, [Sort] DateTimeOffset EndsAt)

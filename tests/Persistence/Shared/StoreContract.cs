@@ -57,6 +57,38 @@ public abstract class StoreContract
     public async Task A_missing_stream_is_None() => (await Store.Load(Id<Member>.New(Time), Alice, Ct)).IsNone.ShouldBeTrue();
 
     [Fact]
+    public async Task Several_aggregates_load_in_the_order_asked_each_once_without_the_missing()
+    {
+        var (first, second) = (NewMember("a@x"), NewMember("b@x"));
+        second.Award("gold");
+        await Committed(first);
+        await Committed(second);
+        var foreign = await Committed(NewMember("c@x"), context: OtherTenant);
+
+        var loaded = await Store.Load([second.Id, Id<Member>.New(Time), first.Id, foreign.Id, second.Id], Alice, Ct);
+
+        loaded.Select(static m => (m.Email, m.Version, m.Badges.Count)).ShouldBe([("b@x", 2, 1), ("a@x", 1, 0)]);
+        loaded[0].Earn(3).IsSuccess.ShouldBeTrue();
+        await Committed(loaded[0], expected: 2);                               // a loaded one continues its stream
+        (await Store.Load<Member>([], Alice, Ct)).ShouldBeEmpty();
+        (await Store.Load([first.Id, second.Id], OtherTenant, Ct)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Several_load_by_replay_aggregates_get_their_own_events()
+    {
+        var tallies = Enumerable.Range(0, 3).Select(_ => Tally.Start(Id<Tally>.New(Time))).ToArray();
+        for (var i = 0; i < tallies.Length; i++)
+        {
+            for (var bumps = 0; bumps < i; bumps++)
+                tallies[i].Bump();
+            await Committed(tallies[i]);
+        }
+
+        (await Store.Load([.. tallies.Reverse().Select(static t => t.Id)], Alice, Ct)).Select(static t => (t.Count, t.Version)).ShouldBe([(2, 3), (1, 2), (0, 1)]);
+    }
+
+    [Fact]
     public async Task LoadAt_gives_the_aggregate_as_it_was_right_after_one_of_its_events()     // a publication with state
     {
         var history = (IAggregateHistory)Store;
@@ -351,6 +383,7 @@ public abstract class StoreContract
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
         await Should.ThrowAsync<OperationCanceledException>(async () => _ = await Store.Load(Id<Member>.New(Time), Alice, cts.Token));
+        await Should.ThrowAsync<OperationCanceledException>(async () => _ = await Store.Load([Id<Member>.New(Time)], Alice, cts.Token));
         await Should.ThrowAsync<OperationCanceledException>(async () => _ = await Store.Append(NewMember("a@x"), 0, Alice, Option.None, cts.Token));
     }
 }

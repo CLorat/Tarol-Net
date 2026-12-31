@@ -142,6 +142,9 @@ internal static class Sources
         [Endpoint("GET /orders/tagged")]
         public sealed record TaggedOrders(string[]? Tags, OrderState[]? State, System.Collections.Generic.IReadOnlyList<System.DateOnly>? Day) : IQuery<OrderRow>;
 
+        [Endpoint("GET /orders/search")]
+        public sealed record OrdersContaining([Contains(nameof(OrderRow.Customer))] string? Q, OrderState? State) : IQuery<OrderRow>;
+
         [Endpoint("GET /order-rows/{order}", RequiresScope = true, Restricted = true)]
         public sealed record OrderRowById(Id<Order> Order) : IRowQuery<OrderRow>;
         """;

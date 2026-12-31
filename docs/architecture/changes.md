@@ -118,7 +118,7 @@ public sealed partial record ApprovePayout(Id<Payout> Payout, Guid Auction, deci
   append with expected version = loaded version − uncommitted events, discard on failure.
 * `[Read]` aggregates are for the decision only: they are never appended, and their version is not checked (the read
   is as fresh as the load; a rule that must hold across both aggregates is a saga, not a change).
-* `IAggregateReader` = `Load<T>(id)` + `Find<T>(lookup, key)` for unique lookups; how the Npgsql store backs a lookup
+* `IAggregateReader` = `Load<T>(id)`, `Load<T>(ids)` for several in one trip, and `Find<T>(lookup, key)` for unique lookups; how the Npgsql store backs a lookup
   (a column or an index on the stored state JSON) is step 8 **[unverified]**.
 * A special change that needs a *service* (not an aggregate) still gets no injection: the edge resolves the data and
   puts it in the input, or the check becomes a guard parameter (validation.md §2).

@@ -78,6 +78,73 @@ public partial class Allergy : Entity<Child, Allergy>
     private void On(Noted e) => Substance = e.Substance;
 }
 
+// An object with a list inside: its fields are named by a key (a person wrote it), or by a type of its own.
+public partial class Form : AggregateRoot<Form>
+{
+    public int Steps { get; private set; }
+
+    public bool Retired { get; private set; }
+
+    public static Form Open(Id<Form> id, string title)
+    {
+        var form = new Form(id);
+        form.Raise(new Opened(title));
+        return form;
+    }
+
+    public Result Retire(bool retired) => Raise(new RetiredSet(retired));
+
+    public Result Define(string key, string label, string? unit = null) => Raise(new FieldDefined(key, label, unit));
+
+    public Result Relabel(string? key, string label) => Raise(new FieldRelabelled(key, label));
+
+    public Result Hide(string key) => Raise(new FieldHidden(key));
+
+    public Result Drop(string key) => Raise(new FieldDropped(key));
+
+    public Result Place(int row, int column, string text) => Raise(new CellWritten(new Cell(row, column), text));
+
+    public Result Discard() => Raise(new Discarded());
+
+    public sealed record Opened(string Title) : Event;
+
+    public sealed record RetiredSet(bool Retired) : Event;
+
+    public sealed record FieldDefined([property: AuditItem] string Key, string Label, string? Unit) : Event;
+
+    public sealed record FieldRelabelled([property: AuditItem] string? Key, string Label) : Event;
+
+    // names the item and says nothing else
+    public sealed record FieldHidden([AuditItem] string Key) : Event;
+
+    [AuditRemoved]
+    public sealed record FieldDropped([property: AuditItem] string Key) : Event;
+
+    public sealed record CellWritten([property: AuditItem] Cell Cell, string Text) : Event;
+
+    [AuditRemoved]
+    public sealed record Discarded : Event;
+
+    private void On(Opened e) => Steps++;
+
+    private void On(RetiredSet e) => Retired = e.Retired;
+
+    private void On(FieldDefined e) => Steps++;
+
+    private void On(FieldRelabelled e) => Steps++;
+
+    private void On(FieldHidden e) => Steps++;
+
+    private void On(FieldDropped e) => Steps++;
+
+    private void On(CellWritten e) => Steps++;
+
+    private void On(Discarded e) => Steps++;
+}
+
+/// <summary>A key with two parts.</summary>
+public sealed record Cell(int Row, int Column);
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(Child.Registered))]
 [JsonSerializable(typeof(Child.Renamed))]
@@ -87,4 +154,12 @@ public partial class Allergy : Entity<Child, Allergy>
 [JsonSerializable(typeof(Child.FellAsleep))]
 [JsonSerializable(typeof(Allergy.Noted))]
 [JsonSerializable(typeof(Allergy.Dropped))]
+[JsonSerializable(typeof(Form.Opened))]
+[JsonSerializable(typeof(Form.RetiredSet))]
+[JsonSerializable(typeof(Form.FieldDefined))]
+[JsonSerializable(typeof(Form.FieldRelabelled))]
+[JsonSerializable(typeof(Form.FieldHidden))]
+[JsonSerializable(typeof(Form.FieldDropped))]
+[JsonSerializable(typeof(Form.CellWritten))]
+[JsonSerializable(typeof(Form.Discarded))]
 public partial class AuditJson : JsonSerializerContext;

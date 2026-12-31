@@ -6,6 +6,25 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+#### Added
+
+- `IAggregateReader.Load(ids, …)` loads several aggregates of one type in one trip to PostgreSQL (Tarol.Persistence). It has a default, so a reader of your own compiles.
+  A `cref` to `IAggregateReader.Load{T}` must name its parameters now ([docs/migration/persistence.md](docs/migration/persistence.md) §44).
+- The change log knows the items of a list inside an object: `[AuditItem]` on the member that names one (Tarol.Primitives), `item` on the rows, `?item=` and `AuditQuery.Item`
+  (Tarol.Audit). A field was compared with whichever item came before it. TPRM038 reports an item that is personal. After marking, raise `a.Version`
+  ([docs/migration/audit.md](docs/migration/audit.md)).
+- A list is searched by part of a text: `[Contains(nameof(Row.Name), nameof(Row.Key))] string? Q` on its query record, `ListQuery.Texts` in code (Tarol.Queries). Upper and lower
+  case are equal, in every language; at most 100 characters. PostgreSQL must be built with ICU for it. An `IReadModelStore<TRow>` of your own applies `ListQueryPlan<TRow>.Texts`
+  ([docs/migration/queries.md](docs/migration/queries.md) §36).
+
+#### Changed
+
+- **Every event leaves a row in the change log**, also one that repeats every value; it was lost. So a history has more rows, without a field and with the event's name. Past
+  events get theirs when `a.Version` is raised. The audit tables get the column `item` at the start, which needs their owner. An `IAuditStore` of your own stores `Item` and
+  deletes `AuditBatch.RemovedValues` ([docs/migration/audit.md](docs/migration/audit.md)).
+- `RunOnce` and `CatchUp` of a projection, search or change log host wait for a batch of the same host that runs (Tarol.Queries). A `CatchUp` beside the running loop could handle
+  events twice.
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

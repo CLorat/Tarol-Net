@@ -75,6 +75,19 @@ public sealed class PageKeyTests
     }
 
     [Fact]
+    public void Two_queries_that_differ_only_by_a_searched_text_never_share_a_page()
+    {
+        static ListQuery Search(params TextFilter[] texts) => new(Lab.TenantA) { Texts = texts };
+        var vase = new TextFilter("vase", ["title"]);
+        var ada = new TextFilter("ada", ["seller"]);
+
+        KeyOf(Search(new TextFilter("lot", ["title"]))).ShouldNotBe(KeyOf(Search(vase)));
+        new[] { KeyOf(Search()), KeyOf(Search(vase)), KeyOf(Search(ada)), KeyOf(Search(vase, ada)), KeyOf(Search(new TextFilter("vase", ["title", "seller"]))) }.Distinct().Count().ShouldBe(5);
+        KeyOf(Search(ada, vase)).ShouldBe(KeyOf(Search(vase, ada)));         // all must hold, in whatever order
+        KeyOf(Search(new TextFilter("", ["title"]))).ShouldBe(KeyOf(Search()));
+    }
+
+    [Fact]
     public void A_page_with_facets_never_shares_a_key_with_the_page_without_them()
     {
         var plain = KeyOf(new ListQuery(Lab.TenantA));

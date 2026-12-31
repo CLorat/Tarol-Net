@@ -214,6 +214,45 @@ public sealed class EndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_rows_of_one_item_are_asked_by_its_key()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddTarol(AuditJson.Default, codec => codec.Add<Form>()).UseInMemoryStore().AddSecurity(_ => { }).AddEndpoints()
+            .AddAudit(a => a.Add<Form>()).UseInMemoryAudit();
+        builder.Services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, Scheme>("test", null);
+        builder.Services.AddAuthorizationBuilder().AddPolicy("audit:read", p => p.RequireRole("dpo"));
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapAudit("/protokoll", "audit:read");
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.GetTestClient();
+        var form = Form.Open(Id<Form>.New(), "Extinguisher");
+        form.Relabel("height", "Height").IsSuccess.ShouldBeTrue();
+        form.Relabel("größe", "Size").IsSuccess.ShouldBeTrue();
+        (await app.Services.GetRequiredService<IAggregateStore>().Append(form, 0, OperationContext.Start(Actor.User("anna"), Id<ITenant>.From(TenantA), TimeProvider.System), Option.None,
+            TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
+        await app.Services.GetRequiredService<AuditHost>().CatchUp(TestContext.Current.CancellationToken);
+
+        var (_, all, first) = await Send(client, "/protokoll");
+        first.Dispose();
+        var (status, body, second) = await Send(client, "/protokoll?item=gr%C3%B6%C3%9Fe");
+        second.Dispose();
+        var (nul, nulBody, third) = await Send(client, "/protokoll?item=a%00");
+        third.Dispose();
+
+        JsonElement.Parse(all).GetProperty("items").EnumerateArray().Select(i => i.TryGetProperty("item", out var item) ? item.GetString() : null)
+            .ShouldBe([null, "height", "größe"], ignoreOrder: true);
+        status.ShouldBe(HttpStatusCode.OK, body);
+        var row = JsonElement.Parse(body).GetProperty("items").EnumerateArray().ShouldHaveSingleItem();
+        (row.GetProperty("item").GetString(), row.GetProperty("field").GetString(), row.GetProperty("after").GetString()).ShouldBe(("größe", "label", "Size"));
+        nul.ShouldBe(HttpStatusCode.BadRequest);
+        nulBody.ShouldContain("\"item\"");
+    }
+
+    [Fact]
     public async Task A_repeated_target_lists_several_objects_and_too_many_are_a_field_error()
     {
         var all = JsonElement.Parse((await Get("/protokoll")).Body).GetProperty("items").EnumerateArray()

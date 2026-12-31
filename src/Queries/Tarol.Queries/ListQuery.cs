@@ -65,6 +65,38 @@ public sealed record SetFilter(string Column, IReadOnlyCollection<object> Values
 }
 
 /// <summary>
+/// A search by part of a text: the rows where one of <paramref name="Columns"/> contains <paramref name="Text"/>, in upper or lower case.
+/// Nothing else is taken as equal (<c>é</c> is not <c>e</c>, <c>ß</c> is not <c>ss</c>), and no character has a meaning of its own (<c>%</c>, <c>_</c>, <c>\</c>).
+/// A column that is <see langword="null"/> never matches. An empty text searches nothing: every row passes.
+/// </summary>
+/// <param name="Text">The text, at most <see cref="MaxLength"/> characters.</param>
+/// <param name="Columns">The column names (<see cref="ProjectionColumn{TRow}.Name"/>, or the member names) of texts, no arrays; at least one.</param>
+public sealed record TextFilter(string Text, IReadOnlyList<string> Columns)
+{
+    /// <summary>The longest text (100 characters).</summary>
+    public const int MaxLength = 100;
+
+    /// <summary>The request's name for the search, which a refused text is reported under; <see langword="null"/>: the first column's member.</summary>
+    public string? Member { get; init; }
+
+    /// <summary>
+    /// Whether <paramref name="value"/> contains <paramref name="text"/>, as a store must answer it: both in lower case, by Unicode and
+    /// not by a language, with the Greek <c>ς</c> as <c>σ</c>, then character by character.
+    /// </summary>
+    /// <param name="value">The column's value.</param>
+    /// <param name="text">The text searched.</param>
+    /// <returns>Whether it contains it; <see langword="false"/> for <see langword="null"/>.</returns>
+    public static bool Holds(string? value, string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return value is not null && Fold(value).Contains(Fold(text), StringComparison.Ordinal);
+    }
+
+    // what PostgreSQL's lower() does with an ICU collation: İ becomes two characters there, and a Σ at the end of a word ς
+    private static string Fold(string text) => text.Replace("\u0130", "i\u0307", StringComparison.Ordinal).ToLowerInvariant().Replace('\u03c2', '\u03c3');
+}
+
+/// <summary>
 /// What an <c>IListScope&lt;TQuery&gt;</c> answers for the caller (TN-6): the filters added to every list request, after the
 /// request's own. <see cref="All"/> adds none, <see cref="None"/> lets the caller see no row (an empty page), and
 /// <see cref="In{T}"/> restricts a column (or the row id) to a set of values, e.g. the children a parent may see.
@@ -149,6 +181,9 @@ public sealed record ListQuery(Guid Tenant)
 
     /// <summary>The range filters (all must hold, with <see cref="Filters"/> and <see cref="Sets"/>; TN-44).</summary>
     public IReadOnlyList<RangeFilter> Ranges { get; init; } = [];
+
+    /// <summary>The searches by part of a text (all must hold, with the other filters).</summary>
+    public IReadOnlyList<TextFilter> Texts { get; init; } = [];
 
     /// <summary>This query restricted by <paramref name="scope"/>: its filters and sets are added to the query's own.</summary>
     /// <param name="scope">The caller's scope.</param>
@@ -461,7 +496,7 @@ public sealed class ListQueryPlan<TRow>
     private static readonly ProjectionColumn<TRow>[] Derived = [.. TRow.Copies.Select(static c => c.Column), .. TRow.Rollups.Select(static r => r.Column)];
 
     private ListQueryPlan(ListQuery query, IReadOnlyList<(ProjectionColumn<TRow> Column, object? Value)> filters, IReadOnlyList<SetFilterPlan<TRow>> sets,
-        IReadOnlyList<(ProjectionColumn<TRow> Column, RangeBound Bound, object Value)> ranges, ProjectionColumn<TRow>? sort, string sortKey, ulong filterHash, int limit,
+        IReadOnlyList<(ProjectionColumn<TRow> Column, RangeBound Bound, object Value)> ranges, IReadOnlyList<(IReadOnlyList<ProjectionColumn<TRow>> Columns, string Text)> texts, ProjectionColumn<TRow>? sort, string sortKey, ulong filterHash, int limit,
         IReadOnlyList<ProjectionColumn<TRow>> facets)
     {
         Query = query;
@@ -469,6 +504,7 @@ public sealed class ListQueryPlan<TRow>
         Filters = filters;
         Sets = sets;
         Ranges = ranges;
+        Texts = texts;
         Sort = sort;
         SortKey = sortKey;
         FilterHash = filterHash;
@@ -486,6 +522,9 @@ public sealed class ListQueryPlan<TRow>
 
     /// <summary>The checked range filters: (column, bound, stored value).</summary>
     public IReadOnlyList<(ProjectionColumn<TRow> Column, RangeBound Bound, object Value)> Ranges { get; }
+
+    /// <summary>The checked searches by part of a text: (columns, distinct and by name; text). An empty text is left out.</summary>
+    public IReadOnlyList<(IReadOnlyList<ProjectionColumn<TRow>> Columns, string Text)> Texts { get; }
 
     /// <summary>The facet columns (<see cref="ListQuery.Facets"/>), distinct, in the query's order; empty for none.</summary>
     public IReadOnlyList<ProjectionColumn<TRow>> Facets { get; }
@@ -541,7 +580,7 @@ public sealed class ListQueryPlan<TRow>
         return column.Type is ColumnType.Uuid or ColumnType.Text or ColumnType.Boolean or ColumnType.Int2 or ColumnType.Int4 or ColumnType.BigInt;
     }
 
-    /// <summary>Whether <paramref name="row"/> passes every filter, set and range of the plan (the in-memory evaluation).</summary>
+    /// <summary>Whether <paramref name="row"/> passes every filter, set, range and search of the plan (the in-memory evaluation).</summary>
     /// <param name="row">The row.</param>
     /// <returns>Whether it matches.</returns>
     public bool Matches(Versioned<TRow> row)
@@ -560,6 +599,9 @@ public sealed class ListQueryPlan<TRow>
             if (!RangeBounds.Holds(bound, order))
                 return false;
         }
+        foreach (var (columns, text) in Texts)
+            if (!columns.Any(c => TextFilter.Holds(c.Value(row.Row) as string, text)))
+                return false;
         return true;
     }
 
@@ -591,11 +633,12 @@ public sealed class ListQueryPlan<TRow>
     /// <param name="query">The query.</param>
     /// <returns>
     /// The plan, or <see cref="Invalid"/> for values a caller sent: <c>limit</c>, <c>offset</c>, <c>after</c>, or the member of a
-    /// filter, set or range whose text contains U+0000 (code <c>Format</c>), which no stored text has.
+    /// filter, set, range or search whose text contains U+0000 (code <c>Format</c>), which no stored text has, or that of a search
+    /// longer than <see cref="TextFilter.MaxLength"/> (code <c>Length</c>).
     /// </returns>
     /// <exception cref="ArgumentException">
     /// A filter, a set filter or the sort names no column, the sort column is not a <see cref="SortAttribute"/>, an equality
-    /// filter names an array column, or a set holds a <see langword="null"/> or a value that does not fit its column.
+    /// filter names an array column, a search names no column or one that is no text, or a set holds a <see langword="null"/> or a value that does not fit its column.
     /// </exception>
     public static Result<ListQueryPlan<TRow>> Create(ListQuery query)
     {
@@ -654,6 +697,31 @@ public sealed class ListQueryPlan<TRow>
                 return Nul(column);
             ranges.Add((column, range.Bound, value));
         }
+        var texts = new List<(IReadOnlyList<ProjectionColumn<TRow>> Columns, string Text)>(query.Texts.Count);
+        foreach (var search in query.Texts)
+        {
+            ArgumentNullException.ThrowIfNull(search);
+            var searched = new List<ProjectionColumn<TRow>>(search.Columns.Count);
+            foreach (var name in search.Columns)
+            {
+                var column = Column(columns, name)
+                    ?? throw new ArgumentException($"The projection '{TRow.Name}' has no column '{name}' to search.", nameof(query));
+                if (column.IsArray || column.Type != ColumnType.Text)
+                    throw new ArgumentException($"The column '{column.Name}' of '{TRow.Name}' is no text: a search reads texts, no arrays.", nameof(query));
+                if (!searched.Contains(column))
+                    searched.Add(column);
+            }
+            if (searched.Count == 0)
+                throw new ArgumentException("A search names at least one column.", nameof(query));
+            var member = search.Member ?? searched[0].Member;
+            if (search.Text.Length > TextFilter.MaxLength)
+                return Invalid.Field(member, "Length", $"at most {TextFilter.MaxLength} characters");
+            if (ColumnValues.HasNul(search.Text))
+                return Invalid.Field(member, "Format", "the character U+0000 is not allowed");
+            searched.Sort(static (a, b) => string.CompareOrdinal(a.Name, b.Name));
+            if (search.Text.Length > 0)
+                texts.Add((searched, search.Text));
+        }
         if (query.Facets.Count > ListQuery.MaxFacets)
             return Invalid.Field("facets", "Query.Facets", $"At most {ListQuery.MaxFacets} facets.");
         var facets = new List<ProjectionColumn<TRow>>(query.Facets.Count);
@@ -680,7 +748,9 @@ public sealed class ListQueryPlan<TRow>
         foreach (var part in ranges.Select(static r => r.Item1.Name + RangeBounds.Operator(r.Item2) + ColumnValues.Format(r.Item1.Type, r.Item3))
                      .Order(StringComparer.Ordinal))
             hash = Cursor.Fold(hash, part); // no range: the hash (and every cursor) is the one of before TN-44
-        var plan = new ListQueryPlan<TRow>(query, filters, sets, ranges, sort, sortKey, hash, query.Limit, facets);
+        foreach (var part in texts.Select(static t => string.Join(',', t.Columns.Select(static c => c.Name)) + " has " + t.Text).Order(StringComparer.Ordinal))
+            hash = Cursor.Fold(hash, part);
+        var plan = new ListQueryPlan<TRow>(query, filters, sets, ranges, texts, sort, sortKey, hash, query.Limit, facets);
         if (query.After is { } after)
         {
             if (!Cursor.TryDecode(after, sortKey, hash, out var text, out var id))

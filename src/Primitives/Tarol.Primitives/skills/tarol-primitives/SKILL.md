@@ -7,7 +7,7 @@ description: >-
   AggregateTest given/when/then helper, the stored state (StateSchema, WriteState/ReadState, AggregateState,
   [LoadByReplay], [StateName], [Transient], StoredStateMatchesReplay), lifecycles ([Lifecycle], [To], [Transition<T>],
   <Enum>Lifecycle, CanTransitionTo/RequireTransitionTo, Lifecycle.ForbiddenStep), personal data ([PersonalData],
-  Subject = nameof(…)), [Retention(Days)], unique keys ([Unique], UniqueKey<T>, T.UniqueKeys), and fixing TPRM001-TPRM037.
+  Subject = nameof(…)), [Retention(Days)], unique keys ([Unique], UniqueKey<T>, T.UniqueKeys), and fixing TPRM001-TPRM038.
   Do not decompile or web-search, do not hand-write a dispatch switch or a state serializer, do not use the old
   DomainEvent<TRoot,TEntity>/CreateDomainEvent/DomainClock/ToSnapshot/[SnapshotIgnore] API.
 ---
@@ -214,6 +214,7 @@ in your `JsonSerializerContext` with a unique name each, or System.Text.Json's g
 | a context with value objects of its assembly in the default `GenerationMode` | TVAL011 (code fix): an `Option<T>` of a value object is stored as `{"value":…}` and does not load |
 | a computed public property (`=> …`) on an event or projection row with `[PersonalData]` members | TPRM034: it would be stored unsealed; a method or `[JsonIgnore]` |
 | `[Unique]` naming a missing, static, `Option<T>`, `[PersonalData]` or container member; an unknown or ambiguous `ReleasedIn` state; a repeated `Name`; on an entity | TPRM037 (nothing generated for it); a personal key is `StoreLookups.DefinePersonal` |
+| `[AuditItem]` on a `[PersonalData]` or `[NotAudited]` member, or on two members of an event | TPRM038 (skill `tarol-audit`) |
 | checking "name taken" against a projection or `Find` in the behaviour | a race: declare `[Unique]` and let the commit refuse |
 | the order's own id as the subject of the customer's address | erasing the customer misses it: `Subject = nameof(Placed.Customer)` |
 

@@ -1,1 +1,3 @@
 #nullable enable
+Tarol.Changes.AspNetCore.QueryParameter.MaxLength.get -> int?
+Tarol.Changes.AspNetCore.QueryParameter.MaxLength.init -> void

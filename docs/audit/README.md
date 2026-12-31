@@ -23,12 +23,15 @@ app.MapAudit("/protokoll", "audit:read");
 |---|---|
 | the first event of a stream or an entity | `Created`, one per member with a value |
 | a later event | `Changed`, one per member whose value differs from the field's last value (`Before` → `After`) |
-| `[AuditRemoved]` or an entity's `Deleted` | `Removed`, one row; the target's last values are forgotten |
+| an event that changes no field: it has none, or repeats their values | one row without a field, its alias in `event` |
+| `[AuditRemoved]` or an entity's `Deleted` | `Removed`, one row; the target's last values are forgotten; with an `[AuditItem]`, only that item's |
 | `[NotAudited]` on the event | none |
 | a granted read of an `[Endpoint(…, Sensitive = true)]` (a 304 too) | `Read` |
 | a refusal of a signed-in caller | `Denied` with the code; anonymous refusals are only counted |
 
 A field is the member's JSON name; `Before`/`After` are JSON values. `[property: NotAudited(Reason = "…")]` leaves a member out.
+`[property: AuditItem]` names the item of a list inside the object (a form's field by its key): the values are compared per item, every row of
+the event has `item`, and `Created` is the item's first event. Mark it in every event of the list; an entity needs no mark.
 `[property: AuditTime]` names the member with the time on the device; the row's `CapturedAt` takes it, else the operation's
 `Tarol-Captured-At`, and `Device` the `Tarol-Device`.
 
@@ -39,8 +42,8 @@ after `EraseSubject` it reads as `null`, the row (who, when, which field) stays.
 
 ## Reading
 
-`GET /protokoll?target=&actor=&streamType=&field=&kind=&from=&to=&limit=&after=` answers
-`{ "items": [{ id, at, kind, actor, streamType, target, stream, event, field, before, after, capturedAt, device, view, code }], "next" }`.
+`GET /protokoll?target=&actor=&streamType=&field=&item=&kind=&from=&to=&limit=&after=` answers
+`{ "items": [{ id, at, kind, actor, streamType, target, stream, event, field, item, before, after, capturedAt, device, view, code }], "next" }`.
 `target` and `kind` can be repeated: `?kind=Created&kind=Changed&kind=Removed` is the history of changes, which refusals cannot fill.
 In code: `IAuditLog.Query(new AuditQuery { Target = id }, context, ct)`. The tenant is always the caller's.
 

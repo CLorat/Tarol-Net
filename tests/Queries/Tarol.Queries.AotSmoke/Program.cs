@@ -59,6 +59,7 @@ var faceted = Ok(await test.Search(new ListQuery(Guid.Empty) { Limit = 1, Facets
 Check("facets: every row counted per status, not the page (queries.md §28)",
     faceted.Facets is [{ Column: "status" } status] && status.Values.Sum(v => v.Count) == auctions.Count
     && status.Values.Single(v => Equals(v.Value, (int)AuctionStatus.Closed)).Count == closed.Total && faceted.Items.Count == 1);
+Check("a search by part of a text", TextFilter.Holds("Blaue Übung", "ÜBUNG") && TextFilter.Holds("ΟΔΟΣ", "οδοσ") && !TextFilter.Holds("Ubung", "ü"));
 Check("offset page = cursor page", Ok(await test.Search(query with { Offset = 8 })).Items.SequenceEqual(seen.Skip(8).Take(8)));
 var first = Ok(await test.Search(query));
 Check("cursor bound to its sort", (await test.Search(new ListQuery(Guid.Empty) { Sort = "highest_bid", After = first.Next })).IsFailure);

@@ -45,9 +45,10 @@ internal sealed record RequiredModel(string Name, string? JsonName, bool Optiona
 
 /// <summary>A filter of a list: the member, its non-nullable type, the column, how it is parsed ("enum", "string", "date", "time" or "parsable"),
 /// where it comes from ("query", "route", "claim"), the claim type and the OpenAPI kind; a range bound (TN-44), or a set filter (N-19):
-/// "in" (one of the values, a scalar column) or "overlap" (an array column shares a value).</summary>
+/// "in" (one of the values, a scalar column) or "overlap" (an array column shares a value); or the text columns a [Contains] member
+/// searches (<c>Column</c> is then the first of them).</summary>
 internal sealed record FilterModel(string Member, string Type, string Column, string Parse, string Source, string? Claim, string OpenApiKind, EquatableArray<string> Values, string? Bound = null,
-    string? Set = null);
+    string? Set = null, EquatableArray<string> Searched = default);
 
 /// <summary>A sort of a list: the enum member, the column (or "id") and the direction.</summary>
 internal sealed record SortModel(string EnumMember, string Column, bool Descending);

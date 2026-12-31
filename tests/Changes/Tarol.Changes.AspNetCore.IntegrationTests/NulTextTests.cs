@@ -41,6 +41,7 @@ public sealed class NulTextTests(Postgres postgres) : IAsyncLifetime
     [InlineData("/auctions/by-words?words=ok&words=", "words", "Format")]         // one of a set, over an array column
     [InlineData("/auctions/titles?from=", "from", "Format")]                      // a range, by its own name and not the column's
     [InlineData("/auctions/titles?from=a&until=", "until", "Format")]
+    [InlineData("/auctions/search?q=", "q", "Format")]                            // a part of a text
     [InlineData("/search?q=", "q", "Search.Text")]
     [InlineData("/users?id=", "id", "Format")]
     public async Task Text_with_U0000_in_the_query_string_is_a_field_error(string path, string member, string code)

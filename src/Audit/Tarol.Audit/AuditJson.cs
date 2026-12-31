@@ -33,8 +33,11 @@ public sealed record AuditRow(Guid Id, DateTimeOffset At, AuditKind Kind, AuditA
     /// <summary>The event type alias, or the intent of a read or denial.</summary>
     public string? Event { get; init; }
 
-    /// <summary>The field; absent for a removal, a read, a denial and an event without an audited member.</summary>
+    /// <summary>The field; absent for a removal, a read, a denial and an event that changed no audited field.</summary>
     public string? Field { get; init; }
+
+    /// <summary>The item of a list inside the object the row is about (a text or an id as it is, any other key as its JSON); absent for a row about the object itself.</summary>
+    public string? Item { get; init; }
 
     /// <summary>When the fact happened on the device, if known.</summary>
     public DateTimeOffset? CapturedAt { get; init; }

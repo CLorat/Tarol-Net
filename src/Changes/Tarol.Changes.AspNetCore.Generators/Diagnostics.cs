@@ -53,7 +53,7 @@ internal static class Diagnostics
         "TQRY005", "Query member names no column of the projection",
         "'{0}.{1}': {2}",
         "Tarol.Queries", DiagnosticSeverity.Error, isEnabledByDefault: true,
-        description: "A list query record (IQuery<TRow>) has nullable filter members named like a typed column of the row (equality; absent = no filter), at most one enum member named Sort whose members name [Sort] members of the row (or Id), route members and [FromClaim] members. Nothing else becomes part of the query.");
+        description: "A list query record (IQuery<TRow>) has nullable filter members named like a typed column of the row (equality; absent = no filter), or marked with the members they bound ([AtLeast], [AtMost]) or search ([Contains]), at most one enum member named Sort whose members name [Sort] members of the row (or Id), route members and [FromClaim] members. Nothing else becomes part of the query.");
 
     /// <summary>TQRY006: a [FromClaim] member also named by the route.</summary>
     public static readonly DiagnosticDescriptor ClaimAlsoRouted = new(

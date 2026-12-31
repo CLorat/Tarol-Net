@@ -25,6 +25,9 @@ var store = new InMemoryAggregateStore(time, stateOptions)          // stateOpti
 if (!(await store.Load(id, context, ct)).TryGetValue(out Auction? auction)) return Error.NotFound("Auction.NotFound");
 var expected = auction.Version;
 
+// several of one type (IAggregateReader): in the order asked, the missing ones left out; one trip on PostgreSQL
+IReadOnlyList<Bidder> bidders = await reader.Load(bidderIds, context, ct);
+
 // decide, check, append with the expected version (and a key for redelivery), then mark committed
 var decided = auction.Close(time.GetUtcNow());
 if (!decided.IsSuccess || !AggregateChanges.Prepare(auction).IsSuccess) return …;           // discard the instance

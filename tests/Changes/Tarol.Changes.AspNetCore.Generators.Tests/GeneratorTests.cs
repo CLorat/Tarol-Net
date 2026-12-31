@@ -518,6 +518,14 @@ public sealed class DiagnosticTests
     [InlineData("public sealed record Q(string[]? Nope) : IQuery<OrderRow>;", "has no column 'Nope' for the set filter")]
     [InlineData("public sealed record Q(string[] Tags) : IQuery<OrderRow>;", "a filter member is nullable")]
     [InlineData("public sealed record Q([FromClaim(\"sub\")] string[]? Tags) : IQuery<OrderRow>;", "an array member is a set filter read from the query string")]
+    [InlineData("public sealed record Q([Contains(\"Nope\")] string? Text) : IQuery<OrderRow>;", "has no text column 'Nope' to search")]
+    [InlineData("public sealed record Q([Contains(nameof(OrderRow.Customer), nameof(OrderRow.Items))] string? Text) : IQuery<OrderRow>;", "has no text column 'Items' to search")]
+    [InlineData("public sealed record Q([Contains(nameof(OrderRow.Tags))] string? Text) : IQuery<OrderRow>;", "has no text column 'Tags' to search")]
+    [InlineData("public sealed record Q([Contains] string? Text) : IQuery<OrderRow>;", "names at least one text of OrderRow")]
+    [InlineData("public sealed record Q([Contains(nameof(OrderRow.Customer))] string Text) : IQuery<OrderRow>;", "a filter member is nullable")]
+    [InlineData("public sealed record Q([Contains(nameof(OrderRow.Customer))] int? Text) : IQuery<OrderRow>;", "a [Contains] member is a string, not int")]
+    [InlineData("public sealed record Q([Contains(nameof(OrderRow.Customer)), FromClaim(\"sub\")] string? Text) : IQuery<OrderRow>;", "a [Contains] member is read from the query string")]
+    [InlineData("public sealed record Q([property: Contains(nameof(OrderRow.Customer)), AtLeast(nameof(OrderRow.Customer))] string? Text) : IQuery<OrderRow>;", "and is no bound")]
     public void TQRY005_query_members_name_columns(string record, string message)
         => Message("[Endpoint(\"GET /q\")] " + record, "TQRY005").ShouldContain(message);
 

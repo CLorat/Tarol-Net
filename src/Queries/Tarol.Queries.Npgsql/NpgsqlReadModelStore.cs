@@ -693,8 +693,18 @@ public sealed partial class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
             parameters.Add(new NpgsqlParameter { Value = value });
             where.Append(CultureInfo.InvariantCulture, $" AND {NpgsqlReadModelSchema.Quote(column.Name)} {RangeBounds.Operator(bound)} ${parameters.Count}");
         }
+        foreach (var (columns, text) in plan.Texts)
+        {
+            parameters.Add(new NpgsqlParameter { Value = text });
+            var searched = Folded("$" + parameters.Count.ToString(CultureInfo.InvariantCulture));
+            where.Append(" AND (").AppendJoin(" OR ", columns.Select(c => $"strpos({Folded(NpgsqlReadModelSchema.Quote(c.Name))}, {searched}) > 0")).Append(')');
+        }
         return where.ToString();
     }
+
+    // TextFilter.Holds in SQL. The text columns are COLLATE "C", where ILIKE and lower() know the letters A to Z only; the ICU collation knows all,
+    // and is the same whatever the locale of the database. It writes a Σ at the end of a word as ς, which the part of a word must not depend on
+    private static string Folded(string text) => $"translate(lower({text} COLLATE \"und-x-icu\"), 'ς', 'σ')";
 
     private void AddRows(NpgsqlParameterCollection parameters, IReadOnlyList<Versioned<TRow>> rows)
     {

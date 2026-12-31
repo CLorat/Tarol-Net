@@ -124,7 +124,7 @@ public sealed class FindingRule<TRow, TAggregate> : FindingRule
 
     /// <summary>Creates the rule (generated code).</summary>
     /// <param name="code">The finding's code (kebab-case).</param>
-    /// <param name="select">The finding's filters, sets and ranges on an empty query of the tenant; they are added to the caller's scope and the id.</param>
+    /// <param name="select">The finding's filters, sets, ranges and searches on an empty query of the tenant; they are added to the caller's scope and the id.</param>
     /// <param name="id">The id of the item a row is about (<c>static r =&gt; r.Id</c>: the stream of a row per stream).</param>
     /// <param name="severity">The severity of a row that has the finding.</param>
     /// <param name="values">The message values of a row that has the finding.</param>
@@ -163,6 +163,7 @@ public sealed class FindingRule<TRow, TAggregate> : FindingRule
             Filters = [.. start.Filters, .. own.Filters],
             Sets = [.. start.Sets, .. own.Sets],
             Ranges = [.. start.Ranges, .. own.Ranges],
+            Texts = [.. start.Texts, .. own.Texts],
             Limit = ListQuery.MaxLimit,
         };
         var items = new List<Finding>();

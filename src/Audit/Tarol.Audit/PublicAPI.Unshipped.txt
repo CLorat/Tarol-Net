@@ -1,1 +1,9 @@
 #nullable enable
+Tarol.Audit.AuditBatch.RemovedValues.get -> System.Collections.Generic.IReadOnlyCollection<Tarol.Audit.AuditValueKey>!
+Tarol.Audit.AuditBatch.RemovedValues.init -> void
+Tarol.Audit.AuditEntry.Item.get -> string?
+Tarol.Audit.AuditEntry.Item.init -> void
+Tarol.Audit.AuditQuery.Item.get -> string?
+Tarol.Audit.AuditQuery.Item.init -> void
+Tarol.Audit.AuditRow.Item.get -> string?
+Tarol.Audit.AuditRow.Item.init -> void

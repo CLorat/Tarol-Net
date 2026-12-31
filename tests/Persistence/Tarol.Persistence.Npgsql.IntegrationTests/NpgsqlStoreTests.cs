@@ -201,6 +201,69 @@ public sealed class NpgsqlStoreTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task Fifty_aggregates_are_one_statement_and_the_stale_ones_one_more()
+    {
+        IAggregateReader store = postgres.Store(_time);
+        var context = NewTenant();
+        var members = new List<Member>();
+        for (var i = 0; i < 50; i++)
+        {
+            var member = Member.Join(Id<Member>.New(_time), $"m{i}@x");
+            member.Earn(i + 1).IsSuccess.ShouldBeTrue();
+            members.Add(await Committed((NpgsqlAggregateStore)store, member, context));
+        }
+        var ids = members.Select(static m => m.Id).Reverse().ToArray();
+        var expected = Enumerable.Range(1, 50).Reverse().ToArray();
+
+        var statements = await Statements(async () => (await store.Load(ids, context, Ct)).Select(static m => m.Points).ShouldBe(expected));
+        statements.Count.ShouldBe(1);
+
+        // one state that another schema wrote and that still parses, with a wrong value; one that does not parse
+        await postgres.Execute($"UPDATE tarol.streams SET schema = 42, state = jsonb_set(state, '{{points}}', '999') WHERE id IN ('{ids[3].Value}', '{ids[7].Value}')");
+        await postgres.Execute($"UPDATE tarol.streams SET state = '{{\"id\":42}}' WHERE id = '{ids[11].Value}'");
+        statements = await Statements(async () => (await store.Load(ids, context, Ct)).Select(static m => m.Points).ShouldBe(expected));
+        statements.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task One_replayed_aggregate_is_found_by_its_id_alone()
+    {
+        // PostgreSQL 16 sorts what "stream_id = ANY" finds, a long stream in a temporary file; the container's release does not, so its plan says nothing
+        IAggregateReader store = postgres.Store(_time);
+        var context = NewTenant();
+        var tally = Tally.Start(Id<Tally>.New(_time));
+        tally.Bump();
+        await Committed((NpgsqlAggregateStore)store, tally, context);
+
+        var statements = await Statements(async () => (await store.Load(tally.Id, context, Ct)).GetValueOrThrow().Count.ShouldBe(1));
+        statements.AddRange(await Statements(async () => (await store.Load([tally.Id], context, Ct)).Single().Count.ShouldBe(1)));
+
+        statements.Where(static s => s.Contains(".events", StringComparison.Ordinal)).Select(static s => s.Contains("stream_id = $3 ORDER BY version", StringComparison.Ordinal))
+            .ShouldBe([true, true]);
+    }
+
+    /// <summary>The commands Npgsql traced for <paramref name="work"/>.</summary>
+    private static async Task<List<string>> Statements(Func<Task> work)
+    {
+        using var source = new ActivitySource("Tarol.Tests." + Guid.NewGuid());
+        var spans = new System.Collections.Concurrent.ConcurrentQueue<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = s => s == source || s.Name == "Npgsql",
+            Sample = static (ref _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = spans.Enqueue,
+        };
+        ActivitySource.AddActivityListener(listener);
+        ActivityTraceId trace;
+        using (var activity = source.StartActivity("load"))
+        {
+            trace = activity!.TraceId;                                       // other tests' commands are traced too
+            await work();
+        }
+        return [.. spans.Where(s => s.TraceId == trace).SelectMany(static s => s.TagObjects).Where(static t => t.Key is "db.query.text" or "db.statement").Select(static t => (string)t.Value!)];
+    }
+
+    [Fact]
     public async Task Another_schema_replays_and_the_next_commit_rewrites_the_state()
     {
         var store = postgres.Store(_time);

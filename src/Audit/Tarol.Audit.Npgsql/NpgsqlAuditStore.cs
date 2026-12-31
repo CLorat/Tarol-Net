@@ -19,7 +19,7 @@ namespace Tarol.Audit.Npgsql;
 /// </summary>
 public sealed partial class NpgsqlAuditStore : IAuditStore
 {
-    private const string Columns = "id, tenant, at, kind, actor_kind, actor_id, on_behalf_of, stream_type, target, stream, event, field, before, after, captured_at, device, view, code, client";
+    private const string Columns = "id, tenant, at, kind, actor_kind, actor_id, on_behalf_of, stream_type, target, stream, event, field, before, after, captured_at, device, view, code, client, item";
     private readonly NpgsqlDataSource _db;
     private readonly HashSet<int> _versions = [];
     private readonly Lock _gate = new();
@@ -61,8 +61,8 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
             WHERE EXISTS (SELECT FROM unnest(ARRAY[{string.Join(", ", relations.Select(static r => $"'{r}'"))}]::name[]) AS r
                           WHERE NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '{s}' AND c.relname = r))
                OR EXISTS (SELECT FROM unnest(ARRAY['audit_rows_v{v}', 'audit_access']::name[]) AS r
-                          WHERE NOT EXISTS (SELECT FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-                                            WHERE n.nspname = '{s}' AND c.relname = r AND a.attname = 'client' AND NOT a.attisdropped));
+                          WHERE (SELECT count(*) FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+                                 WHERE n.nspname = '{s}' AND c.relname = r AND a.attname IN ({string.Join(", ", Later.Select(static c => $"'{c}'"))}) AND NOT a.attisdropped) < {Later.Length});
             INSERT INTO {s}.projections (name, version) VALUES ('{AuditHost.ProjectionName}', {v}) ON CONFLICT DO NOTHING;
             CREATE TABLE IF NOT EXISTS {s}.audit_rows_v{v} ({Table()});
             CREATE INDEX IF NOT EXISTS audit_rows_v{v}_tenant_at ON {s}.audit_rows_v{v} (tenant, at DESC, id DESC);
@@ -78,16 +78,19 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
             CREATE TABLE IF NOT EXISTS {s}.audit_access ({Table()});
             CREATE INDEX IF NOT EXISTS audit_access_tenant_at ON {s}.audit_access (tenant, at DESC, id DESC);
             CREATE INDEX IF NOT EXISTS audit_access_purge ON {s}.audit_access (at);
-            {AddClient($"audit_rows_v{v}")}
-            {AddClient("audit_access")}
+            {AddLater($"audit_rows_v{v}")}
+            {AddLater("audit_access")}
             """;
     }
 
-    // tables created before the column: altered once only, because ALTER TABLE locks out readers even when the column exists
-    private string AddClient(string table) => $"""
+    // the columns that tables of an earlier release do not have
+    private static readonly string[] Later = ["client", "item"];
+
+    // tables created before a column: altered once only, because ALTER TABLE locks out readers even when the column exists
+    private string AddLater(string table) => $"""
         DO $$ BEGIN
-            IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = '{Schema}.{table}'::regclass AND attname = 'client' AND NOT attisdropped) THEN
-                ALTER TABLE {Schema}.{table} ADD COLUMN IF NOT EXISTS client text NULL;
+            IF (SELECT count(*) FROM pg_attribute WHERE attrelid = '{Schema}.{table}'::regclass AND attname IN ({string.Join(", ", Later.Select(static c => $"'{c}'"))}) AND NOT attisdropped) < {Later.Length} THEN
+                ALTER TABLE {Schema}.{table} {string.Join(", ", Later.Select(static c => $"ADD COLUMN IF NOT EXISTS {c} text NULL"))};
             END IF;
         END $$;
         """;
@@ -112,7 +115,8 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
         device       text        NULL,
         view         text        NULL,
         code         text        NULL,
-        client       text        NULL
+        client       text        NULL,
+        item         text        NULL
         """;
 
     /// <inheritdoc />
@@ -186,6 +190,17 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
             remove.Parameters.Add(new() { Value = batch.Removed.Select(static o => o.Target).ToArray() });
             await remove.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
+        if (batch.RemovedValues.Count > 0)
+        {
+            await using var remove = new NpgsqlCommand($"""
+                DELETE FROM {Schema}.audit_values_v{v} v USING unnest($1::uuid[], $2::uuid[], $3::text[]) AS o(tenant, target, field)
+                WHERE v.tenant = o.tenant AND v.target = o.target AND v.field = o.field
+                """, connection, transaction);
+            remove.Parameters.Add(new() { Value = batch.RemovedValues.Select(static k => k.Tenant).ToArray() });
+            remove.Parameters.Add(new() { Value = batch.RemovedValues.Select(static k => k.Target).ToArray() });
+            remove.Parameters.Add(new() { Value = batch.RemovedValues.Select(static k => k.Field).ToArray() });
+            await remove.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
         if (batch.Values.Count > 0)
         {
             await using var upsert = new NpgsqlCommand($"""
@@ -219,7 +234,7 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
         await using var insert = new NpgsqlCommand($"""
             INSERT INTO {Schema}.{table} ({Columns})
             SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::timestamptz[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::uuid[],
-                                 $10::uuid[], $11::text[], $12::text[], $13::text[], $14::text[], $15::timestamptz[], $16::text[], $17::text[], $18::text[], $19::text[])
+                                 $10::uuid[], $11::text[], $12::text[], $13::text[], $14::text[], $15::timestamptz[], $16::text[], $17::text[], $18::text[], $19::text[], $20::text[])
             ON CONFLICT (id) DO NOTHING
             """, connection, transaction);
         insert.Parameters.Add(new() { Value = rows.Select(static r => r.Id).ToArray() });
@@ -245,6 +260,7 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
         Text(insert, rows.Select(static r => r.View));
         Text(insert, rows.Select(static r => r.Code));
         Text(insert, rows.Select(static r => r.Client));
+        Text(insert, rows.Select(static r => r.Item));
         await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
         static void Text(NpgsqlCommand command, IEnumerable<string?> values)
@@ -274,6 +290,8 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
             Add("stream_type = @", streamType);
         if (query.Field is { } field)
             Add("field = @", field);
+        if (query.Item is { } item)
+            Add("item = @", item);
         if (query.Kind is { } kind)
             Add("kind = @", kind.ToString());
         if (query.Kinds is { Count: > 0 } kinds)
@@ -316,6 +334,7 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
                 View = Text(16),
                 Code = Text(17),
                 Client = Text(18),
+                Item = Text(19),
             });
         }
         return found;

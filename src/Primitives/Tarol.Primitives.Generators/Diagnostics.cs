@@ -269,6 +269,13 @@ internal static class Diagnostics
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
         description: "[Unique(nameof(Member), …)] declares a key unique across the streams of an aggregate root in a tenant; the store claims it in the commit. It belongs on a root and names instance fields or properties of it that hold values (not [PersonalData], Option<T> or entity containers); ReleasedIn names states of one [Lifecycle] member; Name is unique per root. An invalid declaration generates nothing.");
 
+    /// <summary>TPRM038: an <c>[AuditItem]</c> that names no item of the change log (analyzer).</summary>
+    public static readonly DiagnosticDescriptor AuditItemInvalid = new(
+        "TPRM038", "[AuditItem] cannot name an item",
+        "[AuditItem] on '{0}' of '{1}': the member {2}",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
+        description: "The [AuditItem] member of an event names the item of a list; the change log stores it as plain text on every row of the event. It is not a [PersonalData] member, which could no longer be erased, not a [NotAudited] one, and an event names one item.");
+
     public static DiagnosticDescriptor ById(string id) => id switch
     {
         "TPRM001" => GeneratorFailure,
@@ -302,6 +309,7 @@ internal static class Diagnostics
         "TPRM035" => JsonContextMissing,
         "TPRM036" => JsonContextRedundant,
         "TPRM037" => UniqueInvalid,
+        "TPRM038" => AuditItemInvalid,
         _ => GeneratorFailure,
     };
 }

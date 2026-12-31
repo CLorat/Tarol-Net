@@ -44,7 +44,7 @@ internal static class PersonalDiscovery
     }
 
     /// <summary>The audit marks of an event (TN-64): <c>[NotAudited]</c>/<c>[AuditRemoved]</c> on it (an entity's <c>Deleted</c> event removes
-    /// too), <c>[NotAudited]</c>/<c>[AuditTime]</c> on members; null when none.</summary>
+    /// too), <c>[NotAudited]</c>/<c>[AuditTime]</c>/<c>[AuditItem]</c> on members; null when none.</summary>
     public static AuditModel? AuditOf(INamedTypeSymbol type, bool deletes)
     {
         var excluded = type.GetAttributes().Any(static a => Symbols.Is(a.AttributeClass, "NotAuditedAttribute"));
@@ -52,6 +52,7 @@ internal static class PersonalDiscovery
         var removed = deletes || type.GetAttributes().Any(static a => Symbols.Is(a.AttributeClass, "AuditRemovedAttribute"));
         var left = new List<PersonalModel>();
         PersonalModel? time = null;
+        PersonalModel? item = null;
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
         for (var current = type; current is not null && Symbols.LibraryEventBase(current).Kind == EventKind.None && !Symbols.Is(current, "DomainEvent"); current = current.BaseType)
         {
@@ -63,17 +64,31 @@ internal static class PersonalDiscovery
                     left.Add(new PersonalModel(property.Name, JsonPropertyName(property), null, null));
                 if (time is null && Marked(property, "AuditTimeAttribute"))
                     time = new PersonalModel(property.Name, JsonPropertyName(property), null, null);
+                // an entity's Deleted event removes the whole entity; TPRM038 reports what else is no item
+                if (item is null && !deletes && Marked(property, Item) && NoItem(property) is null)
+                    item = new PersonalModel(property.Name, JsonPropertyName(property), null, null);
             }
         }
 
-        if (!excluded && !removed && left.Count == 0 && time is null)
+        if (!excluded && !removed && left.Count == 0 && time is null && item is null)
             return null;
         return new AuditModel(excluded, removed,
-            new EquatableArray<PersonalModel>(left.OrderBy(static p => p.Name, System.StringComparer.Ordinal).ToImmutableArray()), time);
+            new EquatableArray<PersonalModel>(left.OrderBy(static p => p.Name, System.StringComparer.Ordinal).ToImmutableArray()), time, item);
     }
 
+    /// <summary>The metadata name of <c>[AuditItem]</c>.</summary>
+    public const string Item = "AuditItemAttribute";
+
+    /// <summary>Why the <c>[AuditItem]</c> member <paramref name="property"/> of an event cannot name an item (TPRM038), or null.</summary>
+    public static string? NoItem(IPropertySymbol property)
+        => Mark(property) is not null
+            ? "is [PersonalData]: the log keeps an item as plain text, also after the subject is erased"
+            : Marked(property, "NotAuditedAttribute")
+                ? "is [NotAudited]: the item is written on every row of the event"
+                : null;
+
     // a mark on a property or, for a positional record, on its primary-constructor parameter
-    private static bool Marked(IPropertySymbol property, string attribute)
+    public static bool Marked(IPropertySymbol property, string attribute)
     {
         if (property.GetAttributes().Any(a => Symbols.Is(a.AttributeClass, attribute)))
             return true;

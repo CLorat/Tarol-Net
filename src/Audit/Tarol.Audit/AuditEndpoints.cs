@@ -20,7 +20,7 @@ public static class AuditEndpoints
     /// <summary>
     /// Maps <c>GET {pattern}</c>: the caller's tenant's change log, newest first, with the optional filters <c>target</c> (repeat it for
     /// several objects in one list, at most <see cref="AuditQuery.MaxTargets"/>), <c>actor</c>,
-    /// <c>streamType</c>, <c>field</c>, <c>kind</c> (<c>Created</c>, <c>Changed</c>, <c>Removed</c>, <c>Read</c>, <c>Denied</c>; repeat it
+    /// <c>streamType</c>, <c>field</c>, <c>item</c> (an item of a list inside the object, by its key), <c>kind</c> (<c>Created</c>, <c>Changed</c>, <c>Removed</c>, <c>Read</c>, <c>Denied</c>; repeat it
     /// for several, e.g. the changes without reads and refusals), <c>from</c>, <c>to</c> (RFC 3339) and the paging keys <c>after</c>
     /// and <c>limit</c>. The answer is <c>{ "items": [<see cref="AuditRow"/>…], "next": "…" | null }</c>;
     /// a bad value is 400 with the field. Who may read the log is the policy's: name one (it holds personal data).
@@ -51,6 +51,7 @@ public static class AuditEndpoints
         new("actor", "string", [], "One actor's rows (its id)"),
         new("streamType", "string", [], "One aggregate type's rows"),
         new("field", "string", [], "One field's rows"),
+        new("item", "string", [], "The rows of one item of a list inside the object, as a row's item names it"),
         new("kind", "enum", Enum.GetNames<AuditKind>(), "One kind of row; repeat it for several, e.g. Created, Changed and Removed for the changes only") { Multiple = true },
         new("from", "date-time", [], "Rows recorded at or after this time (RFC 3339)"),
         new("to", "date-time", [], "Rows recorded at or before this time (RFC 3339)"),
@@ -169,6 +170,8 @@ public static class AuditEndpoints
             query = query with { StreamType = streamType };
         if (One("field") is { } field)
             query = query with { Field = field };
+        if (One("item") is { } item)
+            query = query with { Item = item };
         if (q.TryGetValue("kind", out var names) && names.Count > 0)
         {
             // ?kind=Created&kind=Changed: several kinds in one list (one value stays the single Kind)
@@ -222,6 +225,7 @@ public static class AuditEndpoints
             writer.WriteString("stream"u8, e.Stream);
             Optional(writer, "event"u8, e.Event);
             Optional(writer, "field"u8, e.Field);
+            Optional(writer, "item"u8, e.Item);
             Value(writer, "before"u8, e.Before);
             Value(writer, "after"u8, e.After);
             if (e.CapturedAt is { } captured)

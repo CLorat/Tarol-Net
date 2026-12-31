@@ -229,6 +229,30 @@ public sealed class DataProtectionTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task Several_Sealed_Aggregates_Ask_For_Their_Keys_Once_And_Only_The_Erased_One_Is_Marked()
+    {
+        var (store, keys) = await Sealed();
+        var context = NewTenant();
+        var ids = new List<Id<Patron>>();
+        foreach (var name in new[] { "ann", "bob", "cyd", "dan" })
+        {
+            var patron = Patron.Register(Id<Patron>.New(_time), name, $"{name}@example.org", "x", "y", "DE");
+            await Commit(store, patron, context);
+            ids.Add(patron.Id);
+        }
+        await postgres.Execute($"UPDATE {store.Schema}.streams SET schema = 7, state = NULL WHERE id IN ('{ids[2].Value}', '{ids[3].Value}')"); // replayed
+        await keys.EraseSubject(TenantOf(context), ids[1].Value, Ct);
+        await keys.EraseSubject(TenantOf(context), ids[3].Value, Ct);
+        await using var cold = postgres.KeyStore(_time, store.Schema);
+        IAggregateReader other = new NpgsqlAggregateStore(postgres.DataSource, Codec(), _time, new NpgsqlStoreOptions { Schema = store.Schema, Keys = cold });
+
+        var loaded = await other.Load(ids, context, Ct);
+
+        loaded.Select(static p => (p.Name, p.Country, ErasedValues.In(p))).ShouldBe([("ann", "DE", false), (null, "DE", true), ("cyd", "DE", false), (null, "DE", true)]);
+        cold.KeyQueries.ShouldBe(2);                                                    // one for the states, one for the replayed
+    }
+
+    [Fact]
     public async Task New_Personal_Data_For_An_Erased_Subject_Is_Refused()
     {
         var (store, keys) = await Sealed();

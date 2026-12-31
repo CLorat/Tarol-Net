@@ -73,13 +73,14 @@ public sealed class ChangeLogTests
         var child = Child.Register(NewChild(f.Time), "Mia", "Bären");
         await f.Commit(child);
         child.Rename("Mila").ShouldBe(Result.Success());
-        child.Move("Bären", Start.AddHours(-1)).ShouldBe(Result.Success());          // same group: no row
+        child.Move("Bären", Start.AddHours(-1)).ShouldBe(Result.Success());          // same group: the event's own row
         await f.Commit(child, "ben");
 
         var rows = await f.All();
 
         rows.Select(r => (r.Kind, r.Field, r.Before, r.After, r.Actor.Id)).ShouldBe([
             (AuditKind.Changed, "firstName", "\"Mia\"", "\"Mila\"", "ben"),
+            (AuditKind.Changed, null, null, null, "ben"),
             (AuditKind.Created, "group", null, "\"Bären\"", "anna"),
             (AuditKind.Created, "firstName", null, "\"Mia\"", "anna"),
         ], ignoreOrder: true);
@@ -237,7 +238,49 @@ public sealed class ChangeLogTests
     }
 
     [Fact]
-    public async Task A_rename_to_the_same_name_is_no_row_although_the_seal_differs()
+    public async Task Two_runs_of_one_host_at_the_same_time_handle_an_event_once()
+    {
+        // the running loop and a CatchUp of a test: the first has read the events when the second one asks
+        var f = new Fixture(sealing: false);
+        await f.Commit(Child.Register(NewChild(f.Time), "Mia", "Bären"));
+        var feed = new Paused(f.Events);
+        var host = new AuditHost(new AuditRegistry().Add<Child>(), f.Store, feed, f.Codec, null, f.Time);
+
+        var first = host.CatchUp(Ct);
+        await feed.Read.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        var second = host.CatchUp(Ct);
+        await Task.WhenAny(second, Task.Delay(200, Ct));                                        // it would finish here if it did not wait
+        feed.GoOn.SetResult();
+        await Task.WhenAll(first, second);
+
+        (await f.All()).Select(static r => (r.Kind, r.Field)).ShouldBe([(AuditKind.Created, "firstName"), (AuditKind.Created, "group")], ignoreOrder: true);
+    }
+
+    /// <summary>A feed whose first read waits at its end.</summary>
+    private sealed class Paused(IEventFeed inner) : IEventFeed
+    {
+        private int _reads;
+
+        public TaskCompletionSource Read { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource GoOn { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async IAsyncEnumerable<PositionedEvent> ReadAll(GlobalPosition after, int limit, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            var isFirst = Interlocked.Increment(ref _reads) == 1;
+            await foreach (var e in inner.ReadAll(after, limit, cancellationToken))
+                yield return e;
+            if (!isFirst)
+                yield break;
+            Read.SetResult();
+            await GoOn.Task;
+        }
+
+        public ValueTask<GlobalPosition> Head(CancellationToken cancellationToken) => inner.Head(cancellationToken);
+    }
+
+    [Fact]
+    public async Task A_rename_to_the_same_name_is_the_events_own_row_although_the_seal_differs()
     {
         var f = new Fixture();
         var child = Child.Register(NewChild(f.Time), "Mia", "Bären");
@@ -246,6 +289,8 @@ public sealed class ChangeLogTests
         await f.Commit(child);
 
         (await f.All(new AuditQuery { Field = "firstName" })).Count.ShouldBe(1);
+        var row = (await f.All(new AuditQuery { Kind = AuditKind.Changed })).ShouldHaveSingleItem();
+        (row.Event, row.Field, row.Before, row.After).ShouldBe(("child.renamed", null, null, null));
     }
 
     [Fact]
