@@ -2374,7 +2374,7 @@ public sealed record Components([Contains(nameof(ComponentRow.Name), nameof(Comp
 * New TQRY005 messages: a `[Contains]` member that is no nullable `string`, that is also a claim, a route value or a bound, or that names no text of the row.
 * An `IReadModelStore<TRow>` of your own must apply `ListQueryPlan<TRow>.Texts`; one that uses `ListQueryPlan<TRow>.Matches` does already.
 * **PostgreSQL must be built with ICU**, but only for a list that is searched: the official images and the packages of the distributions are. Without it the search fails with
-  `collation "und-x-icu" … does not exist`.
+  `collation "und-x-icu" … does not exist` (42704). A database whose encoding ICU can't use, such as `SQL_ASCII`, says the same; `UTF8` works.
 * The text is part of the address, so access logs and proxies see it, as with every filter. Behind `[Contains]` on a personal column, people type names.
 * No schema change, no new version of a projection. Existing lists, cursors and cache keys stay as they are.
 

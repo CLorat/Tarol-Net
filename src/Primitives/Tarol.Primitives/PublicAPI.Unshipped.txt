@@ -1,5 +1,1 @@
 #nullable enable
-Tarol.Primitives.AuditItemAttribute
-Tarol.Primitives.AuditItemAttribute.AuditItemAttribute() -> void
-Tarol.Primitives.EventAudit.Item.get -> Tarol.Primitives.AuditMember?
-Tarol.Primitives.EventAudit.Item.init -> void

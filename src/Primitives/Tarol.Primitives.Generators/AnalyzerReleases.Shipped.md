@@ -44,3 +44,4 @@ TPRM034 | Tarol.Primitives | Error | PersonalDataAnalyzer
 TPRM035 | Tarol.Primitives | Warning | JsonContextAnalyzer
 TPRM036 | Tarol.Primitives | Info | JsonContextAnalyzer
 TPRM037 | Tarol.Primitives | Error | AggregateGenerator
+TPRM038 | Tarol.Primitives | Error | PersonalDataAnalyzer
