@@ -146,7 +146,10 @@ public abstract partial class ProjectionHost : BackgroundService
 
     /// <summary>Reads and writes one batch.</summary>
     /// <param name="cancellationToken">Cancels the batch (nothing is written).</param>
-    /// <returns>The number of feed events read; 0 when the projection was caught up.</returns>
+    /// <returns>
+    /// 0 when there is nothing to do now. Otherwise the number of feed events read, or 1 when it read none and has to be called again:
+    /// another runner moved the checkpoint, a quarantined stream is to be tried, or a building projection came to the end of the feed.
+    /// </returns>
     public async Task<int> RunOnce(CancellationToken cancellationToken = default)
     {
         if (!_prepared)
