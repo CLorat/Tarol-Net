@@ -153,6 +153,40 @@ public sealed class FormTests
         Should.Throw<ArgumentException>(() => FormattedText.Create([new TextPart { Kind = TextPartKinds.Paragraph, Runs = [], Unknown = new Dictionary<string, JsonElement> { ["kind"] = JsonElement.Parse("7") } }]));
     }
 
+    /// <summary>JSON can't hold it, so the text that is stored would be another one than the text that was made.</summary>
+    [Fact]
+    public void Half_a_character_Should_not_get_into_a_text()
+    {
+        static TextPart Part(string text) => new() { Id = "aaaaa1", Kind = TextPartKinds.Paragraph, Runs = [new TextRun { Text = text }] };
+
+        Should.Throw<ArgumentException>(() => FormattedText.Create([Part("a\ud800")])).Message.ShouldContain("half a character");
+        Should.Throw<ArgumentException>(() => FormattedText.Empty.With([Part("\udc00b")]));
+        Should.Throw<ArgumentException>(() => FormattedText.Create([Part("a") with { Alt = "\ud800" }]));
+        Should.Throw<ArgumentException>(() => FormattedText.Create([Part("a") with { Unknown = new Dictionary<string, JsonElement> { ["\ud800"] = JsonElement.Parse("1") } }]));
+        FormattedText.TryParse("{\"v\":1,\"parts\":[],\"x\":\"\ud800\"}", out _).ShouldBeFalse();       // as when it is written \ud800
+        FormattedText.Create([Part("\ud83d\ude00")]).Parts[0].Runs![0].Text.ShouldBe("\ud83d\ude00");
+    }
+
+    /// <summary>Deeper, and a reader somewhere refuses what was stored. The limit is one for the whole text, wherever a value stands in it.</summary>
+    [Theory]
+    [InlineData("""{"v":1,"parts":[],"new":?}""", 2)]
+    [InlineData("""{"v":2,"new":?}""", 2)]
+    [InlineData("""{"v":1,"parts":[{"id":"aaaaa1","kind":"paragraph","runs":[],"new":?}]}""", 4)]
+    [InlineData("""{"v":1,"parts":[{"id":"aaaaa1","kind":"demo.assets","data":{"new":?}}]}""", 5)]
+    [InlineData("""{"v":1,"parts":[{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"a","new":?}]}]}""", 6)]
+    [InlineData("""{"v":1,"parts":[{"id":"aaaaa1","kind":"table","columns":[{"id":"ccccc1","new":?}],"rows":[]}]}""", 6)]
+    [InlineData("""{"v":1,"parts":[{"id":"aaaaa1","kind":"table","columns":[],"rows":[{"id":"rrrrr1","cells":[],"new":?}]}]}""", 6)]
+    [InlineData("""{"v":1,"parts":[{"id":"aaaaa1","kind":"table","columns":[],"rows":[{"id":"rrrrr1","cells":[{"lines":[],"new":?}]}]}]}""", 8)]
+    [InlineData("""{"v":1,"parts":[{"id":"aaaaa1","kind":"table","columns":[],"rows":[{"id":"rrrrr1","cells":[{"lines":[{"kind":"paragraph","runs":[],"new":?}]}]}]}]}""", 10)]
+    [InlineData("""{"v":1,"parts":[{"id":"aaaaa1","kind":"table","columns":[],"rows":[{"id":"rrrrr1","cells":[{"lines":[{"kind":"paragraph","runs":[{"text":"a","new":?}]}]}]}]}]}""", 12)]
+    public void A_text_Should_be_nested_24_deep_at_most(string json, int first)
+    {
+        string With(int lists) => json.Replace("?", new string('[', lists) + new string(']', lists), StringComparison.Ordinal);
+
+        FormattedText.TryParse(With(24 - first + 1), out _).ShouldBeTrue();
+        FormattedText.TryParse(With(24 - first + 2), out _).ShouldBeFalse();
+    }
+
     [Fact]
     public void A_text_of_another_version_Should_be_kept_whole_and_never_be_changed()
     {
@@ -174,6 +208,7 @@ public sealed class FormTests
         Errors(FormattedText.Empty).ShouldBeEmpty();
         Errors(Text(P("aaaaa1", "bell \\u0007", ",\"color\":\"red\""))).ShouldBeEmpty();    // the check says it, with the part
         Errors(Text(P("aaaaa1", new string('x', TextLimits.MaxBytes + 1)))).ShouldBeEmpty();
+        Errors(Text(P("aaaaa1", new string('x', TextLimits.MaxReadBytes - 73)))).ShouldBeEmpty();
         Errors(Text(P("aaaaa1", new string('x', TextLimits.MaxReadBytes)))).ShouldBe([$"Text.TooLarge {TextLimits.MaxReadBytes + 73}/400000"]);
     }
 

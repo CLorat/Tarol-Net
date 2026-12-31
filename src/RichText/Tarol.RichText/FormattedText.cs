@@ -27,6 +27,9 @@ public sealed class FormattedText : IEquatable<FormattedText>, IValidatable
     /// <summary>The version of the form this package reads and writes.</summary>
     public const int CurrentVersion = 1;
 
+    // half a surrogate pair is no character: never written as U+FFFD, which would be another text
+    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     private byte[]? _json;
     private string? _mark;
 
@@ -56,7 +59,7 @@ public sealed class FormattedText : IEquatable<FormattedText>, IValidatable
     /// <summary>Makes a text. A part, a row or a column without an id gets one.</summary>
     /// <param name="parts">The parts, in any form: they become normal, and the caller's lists are copied.</param>
     /// <returns>The text.</returns>
-    /// <exception cref="ArgumentException">Something in it is <see langword="null"/>, data is no JSON object or nested too deep, or a known member's name stands among the unknown ones.</exception>
+    /// <exception cref="ArgumentException">Something in it is <see langword="null"/> or half a surrogate pair, data is no JSON object or nested too deep, or a known member's name stands among the unknown ones.</exception>
     public static FormattedText Create(IEnumerable<TextPart> parts)
     {
         ArgumentNullException.ThrowIfNull(parts);
@@ -80,7 +83,13 @@ public sealed class FormattedText : IEquatable<FormattedText>, IValidatable
     {
         try
         {
-            return new FormattedText(CurrentVersion, TextIds.Fill(TextForm.Normal(parts)), unknown);
+            var made = new FormattedText(CurrentVersion, TextIds.Fill(TextForm.Normal(parts)), unknown);
+            _ = made.Json;
+            return made;
+        }
+        catch (EncoderFallbackException e)
+        {
+            throw new ArgumentException("A text of the parts holds half a character.", nameof(parts), e);
         }
         catch (JsonException e)
         {
@@ -100,7 +109,17 @@ public sealed class FormattedText : IEquatable<FormattedText>, IValidatable
     public static FormattedText Parse(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
-        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
+        byte[] bytes;
+        try
+        {
+            bytes = Utf8.GetBytes(json);
+        }
+        catch (EncoderFallbackException e)
+        {
+            throw new JsonException("The JSON holds half a character.", e);
+        }
+
+        var reader = new Utf8JsonReader(bytes);
         reader.Read();
         var text = TextJsonReader.Text(ref reader);
         if (reader.Read())
@@ -129,7 +148,7 @@ public sealed class FormattedText : IEquatable<FormattedText>, IValidatable
     }
 
     /// <summary>The normal form in UTF-8, written once: the text can't change.</summary>
-    internal byte[] Json => _json ??= Encoding.UTF8.GetBytes(TextJsonWriter.Of(Version, Parts, Unknown));
+    internal byte[] Json => _json ??= Utf8.GetBytes(TextJsonWriter.Of(Version, Parts, Unknown));
 
     /// <summary>The normal form: compact, members in a fixed order, what is empty left out. Page and server write the same bytes.</summary>
     /// <returns>The JSON.</returns>

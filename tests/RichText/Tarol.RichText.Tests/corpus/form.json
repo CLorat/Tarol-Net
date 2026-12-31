@@ -124,6 +124,18 @@
       "refused": true },
     { "name": "cut off",
       "in": "{\"v\":1,\"parts\":[",
+      "refused": true },
+    { "name": "an empty last paragraph with a style, a level or a member nobody knows stays",
+      "in": "{\"v\":1,\"parts\":[{\"id\":\"aaaaa1\",\"kind\":\"paragraph\",\"style\":\"note\",\"runs\":[]}]}",
+      "out": "{\"v\":1,\"parts\":[{\"id\":\"aaaaa1\",\"kind\":\"paragraph\",\"style\":\"note\",\"runs\":[]}]}" },
+    { "name": "an empty address is one: such a run isn't its neighbour's",
+      "in": "{\"v\":1,\"parts\":[{\"id\":\"aaaaa1\",\"kind\":\"paragraph\",\"runs\":[{\"text\":\"a\"},{\"text\":\"b\",\"link\":\"\"}]}]}",
+      "out": "{\"v\":1,\"parts\":[{\"id\":\"aaaaa1\",\"kind\":\"paragraph\",\"runs\":[{\"text\":\"a\"},{\"text\":\"b\",\"link\":\"\"}]}]}" },
+    { "name": "data in a cell: 24 levels, the text itself counted",
+      "in": "{\"v\":1,\"parts\":[{\"id\":\"aaaaa1\",\"kind\":\"table\",\"columns\":[{\"id\":\"ca0001\"}],\"rows\":[{\"id\":\"ra0001\",\"cells\":[{\"lines\":[{\"kind\":\"paragraph\",\"runs\":[{\"inline\":\"demo.formula\",\"data\":{\"a\":[[[[[[[[[[[[]]]]]]]]]]]]},\"alt\":\"x\"}]}]}]}]}]}",
+      "out": "{\"v\":1,\"parts\":[{\"id\":\"aaaaa1\",\"kind\":\"table\",\"columns\":[{\"id\":\"ca0001\"}],\"rows\":[{\"id\":\"ra0001\",\"cells\":[{\"lines\":[{\"kind\":\"paragraph\",\"runs\":[{\"inline\":\"demo.formula\",\"data\":{\"a\":[[[[[[[[[[[[]]]]]]]]]]]]},\"alt\":\"x\"}]}]}]}]}]}" },
+    { "name": "data in a cell: 25 levels",
+      "in": "{\"v\":1,\"parts\":[{\"id\":\"aaaaa1\",\"kind\":\"table\",\"columns\":[{\"id\":\"ca0001\"}],\"rows\":[{\"id\":\"ra0001\",\"cells\":[{\"lines\":[{\"kind\":\"paragraph\",\"runs\":[{\"inline\":\"demo.formula\",\"data\":{\"a\":[[[[[[[[[[[[[]]]]]]]]]]]]]},\"alt\":\"x\"}]}]}]}]}]}",
       "refused": true }
   ]
 }

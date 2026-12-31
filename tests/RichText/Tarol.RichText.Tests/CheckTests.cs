@@ -52,6 +52,39 @@ public sealed class CheckTests
         TextCheck.Check(Full, Text(P("aaaaa1", "x"), $$"""{"id":"aaaaa2","kind":"paragraph","runs":[{"target":"asset","id":"{{Gone.Id}}"}]}"""), To(Gone), Nothing).ShouldBeEmpty();
     }
 
+    /// <summary>A list of what is to do is shown to a writer who may not see everything: it must not say which of two hidden things still exists.</summary>
+    [Fact]
+    public void What_is_to_do_Should_say_the_same_of_a_target_that_is_gone_and_of_one_that_is_hidden()
+    {
+        var stored = Text($$"""{"id":"aaaaa1","kind":"paragraph","runs":[{"target":"asset","id":"hidden"},{"target":"asset","id":"gone"},{"target":"asset","id":"{{Asset.Id}}"}]}""");
+
+        TextCheck.ToDos(Full, stored, Known).Said().ShouldBe(["aaaaa1 Text.TargetUnknown asset:hidden", "aaaaa1 Text.TargetUnknown asset:gone"]);
+    }
+
+    [Fact]
+    public void A_wrong_level_nobody_checked_Should_stay_until_something_above_it_changes()
+    {
+        // an import stored it: who corrects another part isn't stopped by it
+        static string Item(string id, int level) => $$"""{"id":"{{id}}","kind":"bullet","level":{{level}},"runs":[{"text":"x"}]}""";
+        var stored = Text(Item("aaaaa1", 3), P("aaaaa2", "old"), Item("aaaaa3", 2));
+
+        TextCheck.Check(Full, Text(Item("aaaaa1", 3), P("aaaaa2", "new"), Item("aaaaa3", 2)), stored, Known).ShouldBeEmpty();
+        TextCheck.Check(Full, Text(P("aaaaa2", "old"), Item("aaaaa3", 2)), stored, Known).ShouldBeEmpty();
+        TextCheck.Check(Full, Text(Item("aaaaa1", 3), Item("aaaaa3", 2)), stored, Known).ShouldBeEmpty();      // fits now
+        TextCheck.Check(Full, Text(Item("aaaaa3", 2), Item("aaaaa1", 3), P("aaaaa2", "old")), stored, Known).ShouldBeEmpty();
+        TextCheck.Check(Full, Text(P("bbbbb1", "new"), Item("aaaaa1", 3)), stored, Known).ShouldBeEmpty();
+        TextCheck.Check(Full, Text(Item("bbbbb1", 1), Item("aaaaa1", 3)), stored, Known).Said().ShouldBe(["aaaaa1 Text.Level 1..2"]);
+        TextCheck.ToDos(Full, stored, Known).Said().ShouldBe(["aaaaa1 Text.Level 1..1", "aaaaa3 Text.Level 1..1"]);
+    }
+
+    [Fact]
+    public void A_part_nobody_here_knows_Should_keep_its_level_under_another_part()
+    {
+        const string newer = """{"id":"aaaaa2","kind":"callout","level":9,"tone":"stop"}""";
+
+        TextCheck.Check(Full, Text("""{"id":"aaaaa1","kind":"bullet","level":1,"runs":[{"text":"x"}]}""", newer), Text(P("aaaaa1", "x"), newer), Known).ShouldBeEmpty();
+    }
+
     [Fact]
     public void New_targets_Should_be_those_of_runs_pictures_cells_and_own_kinds()
     {
@@ -266,7 +299,14 @@ public sealed class CheckTests
 
         rules.ShouldBe(new TextRules { Headings = [1] });
         rules.GetHashCode().ShouldBe(new TextRules { Headings = [1] }.GetHashCode());
-        rules.ShouldNotBe(new TextRules { Headings = [2] });
+        TextRules[] others =
+        [
+            new(), new() { Headings = [2] }, new() { Lists = true }, new() { Tables = true }, new() { Images = true }, new() { Bold = true }, new() { Italic = true }, new() { WebLinks = true }, new() { Max = 1 },
+            new() { Targets = ["a"] }, new() { ParagraphStyles = ["a"] }, new() { TextStyles = ["a"] }, new() { Blocks = ["a"] }, new() { Inlines = ["a"] }, new() { TextStyles = ["b"] },
+        ];
+        others.ShouldAllBe(o => o != rules);
+        // each member counts. Pair by pair: Distinct would ask for the mark first, and it differs by how many there are
+        others.SelectMany((_, i) => others.Skip(i + 1), static (one, other) => (one, other)).ShouldAllBe(x => !x.one.Equals(x.other));
         JsonSerializer.Serialize(new TextRules { Headings = [1], Max = 5 }, OddJson.Default.TextRules).Replace("\n", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal)
             .ShouldBe("""{"headings":[1],"lists":false,"tables":false,"images":false,"bold":false,"italic":false,"webLinks":false,"targets":[],"paragraphStyles":[],"textStyles":[],"blocks":[],"inlines":[],"max":5}""");
         JsonSerializer.Serialize(new TextStyle("note", "Note", "paragraph", Size: 90, Bar: "#1a2b3c", Bold: true), OddJson.Default.TextStyle).Replace("\n", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal)

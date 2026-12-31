@@ -48,9 +48,14 @@ public static partial class TextCheck
     }
 
     /// <summary>What there is to do in a stored text: everything that couldn't be written anew today. Shown to who may change the field, never a refusal.</summary>
+    /// <remarks>
+    /// A target that is gone and one this reader may not see get the same answer, as in <see cref="Check"/>: it is for them something to replace
+    /// or to ask about. A list for somebody who may see everything (a report, a job) is made with everything that is there as
+    /// <paramref name="known"/>, and isn't shown to others.
+    /// </remarks>
     /// <param name="rules">What the field allows.</param>
     /// <param name="stored">The stored text.</param>
-    /// <param name="known">Of all its targets (<see cref="TextWords.Targets"/>), those that are there.</param>
+    /// <param name="known">Of all its targets (<see cref="TextWords.Targets"/>), those that are there <b>and</b> that this reader may see: else the list would say which hidden thing still exists.</param>
     /// <param name="kinds">The application's kinds; <see langword="null"/>: none.</param>
     /// <returns>At most <see cref="TextLimits.MaxErrors"/> errors.</returns>
     public static IReadOnlyList<TextError> ToDos(TextRules rules, FormattedText stored, IReadOnlySet<TextTarget> known, TextKinds? kinds = null) => Check(rules, stored, null, known, kinds);
@@ -67,8 +72,9 @@ public static partial class TextCheck
     [GeneratedRegex(@"[\s""<>\\^`{|}]")]
     private static partial Regex NeverInAnAddress();
 
-    // no user in front of the host (https://bank.example@evil.example), and nothing but the three schemes: no javascript:, no data:
-    [GeneratedRegex(@"^(https?://[^\s/?#@]+([/?#]\S*)?|mailto:[^\s?@]+@[^\s?@]+(\?\S*)?)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // a host begins with a letter or a digit, or is an address in brackets, and nothing in it is written as %40. No user in front of it
+    // (https://bank.example@evil.example), and nothing but the three schemes: no javascript:, no data:
+    [GeneratedRegex(@"^(https?://(\[[0-9a-f:.]+\]|[a-z0-9\u0080-\uffff][^\s/?#@:%[\]]*)(:[0-9]{1,5})?([/?#]\S*)?|mailto:[^\s?@]+@[^\s?@]+(\?\S*)?)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Address();
 
     private static bool IsAddress(string address)
@@ -113,6 +119,7 @@ public static partial class TextCheck
             // the first one of an id: a stored text has it once
             var before = (stored?.Parts ?? []).DistinctBy(p => p.Id, StringComparer.Ordinal).ToDictionary(p => p.Id, StringComparer.Ordinal);
             var ids = new HashSet<string>(StringComparer.Ordinal);
+            var stoodUnder = LevelsAbove();
             var level = 0;
             for (var i = 0; i < text.Parts.Count; i++)
             {
@@ -127,13 +134,12 @@ public static partial class TextCheck
 
                 if (!ids.Add(part.Id))
                     Add(part.Id, TextErrors.PartTwiceCode);
-                // an unknown kind isn't judged by its level; what follows it is, by the level it has
-                if ((TextForm.IsBuiltIn(part.Kind) || TextForm.IsItem(part) || kinds.Block(part.Kind, out _))
-                    && Misplaced(part.Kind, TextForm.IsItem(part), part.Level, above) is { } fitting)
-                    Add(part.Id, TextErrors.LevelCode, fitting);
-
                 var old = before.GetValueOrDefault(part.Id);
-                if (old is not null && TextJsonWriter.Of(old) == TextJsonWriter.Of(part))
+                var equal = old is not null && TextJsonWriter.Of(old) == TextJsonWriter.Of(part);
+                // an equal part under the level it stood under is where it was, also when nobody ever checked it
+                if (!(equal && stoodUnder[part.Id] == above) && Misplaced(part, old, above) is { } fitting)
+                    Add(part.Id, TextErrors.LevelCode, fitting);
+                if (equal)
                     continue;                                                  // only its place could have become wrong
                 if (old is null || !IsNewer(old, kinds))
                     Part(part, old);
@@ -147,6 +153,31 @@ public static partial class TextCheck
             if (rules.Max is { } max && TextWords.Length(text) is var length && length > Math.Max(max, stored is null ? 0 : TextWords.Length(stored)))
                 Add("", TextErrors.TooLongCode, $"{length}/{max}");
             return _errors;
+        }
+
+        /// <summary>For each stored part the level above it.</summary>
+        private Dictionary<string, int> LevelsAbove()
+        {
+            var levels = new Dictionary<string, int>(StringComparer.Ordinal);
+            var above = 0;
+            foreach (var part in stored?.Parts ?? [])
+            {
+                levels.TryAdd(part.Id, above);
+                above = TextForm.LevelOf(part.Kind, part.Level);
+            }
+
+            return levels;
+        }
+
+        /// <summary>The levels that would fit a part, when its own doesn't. An unknown kind may keep any it has; what follows it is judged by it.</summary>
+        private string? Misplaced(TextPart part, TextPart? old, int above)
+        {
+            var item = TextForm.IsItem(part);
+            if (item || TextForm.IsBuiltIn(part.Kind) || kinds.Block(part.Kind, out _))
+                return Misplaced(part.Kind, item, part.Level, above);
+            // nobody here knows whether it is an item: from none to one deeper than what stands above
+            var most = Math.Min(above + 1, TextLimits.MaxLevel);
+            return old is not null && old.Level != part.Level && (part.Level < 0 || part.Level > most) ? $"0..{most}" : null;
         }
 
         /// <summary>What makes every other question pointless, so it stands alone. Each limit is the larger one of the limit and what was stored: a long text can become shorter.</summary>
