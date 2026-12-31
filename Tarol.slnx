@@ -172,6 +172,7 @@
     <Project Path="tests/Messaging/Tarol.Messaging.Tests/Tarol.Messaging.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/RichText/">
+    <Project Path="tests/RichText/Tarol.RichText.AotSmoke/Tarol.RichText.AotSmoke.csproj" />
     <Project Path="tests/RichText/Tarol.RichText.Changes.Tests/Tarol.RichText.Changes.Tests.csproj" />
     <Project Path="tests/RichText/Tarol.RichText.Tests/Tarol.RichText.Tests.csproj" />
   </Folder>
