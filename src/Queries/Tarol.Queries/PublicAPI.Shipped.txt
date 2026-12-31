@@ -168,6 +168,7 @@ Tarol.Queries.FromAttribute<TFrom>.FromAttribute(string! reference, string! memb
 Tarol.Queries.FromAttribute<TFrom>.Member.get -> string!
 Tarol.Queries.FromAttribute<TFrom>.Reference.get -> string!
 Tarol.Queries.IFeedSignal
+Tarol.Queries.IFeedSignal.Notifies.get -> bool
 Tarol.Queries.IFeedSignal.Wait(System.TimeSpan max, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Tarol.Queries.IFindingAccess
 Tarol.Queries.IFindingAccess.Scope<TAggregate>(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ListScope?>

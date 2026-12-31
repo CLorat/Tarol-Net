@@ -1,3 +1,1 @@
 #nullable enable
-Tarol.Persistence.IEventFeed.Head(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Persistence.GlobalPosition>
-Tarol.Persistence.InMemoryAggregateStore.Head(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Persistence.GlobalPosition>

@@ -172,6 +172,7 @@ Tarol.Persistence.IDeadLetterSource.Kind.get -> string!
 Tarol.Persistence.IDeadLetterSource.List(Tarol.Persistence.DeadLetterQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Tarol.Persistence.DeadLetterPage!>!
 Tarol.Persistence.IDeadLetterSource.Redrive(long id, string! actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 Tarol.Persistence.IEventFeed
+Tarol.Persistence.IEventFeed.Head(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Persistence.GlobalPosition>
 Tarol.Persistence.IEventFeed.ReadAll(Tarol.Persistence.GlobalPosition after, int limit, System.Collections.Generic.ICollection<Tarol.Persistence.UnreadableEvent!>! unreadable, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Tarol.Persistence.PositionedEvent!>!
 Tarol.Persistence.IEventFeed.ReadAll(Tarol.Persistence.GlobalPosition after, int limit, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Tarol.Persistence.PositionedEvent!>!
 Tarol.Persistence.IEventUpcaster
@@ -279,6 +280,7 @@ Tarol.Persistence.InMemoryAggregateStore.DeleteUniqueClaims(System.Guid tenant, 
 Tarol.Persistence.InMemoryAggregateStore.EventsOf(System.Guid tenant, System.Guid subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Tarol.Persistence.PositionedEvent!>!>!
 Tarol.Persistence.InMemoryAggregateStore.Find<T>(string! lookup, string! key, Tarol.Kernel.OperationContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<Tarol.StronglyTypedId.Id<T!>>>
 Tarol.Persistence.InMemoryAggregateStore.FinishDeletions(System.Collections.Generic.IReadOnlyCollection<Tarol.Persistence.StreamRef>! streams, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Tarol.Persistence.InMemoryAggregateStore.Head(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Persistence.GlobalPosition>
 Tarol.Persistence.InMemoryAggregateStore.History<T>(Tarol.StronglyTypedId.Id<T!> id, Tarol.Options.Option<Tarol.StronglyTypedId.Id<Tarol.Kernel.ITenant!>> tenant) -> Tarol.Primitives.StreamEvent[]!
 Tarol.Persistence.InMemoryAggregateStore.InMemoryAggregateStore(System.TimeProvider! time, System.Text.Json.JsonSerializerOptions? stateOptions = null) -> void
 Tarol.Persistence.InMemoryAggregateStore.InMemoryAggregateStore(System.TimeProvider! time, Tarol.Persistence.InMemoryStoreOptions! options) -> void

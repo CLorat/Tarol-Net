@@ -59,6 +59,7 @@ Tarol.Validations.ValidationErrors.ValidationErrors() -> void
 Tarol.Validations.ValueObjectJson
 const Tarol.Validations.ValidationCodes.Count = "Count" -> string!
 const Tarol.Validations.ValidationCodes.Email = "Email" -> string!
+const Tarol.Validations.ValidationCodes.Format = "Format" -> string!
 const Tarol.Validations.ValidationCodes.Length = "Length" -> string!
 const Tarol.Validations.ValidationCodes.Pattern = "Pattern" -> string!
 const Tarol.Validations.ValidationCodes.Range = "Range" -> string!

@@ -1,3 +1,1 @@
 #nullable enable
-Tarol.Audit.AuditQuery.Kinds.get -> System.Collections.Generic.IReadOnlyList<Tarol.Audit.AuditKind>?
-Tarol.Audit.AuditQuery.Kinds.init -> void

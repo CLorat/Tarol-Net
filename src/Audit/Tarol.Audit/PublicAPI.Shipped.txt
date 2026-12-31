@@ -112,6 +112,8 @@ Tarol.Audit.AuditQuery.From.get -> System.DateTimeOffset?
 Tarol.Audit.AuditQuery.From.init -> void
 Tarol.Audit.AuditQuery.Kind.get -> Tarol.Audit.AuditKind?
 Tarol.Audit.AuditQuery.Kind.init -> void
+Tarol.Audit.AuditQuery.Kinds.get -> System.Collections.Generic.IReadOnlyList<Tarol.Audit.AuditKind>?
+Tarol.Audit.AuditQuery.Kinds.init -> void
 Tarol.Audit.AuditQuery.Limit.get -> int
 Tarol.Audit.AuditQuery.Limit.init -> void
 Tarol.Audit.AuditQuery.StreamType.get -> string?
