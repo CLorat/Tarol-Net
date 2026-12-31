@@ -59,7 +59,8 @@ public static partial class TextWords
 
     /// <summary>
     /// The text as Markdown, for an assistant to read: targets as <c>[Name](asset:id)</c>, pictures as <c>![words](image:id)</c>, a paragraph
-    /// style as <c>[note] </c> before it. It is made to be read, not to be turned back into a text.
+    /// style as <c>[note] </c> before it. It is made to be read, not to be turned back into a text. What the writer typed is escaped: it makes no
+    /// picture, no code and no list. Bold and italic are <c>&lt;b&gt;</c> and <c>&lt;i&gt;</c> where stars would say nothing (<c>**Stop.**Then</c>).
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="names">The names this reader may see. One that is missing is said as <c>[asset]</c>, with the target's kind.</param>
@@ -211,47 +212,103 @@ public static partial class TextWords
     private static string Marked(IReadOnlyList<TextRun>? runs, TextNames? names)
     {
         var all = new StringBuilder();
-        foreach (var run in runs ?? [])
-            all.Append(run switch
+        var pieces = Joined(runs ?? []);
+        for (var i = 0; i < pieces.Count; i++)
+        {
+            var run = pieces[i];
+            var link = run switch
             {
                 { Target: { } kind } => $"[{OneLine(NameOf(run, names))}]({kind}:{run.Id})",
                 { Inline: { } inline } => $"[{OneLine(run.Alt ?? inline)}]({inline})",
                 { Text: null } => "\\[…\\]",
-                { Link: { } link } => $"[{Looked(run)}](<{link}>)",
-                _ => Looked(run),
-            });
-        // a line of the writer's that begins with "1." or "-" is no list
-        return LikeItem().Replace(LikeNumber().Replace(all.ToString(), @"$1\$2"), @"$1\$2");
+                { Link: { } address } => $"[{Looked(run, null, null)}](<{address}>)",
+                _ => null,
+            };
+            // "Stop!" before a link would make a picture of it, and who shows the text would load it from the writer's address
+            if (link is ['[', ..] && all.Length > 0 && all[^1] == '!')
+                all.Insert(all.Length - 1, '\\');
+            all.Append(link ?? Looked(run, pieces.ElementAtOrDefault(i - 1), pieces.ElementAtOrDefault(i + 1)));
+        }
+
+        // four blanks at the start would make code of it; and a line of the writer's that begins with "1." or "-" is no list, "---" no rule
+        return LikeItem().Replace(LikeNumber().Replace(all.ToString().Trim(' ', '\t'), @"$1\$2"), @"$1\$2");
+    }
+
+    /// <summary>Without empty runs, and neighbours that look alike here as one (a text style isn't shown): Markdown can't end bold and begin it at one place.</summary>
+    private static List<TextRun> Joined(IReadOnlyList<TextRun> runs)
+    {
+        var all = new List<TextRun>(runs.Count);
+        StringBuilder? joined = null;                                          // the text of the last one, while neighbours join it
+        foreach (var run in runs)
+        {
+            if (run.Text is "")
+                continue;
+            if (run is { Text: not null, Link: null } && all.Count > 0 && all[^1] is { Text: not null, Link: null } last && (last.Bold, last.Italic) == (run.Bold, run.Italic))
+            {
+                (joined ??= new StringBuilder(last.Text)).Append(run.Text);
+                continue;
+            }
+
+            Join();
+            all.Add(run);
+        }
+
+        Join();
+        return all;
+
+        void Join()
+        {
+            if (joined is not null)
+                all[^1] = all[^1] with { Text = joined.ToString() };
+            joined = null;
+        }
     }
 
     private static string OneLine(string words) => Escape(words).Replace('\n', ' ');
 
-    private static string Looked(TextRun run)
+    private static string Looked(TextRun run, TextRun? before, TextRun? after)
     {
-        var words = Escape(run.Text!);
-        var core = words.Trim(' ', '\t', '\n');
-        if (core.Length > 0 && (run.Bold || run.Italic))
-        {
-            // the signs stand at the words: "** x**" is no bold in Markdown
-            var at = words.IndexOf(core, StringComparison.Ordinal);
-            var (bold, italic) = (run.Bold ? "**" : "", run.Italic ? "*" : "");
-            words = $"{words[..at]}{bold}{italic}{core}{italic}{bold}{words[(at + core.Length)..]}";
-        }
-
-        return words.Replace("\n", "<br>", StringComparison.Ordinal);
+        var text = run.Text!;
+        var core = text.Trim();
+        if (core.Length == 0 || !(run.Bold || run.Italic))
+            return Broken(text);
+        // the signs stand at the words: "** x**" is no bold in Markdown
+        var at = text.IndexOf(core, StringComparison.Ordinal);
+        var (blank, rest) = (text[..at], text[(at + core.Length)..]);
+        // nor is "**Stop.**Then": between a sign and a letter they say nothing, and beside other ones they are counted together. So it is said as in HTML
+        var tags = (blank.Length == 0 && before is { Text: { } b, Link: null } && (before.Bold || before.Italic ? !Rune.IsWhiteSpace(At(b, ^1)) : !IsLetter(At(core, 0)) && !Parts(At(b, ^1))))
+            || (rest.Length == 0 && after is { Text: { } a, Link: null, Bold: false, Italic: false } && !IsLetter(At(core, ^1)) && !Parts(At(a, 0)));
+        var (bold, italic) = tags ? ("b>", "i>") : ("**", "*");
+        var (begin, end) = tags ? ("<", "</") : ("", "");
+        return Broken(blank) + (run.Bold ? begin + bold : "") + (run.Italic ? begin + italic : "") + Broken(core) + (run.Italic ? end + italic : "") + (run.Bold ? end + bold : "") + Broken(rest);
     }
+
+    private static Rune At(string text, Index at)
+    {
+        _ = at.IsFromEnd ? Rune.DecodeLastFromUtf16(text, out var rune, out _) : Rune.DecodeFromUtf16(text, out rune, out _);
+        return rune;
+    }
+
+    private static bool IsLetter(Rune rune) => !(Rune.IsWhiteSpace(rune) || Rune.IsPunctuation(rune) || Rune.IsSymbol(rune));
+
+    /// <summary>Whether every reader of Markdown sees the end of a word here. For a euro sign or an emoji they differ: that is no letter and doesn't part either.</summary>
+    private static bool Parts(Rune rune) => Rune.IsWhiteSpace(rune) || (Rune.IsPunctuation(rune) && rune.IsBmp) || (Rune.IsSymbol(rune) && rune.IsAscii);
+
+    private static string Broken(string words) => Escape(words).Replace("\n", "<br>", StringComparison.Ordinal);
 
     private static string Escape(string words) => Signs().Replace(words, @"\$0");
 
     [GeneratedRegex("[ \t\n\u00a0]+")]
     private static partial Regex Gaps();
 
-    [GeneratedRegex(@"[\\`*_[\]<>|#]")]
+    // all that could be a sign of Markdown wherever it stands; an "and" only where it would begin a character's name (&copy;).
+    // "](" is escaped at both: some readers drop the escapes of a link's words and read them again, and would load a picture from in there
+    [GeneratedRegex(@"[\\`*_~[\]<>|#]|&(?=[A-Za-z][A-Za-z0-9]*;)|(?<=\])\(")]
     private static partial Regex Signs();
 
     [GeneratedRegex(@"^(\s*[0-9]+)([.)])(?=\s|$)")]
     private static partial Regex LikeNumber();
 
-    [GeneratedRegex(@"^(\s*)([-+])(?=\s|$)")]
+    [GeneratedRegex(@"^(\s*)([-+])(?=\s|[-\s]*$)")]
     private static partial Regex LikeItem();
 }

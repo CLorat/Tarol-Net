@@ -31,7 +31,21 @@ public sealed class WordsTests
     [Fact]
     public void What_an_assistant_reads_Should_not_be_formatted_by_what_the_writer_typed()
         => TextWords.Markdown(Text(P("aaaaa1", "1. not a list"), P("aaaaa2", "- nor this"), P("aaaaa3", "# nor *that* [x](y) <b>")))
-            .ShouldBe("1\\. not a list\n\n\\- nor this\n\n\\# nor \\*that\\* \\[x\\](y) \\<b\\>");
+            .ShouldBe("1\\. not a list\n\n\\- nor this\n\n\\# nor \\*that\\* \\[x\\]\\(y) \\<b\\>");
+
+    /// <summary>A picture in Markdown is loaded from where the writer says: nobody may put one into a text by an exclamation mark.</summary>
+    [Fact]
+    public void A_sign_before_a_name_Should_make_no_picture_of_it()
+    {
+        TextWords.Markdown(Text("""{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"Stop!"},{"target":"asset","id":"x"}]}"""), static _ => "Gate! 3").ShouldBe("Stop\\![Gate! 3](asset:x)");
+        TextWords.Markdown(Text("""{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"Stop!","style":"term"},{"text":"","tone":1},{"inline":"demo.formula","alt":"a"}]}""")).ShouldBe("Stop\\![a](demo.formula)");
+    }
+
+    [Fact]
+    public void A_run_without_words_Should_not_part_two_that_look_alike()
+    {
+        TextWords.Markdown(Text("""{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"a","bold":true},{"text":"","tone":1},{"text":"b","bold":true}]}""")).ShouldBe("**ab**");
+    }
 
     [Fact]
     public void Targets_Should_be_all_a_text_leads_to_each_once()
