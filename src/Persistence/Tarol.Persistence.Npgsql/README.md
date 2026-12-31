@@ -57,7 +57,7 @@ Query the state with SQL (`state->>'lot'`); add expression or GIN indexes for yo
   `Idempotency.DuplicateKey`. Nothing of a refused commit is written. Other database errors are exceptions.
 * **Loads** read the stored state; another schema (a changed model), no state, `[LoadByReplay]`, or a state that does
   not parse → the events are replayed, and the next commit rewrites the state. `RebuildStates<T>()` rewrites stale
-  states ahead of time.
+  states ahead of time. `Load(ids, …)` asks for the states of all of them in one statement.
 * **Events are the truth**: an alias or version without an event or upcaster throws on load.
 * **The feed** (`ReadAll(GlobalPosition after, limit)`) returns events in (transaction id, position) order and only from
   transactions older than the oldest running one, so it never skips a late commit (`Head` is the newest commit, shown or not). Consequence: **a transaction that has written and

@@ -6,6 +6,11 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+#### Added
+
+- `IAggregateReader.Load(ids, …)` loads several aggregates of one type in one trip to PostgreSQL (Tarol.Persistence). It has a default, so a reader of your own compiles.
+  A `cref` to `IAggregateReader.Load{T}` must name its parameters now ([docs/migration/persistence.md](docs/migration/persistence.md) §44).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

@@ -13,7 +13,7 @@ namespace Tarol.Persistence;
 /// </summary>
 /// <remarks>
 /// Both stores implement it. When the version asked is the stream's current version the stored state is returned,
-/// as <see cref="IAggregateReader.Load{T}"/> does; otherwise the history up to that version is replayed.
+/// as <see cref="IAggregateReader.Load{T}(Id{T}, OperationContext, CancellationToken)"/> does; otherwise the history up to that version is replayed.
 /// </remarks>
 public interface IAggregateHistory
 {
