@@ -54,6 +54,8 @@ public sealed class InMemoryAuditStore : IAuditStore
             foreach (var (tenant, obj) in batch.Removed)
                 foreach (var key in values.Keys.Where(k => k.Tenant == tenant && k.Target == obj).ToList())
                     values.Remove(key);
+            foreach (var key in batch.RemovedValues)
+                values.Remove(key);
             foreach (var (key, value) in batch.Values)
                 values[key] = value;
             foreach (var entry in batch.Entries)
@@ -90,7 +92,7 @@ public sealed class InMemoryAuditStore : IAuditStore
 
     internal static bool Matches(AuditEntry e, AuditQuery q)
         => (q.Target is not { } o || e.Target == o) && (q.Targets is not { Count: > 0 } targets || targets.Contains(e.Target)) && (q.Actor is not { } actor || e.Actor.Id == actor) && (q.StreamType is not { } st || e.StreamType == st)
-           && (q.Field is not { } f || e.Field == f) && (q.Kind is not { } k || e.Kind == k) && (q.Kinds is not { Count: > 0 } kinds || kinds.Contains(e.Kind)) && (q.From is not { } from || e.At >= from) && (q.To is not { } to || e.At <= to);
+           && (q.Field is not { } f || e.Field == f) && (q.Item is not { } item || e.Item == item) && (q.Kind is not { } k || e.Kind == k) && (q.Kinds is not { Count: > 0 } kinds || kinds.Contains(e.Kind)) && (q.From is not { } from || e.At >= from) && (q.To is not { } to || e.At <= to);
 
     /// <inheritdoc />
     public ValueTask<int> ForgetTenant(Guid tenant, CancellationToken cancellationToken)

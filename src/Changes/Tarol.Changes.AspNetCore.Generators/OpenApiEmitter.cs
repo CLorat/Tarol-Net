@@ -1207,6 +1207,8 @@ internal static class OpenApiEmitter
                     schema.Minimum = minimum.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
                 if (parameter.Maximum is { } maximum)
                     schema.Maximum = maximum.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+                if (parameter.MaxLength is { } longest)
+                    schema.MaxLength = longest;
                 if (parameter.Values.Count > 0)
                     schema.Enum = global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(parameter.Values,
                         static v => (global::System.Text.Json.Nodes.JsonNode)global::System.Text.Json.Nodes.JsonValue.Create(v)!));

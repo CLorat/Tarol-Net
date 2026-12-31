@@ -39,6 +39,9 @@ Tarol.Queries.ColumnType.Time = 10 -> Tarol.Queries.ColumnType
 Tarol.Queries.ColumnType.TimestampTz = 8 -> Tarol.Queries.ColumnType
 Tarol.Queries.ColumnType.Uuid = 0 -> Tarol.Queries.ColumnType
 Tarol.Queries.ColumnValues
+Tarol.Queries.ContainsAttribute
+Tarol.Queries.ContainsAttribute.ContainsAttribute(params string![]! members) -> void
+Tarol.Queries.ContainsAttribute.Members.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Tarol.Queries.CountAttribute<TFrom>
 Tarol.Queries.CountAttribute<TFrom>.AndOn.get -> string?
 Tarol.Queries.CountAttribute<TFrom>.AndOn.set -> void
@@ -287,6 +290,8 @@ Tarol.Queries.ListQuery.Sort.get -> string?
 Tarol.Queries.ListQuery.Sort.init -> void
 Tarol.Queries.ListQuery.Tenant.get -> System.Guid
 Tarol.Queries.ListQuery.Tenant.init -> void
+Tarol.Queries.ListQuery.Texts.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.TextFilter!>!
+Tarol.Queries.ListQuery.Texts.init -> void
 Tarol.Queries.ListQuery.Within(Tarol.Queries.ListScope! scope) -> Tarol.Queries.ListQuery!
 Tarol.Queries.ListQueryPlan<TRow>
 Tarol.Queries.ListQueryPlan<TRow>.CountFacets(System.Collections.Generic.IReadOnlyCollection<Tarol.Queries.Versioned<TRow!>!>! matching) -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.Facet!>!
@@ -304,6 +309,7 @@ Tarol.Queries.ListQueryPlan<TRow>.Ranges.get -> System.Collections.Generic.IRead
 Tarol.Queries.ListQueryPlan<TRow>.Sets.get -> System.Collections.Generic.IReadOnlyList<Tarol.Queries.SetFilterPlan<TRow!>!>!
 Tarol.Queries.ListQueryPlan<TRow>.Sort.get -> Tarol.Queries.ProjectionColumn<TRow!>?
 Tarol.Queries.ListQueryPlan<TRow>.SortKey.get -> string!
+Tarol.Queries.ListQueryPlan<TRow>.Texts.get -> System.Collections.Generic.IReadOnlyList<(System.Collections.Generic.IReadOnlyList<Tarol.Queries.ProjectionColumn<TRow!>!>! Columns, string! Text)>!
 Tarol.Queries.ListQueryPlan<TRow>.ToPage(System.Collections.Generic.IReadOnlyList<Tarol.Queries.Versioned<TRow!>!>! fetched, Tarol.Persistence.GlobalPosition position, long? total) -> Tarol.Queries.Page<TRow!>!
 Tarol.Queries.ListQueryPlan<TRow>.ToPage(System.Collections.Generic.IReadOnlyList<Tarol.Queries.Versioned<TRow!>!>! fetched, Tarol.Persistence.GlobalPosition position, long? total, System.Collections.Generic.IReadOnlyList<Tarol.Queries.Facet!>? facets) -> Tarol.Queries.Page<TRow!>!
 Tarol.Queries.ListScope
@@ -670,6 +676,17 @@ Tarol.Queries.SortAttribute.SortAttribute() -> void
 Tarol.Queries.SqlProjectionHost
 Tarol.Queries.SqlProjectionHost.Projection.get -> Tarol.Queries.ISqlProjection!
 Tarol.Queries.SqlProjectionHost.SqlProjectionHost(Tarol.Queries.ISqlProjection! projection, Tarol.Persistence.IEventFeed! feed, Tarol.Queries.ISqlProjectionStore! store, Tarol.Queries.ProjectionOptions? options = null, System.TimeProvider? time = null, Microsoft.Extensions.Logging.ILogger<Tarol.Queries.SqlProjectionHost!>? logger = null, Tarol.Queries.IFeedSignal? signal = null, Tarol.Queries.IProjectionGate? gate = null, System.Diagnostics.Metrics.IMeterFactory? meters = null) -> void
+Tarol.Queries.TextFilter
+Tarol.Queries.TextFilter.<Clone>$() -> Tarol.Queries.TextFilter!
+Tarol.Queries.TextFilter.Columns.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Tarol.Queries.TextFilter.Columns.init -> void
+Tarol.Queries.TextFilter.Deconstruct(out string! Text, out System.Collections.Generic.IReadOnlyList<string!>! Columns) -> void
+Tarol.Queries.TextFilter.Equals(Tarol.Queries.TextFilter? other) -> bool
+Tarol.Queries.TextFilter.Member.get -> string?
+Tarol.Queries.TextFilter.Member.init -> void
+Tarol.Queries.TextFilter.Text.get -> string!
+Tarol.Queries.TextFilter.Text.init -> void
+Tarol.Queries.TextFilter.TextFilter(string! Text, System.Collections.Generic.IReadOnlyList<string!>! Columns) -> void
 Tarol.Queries.Versioned<TRow>
 Tarol.Queries.Versioned<TRow>.<Clone>$() -> Tarol.Queries.Versioned<TRow>!
 Tarol.Queries.Versioned<TRow>.Deconstruct(out Tarol.Queries.RowKey Key, out long Version, out TRow Row) -> void
@@ -723,6 +740,7 @@ const Tarol.Queries.ProjectionHost.MeterName = "Tarol.Queries" -> string!
 const Tarol.Queries.ProjectionRollups<TRow>.MaxDepth = 10000 -> int
 const Tarol.Queries.QueryRows.BuildingCode = "Projection.Building" -> string!
 const Tarol.Queries.SetFilter.IdColumn = "id" -> string!
+const Tarol.Queries.TextFilter.MaxLength = 100 -> int
 ~override Tarol.Queries.ColumnFilter.Equals(object obj) -> bool
 override Tarol.Queries.ColumnFilter.GetHashCode() -> int
 ~override Tarol.Queries.ColumnFilter.ToString() -> string
@@ -809,6 +827,9 @@ override Tarol.Queries.RowKey.GetHashCode() -> int
 override Tarol.Queries.SetFilter.Equals(object? obj) -> bool
 override Tarol.Queries.SetFilter.GetHashCode() -> int
 override Tarol.Queries.SetFilter.ToString() -> string!
+override Tarol.Queries.TextFilter.Equals(object? obj) -> bool
+override Tarol.Queries.TextFilter.GetHashCode() -> int
+override Tarol.Queries.TextFilter.ToString() -> string!
 override Tarol.Queries.Versioned<TRow>.Equals(object? obj) -> bool
 override Tarol.Queries.Versioned<TRow>.GetHashCode() -> int
 override Tarol.Queries.Versioned<TRow>.ToString() -> string!
@@ -914,6 +935,9 @@ static Tarol.Queries.RowKey.operator ==(Tarol.Queries.RowKey left, Tarol.Queries
 static Tarol.Queries.SetFilter.Of<T>(string! column, System.Collections.Generic.IEnumerable<T>! values) -> Tarol.Queries.SetFilter!
 static Tarol.Queries.SetFilter.operator !=(Tarol.Queries.SetFilter? left, Tarol.Queries.SetFilter? right) -> bool
 static Tarol.Queries.SetFilter.operator ==(Tarol.Queries.SetFilter? left, Tarol.Queries.SetFilter? right) -> bool
+static Tarol.Queries.TextFilter.Holds(string? value, string! text) -> bool
+static Tarol.Queries.TextFilter.operator !=(Tarol.Queries.TextFilter? left, Tarol.Queries.TextFilter? right) -> bool
+static Tarol.Queries.TextFilter.operator ==(Tarol.Queries.TextFilter? left, Tarol.Queries.TextFilter? right) -> bool
 static Tarol.Queries.Versioned<TRow>.operator !=(Tarol.Queries.Versioned<TRow>? left, Tarol.Queries.Versioned<TRow>? right) -> bool
 static Tarol.Queries.Versioned<TRow>.operator ==(Tarol.Queries.Versioned<TRow>? left, Tarol.Queries.Versioned<TRow>? right) -> bool
 virtual Tarol.Queries.ProjectionHost.Reads(string! streamType) -> bool

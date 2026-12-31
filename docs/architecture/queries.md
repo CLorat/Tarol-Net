@@ -249,7 +249,7 @@ no row rules on lists; QR-7 two new packages and the endpoints in `Tarol.Changes
 
 * A stream-type filter on `IEventFeed.ReadAll` (a projection reads every event today; the feed alone does 366k events/s,
   so not needed yet; it would need an index `(type, tx_id, position)` written by every commit).
-* Range filters (`endsAt >= …`) and full-text search: later, if a scenario asks; equality and sorts cover ArtFlow.
+* Full-text search: `Tarol.Search`. Range filters came with TN-44, a search by part of a text with [queries.md §36](../migration/queries.md).
 * Pushing read-model changes to the UI (messaging.md §10): a host tells its `IProjectionObserver`s after a batch that changed
   rows; the findings use it (messaging.md §10.2). A general "list changed" topic per projection is not built.
 * Lag metrics per projection and the drop of old versions: step 15. Designed in step 15: [operations.md](operations.md) (O-1: `tarol.projections.lag`; O-5: `DropVersion` explicit with `lock_timeout`; O-8: one runner per version).

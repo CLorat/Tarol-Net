@@ -32,7 +32,9 @@ the audit, which reads the feed (design §5); it is not built.
 ## Behaviour worth knowing
 
 * Values are compared in plain text: a sealed value is sealed with a fresh nonce each time, so the store's seal is opened with
-  the subject's key before "same value: no row".
+  the subject's key before "same value: no row for the field".
+* Every audited event leaves a row: one that changed no field (it has none, or repeats their values) has one with `Field` null and its alias
+  in `Event` (since 2026-12-31; before, only an event without an audited member did).
 * String values are written without escaping non-ASCII letters (`"Bären"`, not `"Bären"`): a person reads the log.
 * Reads and denials carry the aggregate's CLR name in `StreamType` (`Child`), feed rows the stream type (`child`).
 * Row ids are UUIDv8 derived from the event id and the field (`Id<T>.Derive`): a replayed batch or a rebuild writes the same rows.
@@ -153,11 +155,43 @@ the audit, which reads the feed (design §5); it is not built.
 
 `Script(version)` creates `projections` under the lock of the read tables' preparation ([queries.md §33](queries.md)) and its own tables under
 `tarol.audit:<schema>`, so hosts that start together on a new database no longer log `23505`, or fail with it, also when the schema does not exist yet. It takes each
-lock only when one of the tables, one of the indexes or the column `client` is missing: the change log starts while a read table fills a new column. Hosts that added `client`
+lock only when one of the tables, one of the indexes or one of the columns `client` and `item` is missing: the change log starts while a read table fills a new column. Hosts that added `client`
 to older tables at the same time deadlocked (`40P01`): each held a `SHARE` lock from `CREATE INDEX IF NOT EXISTS` and waited for the others' with `ALTER TABLE`. Tests, each
 fails without its change **[verified]**: `NpgsqlAuditTests.Hosts_that_create_the_audit_tables_at_the_same_time_all_succeed`,
-`NpgsqlAuditTests.A_host_that_waited_while_another_one_created_the_schema_succeeds`, `NpgsqlAuditTests.Hosts_that_add_the_client_column_at_the_same_time_all_succeed`,
+`NpgsqlAuditTests.A_host_that_waited_while_another_one_created_the_schema_succeeds`, `NpgsqlAuditTests.Hosts_that_add_the_later_columns_at_the_same_time_all_succeed`,
 `NpgsqlAuditTests.A_prepared_change_log_does_not_wait_for_a_read_tables_upgrade`.
+
+### The items of a list, and a row for every event (Tarol Meridian, 2026-12-31)
+
+* **Need:** an administrator defines fields inside one object (`FieldDefined(Key, Label)`, `FieldRetired(Key)`). The log compared per object and member, so a field was compared
+  with whichever came before it (`"height"` → `"weight"`, `"Height"` → `"Weight"`), two fields with the same label had one row, and an event whose values all repeat (retire,
+  restore, retire of one field) left none.
+* **Decision:** every event leaves a row. This changes AU-2's "same value as before: no row" to "no row for the field".
+* **Public API:** `AuditItemAttribute` and `EventAudit.Item` (Tarol.Primitives), `AuditEntry.Item`, `AuditQuery.Item`, `AuditRow.Item`, `AuditBatch.RemovedValues` (Tarol.Audit).
+  `MapAudit` has `?item=`, its rows `item`.
+* **`[AuditItem]`** marks the member of an event that names the item. The values are kept per item, every row of the event has `Item`, and the member is no field. The first event of
+  an item writes `Created` rows, the first event of its object still those of the object. A null key makes the event one of the object itself.
+* **`Item` is the key as a person reads it:** a text or an id as it is, any other key (a number, a record) as its JSON. So `?item=height` finds what the row says. The key is unique
+  in its list only: name the target too.
+* **`[AuditRemoved]` with an item** writes one `Removed` row with the item and forgets that item's values only; the same key used again starts with `Created`. On an entity's
+  `Deleted` event the mark says nothing: the entity goes.
+* **TPRM038** (error): an `[AuditItem]` that is `[PersonalData]` (AU-3: the item is plain text on the row, also after an erasure) or `[NotAudited]`, and a second one in an event.
+* **One item member per event, and the key alone is the item.** Two lists of one object that use equal keys share the values of members with the same JSON name, and a removal from
+  one forgets both. Make them entities, or put the list into the key.
+* **Kinds do not depend on batches any more:** an object or item whose first event sets no field is remembered with an empty value, so its next event is `Changed` also when it
+  comes in a later batch. A rebuild writes the rows of the running log, `Kind` included.
+* **One host, one batch at a time** (Tarol.Queries): `ProjectionHost.RunOnce` and `CatchUp` wait for a batch that runs. A `CatchUp` beside the running loop, as in a test of an app, could
+  write events a second time from the checkpoint the loop had moved. The log stored nothing new for them before; now each left a row without a field. Two hosts were guarded already.
+* **PostgreSQL:** a column `item` (text, null), added to existing tables as `client` was, by the hosts or with `Script(version)`; it needs the tables' owner. No index: a query names the
+  target too. `audit_values.field` holds the item's JSON, U+001F and the member; an item longer than 256 characters is its SHA-256 there, because an index entry holds 2.7 KB.
+  The host reads the last values of all items of the objects in a batch.
+* **After marking,** raise `a.Version`: without it the marked events go on from no value at all (`Created` again), and past events that repeated a value have no row. The rows that
+  existed keep their ids.
+* **An `IAuditStore` of your own** stores and filters `Item`, and deletes `AuditBatch.RemovedValues` before it writes `Values`; else a key used again is compared with the item removed.
+* **Tests** **[verified]** (each fails without its change): `ItemContract` in memory (`ItemTests`) and in PostgreSQL (`NpgsqlItemTests`): two fields and the first changed, equal labels, repeated
+  values, a key used again, a removed object, a removal as the first event, paging, a rebuild in one batch; `ChangeLogTests` (two tests said "no row" before;
+  `Two_runs_of_one_host_at_the_same_time_handle_an_event_once`), `NpgsqlAuditTests` (the columns), `EndpointTests.The_rows_of_one_item_are_asked_by_its_key`, `OpenApiAuditTests`, `AuditCatalogTests`, `PersonalDataDiagnosticTests.TPRM038_*`.
+* **Suppressions:** none.
 
 ## Tests and verification
 
@@ -188,4 +222,5 @@ Full verification 2026-11-26 **[verified]**: `dotnet format --verify-no-changes`
 | a typed history in the UI client | `MapAudit` + `AddOpenApi(o => o.AddTarolEndpoints())`; the generated `tarolAudit` read, `AuditRow` | typing the rows by hand from the JSON |
 | "changed by Anna through the assistant" | `AuditRow.client` with the actor; the app maps ids to names | taking the client for the actor |
 | "show what changed on this asset" | `?kind=Created&kind=Changed&kind=Removed` or `AuditQuery.Kinds` | reading every kind and dropping `Denied` rows from the page |
+| the history of one field an administrator defined | `[property: AuditItem] string Key` in every event of the list, `AuditQuery { Target, Item }` | `[AuditItem]` on an entity's id, on a personal member, or no new `a.Version` |
 | log sensitive reads | `[Endpoint(…, Sensitive = true)]` with `AddAudit` | a path-matching middleware |

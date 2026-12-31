@@ -385,6 +385,12 @@
       "rules": {"headings":[1,2,3],"lists":true,"tables":true,"images":true,"bold":true,"italic":true,"webLinks":true,"targets":["asset","role"],"paragraphStyles":["note","warning"],"textStyles":["term"],"blocks":["demo.check","demo.assets"],"inlines":["demo.formula"]},
       "text": {"v":1,"parts":[{"id":"aaaaa1","kind":"table","columns":[{"id":"ca0001","width":3}],"rows":[{"id":"ra0001","tall":true,"cells":[{"lines":[{"kind":"paragraph","align":"left","runs":[{"text":"x","shade":1}]}],"big":1}]}]}]},
       "known": ["asset:0197a000-0000-7000-8000-000000000001","role:warehouse-manager","image:0197a000-0000-7000-8000-0000000000aa"],
-      "errors": [{"path":"aaaaa1","code":"Text.UnknownMember","detail":"width"}] }
+      "errors": [{"path":"aaaaa1","code":"Text.UnknownMember","detail":"width"}] },
+    { "name": "two stored parts with one id: the first one is what it had",
+      "rules": {},
+      "stored": {"v":1,"parts":[{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"x","bold":true}]},{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"y","italic":true}]}]},
+      "text": {"v":1,"parts":[{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"xx","bold":true},{"text":"y","italic":true}]}]},
+      "known": [],
+      "errors": [{"path":"aaaaa1","code":"Text.NotAllowed","detail":"italic"}] }
   ]
 }

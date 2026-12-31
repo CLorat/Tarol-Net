@@ -126,11 +126,19 @@ internal static class Emitter
         {
             sb.Append(",\n                    new global::Tarol.Changes.AspNetCore.QueryParameter[]\n                    {\n");
             foreach (var f in q.Filters.Where(f => f.Source == "query"))
+            {
+                if (f.Searched.Count > 0)
+                {
+                    sb.Append("                        new(web.Names((\"").Append(f.Member).Append("\", null))[0], \"string\", new string[] {  }, \"The row's ").Append(string.Join(" or ", f.Searched))
+                      .Append(" contains it, in upper or lower case; absent or empty: any\") { MaxLength = global::Tarol.Queries.TextFilter.MaxLength },\n");
+                    continue;
+                }
                 sb.Append("                        new(web.Names((\"").Append(f.Member).Append("\", null))[0], \"").Append(f.OpenApiKind).Append("\", new string[] { ")
                   .Append(string.Join(", ", f.Values.Select(Literal))).Append(" }, \"")
                   .Append(f.Set switch { "in" => "One of the values (repeat the key) equal to", "overlap" => "A value (repeat the key for more) in", _ => f.Bound switch { "AtLeast" => "At least", "AtMost" => "At most", _ => "Equal to" } })
                   .Append(" the row's ").Append(f.Column)
                   .Append(f.Bound is null ? "; absent: any" : " (inclusive; a null never matches); absent: no bound").Append("\")").Append(f.Set is null ? "" : " { Multiple = true }").Append(",\n");
+            }
             if (q.SortMember is not null)
                 sb.Append("                        new(\"sort\", \"enum\", new string[] { ").Append(string.Join(", ", q.Sorts.Select(o => Literal(o.EnumMember))))
                   .Append(" }, \"The order (default ").Append(q.DefaultSort).Append("); the id breaks ties\"),\n");
@@ -373,6 +381,9 @@ internal static class Emitter
         var setted = q.Filters.Any(f => f.Set is not null);
         if (setted)
             sb.Append("        var sets = new global::System.Collections.Generic.List<global::Tarol.Queries.SetFilter>(").Append(q.Filters.Count(f => f.Set is not null)).Append(");\n");
+        var searching = q.Filters.Any(f => f.Searched.Count > 0);
+        if (searching)
+            sb.Append("        var texts = new global::System.Collections.Generic.List<global::Tarol.Queries.TextFilter>(").Append(q.Filters.Count(f => f.Searched.Count > 0)).Append(");\n");
         foreach (var f in q.Filters.Where(f => f.Source == "claim"))
         {
             sb.Append("        var claim_").Append(f.Member).Append(" = ").Append(Web).Append(".Claim(http, ").Append(Literal(f.Claim!)).Append(");\n");
@@ -411,7 +422,10 @@ internal static class Emitter
             sb.Append("        else if (q_").Append(f.Member).Append(" is not null)\n        {\n");
             if (f.Parse == "string")
             {
-                if (f.Bound is null)
+                if (f.Searched.Count > 0)                  // the list plan refuses a text too long or with U+0000, under the member's name
+                    sb.Append("            texts.Add(new(q_").Append(f.Member).Append(", new string[] { ").Append(string.Join(", ", f.Searched.Select(Literal))).Append(" }) { Member = ")
+                      .Append(Literal(f.Member)).Append(" });\n");
+                else if (f.Bound is null)
                     sb.Append("            filters.Add(new(").Append(Literal(f.Column)).Append(", q_").Append(f.Member).Append("));\n");
                 else
                 {
@@ -452,7 +466,7 @@ internal static class Emitter
         }
         if (faceted)
             sb.Append("        var asked = ").Append(Web).Append(".Facets(http, facets, ref errors);          // ?facets=…: counts per value (queries.md §28)\n");
-        sb.Append("        var query = web.Paging(http, new global::Tarol.Queries.ListQuery(tenant.Value) { Filters = filters").Append(ranged ? ", Ranges = ranges" : "").Append(setted ? ", Sets = sets" : "")
+        sb.Append("        var query = web.Paging(http, new global::Tarol.Queries.ListQuery(tenant.Value) { Filters = filters").Append(ranged ? ", Ranges = ranges" : "").Append(setted ? ", Sets = sets" : "").Append(searching ? ", Texts = texts" : "")
           .Append(", Sort = sort, Descending = descending }, ref errors);\n");
         sb.Append("        if (errors is not null)\n        {\n            await web.Problem(http, new global::Tarol.Results.Invalid(errors));\n            return;\n        }\n");
         sb.Append("        query = await web.Scope<").Append(e.FullName).Append(">(http, query").Append(q.RequiresScope ? ", required: true" : "")

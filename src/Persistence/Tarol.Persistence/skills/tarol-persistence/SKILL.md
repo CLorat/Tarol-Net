@@ -15,7 +15,8 @@ description: >-
 ## Rules
 
 1. **Tenant from the context.** Every call takes the `OperationContext`; its `Tenant` scopes the stream, the lookups and
-   (by convention) the `IdempotencyKey`. Never pass a tenant from user input.
+   (by convention) the `IdempotencyKey`. Never pass a tenant from user input. Several aggregates of one type: `Load(ids, context, ct)`
+   of `IAggregateReader` (one trip on PostgreSQL), never a loop; the missing ones are left out, so compare the counts.
 2. **Load → decide → Prepare → Append → Committed.** Remember `expected = aggregate.Version` right after the load.
    `Append(aggregate, expected, context, key, ct)` returns a `Result<GlobalPosition>` (the commit's position in the feed,
    for read-your-writes; `GlobalPosition.Start` when nothing was appended); on success call

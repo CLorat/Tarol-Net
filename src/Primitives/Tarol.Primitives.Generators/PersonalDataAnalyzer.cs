@@ -12,7 +12,8 @@ namespace Tarol.Primitives.Generators;
 ///     <item>TPRM031: its <c>Subject</c> names a non-nullable <c>Guid</c>/<c>Id&lt;T&gt;</c> member of the same type;</item>
 ///     <item>TPRM032: it sits on an event, a stored member of an aggregate or entity, or a projection row (<c>[Projection]</c>);</item>
 ///     <item>TPRM033: <c>[Retention]</c> sits on an aggregate root with <c>Days &gt;= 1</c>;</item>
-///     <item>TPRM034: an event or projection row with personal data has no computed public property (System.Text.Json would write it unsealed).</item>
+///     <item>TPRM034: an event or projection row with personal data has no computed public property (System.Text.Json would write it unsealed);</item>
+///     <item>TPRM038: the <c>[AuditItem]</c> of an event is neither <c>[PersonalData]</c> nor <c>[NotAudited]</c>, and an event has one.</item>
 /// </list>
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -20,7 +21,8 @@ public sealed class PersonalDataAnalyzer : DiagnosticAnalyzer
 {
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-        ImmutableArray.Create(Diagnostics.PersonalNotNullable, Diagnostics.PersonalSubject, Diagnostics.PersonalPlacement, Diagnostics.RetentionPlacement, Diagnostics.PersonalComputed);
+        ImmutableArray.Create(Diagnostics.PersonalNotNullable, Diagnostics.PersonalSubject, Diagnostics.PersonalPlacement, Diagnostics.RetentionPlacement, Diagnostics.PersonalComputed,
+            Diagnostics.AuditItemInvalid);
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -35,6 +37,7 @@ public sealed class PersonalDataAnalyzer : DiagnosticAnalyzer
             start.RegisterSymbolAction(static ctx => CheckParameter(ctx), SymbolKind.Method);
             start.RegisterSymbolAction(static ctx => CheckRetention(ctx, (INamedTypeSymbol)ctx.Symbol), SymbolKind.NamedType);
             start.RegisterSymbolAction(static ctx => CheckComputed(ctx, (INamedTypeSymbol)ctx.Symbol), SymbolKind.NamedType);
+            start.RegisterSymbolAction(static ctx => CheckItem(ctx, (INamedTypeSymbol)ctx.Symbol), SymbolKind.NamedType);
         });
     }
 
@@ -147,6 +150,21 @@ public sealed class PersonalDataAnalyzer : DiagnosticAnalyzer
             if (HasBackingField(property) || property.IsAbstract || IgnoredByJson(property))
                 continue;
             ctx.ReportDiagnostic(Diagnostic.Create(Diagnostics.PersonalComputed, property.Locations.FirstOrDefault(), property.Name, type.Name));
+        }
+    }
+
+    /// <summary>TPRM038 (AU-3): the log keeps an item in plain text, so a personal one would survive the subject's erasure.</summary>
+    private static void CheckItem(SymbolAnalysisContext ctx, INamedTypeSymbol type)
+    {
+        if (!Symbols.IsDomainEvent(type))
+            return;
+        string? first = null;
+        foreach (var property in type.GetMembers().OfType<IPropertySymbol>().Where(static p => PersonalDiscovery.Marked(p, PersonalDiscovery.Item)))
+        {
+            var why = PersonalDiscovery.NoItem(property) ?? (first is null ? null : $"is a second item after '{first}'; an event names one");
+            first ??= property.Name;
+            if (why is not null)
+                ctx.ReportDiagnostic(Diagnostic.Create(Diagnostics.AuditItemInvalid, property.Locations.FirstOrDefault(), property.Name, type.Name, why));
         }
     }
 

@@ -36,6 +36,8 @@ Tarol.Primitives.AggregateTest<TSelf>.And(System.Func<TSelf!, Tarol.Results.Resu
 Tarol.Primitives.AggregateTest<TSelf>.History.get -> System.Collections.Generic.IReadOnlyList<Tarol.Primitives.StreamEvent>!
 Tarol.Primitives.AggregateTest<TSelf>.When(System.Func<TSelf!, Tarol.Results.Result>! behaviour) -> Tarol.Primitives.AggregateOutcome<TSelf!>!
 Tarol.Primitives.AggregateTest<TSelf>.When<T>(System.Func<TSelf!, Tarol.Results.Result<T>>! behaviour) -> Tarol.Primitives.AggregateOutcome<TSelf!>!
+Tarol.Primitives.AuditItemAttribute
+Tarol.Primitives.AuditItemAttribute.AuditItemAttribute() -> void
 Tarol.Primitives.AuditMember
 Tarol.Primitives.AuditMember.<Clone>$() -> Tarol.Primitives.AuditMember!
 Tarol.Primitives.AuditMember.AuditMember(string! Name, string? JsonName = null) -> void
@@ -94,6 +96,8 @@ Tarol.Primitives.EventAudit.Equals(Tarol.Primitives.EventAudit? other) -> bool
 Tarol.Primitives.EventAudit.EventAudit(bool Excluded, bool Removed, System.Collections.Generic.IReadOnlyList<Tarol.Primitives.AuditMember!>! NotAudited, Tarol.Primitives.AuditMember? Time = null) -> void
 Tarol.Primitives.EventAudit.Excluded.get -> bool
 Tarol.Primitives.EventAudit.Excluded.init -> void
+Tarol.Primitives.EventAudit.Item.get -> Tarol.Primitives.AuditMember?
+Tarol.Primitives.EventAudit.Item.init -> void
 Tarol.Primitives.EventAudit.NotAudited.get -> System.Collections.Generic.IReadOnlyList<Tarol.Primitives.AuditMember!>!
 Tarol.Primitives.EventAudit.NotAudited.init -> void
 Tarol.Primitives.EventAudit.Removed.get -> bool

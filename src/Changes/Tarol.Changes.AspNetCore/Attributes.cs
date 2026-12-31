@@ -201,6 +201,9 @@ public sealed record QueryParameter(string Name, string Kind, IReadOnlyList<stri
     /// <summary>The greatest value of an <c>"int32"</c>, <c>"int64"</c> or <c>"number"</c> parameter (OpenAPI <c>maximum</c>), or <see langword="null"/>.</summary>
     public long? Maximum { get; init; }
 
+    /// <summary>The most characters of a <c>"string"</c> parameter (OpenAPI <c>maxLength</c>), or <see langword="null"/>.</summary>
+    public int? MaxLength { get; init; }
+
     /// <summary>Whether the request must have it (OpenAPI <c>required</c>): an operation's member without a default.</summary>
     public bool Required { get; init; }
 

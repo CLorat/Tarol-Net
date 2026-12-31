@@ -3,10 +3,10 @@ using Tarol.Queries;
 
 namespace Tarol.Audit;
 
-/// <summary>The last value of one field of one object: the "before" of its next change.</summary>
+/// <summary>The last value of one field of one object, or of one item of a list inside it: the "before" of its next change.</summary>
 /// <param name="Tenant">The tenant.</param>
 /// <param name="Target">The object.</param>
-/// <param name="Field">The field.</param>
+/// <param name="Field">The field, after its item for an item's; a store keeps it as it is.</param>
 public readonly record struct AuditValueKey(Guid Tenant, Guid Target, string Field);
 
 /// <summary>
@@ -20,7 +20,14 @@ public readonly record struct AuditValueKey(Guid Tenant, Guid Target, string Fie
 /// <param name="Through">The checkpoint after the batch.</param>
 /// <param name="State">The host's state after the batch.</param>
 public sealed record AuditBatch(IReadOnlyList<AuditEntry> Entries, IReadOnlyDictionary<AuditValueKey, string?> Values,
-    IReadOnlyCollection<(Guid Tenant, Guid Target)> Removed, GlobalPosition From, GlobalPosition Through, ProjectionState State);
+    IReadOnlyCollection<(Guid Tenant, Guid Target)> Removed, GlobalPosition From, GlobalPosition Through, ProjectionState State)
+{
+    /// <summary>
+    /// The last values that go although their object stays: an item of it was removed (an <c>[AuditRemoved]</c> event with an
+    /// <c>[AuditItem]</c>). Like those of <see cref="Removed"/> they go before <see cref="Values"/> are written.
+    /// </summary>
+    public IReadOnlyCollection<AuditValueKey> RemovedValues { get; init; } = [];
+}
 
 /// <summary>
 /// Where the change log lives (TN-64): <see cref="InMemoryAuditStore"/>, or PostgreSQL with <c>Tarol.Audit.Npgsql</c>. Rows from the feed

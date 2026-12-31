@@ -233,7 +233,8 @@ internal sealed partial class Emitter
             if (events[i].Audit is { } audit)                                   // TN-64: only when it differs from "every member"
                 inits.Add($"Audit = new {P}EventAudit({(audit.Excluded ? "true" : "false")}, {(audit.Removed ? "true" : "false")}, "
                           + $"[{string.Join(", ", audit.NotAudited.Select(static m => $"new({Literal(m.Name)}, {Nullable(m.JsonName)})"))}]"
-                          + (audit.Time is { } time ? $", new({Literal(time.Name)}, {Nullable(time.JsonName)})" : "") + ")");
+                          + (audit.Time is { } time ? $", new({Literal(time.Name)}, {Nullable(time.JsonName)})" : "") + ")"
+                          + (audit.Item is { } item ? $" {{ Item = new({Literal(item.Name)}, {Nullable(item.JsonName)}) }}" : ""));
             var personal = inits.Count == 0 ? "" : $" {{ {string.Join(", ", inits)} }}";
             Line($"new {P}EventCatalogEntry(new({Literal(events[i].Alias)}, {events[i].AliasVersion}), typeof({events[i].FullName})){personal}{(i == events.Count - 1 ? end : ",")}");
         }

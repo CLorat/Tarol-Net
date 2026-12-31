@@ -32,7 +32,8 @@ guard affects 0 rows, the follow-up statements see no event of this transaction,
 
 Loads read the stream row: `T.ReadState` when its `schema` equals `T.StateSchema`; another schema, no state,
 `[LoadByReplay]`, or a state that fails to parse (P-12) → read the events and `T.Rehydrate`; the next commit rewrites the
-row with the current schema (primitives.md §16) **[verified]**.
+row with the current schema (primitives.md §16) **[verified]**. Several aggregates of one type (`Load(ids, …)`) are one statement for the
+states, one call for the keys, and one more statement for the events of those that must be replayed **[verified]**.
 
 ## 2. Schema (P-5: shared tables, S-A)
 

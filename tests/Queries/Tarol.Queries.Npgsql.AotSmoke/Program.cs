@@ -104,6 +104,10 @@ else
                                                                    && script.Contains("\"ends_at_time\" time NOT NULL", StringComparison.Ordinal));
         Check("set filter over a text[] column and an empty scope (TN-6)", scoped.Total > 0 && scoped.Items.All(r => r.Bidders.Contains("b1")) && none.Total == 0);
 
+        var part = seen[0].Title[..^1];
+        var holding = Ok(await reads.Search(new ListQuery(Guid.Empty) { Limit = 200, Texts = [new TextFilter(part.ToUpperInvariant(), ["title"])] }, default));
+        Check("a search by part of a text in PostgreSQL", holding.Items.Count > 0 && holding.Items.All(r => TextFilter.Holds(r.Title, part)));
+
         var titles = new TitleCount(schema);
         var sql = new SqlProjectionHost(titles, store, readModels);
         await sql.CatchUp(default);

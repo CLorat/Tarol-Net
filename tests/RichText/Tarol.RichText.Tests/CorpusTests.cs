@@ -34,7 +34,7 @@ public sealed class CorpusTests
     /// <summary>A list somebody forgets to copy must not look like one without a mistake.</summary>
     [Fact]
     public void Every_sample_Should_be_there()
-        => (Form.Count(), Check.Count(), Words.Count(), Compare.Count()).ShouldBe((38, 80, 19, 28));
+        => (Form.Count(), Check.Count(), Words.Count(), Compare.Count()).ShouldBe((38, 81, 20, 28));
 
     [Theory, MemberData(nameof(Form))]
     public void The_form_Should_be_the_sample_s(string file, string name)

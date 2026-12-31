@@ -629,6 +629,24 @@ internal static class Discovery
                 defaultSort ??= sorts.FirstOrDefault()?.EnumMember;
                 continue;
             }
+            if ((SearchedBy(p) ?? (property is null ? null : SearchedBy(property))) is { } searched)
+            {
+                // [Contains(members)]: a text searched for in the texts of the row
+                if (claim is not null || placeholder is not null || BoundOf(p) is not null || (property is not null && BoundOf(property) is not null))
+                    Bad("a [Contains] member is read from the query string, not a claim or the route, and is no bound");
+                else if (underlying.SpecialType != SpecialType.System_String)
+                    Bad($"a [Contains] member is a string, not {underlying.ToDisplayString()}");
+                else if (!IsNullable(p.Type))
+                    Bad("a filter member is nullable: absent means no filter");
+                else if (searched.Length == 0)
+                    Bad($"[Contains] names at least one text of {row.Name}");
+                else if (searched.FirstOrDefault(m => !columns.TryGetValue(m, out var c) || Underlying(c.Type).SpecialType != SpecialType.System_String) is { } wrong)
+                    Bad($"{row.Name} has no text column '{wrong}' to search (a string member of the row, no array)");
+                else
+                    filters.Add(new FilterModel(name, "string", columns[searched[0]].Column, "string", "query", null, "string", default,
+                        Searched: new EquatableArray<string>(searched.Select(m => columns[m].Column).Distinct().ToImmutableArray())));
+                continue;
+            }
             var (bound, bounded) = BoundOf(p) ?? (property is null ? null : BoundOf(property)) ?? (null, name);
             if (SetElement(p.Type) is { } element)
             {
@@ -774,6 +792,14 @@ internal static class Discovery
         }
         return null;
     }
+
+    // [Contains(members)]: the row members searched; null without the attribute
+    private static string[]? SearchedBy(ISymbol symbol)
+        => symbol.GetAttributes().FirstOrDefault(static a => a.AttributeClass?.ToDisplayString() == "Tarol.Queries.ContainsAttribute") is { ConstructorArguments.Length: 1 } a
+            ? a.ConstructorArguments[0].Kind == TypedConstantKind.Array && !a.ConstructorArguments[0].IsNull
+                ? [.. a.ConstructorArguments[0].Values.Select(static v => v.Value as string ?? "")]
+                : []
+            : null;
 
     private static string? ClaimOf(ISymbol symbol)
         => symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "Tarol.Changes.AspNetCore.FromClaimAttribute")

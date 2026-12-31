@@ -21,6 +21,8 @@ Tarol.Audit.AuditBatch.From.get -> Tarol.Persistence.GlobalPosition
 Tarol.Audit.AuditBatch.From.init -> void
 Tarol.Audit.AuditBatch.Removed.get -> System.Collections.Generic.IReadOnlyCollection<(System.Guid Tenant, System.Guid Target)>!
 Tarol.Audit.AuditBatch.Removed.init -> void
+Tarol.Audit.AuditBatch.RemovedValues.get -> System.Collections.Generic.IReadOnlyCollection<Tarol.Audit.AuditValueKey>!
+Tarol.Audit.AuditBatch.RemovedValues.init -> void
 Tarol.Audit.AuditBatch.State.get -> Tarol.Queries.ProjectionState
 Tarol.Audit.AuditBatch.State.init -> void
 Tarol.Audit.AuditBatch.Through.get -> Tarol.Persistence.GlobalPosition
@@ -55,6 +57,8 @@ Tarol.Audit.AuditEntry.Field.get -> string?
 Tarol.Audit.AuditEntry.Field.init -> void
 Tarol.Audit.AuditEntry.Id.get -> System.Guid
 Tarol.Audit.AuditEntry.Id.init -> void
+Tarol.Audit.AuditEntry.Item.get -> string?
+Tarol.Audit.AuditEntry.Item.init -> void
 Tarol.Audit.AuditEntry.Kind.get -> Tarol.Audit.AuditKind
 Tarol.Audit.AuditEntry.Kind.init -> void
 Tarol.Audit.AuditEntry.Stream.get -> System.Guid
@@ -110,6 +114,8 @@ Tarol.Audit.AuditQuery.Field.get -> string?
 Tarol.Audit.AuditQuery.Field.init -> void
 Tarol.Audit.AuditQuery.From.get -> System.DateTimeOffset?
 Tarol.Audit.AuditQuery.From.init -> void
+Tarol.Audit.AuditQuery.Item.get -> string?
+Tarol.Audit.AuditQuery.Item.init -> void
 Tarol.Audit.AuditQuery.Kind.get -> Tarol.Audit.AuditKind?
 Tarol.Audit.AuditQuery.Kind.init -> void
 Tarol.Audit.AuditQuery.Kinds.get -> System.Collections.Generic.IReadOnlyList<Tarol.Audit.AuditKind>?
@@ -162,6 +168,8 @@ Tarol.Audit.AuditRow.Field.get -> string?
 Tarol.Audit.AuditRow.Field.init -> void
 Tarol.Audit.AuditRow.Id.get -> System.Guid
 Tarol.Audit.AuditRow.Id.init -> void
+Tarol.Audit.AuditRow.Item.get -> string?
+Tarol.Audit.AuditRow.Item.init -> void
 Tarol.Audit.AuditRow.Kind.get -> Tarol.Audit.AuditKind
 Tarol.Audit.AuditRow.Kind.init -> void
 Tarol.Audit.AuditRow.Stream.get -> System.Guid

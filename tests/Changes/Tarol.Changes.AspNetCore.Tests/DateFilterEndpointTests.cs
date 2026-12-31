@@ -87,6 +87,36 @@ public sealed class DateFilterEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_part_of_a_title_or_a_seller_finds_the_auctions()
+    {
+        Titles(await List("/auctions/search?q=EAR")).ShouldBe(["Early"]);
+        Titles(await List("/auctions/search?q=e&status=Open&sort=Id")).Length.ShouldBeGreaterThan(1);
+        Titles(await List("/auctions/search?q=e&status=Closed")).ShouldBeEmpty();
+        Titles(await List("/auctions/search?q=%25")).ShouldBeEmpty();
+        Titles(await List("/auctions/search?q=")).Length.ShouldBe(3);                          // a cleared box
+        var next = JsonElement.Parse((await List("/auctions/search?q=e&limit=1")).Body).GetProperty("next").GetString();
+        (await List($"/auctions/search?q=e&limit=1&after={next}")).Status.ShouldBe(HttpStatusCode.OK);
+        foreach (var (path, code) in new[] { ($"q={new string('x', 101)}", "Length"), ("q=a%00", "Format"), ("q=a&q=b", "Multiple") })
+        {
+            var refused = await List("/auctions/search?" + path);
+            refused.Status.ShouldBe(HttpStatusCode.BadRequest, refused.Body);
+            JsonElement.Parse(refused.Body).GetProperty("errors").GetProperty("q")[0].GetString().ShouldBe(code);
+        }
+    }
+
+    [Fact]
+    public async Task The_document_describes_a_search_with_its_longest_text()
+    {
+        var get = JsonElement.Parse(await _app.Client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken))
+            .GetProperty("paths").GetProperty("/auctions/search").GetProperty("get");
+
+        var q = get.GetProperty("parameters").EnumerateArray().Single(p => p.GetProperty("name").GetString() == "q");
+        q.GetProperty("schema").GetProperty("type").GetString().ShouldBe("string");
+        q.GetProperty("schema").GetProperty("maxLength").GetInt32().ShouldBe(100);
+        q.GetProperty("description").GetString().ShouldStartWith("The row's title or seller contains it");
+    }
+
+    [Fact]
     public async Task The_document_describes_a_bound_as_inclusive()
     {
         var get = JsonElement.Parse(await _app.Client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken))

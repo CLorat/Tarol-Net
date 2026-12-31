@@ -125,6 +125,35 @@ public static class GeneratedEndpoints
             global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint, "orders:read");
         }
         {
+            var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(app, "/orders/search", VerbGet, (global::Microsoft.AspNetCore.Http.RequestDelegate)List_Shop_OrdersContaining);
+            global::Microsoft.AspNetCore.Builder.RoutingEndpointConventionBuilderExtensions.WithName(endpoint, names + "OrdersContaining");
+            global::Microsoft.AspNetCore.Builder.RoutingEndpointConventionBuilderExtensions.WithMetadata(endpoint,
+                new global::Microsoft.AspNetCore.Http.ProducesResponseTypeMetadata(200, typeof(global::Shop.OrderRow), new[] { "application/json" }),
+                ((global::Microsoft.AspNetCore.Http.RequestDelegate)List_Shop_OrdersContaining).Method,                // OpenAPI describes endpoints that carry a MethodInfo
+                new global::Tarol.Changes.AspNetCore.TarolEndpointMetadata("list", typeof(global::Shop.OrdersContaining),
+                    new global::Tarol.Changes.AspNetCore.RouteValue[] {  },
+                    new string[] {  },
+                    null,
+                    new global::Tarol.Changes.AspNetCore.QueryParameter[]
+                    {
+                        new(web.Names(("Q", null))[0], "string", new string[] {  }, "The row's customer contains it, in upper or lower case; absent or empty: any") { MaxLength = global::Tarol.Queries.TextFilter.MaxLength },
+                        new(web.Names(("State", null))[0], "enum", new string[] { "Open", "Paid" }, "Equal to the row's state; absent: any"),
+                        new("after", "string", global::System.Array.Empty<string>(), "The cursor of the previous page (its next)"),
+                        new("limit", "int32", global::System.Array.Empty<string>(), "The page size (default and maximum: the endpoint options)"),
+                        new("offset", "int32", global::System.Array.Empty<string>(), "Rows to skip, bounded; page deeper with after"),
+                        new("count", "boolean", global::System.Array.Empty<string>(), "Also count every row of the filters (total)"),
+                        new("facets", "string", new string[] { web.Names(("State", null))[0] }, "Also count the rows of the filters per value of these filters (facets); repeat the key or separate by commas") { Multiple = true, MaxItems = global::Tarol.Queries.ListQuery.MaxFacets },
+                    })
+                {
+                    Errors = new string[] { "Auth.Forbidden", "Projection.Building" },
+                    Owner = typeof(GeneratedEndpoints).Assembly,
+                    Scoped = global::Tarol.Changes.AspNetCore.ChangeEndpoints.HasScope<global::Shop.OrdersContaining>(app.ServiceProvider, false),
+                });
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.RequireListRules(app.ServiceProvider, typeof(global::Shop.OrdersContaining));
+            global::Tarol.Changes.AspNetCore.ChangeEndpoints.Granted(app.ServiceProvider, typeof(global::Tarol.Security.Read<global::Shop.Order>), new global::Tarol.Changes.ReadScope(typeof(global::Shop.OrdersContaining), false), "list OrdersContaining");   // nobody granted: an error in Development (VA-3)
+            global::Microsoft.AspNetCore.Builder.AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization(endpoint);                   // no Policy: the default policy (fail closed, C-11)
+        }
+        {
             var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(app, "/orders/tagged", VerbGet, (global::Microsoft.AspNetCore.Http.RequestDelegate)List_Shop_TaggedOrders);
             global::Microsoft.AspNetCore.Builder.RoutingEndpointConventionBuilderExtensions.WithName(endpoint, names + "TaggedOrders");
             global::Microsoft.AspNetCore.Builder.RoutingEndpointConventionBuilderExtensions.WithMetadata(endpoint,
@@ -307,6 +336,52 @@ public static class GeneratedEndpoints
             return;
         }
         query = await web.Scope<global::Shop.OrderSearch>(http, query);          // the caller's rows (IListScope, TN-6)
+        await web.List<global::Shop.OrderRow>(http, query, asked);
+    }
+
+    private static string[]? names_Shop_OrdersContaining;
+
+    private static global::Tarol.Changes.AspNetCore.ListFacet[]? facets_Shop_OrdersContaining;
+
+    private static async global::System.Threading.Tasks.Task List_Shop_OrdersContaining(global::Microsoft.AspNetCore.Http.HttpContext http)
+    {
+        var web = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Of(http);
+        var tenant = await web.ListAccess<global::Shop.Order>(http, new global::Tarol.Changes.ReadScope(typeof(global::Shop.OrdersContaining), false));
+        if (tenant is null)
+            return;                                                     // 401, 403 or 404 written
+        global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
+        var filters = new global::System.Collections.Generic.List<global::Tarol.Queries.ColumnFilter>(2);
+        var texts = new global::System.Collections.Generic.List<global::Tarol.Queries.TextFilter>(1);
+        var names = names_Shop_OrdersContaining ??= web.Names(("Q", null), ("State", null));
+        var facets = facets_Shop_OrdersContaining ??= new global::Tarol.Changes.AspNetCore.ListFacet[]
+        {
+            global::Tarol.Changes.AspNetCore.ListFacet.Enum<global::Shop.OrderState>(names[1], "state"),
+        };
+        if (!global::Tarol.Changes.AspNetCore.ChangeEndpoints.One(http, names[0], out var q_Q))
+            (errors ??= new()).Add(new("Q", "Multiple"));
+        else if (q_Q is not null)
+        {
+            texts.Add(new(q_Q, new string[] { "customer" }) { Member = "Q" });
+        }
+        if (!global::Tarol.Changes.AspNetCore.ChangeEndpoints.One(http, names[1], out var q_State))
+            (errors ??= new()).Add(new("State", "Multiple"));
+        else if (q_State is not null)
+        {
+            if (global::Tarol.Changes.AspNetCore.ChangeEndpoints.TryEnum<global::Shop.OrderState>(q_State, out var v_State))
+                filters.Add(new("state", v_State));
+            else
+                (errors ??= new()).Add(new("State", "Format"));
+        }
+        string? sort = null;
+        var descending = false;
+        var asked = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Facets(http, facets, ref errors);          // ?facets=…: counts per value (queries.md §28)
+        var query = web.Paging(http, new global::Tarol.Queries.ListQuery(tenant.Value) { Filters = filters, Texts = texts, Sort = sort, Descending = descending }, ref errors);
+        if (errors is not null)
+        {
+            await web.Problem(http, new global::Tarol.Results.Invalid(errors));
+            return;
+        }
+        query = await web.Scope<global::Shop.OrdersContaining>(http, query);          // the caller's rows (IListScope, TN-6)
         await web.List<global::Shop.OrderRow>(http, query, asked);
     }
 

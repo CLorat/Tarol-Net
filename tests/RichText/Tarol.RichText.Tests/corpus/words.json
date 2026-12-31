@@ -170,6 +170,15 @@
       "markdown": "- one\n\n[table]\n\n|\n|",
       "numbers": [0,0,0],
       "filled": true,
+      "length": 3 },
+    { "name": "a next line (U+0085) is a blank, also in a text that nobody checked: not filled",
+      "text": {"v":1,"parts":[{"id":"aaaaa1","kind":"paragraph","runs":[{"text":"\u0085 \u0085","bold":true}]}]},
+      "names": {},
+      "plain": "\u0085 \u0085",
+      "search": "\u0085 \u0085",
+      "markdown": "\u0085 \u0085",
+      "numbers": [0],
+      "filled": false,
       "length": 3 }
   ]
 }

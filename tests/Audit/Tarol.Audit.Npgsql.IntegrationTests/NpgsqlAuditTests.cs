@@ -14,6 +14,7 @@ namespace Tarol.Audit.Npgsql.IntegrationTests;
 
 /// <summary>The change log in PostgreSQL (TN-64 AU-B), fed from the Npgsql event store with sealing.</summary>
 [Trait("Category", "Integration")]
+[Collection(nameof(Postgres))] // not beside NpgsqlItemTests: an open transaction hides the commits of the other one
 public sealed class NpgsqlAuditTests(Postgres postgres)
 {
     private static readonly DateTimeOffset Start = new(2026, 11, 26, 8, 0, 0, TimeSpan.Zero);
@@ -87,6 +88,7 @@ public sealed class NpgsqlAuditTests(Postgres postgres)
 
         rows.Select(r => (r.Kind, r.Field, r.Before, r.After, r.Actor.Id)).ShouldBe([
             (AuditKind.Changed, "firstName", "\"Mia\"", "\"Mila\"", "ben"),
+            (AuditKind.Changed, null, null, null, "ben"),                                       // moved to the same group
             (AuditKind.Created, "group", null, "\"Bären\"", "anna"),
             (AuditKind.Created, "firstName", null, "\"Mia\"", "anna"),
         ], ignoreOrder: true);
@@ -212,14 +214,17 @@ public sealed class NpgsqlAuditTests(Postgres postgres)
         (await postgres.Scalar($"SELECT to_regclass('{schema}.audit_rows_v1') IS NOT NULL")).ShouldBe(true);
     }
 
-    [Fact]
-    public async Task Hosts_that_add_the_client_column_at_the_same_time_all_succeed()
+    [Theory]
+    [InlineData("client", "item")]
+    [InlineData("item")]                                                                      // tables of 0.8.0-beta.15
+    public async Task Hosts_that_add_the_later_columns_at_the_same_time_all_succeed(params string[] missing)
     {
-        // tables of before the column: CREATE INDEX IF NOT EXISTS takes a SHARE lock, which every host gets, and ALTER TABLE then waits
+        // tables of before the columns: CREATE INDEX IF NOT EXISTS takes a SHARE lock, which every host gets, and ALTER TABLE then waits
         // for the others' (40P01) unless one host at a time prepares
         var schema = postgres.Schema();
         await new NpgsqlAuditStore(postgres.DataSource, schema).Prepare(1, Ct);
-        await postgres.Execute($"ALTER TABLE {schema}.audit_rows_v1 DROP COLUMN client; ALTER TABLE {schema}.audit_access DROP COLUMN client");
+        var drop = string.Join(", ", missing.Select(static c => $"DROP COLUMN {c}"));
+        await postgres.Execute($"ALTER TABLE {schema}.audit_rows_v1 {drop}; ALTER TABLE {schema}.audit_access {drop}");
         await using var writer = await postgres.DataSource.OpenConnectionAsync(Ct);
         await using var transaction = await writer.BeginTransactionAsync(Ct);
         await using (var hold = new NpgsqlCommand($"LOCK TABLE {schema}.audit_rows_v1 IN ROW EXCLUSIVE MODE", writer, transaction))
@@ -234,7 +239,7 @@ public sealed class NpgsqlAuditTests(Postgres postgres)
         await transaction.RollbackAsync(Ct);                                                   // until here all three wait, so they go on together
 
         await hosts;
-        (await postgres.Scalar($"SELECT count(*) FROM pg_attribute WHERE attrelid IN ('{schema}.audit_rows_v1'::regclass, '{schema}.audit_access'::regclass) AND attname = 'client'")).ShouldBe(2L);
+        (await postgres.Scalar($"SELECT count(*) FROM pg_attribute WHERE attrelid IN ('{schema}.audit_rows_v1'::regclass, '{schema}.audit_access'::regclass) AND attname IN ('client', 'item')")).ShouldBe(4L);
     }
 
     [Fact]
@@ -356,5 +361,11 @@ public sealed class NpgsqlAuditTests(Postgres postgres)
         rows.Single(r => r.Kind == AuditKind.Changed).Client.ShouldBe("assistant");
         rows.Where(r => r.Kind == AuditKind.Created).ShouldAllBe(r => r.Client == null);   // the rows of before stay
         await after.Store.Prepare(1, Ct);                                                  // every start prepares again
+
+        // the tables of the release that had the application, but not the item
+        await postgres.Execute($"ALTER TABLE {s.Schema}.audit_rows_v1 DROP COLUMN item; ALTER TABLE {s.Schema}.audit_access DROP COLUMN item");
+        child.Rename("Milena").ShouldBe(Result.Success());
+        await (await Create(over: s)).Commit(child);
+        (await (await Create(over: s)).All()).ShouldAllBe(r => r.Item == null);
     }
 }

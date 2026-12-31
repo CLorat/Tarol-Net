@@ -25,6 +25,7 @@ description: >-
 4. **Special changes**: another key or load-or-create → `ILoads<T>` with `Load(IAggregateReader reader, ChangeContext
    context, CancellationToken ct)`; data for the decision (the actor's role, facts) → `ILoads<T, TData>`: `Load` returns
    `new Loaded<T, TData>(aggregate, data)`, `Execute(T aggregate, TData data, ChangeContext context)` (never a field).
+   Many aggregates of one type: `reader.Load(ids, context.Operation, ct)` in one trip, without the missing ones.
    A count of a list's rows for the decision ("retire only when no component is active") → `IReads<T, QueryRows, long>`:
    `Read(QueryRows rows, T aggregate, ChangeContext c, CancellationToken ct) => rows.Count<Row>([new ColumnFilter(…)], ct)`,
    then `Execute(T aggregate, long count, ChangeContext c)`; 503 `Projection.Building` while the list builds; it lags commits.

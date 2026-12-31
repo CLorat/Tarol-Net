@@ -71,7 +71,9 @@ public sealed record CheckedIn(Guid Child, …) : Event;
   JSON through the app's source-generated context: no reflection. Diagnostic: `[Audited]` on a type the generator cannot see as an event.
 * **Row:** `(tenant, position, event id, stream type, stream id, entity id, event type, actor kind, actor id, on behalf of, recorded at,
   subject, field, before, after)`. Kind = created (first event of the stream or entity), changed, removed (an event marked
-  `[AuditRemoved]`). Entity events use `Event.EntityId` as the object. Same value as before: no row.
+  `[AuditRemoved]`). Entity events use `Event.EntityId` as the object. Same value as before: no row for the field;
+  an event that has no field row at all leaves one row of its own, so every audited event leaves a row (decided 2026-12-31; it was "no row"). An
+  `[AuditItem]` member names the item of a list inside the object: values are compared per item ([migration note](../migration/audit.md)).
 * **AU-3: erasure-proof.** A value of a `[PersonalData]` member is stored sealed under its subject's key (the projection seals it again
   through `IKeyStore` and the envelope, whether the feed hands it opened or sealed **[unverified]**), in `before`/`after` and in
   `audit_values`. The list opens it with the subject's key; after `EraseSubject` it reads as `null` without touching

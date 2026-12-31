@@ -3,7 +3,7 @@ name: tarol-list-endpoints
 description: >-
   Use when a Tarol projection is read over HTTP: [Endpoint("GET …")] on an IQuery<TRow> record (filters, a Sort enum,
   [FromClaim], paging with after/limit/offset/count, facet counts (?facets=), Tarol-Read-After, 503 while building), one row with IRowQuery<TRow>, rows
-  scoped by domain data with IListScope<TQuery> and RequiresScope, set filters from repeated query keys (string[]? Tags), and fixing TQRY005, TQRY006 and TWEB002 for queries. The
+  scoped by domain data with IListScope<TQuery> and RequiresScope, set filters from repeated query keys (string[]? Tags), a search box with [Contains], and fixing TQRY005, TQRY006 and TWEB002 for queries. The
   projection itself is skill tarol-queries. Do not add a request parameter for "my" rows, and do not write a Minimal API
   endpoint that reads IReadModels.
 ---
@@ -34,6 +34,9 @@ public sealed record MyAuctions([FromClaim("sub")] string Seller) : IQuery<Aucti
 * Ranges (TN-44): `[AtLeast(nameof(Row.Day))] DateOnly? From, [AtMost(nameof(Row.Day))] DateOnly? Until` lists
   `?from=2026-11-01&until=2026-11-30` (both inclusive, both optional; a null column never matches). The member's type is
   the column's (TQRY005 otherwise); mark the column `[Sort]` when the range is the common case, for the index.
+* A search box: `[Contains(nameof(Row.Name), nameof(Row.Key))] string? Q` lists the rows where one of these texts contains `?q=`, in upper or
+  lower case (`É` = `é`, not `e`; `%` and `_` are ordinary). At most 100 characters (400 `Length`), empty = no search. It reads the tenant's rows
+  one by one, without an index: for some ten thousand rows; ranked results or more text: `Tarol.Search`.
 * `?sort=HighestBid` names an enum member (case-insensitive); a member without `[Descending]` ascends. The default is
   the `Sort` member's default value.
 * A text filter with the character U+0000 is 400 `Format` on its member: no stored text has it. Do not check for it yourself.

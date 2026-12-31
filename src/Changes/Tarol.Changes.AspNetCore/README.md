@@ -66,7 +66,7 @@ app.MapChanges();
   over a `[Projection]` row (`Tarol.Queries`): nullable members named like a row column are equality filters from the query
   string (`?status=Open`), nullable array members are set filters from the repeated key (`string[]? Tags`, `?tags=a&tags=b`:
   overlap on an array column, one of the values on a scalar column), a `Sort` enum member names `[Sort]` columns (`[Descending]`; the id breaks ties), route members
-  filter too, `[FromClaim("sub")]` members come from the caller only, and an `IListScope<TQuery>` adds the rows the
+  filter too, `[Contains(nameof(Row.Name))] string? Q` is a search by part of a text (queries.md §36), `[FromClaim("sub")]` members come from the caller only, and an `IListScope<TQuery>` adds the rows the
   caller may see from domain data (`RequiresScope = true`: startup fails without one; an empty set is an empty page). Paging: `limit` (≤ 200), `after` (the opaque cursor of
   the previous page's `next`), `offset` (≤ 1,000), `count=true`, and `facets=status,categories` (the list's own enum, `bool`
   and `Guid` filters, arrays per element): the answer adds `"facets":{"status":[{"value":"Open","count":4},…]}` and

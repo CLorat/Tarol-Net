@@ -127,6 +127,20 @@ public sealed class FindingTests
     }
 
     [Fact]
+    public async Task A_rule_may_select_by_part_of_a_text()
+    {
+        var test = ProjectionTest<CertificateFindingsRow>.Create();
+        var rule = new FindingRule<CertificateFindingsRow, Certificate>("certificate-of-test", static (_, q) => q with { Texts = [new TextFilter("TEST", ["name"])] },
+            static r => r.Id, static _ => FindingSeverity.Info, static r => new Dictionary<string, string> { ["certificate"] = r.Name, ["expires"] = FindingValues.Of(r.Expires) });
+        test.Given(Certificate.Issue("shop", "ada", Today, Renewal.Manual), A);
+        test.Given(Certificate.Issue("shop-test", "ada", Today, Renewal.Manual), A);
+        await test.CatchUp();
+        var findings = new Findings(new FindingRegistry().Add(rule), test.Models, new ProjectionPositions(test.Models, [test.Host], TimeProvider.System));
+
+        (await List(findings, Today)).ShouldHaveSingleItem().ShouldContain("shop-test");
+    }
+
+    [Fact]
     public async Task A_projection_test_lists_the_findings_of_its_rows_for_every_caller_in_process()
     {
         var test = ProjectionTest<CertificateFindingsRow>.Create();

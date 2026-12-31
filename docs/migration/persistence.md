@@ -1232,3 +1232,20 @@ No change of code. README and skill of `Tarol.Persistence.Npgsql` now say:
 * **Test**: `StoreContract.The_head_of_the_feed_is_the_newest_commit_at_once` on both stores;
   `NpgsqlStoreTests.The_head_of_the_feed_is_the_newest_transaction_by_number_whatever_its_positions`.
 * **Suppressions**: none.
+
+## 44. Many aggregates in one trip (Tarol Meridian, 2026-12-31)
+
+* **New**: `IAggregateReader.Load<T>(IReadOnlyList<Id<T>> ids, OperationContext, CancellationToken)`, for a change that decides by several aggregates of one type. It
+  returns those that exist in the caller's tenant, in the order asked, each once; a missing one is left out, as one of another tenant is.
+* **PostgreSQL**: one statement for the states (`id = ANY`), one call for the keys of all of them, and one more statement for the events of those that must be replayed
+  (another schema, a state that does not parse, `[LoadByReplay]`). An aggregate is marked as having lost values (`ErasedValues`) only for its own subjects.
+* **Other readers**: the interface has a default, which loads one after the other, so a reader of your own compiles and works. `InMemoryAggregateStore` uses it: call it
+  through `IAggregateReader`.
+* **Source**: `cref="IAggregateReader.Load{T}"` names two methods now (CS0419, an error where documentation warnings are): write the parameters.
+* **Replays** of one aggregate keep their statement (`stream_id = $3 ORDER BY version`). With `ANY`, PostgreSQL 16 sorts the events it found, 20 000 of them in a temporary
+  file; PostgreSQL 17 reads them in order **[verified]** (`EXPLAIN ANALYZE`). So on 16 only the replay of several aggregates sorts.
+* **Not changed**: the `[Read]` members of a change load one by one, as before. The aggregates are read as they are now; nothing checks at the commit that they still are.
+* **Tests**: `StoreContract.Several_aggregates_load_in_the_order_asked_each_once_without_the_missing` and `Several_load_by_replay_aggregates_get_their_own_events` on every store;
+  `NpgsqlStoreTests.Fifty_aggregates_are_one_statement_and_the_stale_ones_one_more` and `One_replayed_aggregate_is_found_by_its_id_alone`;
+  `DataProtectionTests.Several_Sealed_Aggregates_Ask_For_Their_Keys_Once_And_Only_The_Erased_One_Is_Marked`. With the default alone it was 50 statements and 4 calls for keys.
+* **Suppressions**: none.
