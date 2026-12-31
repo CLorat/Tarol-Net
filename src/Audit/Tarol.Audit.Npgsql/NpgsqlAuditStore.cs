@@ -164,7 +164,7 @@ public sealed partial class NpgsqlAuditStore : IAuditStore
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await using (var move = new NpgsqlCommand($"""
             UPDATE {Schema}.projections SET tx = $4::text::xid8, pos = $5, state = $6, updated_at = now()
-            WHERE name = '{AuditHost.ProjectionName}' AND version = $1 AND tx = $2::text::xid8 AND pos = $3
+            WHERE name = '{AuditHost.ProjectionName}' AND version = $1 AND tx = $2::text::xid8 AND pos = $3 AND state IN ('building', $6)
             """, connection, transaction))
         {
             move.Parameters.Add(new() { Value = version });

@@ -6,16 +6,25 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-Rebuild the application: the two fixes in Tarol.Validations, and the one for U+0000 in a range over a text, are in generated code. A client generated anew passes `kind` of the change log as an array.
+Rebuild the application: the two fixes in Tarol.Validations, the one for U+0000 in a range over a text, and the left-out `Option<T>` are in generated code. A client generated anew passes `kind` of the change log as an array.
 
 #### Added
 
 - The change log lists several kinds at once: `?kind=Created&kind=Changed&kind=Removed`, `AuditQuery.Kinds` (Tarol.Audit). A history of changes asks for them,
   because refused calls, as many as anyone sends, could fill the page and hide every change. One `kind` works as before
   ([docs/migration/audit.md](docs/migration/audit.md)).
+- `IEventFeed.Head`: the position of the newest commit, also of one an open transaction still holds back (Tarol.Persistence), and `IFeedSignal.Notifies`
+  (Tarol.Queries). Both have a default ([docs/migration/queries.md](docs/migration/queries.md) §35).
 
 #### Changed
 
+- A new list, change log or search index answers 503 until it also has the events that an open transaction of the PostgreSQL server held back when it came to the end of
+  the feed; it was "current" without them. So a long transaction, in whatever database, delays the first start of a new version, and `CatchUp` can return while it still builds.
+- A write that would take a current list, change log or search index back to `building` is refused, as one from an older position is: with two runners (`SingleRunner = false`)
+  a list that answers cannot go back to 503. A store or an `ISearchCheckpoints` of your own should do the same ([docs/migration/queries.md](docs/migration/queries.md) §35).
+- An `Option<T>` member that the JSON body of a change, a creation or an operation leaves out is none, in nested records and lists too (Tarol.Changes.AspNetCore); it was
+  400 `Required`, only `null` was none. So a page that doesn't know a new optional member clears it
+  ([docs/migration/rest.md](docs/migration/rest.md) §34).
 - An enum value without a member (`"kind": 99`, or `"Medium, Large"` when the combined number has none) is refused with the code `Format` (Tarol.Validations); it was
   stored. Checked are the constructor parameters of a value object and of an input that is `IValidatable`; any other input is not checked, as before. A number that
   names a member is still read, and a `[Flags]` enum is not checked. An enum that has no member 0 is now refused when JSON leaves it out.
@@ -24,6 +33,8 @@ Rebuild the application: the two fixes in Tarol.Validations, and the one for U+0
 
 #### Fixed
 
+- A list no longer misses the word of a commit that lands while its projection reads the feed (Tarol.Queries): the row came with the poll, up to 1 s late.
+- With `NotifyFeed`, a list has a row that a short transaction held back within milliseconds after it ended, not with the next poll of 1 s (Tarol.Queries).
 - The character U+0000 in a filter, a set or a range of a list, in a search text, in the change log's `actor`, `streamType` or `field`, and in a made-up cursor
   of a list sorted by a text, is 400; it was 500 on PostgreSQL. The same for `name` of the admin entry's dead letters (Tarol.Operations), an `id` of `GET /users`
   and the delivery id of a webhook (Tarol.Changes.AspNetCore).

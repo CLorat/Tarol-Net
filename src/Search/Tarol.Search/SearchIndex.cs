@@ -199,7 +199,7 @@ public interface ISearchIndex
     /// <returns>The checkpoint.</returns>
     ValueTask<ProjectionCheckpoint> Checkpoint(CancellationToken cancellationToken);
 
-    /// <summary>Replaces the streams' documents and moves the checkpoint (guarded: it must still be at <see cref="SearchBatch.From"/>).</summary>
+    /// <summary>Replaces the streams' documents and moves the checkpoint (guarded: it must still be at <see cref="SearchBatch.From"/>, and a current version is not taken back to building).</summary>
     /// <param name="batch">The batch.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns><see langword="false"/> when another runner moved the checkpoint.</returns>

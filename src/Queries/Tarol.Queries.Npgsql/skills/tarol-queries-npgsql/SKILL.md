@@ -16,8 +16,8 @@ description: >-
 2. The row type must be in the application's `JsonSerializerContext` (`[JsonSerializable(typeof(AuctionRow))]`): the
    row is stored as `jsonb` and read back from it. A missing entry throws `InvalidOperationException` naming the attribute.
 3. Turn on `NpgsqlStoreOptions { NotifyFeed = true }` for millisecond lag (p50 3.6 ms); the read models then `LISTEN`
-   by themselves. Without it the hosts poll every 100 ms. Keep the poll: an open transaction anywhere hides later
-   commits from the feed until it ends, after their notification.
+   by themselves. Without it the hosts poll every 100 ms. An open transaction anywhere on the server hides later commits
+   from the feed until it ends: the hosts look again by themselves (10, 20, 40 ms … up to the poll). Keep transactions short.
 4. The tables are generated from the row record: `NpgsqlReadModelSchema.Script<TRow>(schema)` gives the script for a
    migration tool. To change a table, raise `Version`; drop the old one later from a process that no longer uses it,
    on the registered instance: `provider.GetRequiredService<NpgsqlReadModels>().DropVersion("auction-list", 1, ct)`.
@@ -25,7 +25,8 @@ description: >-
    `FOR UPDATE` through a `(tenant, reference)` index and rewritten where the value differs. A rollup (`[Count]`, `[Collect]`,
    skill `tarol-queries-rollups`) is computed in SQL in the writing batch's transaction, under an advisory lock per rolled-up table.
 5. A list answers `Error.Unavailable` (`NpgsqlReadModelStore<TRow>.NotPreparedCode`) until a host prepared the table,
-   and the checkpoint reports `ProjectionState.Building` until the projection reached the head of the feed.
+   and the checkpoint reports `ProjectionState.Building` (503) until the projection has every commit there was when it came
+   to the end of the feed, also those an open transaction holds back.
 6. `UseNpgsqlReadModels(new NpgsqlReadModelOptions { PushCheckpoints = true })` in **both** the worker and the API
    process: every batch sends `NOTIFY <schema>_checkpoint` in its transaction (delivered after the commit), and
    `IProjectionPositions` becomes `NpgsqlProjectionPositions` (one `LISTEN` connection, the checkpoints in memory, a 1 s
@@ -97,7 +98,7 @@ public sealed class SellerTotals(string schema) : ISqlProjection
 | `SingleRunner = false` with several workers | every host runs, the guard refuses all but one batch (75 % wasted with 4) |
 | `DropVersion` while old pods still run | `TimeoutException` (they read it), or later `42P01` in those pods |
 | your own SQL against a read table with a member `From`, `Order`, `Limit` | the host quotes every column (`"from"`); unquoted in your SQL it is `42601` — quote it too |
-| a projection that stays building in a test or on start | `host.LastFailure` / `ProjectionHosts.Failing` name the cause (log 12004 when the table cannot be created) |
+| a projection that stays building in a test or on start | `host.LastFailure` / `ProjectionHosts.Failing` name the cause (log 12004 when the table cannot be created); no failure: an open transaction of the server holds the feed back (`pg_stat_activity`, `backend_xid IS NOT NULL`) |
 | deleting rows of `projection_quarantine` by hand | the stream's missed events are never applied; re-drive it (`IDeadLetterAdmin.Redrive("projections", id, actor)`) |
 | an `ISqlProjection` that returns 0 rows although it wrote | the host cannot see that other streams work, so a refused event stops the projection: return the rows written |
 | `DateTimeOffset` parameters with an offset in your own SQL | Npgsql refuses them for `timestamptz`: pass `ToUniversalTime()` |

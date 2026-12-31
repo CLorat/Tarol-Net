@@ -22,13 +22,16 @@ public interface ISearchCheckpoints
     /// <returns>The checkpoint.</returns>
     ValueTask<ProjectionCheckpoint> Checkpoint(int version, CancellationToken cancellationToken);
 
-    /// <summary>Moves the checkpoint from <paramref name="from"/> to <paramref name="through"/> if it is still at <paramref name="from"/>.</summary>
+    /// <summary>
+    /// Moves the checkpoint from <paramref name="from"/> to <paramref name="through"/> if it is still at <paramref name="from"/>;
+    /// a current version is not taken back to <see cref="ProjectionState.Building"/>.
+    /// </summary>
     /// <param name="version">The index version.</param>
     /// <param name="from">The position the batch read after.</param>
     /// <param name="through">The batch's last position.</param>
     /// <param name="state">The state after the batch.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns><see langword="false"/> when another runner moved it.</returns>
+    /// <returns><see langword="false"/> when another runner moved it or made the version current.</returns>
     ValueTask<bool> Move(int version, GlobalPosition from, GlobalPosition through, ProjectionState state, CancellationToken cancellationToken);
 
     /// <summary>The newest current version up to <paramref name="version"/> and its checkpoint (GS-5), or none.</summary>
@@ -69,7 +72,8 @@ public sealed class InMemorySearchCheckpoints : ISearchCheckpoints
     {
         lock (_gate)
         {
-            if (_checkpoints.GetValueOrDefault(version).Position != from)
+            var stored = _checkpoints.GetValueOrDefault(version);
+            if (stored.Position != from || stored.State > state)
                 return ValueTask.FromResult(false);
             _checkpoints[version] = new ProjectionCheckpoint(through, state);
             return ValueTask.FromResult(true);

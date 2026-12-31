@@ -3,6 +3,7 @@ using Tarol.Kernel;
 using Tarol.Options;
 using Tarol.Persistence;
 using Tarol.Primitives;
+using Tarol.Queries;
 using Tarol.Results;
 using Tarol.StronglyTypedId;
 
@@ -85,6 +86,20 @@ public sealed class ChangeLogTests
         rows.ShouldNotContain(r => r.Field == "checksum" || r.Field == "at");             // [NotAudited], [AuditTime]
         rows.ShouldAllBe(r => r.StreamType == "child" && r.Target == child.Id.Value && r.Stream == child.Id.Value && r.Tenant == TenantA.Value);
         rows[0].At.ShouldBeGreaterThanOrEqualTo(rows[^1].At);                              // newest first
+    }
+
+    [Fact]
+    public async Task A_current_log_is_not_taken_back_to_building()
+    {
+        var store = new InMemoryAuditStore();
+        await store.Prepare(1, Ct);
+
+        (await store.Write(1, Batch(ProjectionState.Current), Ct)).ShouldBeTrue();
+        (await store.Write(1, Batch(ProjectionState.Building), Ct)).ShouldBeFalse();                   // another runner that still builds (queries.md §35)
+
+        (await store.Checkpoint(1, Ct)).State.ShouldBe(ProjectionState.Current);
+
+        static AuditBatch Batch(ProjectionState state) => new([], new Dictionary<AuditValueKey, string?>(), [], GlobalPosition.Start, GlobalPosition.Start, state);
     }
 
     [Fact]

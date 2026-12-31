@@ -158,7 +158,8 @@ System.Text.Json read a missing `DateOnly` as 0001-01-01 and a missing enum as i
 
 * **Behaviour:** the endpoint generator passes the tree of the nested input records (through `Option<T>`, `T?` and lists, to
   a depth of four); the binder adds `first.on: Required`, `steps[1].on: Required` for a missing non-nullable member. A
-  missing nullable member or one with a default is fine; a missing `Option<T>` member is `Required` as at the top level.
+  missing nullable member or one with a default is fine. *Until 2026-12-30 a missing `Option<T>` member was `Required`, as at the
+  top level; now it is none in every depth ([rest.md](rest.md) §34).*
 * **Behaviour:** a value object over `DateOnly` or `TimeOnly` writes and reads the bare value (`"2020-01-02"`, `"07:30:00"`)
   with System.Text.Json's own converters. "A value object without a rule attribute is not recognised": *Checked: does not
   reproduce* — a custom `Validate` makes it a value object; the missing converter was the cause.

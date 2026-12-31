@@ -223,7 +223,7 @@ internal static class Discovery
                     $"'{name}' is a {p.Type.ToDisplayString()}, which cannot be read from the query string of a GET (a single value: an id, a text, a number, a date, an enum, a value object of one); use POST"));
                 continue;
             }
-            var optional = (query && IsOption(p.Type)) || p.HasExplicitDefaultValue || p.NullableAnnotation == NullableAnnotation.Annotated
+            var optional = IsOption(p.Type) || p.HasExplicitDefaultValue || p.NullableAnnotation == NullableAnnotation.Annotated
                            || p.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
             members.Add(new Member(name, memberType, jsonName, placeholder, routeKind, optional, Default(p))
             {
@@ -396,7 +396,8 @@ internal static class Discovery
     /// <summary>
     /// TN-23 (Tatalu FB-F02.1-3, FB-F03.9-1): the constructor members of the record <paramref name="type"/> holds (through
     /// <c>Option&lt;T&gt;</c>, <c>T?</c> or a list), to a depth of four, so the binder reports a missing one as <c>Required</c>
-    /// instead of reading a <c>DateOnly</c> as 0001-01-01 or an enum as its first value. Value objects and BCL types end it.
+    /// instead of reading a <c>DateOnly</c> as 0001-01-01 or an enum as its first value. A missing <c>Option&lt;T&gt;</c> is none, as
+    /// its type says (V-4). Value objects and BCL types end it.
     /// </summary>
     private static EquatableArray<RequiredModel> NestedOf(ITypeSymbol type, int depth)
     {
@@ -415,7 +416,7 @@ internal static class Discovery
         {
             var name = char.ToUpperInvariant(inner.Name[0]) + inner.Name.Substring(1);
             var property = record.GetMembers(name).OfType<IPropertySymbol>().FirstOrDefault();
-            var optional = inner.HasExplicitDefaultValue || inner.NullableAnnotation == NullableAnnotation.Annotated
+            var optional = IsOption(inner.Type) || inner.HasExplicitDefaultValue || inner.NullableAnnotation == NullableAnnotation.Annotated
                            || inner.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
             nested.Add(new RequiredModel(name, JsonName(inner.GetAttributes()) ?? (property is null ? null : JsonName(property.GetAttributes())), optional,
                 IsList(inner.Type), NestedOf(inner.Type, depth + 1)));

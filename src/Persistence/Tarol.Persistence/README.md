@@ -78,7 +78,8 @@ var store = new InMemoryAggregateStore(time, new InMemoryStoreOptions { Codec = 
 With a codec the in-memory store sends every event through JSON, as the database does. An unknown alias or version
 that no upcaster moves throws on load (events are the truth); a stored state that does not parse falls back to a
 replay. Both stores implement `IEventFeed`: `ReadAll(GlobalPosition after, int limit, ct)` returns every committed
-event in commit order with its `GlobalPosition` (transaction, position), the checkpoint of a projection.
+event in commit order with its `GlobalPosition` (transaction, position), the checkpoint of a projection. `Head(ct)` is the
+position of the newest commit, also of one a database still leaves out of `ReadAll` while an older transaction is open.
 
 ## Reactions and the outbox
 

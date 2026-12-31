@@ -114,7 +114,7 @@ public sealed partial class NpgsqlReadModelStore<TRow> : IReadModelStore<TRow>
             """;
         var advance = $"""
             UPDATE {schema}.projections SET tx = $3::text::xid8, pos = $4, state = $5, updated_at = now()
-            WHERE name = $1 AND version = $2 AND tx = $6::text::xid8 AND pos = $7
+            WHERE name = $1 AND version = $2 AND tx = $6::text::xid8 AND pos = $7 AND state IN ('building', $5)
             """;
         var checkpoint = $"SELECT tx::text, pos, state FROM {schema}.projections WHERE name = $1 AND version = $2";
         var load = $"SELECT tenant, id, version, doc::text{(TRow.PerEntity ? ", stream_id" : "")} FROM {table} WHERE (tenant, id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[]))";

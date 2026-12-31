@@ -29,7 +29,10 @@ public enum ProjectionState
     /// <summary>Reading the feed from the start; its rows are incomplete.</summary>
     Building,
 
-    /// <summary>Has reached the head of the feed once; its rows lag the commits by the projection's lag only.</summary>
+    /// <summary>
+    /// Has once handled every commit there was, also those an open transaction held back; its rows lag the commits by the
+    /// projection's lag only. It never goes back to <see cref="Building"/>.
+    /// </summary>
     Current,
 }
 
@@ -80,12 +83,13 @@ public interface IReadModelStore<TRow>
 
     /// <summary>
     /// Writes a batch: first moves the checkpoint from <see cref="ProjectionBatch{TRow}.From"/> to
-    /// <see cref="ProjectionBatch{TRow}.To"/> (guarded: it must still be at <c>From</c>), then upserts the rows whose version
-    /// is above the stored one, in one transaction.
+    /// <see cref="ProjectionBatch{TRow}.To"/> (guarded: it must still be at <c>From</c>, and a current projection
+    /// is not taken back to <see cref="ProjectionState.Building"/>), then upserts the rows whose version is above the stored
+    /// one, in one transaction.
     /// </summary>
     /// <param name="batch">The batch.</param>
     /// <param name="cancellationToken">Cancels the write (nothing is written).</param>
-    /// <returns><see langword="false"/> when another runner moved the checkpoint: nothing was written.</returns>
+    /// <returns><see langword="false"/> when another runner moved the checkpoint or made the projection current: nothing was written.</returns>
     ValueTask<bool> Write(ProjectionBatch<TRow> batch, CancellationToken cancellationToken);
 
     /// <summary>One row by key, within its tenant.</summary>

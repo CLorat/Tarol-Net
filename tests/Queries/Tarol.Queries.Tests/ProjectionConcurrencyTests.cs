@@ -74,6 +74,43 @@ public sealed class ProjectionConcurrencyTests
         }
     }
 
+    /// <summary>An empty feed; <paramref name="during"/> runs inside a read, after the store has answered it.</summary>
+    private sealed class BusyFeed(Action<int> during) : IEventFeed
+    {
+        private int _reads;
+
+        public int Reads => Volatile.Read(ref _reads);
+
+        public async IAsyncEnumerable<PositionedEvent> ReadAll(GlobalPosition after, int limit,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            during(_reads + 1);
+            Interlocked.Increment(ref _reads);
+            yield break;
+        }
+    }
+
+    [Fact]
+    public async Task A_word_that_comes_while_the_host_reads_is_not_lost()
+    {
+        var pulse = new Pulse();
+        var feed = new BusyFeed(read =>
+        {
+            if (read <= 3)
+                pulse.Fire();                                                               // a commit this read does not see
+        });
+        using var host = new Host("busy", feed, pulse);                                     // its poll is a minute away
+
+        await host.StartAsync(Ct);
+        var started = TimeProvider.System.GetTimestamp();
+        while (feed.Reads < 4 && TimeProvider.System.GetElapsedTime(started) < TimeSpan.FromSeconds(10))
+            await Task.Delay(10, Ct);
+        await host.StopAsync(Ct);
+
+        feed.Reads.ShouldBe(4);                                                             // one more per word, then it waits
+    }
+
     private static async Task<int> Peak(ProjectionConcurrency? concurrency, int projections)
     {
         var feed = new ConnectionFeed();

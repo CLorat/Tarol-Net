@@ -83,7 +83,7 @@ public sealed class InMemoryReadModelStore<TRow> : IReadModelStore<TRow>, IInMem
             bool became;
             lock (_gate)
             {
-                if (_checkpoint.Position != batch.From)
+                if (_checkpoint.Position != batch.From || _checkpoint.State > batch.State)
                 {
                     _refused++;
                     return false;

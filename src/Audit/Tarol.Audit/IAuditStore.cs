@@ -48,7 +48,7 @@ public interface IAuditStore
     /// <returns>The values found.</returns>
     ValueTask<IReadOnlyDictionary<AuditValueKey, string?>> Values(int version, IReadOnlyCollection<(Guid Tenant, Guid Target)> objects, CancellationToken cancellationToken);
 
-    /// <summary>Writes a batch and moves the checkpoint, atomically; refused when the stored checkpoint is not <see cref="AuditBatch.From"/>.</summary>
+    /// <summary>Writes a batch and moves the checkpoint, atomically; refused when the stored checkpoint is not <see cref="AuditBatch.From"/>, or is current and <see cref="AuditBatch.State"/> is not.</summary>
     /// <param name="version">The projection version.</param>
     /// <param name="batch">The batch.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

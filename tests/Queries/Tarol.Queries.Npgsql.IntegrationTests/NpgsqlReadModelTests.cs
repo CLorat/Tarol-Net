@@ -309,14 +309,17 @@ public sealed class NpgsqlReadModelTests(Postgres postgres)
 
         one.Conflicts.ShouldBe(1);
 
-        // a batch reads nothing while a parallel test holds an older transaction open (as above): again until it reads events
+        // A batch reads nothing while a parallel test holds an older transaction open (as above): again until it has written or was
+        // refused. What it returns doesn't tell: a building projection that finds nothing asks to be called again (queries.md §35).
         static async Task Batch(ProjectionHost host)
         {
+            var (position, conflicts) = (host.Position, host.Conflicts);
             var waited = System.Diagnostics.Stopwatch.StartNew();
-            while (await host.RunOnce(Ct) == 0)
+            while (host.Position == position && host.Conflicts == conflicts)
             {
                 waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60));
-                await Task.Delay(20, Ct);
+                if (await host.RunOnce(Ct) == 0)
+                    await Task.Delay(20, Ct);
             }
         }
     }

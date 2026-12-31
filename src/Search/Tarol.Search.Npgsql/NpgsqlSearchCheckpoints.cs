@@ -50,7 +50,7 @@ public sealed class NpgsqlSearchCheckpoints : ISearchCheckpoints
     {
         await using var command = _db.CreateCommand($"""
             UPDATE {Schema}.projections SET tx = $4::text::xid8, pos = $5, state = $6, updated_at = now()
-            WHERE name = '{SearchIndexDefinition.Name}' AND version = $1 AND tx = $2::text::xid8 AND pos = $3
+            WHERE name = '{SearchIndexDefinition.Name}' AND version = $1 AND tx = $2::text::xid8 AND pos = $3 AND state IN ('building', $6)
             """);
         command.Parameters.Add(new() { Value = version });
         command.Parameters.Add(new() { Value = from.Transaction.ToString(CultureInfo.InvariantCulture) });

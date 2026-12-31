@@ -1222,3 +1222,13 @@ No change of code. README and skill of `Tarol.Persistence.Npgsql` now say:
 * Automatic preparation (§25) can give a filtered page a bad generic plan. Measured by Tarol Meridian with `auto_explain` on its own list query: 70 to 128 ms
   instead of 21 to 41 ms, because the generic plan expected 500 matches and walked the sort's index; `plan_cache_mode = force_custom_plan` removed it. Not reproduced
   here **[unverified]**. The setting is not a default of Tarol: every commit and load would be planned again, which §25 removed.
+
+## 43. `IEventFeed.Head`: the newest commit, shown or not (Tarol Meridian, 2026-12-30)
+
+* **New**: `IEventFeed.Head(CancellationToken)`, on `NpgsqlAggregateStore` and `InMemoryAggregateStore`: the position of the newest committed event, also of one that
+  `ReadAll` still leaves out because an older transaction is open (§42). A reader that reads nothing and is behind it has not seen everything yet. PostgreSQL reads the last
+  entry of `events_feed`. The default of the interface is `GlobalPosition.Start`, so a feed of your own compiles and works as before.
+* **Why**: the projections took an empty read for the end of the feed ([queries.md](queries.md) §35).
+* **Test**: `StoreContract.The_head_of_the_feed_is_the_newest_commit_at_once` on both stores;
+  `NpgsqlStoreTests.The_head_of_the_feed_is_the_newest_transaction_by_number_whatever_its_positions`.
+* **Suppressions**: none.

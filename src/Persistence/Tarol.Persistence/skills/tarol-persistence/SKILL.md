@@ -85,7 +85,7 @@ store.Recorded[^1].Context.ShouldBe(context);
     Lookups = lookups })`: every event goes through JSON, the state uses the codec's options. Share `StoreLookups`
     with the production store.
 11. **Projections** read `IEventFeed.ReadAll(checkpoint, limit, ct)` and store `PositionedEvent.Position`
-    (a `GlobalPosition`); never page by a sequence number of your own.
+    (a `GlobalPosition`); never page by a sequence number of your own. An empty page is not always the end: compare with `Head(ct)`.
 
 In an application of modules, mark the upcaster `[Upcasts<Subscription>]`: the generated module registers it (N-18).
 

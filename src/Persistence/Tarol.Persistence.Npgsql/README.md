@@ -60,9 +60,9 @@ Query the state with SQL (`state->>'lot'`); add expression or GIN indexes for yo
   states ahead of time.
 * **Events are the truth**: an alias or version without an event or upcaster throws on load.
 * **The feed** (`ReadAll(GlobalPosition after, limit)`) returns events in (transaction id, position) order and only from
-  transactions older than the oldest running one, so it never skips a late commit. Consequence: **a transaction that has written and
+  transactions older than the oldest running one, so it never skips a late commit (`Head` is the newest commit, shown or not). Consequence: **a transaction that has written and
   stays open holds the feed back until it ends, in whatever database of the server it runs**: PostgreSQL counts transactions per
-  server, not per database. All read models and the change log then stand still. Set
+  server, not per database. All read models and the change log then stand still, and a new one answers 503. Set
   `idle_in_transaction_session_timeout` for the whole server, keep long imports and maintenance of other applications off it, and look for
   the cause in `pg_stat_activity` of every database (`backend_xid IS NOT NULL ORDER BY xact_start`).
 * **Keys** are kept until you purge them: `PurgeKeys(now - TimeSpan.FromDays(7), 1000)` in a periodic job; a redelivery

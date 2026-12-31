@@ -563,6 +563,13 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
         }
     }
 
+    /// <inheritdoc />
+    public ValueTask<GlobalPosition> Head(CancellationToken cancellationToken)
+    {
+        lock (_gate)
+            return ValueTask.FromResult(_recorded.Count == 0 ? GlobalPosition.Start : _recorded[^1].Event.Position);
+    }
+
     // ------------------------------------------------------------------------------------------- IDataProtectionStore
 
     /// <summary>The audit rows written through <see cref="Audit"/> (tests).</summary>

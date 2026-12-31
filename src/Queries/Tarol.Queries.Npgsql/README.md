@@ -50,18 +50,19 @@ starts, under an advisory lock when a table, a column or an index is missing: a 
 
 | Piece | Behaviour |
 |---|---|
-| `NpgsqlReadModelStore<TRow>` | `Write`: one transaction, first `UPDATE projections … WHERE tx = $from AND pos = $from` (a second runner waits on the row lock, finds 0 rows and re-reads), then one `INSERT … SELECT unnest(…) ON CONFLICT DO UPDATE … WHERE t.version < excluded.version`; `Search`: the checkpoint, the page (`(sort, id) > ($v, $id)` for the cursor) and the count in one round trip; before any host prepared the table, `Checkpoint` is `Building` at the start and `Search` is `Error.Unavailable("Projection.NotPrepared")` |
+| `NpgsqlReadModelStore<TRow>` | `Write`: one transaction, first `UPDATE projections … WHERE tx = $from AND pos = $from` (a second runner waits on the row lock, finds 0 rows and re-reads; so does one that would take `current` back to `building`), then one `INSERT … SELECT unnest(…) ON CONFLICT DO UPDATE … WHERE t.version < excluded.version`; `Search`: the checkpoint, the page (`(sort, id) > ($v, $id)` for the cursor) and the count in one round trip; before any host prepared the table, `Checkpoint` is `Building` at the start and `Search` is `Error.Unavailable("Projection.NotPrepared")` |
 | `NpgsqlReadModels` | `IReadModels` and `ISqlProjectionStore` (SQL projections: checkpoint guard, then your `Apply` in the same transaction); `DropVersion(name, version)` drops an old version's table and checkpoint (never automatic; refused for a version this process uses) |
 | `NpgsqlProjectionQuarantine` | the streams the projections set aside, in `projection_quarantine` next to the checkpoints (created by the hosts); a re-drive or discard writes `operations_audit`. Never purged |
-| `NpgsqlFeedSignal` | one `LISTEN <schema>_feed` connection, reconnected after a failure; the hosts keep a 1 s poll because the feed shows a commit only after every older transaction ended |
+| `NpgsqlFeedSignal` | one `LISTEN <schema>_feed` connection, reconnected after a failure; the feed shows a commit only after every older transaction ended, so a host that a word leads to nothing reads again after 10, 20, 40 ms … up to its poll (1 s) |
 | `NpgsqlProjectionPositions` | with `PushCheckpoints`: every batch (row and SQL projections) sends `NOTIFY <schema>_checkpoint, '<name>:<version>:<tx>:<pos>:<state>'` in its transaction after the guarded update (delivered after the commit); this `IProjectionPositions` holds one `LISTEN` connection per process, answers `Checkpoint` from memory and wakes `WaitFor` on the notification; it polls every checkpoint every 1 s and after a reconnect (backoff 250 ms … 10 s) |
 | `UseNpgsqlReadModels(options, dataSource)` | registers the above and `IProjectionPositions` (`NpgsqlProjectionPositions` with `PushCheckpoints = true`, set in the worker and the API process); `Schema` and `Listen` default to the store's |
 
 ## Rebuild
 
 Raise `Version` on the row record and deploy: the host builds `rm_<name>_v<n+1>` from the start of the feed while the old
-version's table keeps serving the old code; the new version reports `Building` until it reaches the head. Drop the old one
-with `DropVersion` once no running code reads it. Never `ALTER` or `TRUNCATE` a read table.
+version's table keeps serving the old code; the new version reports `Building` until it has every commit there was when it
+came to the end of the feed, also those an open transaction of the server holds back. Drop the old one with `DropVersion` once
+no running code reads it. Never `ALTER` or `TRUNCATE` a read table.
 
 ## Operations (step 15)
 

@@ -324,6 +324,20 @@ public sealed class NpgsqlAuditTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task A_current_log_is_not_taken_back_to_building()
+    {
+        var store = (await Create()).Store;
+        await store.Prepare(1, Ct);
+
+        (await store.Write(1, Batch(ProjectionState.Current), Ct)).ShouldBeTrue();
+        (await store.Write(1, Batch(ProjectionState.Building), Ct)).ShouldBeFalse();                   // another runner that still builds (queries.md §35)
+
+        (await store.Checkpoint(1, Ct)).State.ShouldBe(ProjectionState.Current);
+
+        static AuditBatch Batch(ProjectionState state) => new([], new Dictionary<AuditValueKey, string?>(), [], GlobalPosition.Start, GlobalPosition.Start, state);
+    }
+
+    [Fact]
     public async Task The_application_is_a_column_and_tables_of_before_it_get_it_once()
     {
         var s = await Create();
