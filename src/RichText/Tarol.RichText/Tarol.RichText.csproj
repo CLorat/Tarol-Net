@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Formatted text for Tarol: FormattedText is a flat list of parts with stable ids (headings, lists, tables, pictures, blocks of your own) that an event, a command, a state or a view holds as a member. One normal form, whatever the application's JSON settings; a pure check of a new text against the rules of its field and the stored text; a comparison of two versions by part, row and word; plain text, search text and Markdown. What a newer version wrote is kept. Native-AOT ready.</Description>
+    <PackageTags>tarol;ddd;event-sourcing;rich-text;formatted-text;editor;diff;markdown;aot</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- IValidatable (a command's member) and, through it, Invalid of Tarol.Results. Nothing else: a file is an id here. -->
+    <ProjectReference Include="../../Validations/Tarol.Validations/Tarol.Validations.csproj" />
+    <!-- The Options and Results analyzers on this package's own code (analyzer references do not flow; kernel.md §8). -->
+    <ProjectReference Include="../../Options/Tarol.Options.Generators/Tarol.Options.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="../../Results/Tarol.Results.Generators/Tarol.Results.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <InternalsVisibleTo Include="$(AssemblyName).Tests" />
+  </ItemGroup>
+</Project>

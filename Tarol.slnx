@@ -56,6 +56,9 @@
   <Folder Name="/src/Meta/">
     <Project Path="src/Meta/Tarol/Tarol.csproj" />
   </Folder>
+  <Folder Name="/src/RichText/">
+    <Project Path="src/RichText/Tarol.RichText/Tarol.RichText.csproj" />
+  </Folder>
   <Folder Name="/src/Sagas/">
     <Project Path="src/Sagas/Tarol.Sagas/Tarol.Sagas.csproj" />
   </Folder>
@@ -167,6 +170,9 @@
     <Project Path="tests/Messaging/Tarol.Messaging.SignalR.AotSmoke/Tarol.Messaging.SignalR.AotSmoke.csproj" />
     <Project Path="tests/Messaging/Tarol.Messaging.SignalR.Tests/Tarol.Messaging.SignalR.Tests.csproj" />
     <Project Path="tests/Messaging/Tarol.Messaging.Tests/Tarol.Messaging.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/RichText/">
+    <Project Path="tests/RichText/Tarol.RichText.Tests/Tarol.RichText.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Sagas/">
     <Project Path="tests/Sagas/Tarol.Sagas.AotSmoke/Tarol.Sagas.AotSmoke.csproj" />
