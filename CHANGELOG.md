@@ -6,25 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-#### Added
-
-- `IAggregateReader.Load(ids, …)` loads several aggregates of one type in one trip to PostgreSQL (Tarol.Persistence). It has a default, so a reader of your own compiles.
-  A `cref` to `IAggregateReader.Load{T}` must name its parameters now ([docs/migration/persistence.md](docs/migration/persistence.md) §44).
-- The change log knows the items of a list inside an object: `[AuditItem]` on the member that names one (Tarol.Primitives), `item` on the rows, `?item=` and `AuditQuery.Item`
-  (Tarol.Audit). A field was compared with whichever item came before it. TPRM038 reports an item that is personal. After marking, raise `a.Version`
-  ([docs/migration/audit.md](docs/migration/audit.md)).
-- A list is searched by part of a text: `[Contains(nameof(Row.Name), nameof(Row.Key))] string? Q` on its query record, `ListQuery.Texts` in code (Tarol.Queries). Upper and lower
-  case are equal, in every language; at most 100 characters. PostgreSQL must be built with ICU for it. An `IReadModelStore<TRow>` of your own applies `ListQueryPlan<TRow>.Texts`
-  ([docs/migration/queries.md](docs/migration/queries.md) §36).
-
-#### Changed
-
-- **Every event leaves a row in the change log**, also one that repeats every value; it was lost. So a history has more rows, without a field and with the event's name. Past
-  events get theirs when `a.Version` is raised. The audit tables get the column `item` at the start, which needs their owner. An `IAuditStore` of your own stores `Item` and
-  deletes `AuditBatch.RemovedValues` ([docs/migration/audit.md](docs/migration/audit.md)).
-- `RunOnce` and `CatchUp` of a projection, search or change log host wait for a batch of the same host that runs (Tarol.Queries). A `CatchUp` beside the running loop could handle
-  events twice.
-
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
@@ -60,6 +41,30 @@ version 10, additive; an `IUserNames` of your own has new members, see below).
 `0.8.0-beta.15` shows a change in its lists within milliseconds also while other transactions are open, never calls a new list current too early,
 and takes a left-out `Option<T>` as none (upgrade: **rebuild the application**; an enum value without a member is refused where it was stored; a new
 list, change log or search index answers 503 until older open transactions have ended; a page that doesn't know a new optional member clears it).
+`0.8.0-beta.16` searches a list by part of a text, loads several aggregates in one trip, and knows in the change log which item of a list an event is
+about (upgrade: the audit tables get the column `item` at the start, so the database role must own them; an `IAuditStore` or `IReadModelStore<TRow>`
+of your own has something new to do, see below).
+
+### In 0.8.0-beta.16
+
+#### Added
+
+- `IAggregateReader.Load(ids, …)` loads several aggregates of one type in one trip to PostgreSQL (Tarol.Persistence). It has a default, so a reader of your own compiles.
+  A `cref` to `IAggregateReader.Load{T}` must name its parameters now ([docs/migration/persistence.md](docs/migration/persistence.md) §44).
+- The change log knows the items of a list inside an object: `[AuditItem]` on the member that names one (Tarol.Primitives), `item` on the rows, `?item=` and `AuditQuery.Item`
+  (Tarol.Audit). A field was compared with whichever item came before it. TPRM038 reports an item that is personal. After marking, raise `a.Version`
+  ([docs/migration/audit.md](docs/migration/audit.md)).
+- A list is searched by part of a text: `[Contains(nameof(Row.Name), nameof(Row.Key))] string? Q` on its query record, `ListQuery.Texts` in code (Tarol.Queries). Upper and lower
+  case are equal, in every language; at most 100 characters. PostgreSQL must be built with ICU for it. An `IReadModelStore<TRow>` of your own applies `ListQueryPlan<TRow>.Texts`
+  ([docs/migration/queries.md](docs/migration/queries.md) §36).
+
+#### Changed
+
+- **Every event leaves a row in the change log**, also one that repeats every value; it was lost. So a history has more rows, without a field and with the event's name. Past
+  events get theirs when `a.Version` is raised. The audit tables get the column `item` at the start, which needs their owner. An `IAuditStore` of your own stores `Item` and
+  deletes `AuditBatch.RemovedValues` ([docs/migration/audit.md](docs/migration/audit.md)).
+- `RunOnce` and `CatchUp` of a projection, search or change log host wait for a batch of the same host that runs (Tarol.Queries). A `CatchUp` beside the running loop could handle
+  events twice.
 
 ### In 0.8.0-beta.15
 

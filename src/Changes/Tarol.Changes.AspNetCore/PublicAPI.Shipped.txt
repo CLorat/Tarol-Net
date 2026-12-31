@@ -245,6 +245,8 @@ Tarol.Changes.AspNetCore.QueryParameter.Kind.get -> string!
 Tarol.Changes.AspNetCore.QueryParameter.Kind.init -> void
 Tarol.Changes.AspNetCore.QueryParameter.MaxItems.get -> int?
 Tarol.Changes.AspNetCore.QueryParameter.MaxItems.init -> void
+Tarol.Changes.AspNetCore.QueryParameter.MaxLength.get -> int?
+Tarol.Changes.AspNetCore.QueryParameter.MaxLength.init -> void
 Tarol.Changes.AspNetCore.QueryParameter.Maximum.get -> long?
 Tarol.Changes.AspNetCore.QueryParameter.Maximum.init -> void
 Tarol.Changes.AspNetCore.QueryParameter.Minimum.get -> long?
