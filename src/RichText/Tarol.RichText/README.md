@@ -62,9 +62,11 @@ is asked when the text is shown.
 * **Reading never refuses a text that was stored once.** Unknown kinds and members are kept on every level; a part that has one can stay, move or
   go, and is never changed. A text of a newer version is kept whole.
 * **Only what somebody can see may be saved.** Control characters, direction marks, zero-width characters outside the scripts that need them and
-  half characters are refused; so is any address but `http(s)` without a user, and `mailto`.
+  half characters are refused; so is any address but `http(s)` with a host and without a user, and `mailto`.
+* **Markdown says only what the text is.** What a writer typed is escaped: no picture, no code, no rule comes from it.
 * **Limits** (`TextLimits`): 200,000 bytes, 1,500 parts, 20 pictures, tables of 12 by 200. For a text at these limits the check takes about 4 ms and the
-  comparison 8 to 25 ms; the worst text found takes the comparison 165 ms. What is too long to be compared word by word is shown as replaced (`Rough`).
+  comparison 5 to 20 ms; the worst text found takes the comparison 45 ms. What is too long to be compared word by word is shown as replaced (`Rough`).
+* **Two texts are the same** when `Changed` is 0 and `Rough` is `false`. `Rough` alone says that something differs which this version can't name.
 
 What isn't here: storing styles, the names and rights of targets, files (`Tarol.Files`; a picture is a file's id), a request's size, PDF.
 

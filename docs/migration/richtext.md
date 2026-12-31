@@ -27,6 +27,8 @@ are not yet tested. Labels as in the [conventions](../architecture/conventions.m
 | Unknown kinds and members are kept, and such a part is never changed | an old server and an old page must not lose what a newer one wrote |
 | Pairing by content before ids in the comparison | a text cut and pasted has a new id, and a program may give the ids to other parts |
 | No service, no registration, no reference to `Tarol.Files` or `Tarol.Primitives` | a value and pure functions; a picture is a file's id |
+| Markdown escapes all a writer typed, and says bold as `<b>` where `**` isn't read | who may only link to the web must not get a picture into the text that is loaded from their server; an assistant must not take a sentence for code. The rules were tried with 100,000 random texts: CommonMark's reference parser gave every word, look, link, heading and item back; `marked` made no picture and no other address, and drew 54 of them differently (blanks at an item's end, `~~` right behind a bare web address) **[verified]**. Not tried: lines in a table's cells |
+| `ToDos` takes the targets this reader may see, like `Check` | with "all that are there", the list would tell a writer which hidden thing still exists |
 | Limits are constants | page and server must agree; a field can only allow less |
 | Not part of the meta-package `Tarol` | like `Tarol.Files`: an application that has no texts doesn't get it |
 
@@ -52,8 +54,13 @@ only copied.
 * Reading refuses only what is no text: no `v` or `parts`, a member of another type, a name twice, JSON nested deeper than 24, half a character
   → `JsonException` (a 400 at the member over HTTP).
 * An error stands at its part: `text.wep004`, a cell at `text.wep005/ra0001/ca0001`. The endpoint keeps these ids as they are.
-* A target that isn't there and one this writer may not see get the same answer.
-* A text of another version (`v` other than 1) is kept whole, counts as filled, can't be changed or saved over, and a comparison with it is `Rough`.
+* A target that isn't there and one this writer may not see get the same answer, in `Check` and in `ToDos`.
+* An unchanged part keeps a wrong level while what stands above it has the level it had: an import may have stored it unchecked. A part of an unknown
+  kind may get another level only from 0 to one deeper than the part above.
+* A web address needs a host: a letter or digit at its start or an address in brackets, no `%`, a port of five digits at most.
+* Half a surrogate pair in text made by code is an `ArgumentException`, as it is a `JsonException` in JSON.
+* A text of another version (`v` other than 1) is kept whole, counts as filled, can't be changed or saved over, and a comparison with it is `Rough`. So is one of
+  two texts that differ beside their parts: nothing changed only when `Changed` is 0 and `Rough` is `false`.
 * Several runs with one look become one, empty runs go, empty paragraphs at the end aren't part of the text: a text somebody opened and closed is equal.
 * `ToString()` gives the number of parts and the mark. A command with a text can be logged.
 * With any text that can be read, no function throws; own kinds are asked for `Targets` before their data is checked, and must not throw either.
@@ -97,25 +104,38 @@ No `NoWarn`, no `.editorconfig` change.
 
 ## 9. Speed
 
-`net11.0`, Release, four cores shared with other work; the minimum and the median of 60 runs **[verified]**. The machine was busy (load 17), so the minimum
-says more.
+`net11.0`, Release, four cores shared with other work; the minimum and the median of 60 runs **[verified]**. The machine was busy (load 17 to 27), so the
+minimum says more. All texts but the last two are ones the check accepts, near the limit of 200 kB.
 
-| Text | read | check | compare |
-|---|---|---|---|
-| `corpus/large/manual-1500.json`, 199 kB, 1,500 parts, every fifth changed | 1.5 / 16 ms | 4.3 / 14 ms | 7.5 / 20 ms |
-| 1,000 sentences, 196 kB, all ids new, every fifth changed | 0.6 / 0.7 ms | 0.9 / 1.1 ms | 22 / 33 ms |
-| 200 parts of 115 words, all ids and words new (each compared with each) | 0.2 / 0.3 ms | 0.6 / 0.7 ms | **164 / 264 ms** |
-| 1,500 parts, all ids and words new | 0.8 / 1.0 ms | 1.1 / 1.2 ms | 6.2 / 9 ms |
-| one paragraph of 24,500 words, all new (`Rough`) | 0.1 / 0.1 ms | 0.8 / 1.4 ms | 11 / 35 ms |
-| a table of 12 by 200, a cell in each row changed | 1.6 / 2.9 ms | 3.9 / 7.6 ms | 11 / 16 ms |
+| Text | compare | allocated |
+|---|---|---|
+| `corpus/large/manual-1500.json`, 1,500 parts, every fifth changed | 9.5 / 15 ms | 11 MB |
+| 1,000 sentences, all ids new, every fifth changed | 9.4 / 18 ms | 13 MB |
+| 200 parts of 115 words, all ids and words new | 6.0 / 10 ms | 11 MB |
+| 200 parts of 310 two-letter words, all ids new, the words in another order | **44 / 63 ms** | 26 MB |
+| 1,500 parts of one word against 17 parts of 3,844 words | 6.1 / 12 ms | 11 MB |
+| 1,500 parts, all ids and words new | 4.2 / 8.5 ms | 6 MB |
+| one paragraph of 24,500 words, all new (`Rough`) | 17 / 40 ms | 21 MB |
+| one paragraph of 990 words, all new: the largest table of word pairs | 20 / 40 ms | 10 MB |
+| a table of 12 by 200, a cell in each row changed | 12 / 19 ms | 11 MB |
+| 20,000 words in one run with a member of 1 kB nobody knows | 6.4 / 18 ms | 9 MB |
+| the same with 100 kB | 9.4 / 16 ms | 13 MB |
 
-A comparison allocates 7 to 21 MB. The third row is the worst found: 40,000 pairs of parts, the most the comparison looks at by their words.
+The fourth row is the worst found. The review of the first version measured 750 ms for the fifth, and 50 s and 99 GB for the last, although this note
+called 164 ms the worst: each old part was compared with each new one word by word, and the look of a run was written as JSON for each of its words. Now
+a word costs only where both texts have it, and a look is written once. An answer is bounded too: more than 4 million characters of looks, or a table of
+more than 10,000 cells (only a text nobody checked has one), is shown as replaced and `Rough`.
+
+Reading `manual-1500.json` took 1.5 / 16 ms and checking it 4.3 / 14 ms, a table of 12 by 200 1.6 / 2.9 ms and 3.9 / 7.6 ms. That was measured before the
+review; the check has since looked up one level more for each part.
 
 ## 10. Tests that were seen failing
 
-`TextCheck`, `TextComparer`, the words, the letters, the reader and the writer were broken on purpose in 191 places (four of them in the generator and the rules' JSON), one at a time: **every break is seen by
-a test** **[verified]**. 26 were missed at first and got one; one more was a second guard for the same mistake and isn't counted. The cases of the
-design that concern the server:
+264 lines of the package were broken one at a time, each once, and the tests run after each **[verified]**: every break is seen by at least one test. The
+breaks are the author's and the reviewer's own choice, not every line there is. The review of the first version found twelve rules no test looked at; they
+have one now, most as a shared sample, and so do six more that these breaks found.
+
+The cases of the design that concern the server:
 
 | Case | Test (`Tarol.RichText.Tests` unless named) |
 |---|---|
@@ -125,6 +145,7 @@ design that concern the server:
 | something ticked beside an open text doesn't refuse its save, somebody else's save does | `Changes.Tests` `Somebody_else_s_save_…` |
 | an old version keeps what it doesn't know on each level, and nobody changes such a part | `CheckTests.An_unknown_member_on_any_level_…`; `Changes.Tests` `An_event_of_a_later_version_…` |
 | a picture and a table in a step, the numbers go on; two lists stay two | `WordsTests.Numbers_…`, `corpus/words.json` |
+| what a writer types is no Markdown, `!` before a link no picture | `WordsTests.What_an_assistant_reads_…`, `A_sign_before_a_name_…`, `corpus/words.json` |
 | zero-width characters, the soft hyphen; a text of blanks isn't filled | `CheckTests.What_nobody_can_see_…`, `FormTests.A_text_of_blanks_…` |
 | a table that became a paragraph, another web address, swapped columns | `CompareTests`, `corpus/compare.json` |
 | `javascript:` in a link, `\0` and direction marks | `CheckTests.A_page_that_lies_…`, `What_nobody_can_see_…` |
@@ -139,9 +160,9 @@ design that concern the server:
 |---|---|
 | `dotnet build Tarol.slnx` | 0 warnings, 0 errors |
 | `dotnet format Tarol.slnx --verify-no-changes` | exit 0 |
-| `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"` | 3161 total, 0 failed; of them 253 in `Tarol.RichText.Tests` and 22 in `Tarol.RichText.Changes.Tests` |
+| `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"` | 3214 total, 0 failed; of them 306 in `Tarol.RichText.Tests` and 22 in `Tarol.RichText.Changes.Tests` |
 | `eng/verify-packages.sh` | OK; `Tarol.RichText` holds `lib/`, `README.md`, `skills/tarol-rich-text/SKILL.md`; its consumer passes |
-| Native AOT: `Tarol.RichText.AotSmoke`, `Tarol.Changes.AspNetCore.AotSmoke` | 0 IL warnings, all checks pass natively; the first is 3.8 MB. The other smoke apps are CI's |
-| PostgreSQL 17, by hand | 23 texts stored as `jsonb` and read back: each came in another order of members, each is the same text again |
-| Integration tests | not run here: nothing they use changed **[verified by reading]** |
+| Native AOT, every `*.AotSmoke` as `eng/aot-smoke.sh` does it, one after the other | 35 apps, 0 IL warnings, all checks pass natively; the checks that need a database, a broker or a search server were skipped by the apps themselves |
+| PostgreSQL 17, by hand, before the review | 23 texts stored as `jsonb` and read back: each came in another order of members, each is the same text again |
+| Integration tests | `Tarol.Changes.AspNetCore.IntegrationTests` 13 total, 0 failed: the only ones on a package this step changes. The others are CI's |
 | Chrome, Edge, the editor | Tarol-Svelte's step |

@@ -31,10 +31,12 @@ desktop and Android, others are not yet tested. Both packages run the same sampl
 
 What isn't in the field's `TextRules` is refused in a **new** part. A part equal to the stored one isn't looked at; a changed one may keep the kind, the
 styles, the links and the targets it had. So when rules become stricter, or a target is deleted, nobody loses anything and
-nobody is locked out. `TextCheck.ToDos` lists what couldn't be written anew today: something to do for who may change the text, never a
-refusal.
+nobody is locked out. A wrong level that an import stored unchecked stays too, until something above it changes. `TextCheck.ToDos` lists what couldn't be
+written anew today: something to do for who may change the text, never a refusal.
 
-Tell a writer the same for a target that isn't there and one they may not see: `known` leaves both out, and the answer is `Text.TargetUnknown`.
+Tell a writer the same for a target that isn't there and one they may not see: `known` leaves both out, and the answer is `Text.TargetUnknown`. That holds
+for `ToDos` as well: with everything that is there as `known`, the list would tell which hidden thing still exists. A report for somebody who may see
+everything is another list, and is shown to nobody else.
 **A picture** is known only when its file belongs to this field already, or when this writer has uploaded it and nobody else's field has it.
 Otherwise somebody could show a picture of a closed field in an open one.
 
@@ -49,6 +51,9 @@ one number for all commands of the application; a limit for one command isn't th
 removed and written again, and a table pasted from Word is the same table. For a changed line it says which words are gone and new, and which only look
 different; for a table, its rows, columns and cells. Another web address or target is always "removed and added": who approves a text must see where
 it leads now.
+
+**Nothing changed** means `Changed` is 0 and `Rough` is `false`. `Rough` says that not everything is named: something was too long and is shown as replaced, a
+text is of another version, or something a newer version wrote beside the parts changed. Say so to who approves.
 
 The result is a record a view can return. It holds both texts: **take out what this reader may not see before you compare, and say so.**
 
@@ -78,10 +83,13 @@ refused.
 |---|---|
 | `TextWords.Plain(text, names)` | one line for each part, numbers and dots in front; for the clipboard, a notification, an export |
 | `TextWords.Search(text)` | words only; **no names of targets**, because one index serves readers with different rights |
-| `TextWords.Markdown(text, names)` | for an assistant. Targets are `[Name](machine:id)`, so an answer can refer to them. It isn't read back: an assistant writes parts |
+| `TextWords.Markdown(text, names)` | for an assistant. Targets are `[Name](machine:id)`, so an answer can refer to them. It isn't read back: an assistant writes parts. What the writer typed is escaped, so it makes no picture, code or rule; bold or italic between a sign and a letter is `<b>`, `<i>` |
 | `TextWords.Numbers(parts)` | the numbers of the items, the same everywhere |
 
 ## In lists, logs and models
 
 A `FormattedText` can be a member of a projection's row; it isn't a column to sort or filter by. Store `TextWords.Search(text)` for that.
 `ToString()` says how many parts a text has and its mark, never what it says, so a logged command leaks nothing.
+
+The change log (`Tarol.Audit`) keeps the before and the after of each member of an event: for a text, its whole JSON twice for every save. Leave a long text
+out with `[property: NotAudited(Reason = "…")]` on the event's member; the events have it anyway, and `TextComparer` says better what changed.

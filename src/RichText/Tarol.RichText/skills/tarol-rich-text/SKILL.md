@@ -17,7 +17,8 @@ description: >-
    field's `TextRules` and on the **stored** text: `TextCheck.Check` in the aggregate, with the text in the store as `stored`.
    Never pass `null` for `stored` when there is one: parts that aren't allowed any more would block every save.
 3. **What isn't in `TextRules` is refused** in a new part: headings by rank (`Headings = [1, 2]`), lists, tables, pictures, bold, italic, web links,
-   targets, styles and own kinds by name. What a stored part had may stay; `TextCheck.ToDos` lists it for whoever may change the text.
+   targets, styles and own kinds by name. What a stored part had may stay; `TextCheck.ToDos` lists it for whoever may change the text
+   (its `known`: what is there and this reader may see, as in a save).
 4. **Targets and pictures are looked up before the check.** `TextCheck.NewTargets(text, stored)` says which; load those that are there **and
    that this writer may see**, in one query, and pass them as `known`. More than `TextLimits.MaxNewTargets`: look none up, the check refuses it.
    A picture is `new TextTarget("image", fileId)`: known only if it belongs to this field, or this writer has just uploaded it.
@@ -25,7 +26,7 @@ description: >-
 6. **A text never holds a name.** Send the names this reader may see beside it; `TextWords.Plain(text, names)` and `Markdown(text, names)` take
    a `TextNames`, and say `[asset]` where it answers `null`. `TextWords.Search(text)` leaves names out: an index is one for all readers.
 7. **Compare on the server**: `TextComparer.Compare(before, after)` is a view's member as it is. It holds both texts, so take out first what this
-   reader may not see, and say so.
+   reader may not see, and say so. Nothing changed: `Changed` is 0 **and** `Rough` is `false`.
 8. **Blocks of your own** are a `TextKind`, the same name on the page. `Targets(data)` gets data nobody has checked: never let it throw.
 9. **An assistant or an import** builds a text with `FormattedText.Create(parts)` (ids may be left out) and goes through the same check.
 
