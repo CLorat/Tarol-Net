@@ -13,6 +13,9 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 - The change log knows the items of a list inside an object: `[AuditItem]` on the member that names one (Tarol.Primitives), `item` on the rows, `?item=` and `AuditQuery.Item`
   (Tarol.Audit). A field was compared with whichever item came before it. TPRM038 reports an item that is personal. After marking, raise `a.Version`
   ([docs/migration/audit.md](docs/migration/audit.md)).
+- A list is searched by part of a text: `[Contains(nameof(Row.Name), nameof(Row.Key))] string? Q` on its query record, `ListQuery.Texts` in code (Tarol.Queries). Upper and lower
+  case are equal, in every language; at most 100 characters. PostgreSQL must be built with ICU for it. An `IReadModelStore<TRow>` of your own applies `ListQueryPlan<TRow>.Texts`
+  ([docs/migration/queries.md](docs/migration/queries.md) §36).
 
 #### Changed
 

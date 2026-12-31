@@ -135,6 +135,9 @@ public sealed class CachedReadModels : IReadModels
             var planned = ListQueryPlan<TRow>.Create(query);
             if (!planned.TryGetValue(out ListQueryPlan<TRow>? plan))
                 return await inner.Search(query, cancellationToken).ConfigureAwait(false);       // the store answers Invalid itself
+            // a search is another page with every letter typed, hardly ever read twice: it would only push the lists out
+            if (plan.Texts.Count > 0)
+                return await inner.Search(query, cancellationToken).ConfigureAwait(false);
             var key = PageKey.Of(plan);
             var clears = models.Cache.Clears;                                                   // before the rows are read
             // the stamp is read BEFORE the search: a batch that lands during it makes the next request miss

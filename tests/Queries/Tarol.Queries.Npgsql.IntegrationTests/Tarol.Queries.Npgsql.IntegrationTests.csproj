@@ -9,6 +9,7 @@
     <PackageReference Include="Testcontainers.PostgreSql" />
     <!-- Tarol Atlas 55 (queries.md §29): the in-memory tests' domain, kept the same in PostgreSQL -->
     <Compile Include="../Tarol.Queries.Tests/MatchDomain.cs" Link="MatchDomain.cs" />
+    <Compile Include="../Tarol.Queries.Tests/TextCases.cs" Link="TextCases.cs" />
   </ItemGroup>
 
   <ItemGroup>

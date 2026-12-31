@@ -26,6 +26,22 @@ public sealed class CachedReadModelsTests
     }
 
     [Fact]
+    public async Task A_search_by_part_of_a_text_is_read_every_time_and_takes_no_room()
+    {
+        var lab = new Lab();
+        lab.Batch(TenantA, ("Lot 1", "ada"), ("Vase", "ada"));
+        var query = new ListQuery(TenantA) { Texts = [new TextFilter("LOT", ["title"])] };
+
+        (await lab.Page(query)).Items.ShouldHaveSingleItem().Title.ShouldBe("Lot 1");
+        (await lab.Page(query)).Items.ShouldHaveSingleItem();
+
+        lab.Searches.ShouldBe(2);
+        lab.Cache.Count.ShouldBe(0);
+        (await lab.Page(query with { Texts = [new TextFilter("", ["title"])] })).Items.Count.ShouldBe(2);   // nothing searched: a list like any other
+        lab.Cache.Count.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_batch_moves_the_checkpoint_and_the_next_request_misses_and_shows_it()
     {
         var lab = new Lab();

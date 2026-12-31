@@ -104,7 +104,7 @@ public sealed class QueryRows : IReactionReader<QueryRows>, IChangeReader<QueryR
     /// does, it refuses to count while the projection is still building (its rows are incomplete).
     /// </summary>
     /// <typeparam name="TRow">The projection's row.</typeparam>
-    /// <param name="where">Adds the filters (<see cref="ListQuery.Filters"/>, <see cref="ListQuery.Sets"/>, <see cref="ListQuery.Ranges"/>); <see langword="null"/> for every row.</param>
+    /// <param name="where">Adds the filters (<see cref="ListQuery.Filters"/>, <see cref="ListQuery.Sets"/>, <see cref="ListQuery.Ranges"/>, <see cref="ListQuery.Texts"/>); <see langword="null"/> for every row.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The count, or 503 <c>Projection.Building</c> while the projection catches up.</returns>
     /// <exception cref="TimeoutException">The projection did not reach the reader's position within <see cref="QueryRowsOptions.Wait"/>.</exception>
@@ -149,7 +149,7 @@ public sealed class QueryRows : IReactionReader<QueryRows>, IChangeReader<QueryR
     /// offset, limit and sort of the query are the reader's.
     /// </summary>
     /// <typeparam name="TRow">The projection's row.</typeparam>
-    /// <param name="where">Adds the filters (<see cref="ListQuery.Filters"/>, <see cref="ListQuery.Sets"/>, <see cref="ListQuery.Ranges"/>); <see langword="null"/> for every row.</param>
+    /// <param name="where">Adds the filters (<see cref="ListQuery.Filters"/>, <see cref="ListQuery.Sets"/>, <see cref="ListQuery.Ranges"/>, <see cref="ListQuery.Texts"/>); <see langword="null"/> for every row.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The rows.</returns>
     /// <exception cref="TimeoutException">The projection did not reach the event within <see cref="QueryRowsOptions.Wait"/> (the row is retried).</exception>

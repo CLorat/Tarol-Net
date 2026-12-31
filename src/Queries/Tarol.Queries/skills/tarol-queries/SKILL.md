@@ -94,6 +94,7 @@ var result = await test.Search(new ListQuery(tenant.GetValueOrThrow().Value)
 {
     Filters = [new ColumnFilter("status", AuctionStatus.Open)],
     Ranges = [new RangeFilter("ends_at", RangeBound.AtLeast, now)],   // >= / <=, inclusive; null never matches (TN-44)
+    Texts = [new TextFilter("vase", ["title", "seller"])],            // one of the texts contains it, upper and lower case alike
     Sort = "ends_at",
     Limit = 20,
 });

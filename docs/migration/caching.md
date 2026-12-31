@@ -725,3 +725,12 @@ with the first one's cached page until the checkpoint moved. The key now carries
 sorted, after the set filters; a query without a range keeps the key it had.
 
 Test: `PageKeyTests.Two_queries_that_differ_only_by_a_range_never_share_a_page` (failed without the fix **[verified]**).
+
+## 21. A search by part of a text is not cached (2026-12-31)
+
+A list with `[Contains]` ([queries.md §36](queries.md)) is another page with every letter somebody types, and hardly one of them is read twice, so caching them would push out the lists
+that are. `CachedReadModels` passes such a `Search` to the store. `PageKey.Of` carries the texts all the same (`t<column>;~<text>;`, sorted): a cache of your own that uses it never
+answers one text with the page of another. A query without a text keeps the key it had, and so does one with an empty text, which searches nothing and is cached.
+
+Tests: `CachedReadModelsTests.A_search_by_part_of_a_text_is_read_every_time_and_takes_no_room` (fails without the change **[verified]**),
+`PageKeyTests.Two_queries_that_differ_only_by_a_searched_text_never_share_a_page`.

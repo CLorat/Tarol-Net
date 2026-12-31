@@ -2338,6 +2338,63 @@ None.
   `backend_xid IS NOT NULL`). Mistake to avoid: serving the list while it builds.
 * Task: "test a projection on a shared PostgreSQL". Expected: catch up until the position of the commit. Mistake to avoid: one `CatchUp()` and `State.ShouldBe(Current)`.
 
+## 36. A list is searched by part of a text (Tarol-Svelte BC-30, Tarol Atlas, 2026-12-31)
+
+A list could be filtered by a value and a range only. A box above a list, or a field that picks one of a thousand rows, had to load the rows and look through them in the
+browser, or needed `Tarol.Search` with its own index, checkpoint and access rule.
+
+### 36.1 Design
+
+```csharp
+[Endpoint("GET /components")]
+public sealed record Components([Contains(nameof(ComponentRow.Name), nameof(ComponentRow.Key))] string? Q, ComponentState? State) : IQuery<ComponentRow>;
+```
+
+* `?q=übung` lists the rows where the name **or** the key contains the text, together with every other filter, the caller's scope, the sort, the pages, `count` and `facets`.
+* **Upper and lower case are equal, nothing else is**: `É` is `é` but not `e`, `ß` is `ẞ` but not `ss`, and a letter with its accent as a character of its own is not the
+  composed one. `%`, `_` and `\` are ordinary characters. A column that is null never matches.
+* **Not `ILIKE`**, which was the plan: the text columns of a read table are `COLLATE "C"`, where `ILIKE` and `lower()` know the letters A to Z only, so `übung` did not find
+  `Übung` **[verified]**. The statement folds both sides with the ICU collation `und-x-icu`, which doesn't depend on the locale of the database, and compares them with
+  `strpos`, which has no wildcards to escape: `strpos(translate(lower("name" COLLATE "und-x-icu"), 'ς', 'σ'), …) > 0`. ICU writes a `Σ` at the end of a word as `ς`, and the
+  part of a word must not depend on that, hence the `translate`.
+* `TextFilter.Holds` is the same comparison in memory. Compared code point by code point, PostgreSQL 16 and .NET 11 agree on every character but `İ` (U+0130), which .NET
+  leaves as it is; `Holds` writes it as PostgreSQL does. With `InvariantGlobalization`, .NET lacks a few letters that Unicode added lately **[verified]**.
+* A text of more than 100 characters is 400 `Length`, one with U+0000 400 `Format`, both under the request's own name. An empty text searches nothing, so a cleared box
+  lists everything. The cursor belongs to its text and its columns.
+* **No index.** The database reads the tenant's rows, or those the other filters leave. 100,000 rows of one tenant with two searched columns, nothing found: 0.18 to 0.20 s, on
+  one core beside other work; `ILIKE`, for comparison, 0.04 s **[verified]** (PostgreSQL 16, a table with these two columns and an id only). Enough for some ten thousand rows. Beyond that, or for ranked
+  results and typing mistakes: `Tarol.Search`.
+* **Not cached** ([caching.md §21](caching.md)).
+
+### 36.2 Public API and behaviour changes
+
+* New in `Tarol.Queries`: `ContainsAttribute(params string[] members)`, `TextFilter(Text, Columns)` with `MaxLength`, `Member` and `Holds`, `ListQuery.Texts`,
+  `ListQueryPlan<TRow>.Texts`. A `FindingRule` may select with `Texts` too.
+* New in `Tarol.Changes.AspNetCore`: `QueryParameter.MaxLength`; the OpenAPI parameter has `maxLength: 100`, and its description names the columns.
+* New TQRY005 messages: a `[Contains]` member that is no nullable `string`, that is also a claim, a route value or a bound, or that names no text of the row.
+* An `IReadModelStore<TRow>` of your own must apply `ListQueryPlan<TRow>.Texts`; one that uses `ListQueryPlan<TRow>.Matches` does already.
+* **PostgreSQL must be built with ICU**, but only for a list that is searched: the official images and the packages of the distributions are. Without it the search fails with
+  `collation "und-x-icu" … does not exist`.
+* The text is part of the address, so access logs and proxies see it, as with every filter. Behind `[Contains]` on a personal column, people type names.
+* No schema change, no new version of a projection. Existing lists, cursors and cache keys stay as they are.
+
+### 36.3 Tests **[verified]**
+
+* `TextCases`: 24 titles and 23 texts with what each finds. `TextTests` runs them in memory and in PostgreSQL, compares pages, totals, facets and ETags, and finds every
+  letter below U+2C00 by its other case. Red with `ILIKE` before.
+* `DateFilterEndpointTests` (the endpoint, its refusals and the document), `NulTextTests` (PostgreSQL), eight TQRY005 cases, the `lists` snapshot,
+  `FindingTests.A_rule_may_select_by_part_of_a_text`, and one check in each AOT smoke app.
+
+### 36.4 Suppressions and analyzer configuration
+
+None.
+
+### 36.5 Skill evaluation checklist (`tarol-list-endpoints`)
+
+* Task: "a search box above the components, by name or key". Expected: `[Contains(nameof(Row.Name), nameof(Row.Key))] string? Q`. Mistakes to avoid: an endpoint of one's own
+  with `ILIKE`, loading all pages and looking through them in the browser, `Tarol.Search` for a list of a few thousand rows.
+* Task: "the search is slow, there are two million rows". Expected: `Tarol.Search`, or another filter that leaves few rows. Mistake to avoid: an index added to the read table by hand.
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

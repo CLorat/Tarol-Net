@@ -337,6 +337,22 @@ public sealed class AtMostAttribute(string member) : Attribute
     public string Member { get; } = member;
 }
 
+/// <summary>
+/// Makes a member of a list query record a search by part of a text: the endpoint lists the rows where one of
+/// <paramref name="members"/> contains the value, in upper or lower case (<c>É</c> is <c>é</c>, but not <c>e</c>; <c>%</c> and <c>_</c> are
+/// ordinary characters). The members are texts of the row, the member itself is a nullable <see cref="string"/>; absent or empty means
+/// no search, and more than <see cref="TextFilter.MaxLength"/> characters are 400:
+/// <c>[Contains(nameof(ComponentRow.Name), nameof(ComponentRow.Key))] string? Q</c>. The database reads the tenant's rows one by one: for
+/// ranked results, or for much text, use <c>Tarol.Search</c>.
+/// </summary>
+/// <param name="members">The row members (<c>nameof(Row.Name)</c>), at least one.</param>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, Inherited = false)]
+public sealed class ContainsAttribute(params string[] members) : Attribute
+{
+    /// <summary>The row members searched; one of them must contain the value.</summary>
+    public IReadOnlyList<string> Members { get; } = members;
+}
+
 /// <summary>Marks a member of a query record's sort enum as descending (the row id, the tie-break, descends with it).</summary>
 [AttributeUsage(AttributeTargets.Field, Inherited = false)]
 public sealed class DescendingAttribute : Attribute;
