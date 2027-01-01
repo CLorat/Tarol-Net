@@ -26,7 +26,9 @@ public sealed class ScopedFileEndpointTests
     {
         var uploaded = await app.Send(HttpMethod.Post, $"/bikes/{bike}/tour/pictures", caller, null, Picture(Jpeg));
         uploaded.Status.ShouldBe(HttpStatusCode.OK);
-        return JsonDocument.Parse(uploaded.Body).RootElement.GetProperty("id").GetString()!;
+        var stored = JsonDocument.Parse(uploaded.Body).RootElement;
+        stored.GetProperty("size").GetRawText().ShouldBe("""{"width":1,"height":1}""");   // the page keeps the picture's place free
+        return stored.GetProperty("file").GetProperty("id").GetString()!;
     }
 
     private static Task<Answer> Describe(FileApp app, string bike, FileApp.Caller caller, string picture)
@@ -94,8 +96,8 @@ public sealed class ScopedFileEndpointTests
         var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Jpeg));
         var file = new FileRef(Id<IFile>.New(), FileTypes.Jpeg, Jpeg.Length, hash);
 
-        (await Write(Option.Some(new ScopedFile(file, true, new MemoryStream(Jpeg))))).ShouldBe((200, "private, no-cache", "Authorization"));
-        (await Write(Option.Some(new ScopedFile(file, true, new MemoryStream(Jpeg))), "\"" + hash + "\"")).ShouldBe((304, "private, no-cache", "Authorization"));
+        (await Write(Option.Some(new ScopedFile(file, null, true, new MemoryStream(Jpeg))))).ShouldBe((200, "private, no-cache", "Authorization"));
+        (await Write(Option.Some(new ScopedFile(file, null, true, new MemoryStream(Jpeg))), "\"" + hash + "\"")).ShouldBe((304, "private, no-cache", "Authorization"));
         (await Write(Option.None)).ShouldBe((404, "private, no-cache", "Authorization"));
 
         // no web.Load before it, which sets them too

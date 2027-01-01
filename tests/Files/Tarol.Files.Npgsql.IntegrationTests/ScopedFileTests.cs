@@ -67,7 +67,7 @@ public sealed class ScopedFileTests(Postgres postgres) : IAsyncLifetime
     {
         var bytes = RandomNumberGenerator.GetBytes(length);
         new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }.CopyTo(bytes, 0);
-        return (await Files.Put(context, scope, new MemoryStream(bytes), null, FileRules.Photos, Ct)).GetValueOrThrow();
+        return (await Files.Put(context, scope, new MemoryStream(bytes), null, FileRules.Photos, Ct)).GetValueOrThrow().File;
     }
 
     private async Task<Result> Save(Bike bike, OperationContext context)
@@ -119,11 +119,31 @@ public sealed class ScopedFileTests(Postgres postgres) : IAsyncLifetime
         (await Save(With(file), Ada)).IsSuccess.ShouldBeTrue();
         (await Kept(Bob, file)).ShouldBe(true);
         (await Kept(Bob, file, "another scope")).ShouldBeNull();
-        (await Files.Usable(Bob, Gallery, [Id<IFile>.New(), file.Id, file.Id], Ct)).ShouldBe([file]);
+        (await Files.Usable(Bob, Gallery, [Id<IFile>.New(), file.Id, file.Id], Ct)).ShouldBe([new StoredFile(file, null)]);
         (await Save(With(file), Bob)).IsSuccess.ShouldBeTrue();
         (await Files.Delete(Bob, "another scope", file.Id, Ct)).ShouldBeFalse();
         (await Files.Delete(Bob, Gallery, file.Id, Ct)).ShouldBeTrue();
         (await postgres.Scalar($"SELECT count(*) FROM {_schema}.scoped_file_chunks")).ShouldBe(0L);
+    }
+
+    [Fact]
+    public async Task A_picture_s_size_Should_be_stored_with_it()
+    {
+        // 300 × 200 pixels, with the camera's word that it was held upright (turning 6)
+        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE1, 0, 34, .. "Exif\0\0MM"u8, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0,
+            .. Convert.FromHexString("FFC0000B0800C8012C01011100FFDA0008010100003F00D2FFD9")];
+        var picture = (await Files.Put(Ada, Gallery, new MemoryStream(jpeg), null, FileRules.Pictures, Ct)).GetValueOrThrow();
+        var other = (await Files.Put(Ada, Gallery, new MemoryStream("%PDF-1.7\n"u8.ToArray()), null, new FileRules { Types = [FileTypes.Pdf] }, Ct)).GetValueOrThrow();
+        picture.Size.ShouldBe(new PictureSize(200, 300));
+        other.Size.ShouldBeNull();
+
+        (await Files.Usable(Ada, Gallery, [other.File.Id, picture.File.Id], Ct)).ShouldBe([other, picture]);
+        foreach (var stored in (StoredFile[])[picture, other])
+        {
+            var opened = (await Files.Open(Ada, Gallery, stored.File.Id, Ct)).GetValueOrThrow();
+            await using (opened.Content)
+                new StoredFile(opened.File, opened.Size).ShouldBe(stored);
+        }
     }
 
     [Fact]
@@ -324,7 +344,7 @@ public sealed class ScopedFileTests(Postgres postgres) : IAsyncLifetime
         await using var elsewhere = new NpgsqlSlimDataSourceBuilder(new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = name }.ConnectionString).Build();
         await using var services = Services(builder => builder.UseNpgsqlBlobStore("files", _ => elsewhere));
         var files = services.GetRequiredService<IScopedFileStore>();
-        var file = (await files.Put(Ada, Gallery, new MemoryStream("%PDF-1.7\n"u8.ToArray()), null, new FileRules { Types = [FileTypes.Pdf] }, Ct)).GetValueOrThrow();
+        var file = (await files.Put(Ada, Gallery, new MemoryStream("%PDF-1.7\n"u8.ToArray()), null, new FileRules { Types = [FileTypes.Pdf] }, Ct)).GetValueOrThrow().File;
         (await Should.ThrowAsync<InvalidOperationException>(async () => _ = await services.GetRequiredService<NpgsqlAggregateStore>().Append(With(file), 0, Ada, Option.None, Ct)))
             .Message.ShouldContain("must use its database");
     }

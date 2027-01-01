@@ -26,6 +26,7 @@ internal static partial class PictureCleaner
                 return Outcome.TooManyPixels;
             Chunk(output, type, body);
             Riff(output);
+            output.Size = Shown(simple.Width, simple.Height, 0);
             return Outcome.Done;
         }
 
@@ -112,6 +113,7 @@ internal static partial class PictureCleaner
         file.Slice(24, 6).CopyTo(head[12..]);                                  // the canvas
         output.Prepend(head);
         Riff(output);
+        output.Size = Shown(canvas.Width, canvas.Height, turned);
         return Outcome.Done;
     }
 

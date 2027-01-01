@@ -21,7 +21,8 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 * `Tarol.Files`, `Tarol.Files.Npgsql`: files with a scope, for pictures that are uploaded while a text is written. `IScopedFileStore`: the
   application names the scope and asks who may read it; a file of another scope answers like one that isn't there; until an event keeps a file (in the
   event's transaction) only its uploader reads and uses it, and it is deleted after 7 days (`Expiry`); a kept one is never deleted by time. Each module says what its
-  events keep, `services.KeepFiles<TAggregate, TEvent>(…)`; the host calls `AddScopedFiles()` once and doesn't start without it. `IFileStore` and
+  events keep, `services.KeepFiles<TAggregate, TEvent>(…)`; the host calls `AddScopedFiles()` once and doesn't start without it. `Put`, `Usable` and `Open` say how large a
+  picture is shown (`PictureSize`), as the server read it from the file. `IFileStore` and
   the sweep are as before. PostgreSQL gets the tables `scoped_files` and `scoped_file_chunks` at the first start; with `ensureSchema: false` run
   `Script()` again before `AddScopedFiles`; an application without it needs no run. Nothing deletes a whole scope: read the ids from the events before you delete those.
 * `Tarol.Files`: `FileRules.Pictures` and `FileRules.Picture`: a JPEG, PNG or WebP names at most 25 million pixels (`MaxPixels`), and the camera's data (place, time,

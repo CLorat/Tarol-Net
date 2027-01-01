@@ -78,11 +78,12 @@ else
         var scoped = provider.GetRequiredService<IScopedFileStore>();
         var events = provider.GetRequiredService<IAggregateStore>();
         var other = context with { Actor = Actor.User("bert") };
-        var picture = (await scoped.Put(context, "manual", new MemoryStream(photo), null, FileRules.Photos, CancellationToken.None)).GetValueOrThrow();
+        byte[] jpeg = [0xFF, 0xD8, .. Convert.FromHexString("FFC0000B080001000201011100FFDA0008010100003F00D2FFD9")];
+        var picture = (await scoped.Put(context, "manual", new MemoryStream(jpeg), null, FileRules.Pictures, CancellationToken.None)).GetValueOrThrow().File;
         Check("nobody else's event keeps an upload", !(await events.Append(Machine.With(picture.Id), 0, other, Option.None, CancellationToken.None)).IsSuccess
             && (await scoped.Open(other, "manual", picture.Id, CancellationToken.None)).IsNone);
         Check("its uploader's does, and then others read it", (await events.Append(Machine.With(picture.Id), 0, context, Option.None, CancellationToken.None)).IsSuccess
-            && (await scoped.Usable(other, "manual", [picture.Id], CancellationToken.None)).Count == 1);
+            && (await scoped.Usable(other, "manual", [picture.Id], CancellationToken.None)) is [{ Size: { Width: 2, Height: 1 } }]);
         Check("time deletes what no event kept", (await scoped.Put(context, "manual", new MemoryStream(photo), null, FileRules.Photos, CancellationToken.None)).IsSuccess
             && await provider.GetRequiredService<IScopedBlobStore>().DeleteUnkept(TimeProvider.System.GetUtcNow().AddMinutes(1), 100, CancellationToken.None) == 1);
     }

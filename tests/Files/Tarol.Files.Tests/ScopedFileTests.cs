@@ -96,7 +96,7 @@ public sealed class ScopedFileTests : IAsyncLifetime
     }
 
     private async Task<Id<IFile>> Upload(OperationContext context, string scope)
-        => (await Files.Put(context, scope, new MemoryStream(Pictures.Jpeg), "image/jpeg", FileRules.Pictures, Ct)).GetValueOrThrow().Id;
+        => (await Files.Put(context, scope, new MemoryStream(Pictures.Jpeg), "image/jpeg", FileRules.Pictures, Ct)).GetValueOrThrow().File.Id;
 
     private async Task<Result> Save(Machine machine, OperationContext context)
     {
@@ -128,7 +128,7 @@ public sealed class ScopedFileTests : IAsyncLifetime
         (await Opens(As(Actor.Service("ada")), scope, id)).ShouldBeFalse();    // a service of the same name is somebody else
         (await Opens(As(Actor.Anonymous), scope, id)).ShouldBeFalse();
         (await Opens(As(Actor.System("assistant", "ada")), scope, id)).ShouldBeTrue();   // what acts for Ada sees what she sees
-        (await Files.Usable(Ada, scope, [id], Ct)).ShouldHaveSingleItem().Id.ShouldBe(id);
+        (await Files.Usable(Ada, scope, [id], Ct)).ShouldHaveSingleItem().File.Id.ShouldBe(id);
         (await Files.Usable(Bob, scope, [id], Ct)).ShouldBeEmpty();
         (await Files.Delete(Bob, scope, id, Ct)).ShouldBeFalse();
 
@@ -284,13 +284,13 @@ public sealed class ScopedFileTests : IAsyncLifetime
         public int Runs => Volatile.Read(ref _runs);
         private IScopedBlobStore Inner => Blobs;
 
-        public ValueTask Put(BlobInfo info, string scope, string uploader, Stream ciphertext, CancellationToken cancellationToken)
-            => Inner.Put(info, scope, uploader, ciphertext, cancellationToken);
+        public ValueTask Put(BlobInfo info, PictureSize? size, string scope, string uploader, Stream ciphertext, CancellationToken cancellationToken)
+            => Inner.Put(info, size, scope, uploader, ciphertext, cancellationToken);
 
-        public ValueTask<(StoredBlob Blob, bool Kept)?> Open(Guid tenant, string scope, string uploader, Guid id, CancellationToken cancellationToken)
+        public ValueTask<(StoredBlob Blob, PictureSize? Size, bool Kept)?> Open(Guid tenant, string scope, string uploader, Guid id, CancellationToken cancellationToken)
             => Inner.Open(tenant, scope, uploader, id, cancellationToken);
 
-        public ValueTask<IReadOnlyList<BlobInfo>> Find(Guid tenant, string scope, string uploader, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+        public ValueTask<IReadOnlyList<(BlobInfo Info, PictureSize? Size)>> Find(Guid tenant, string scope, string uploader, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
             => Inner.Find(tenant, scope, uploader, ids, cancellationToken);
 
         public ValueTask<bool> Delete(Guid tenant, string scope, string uploader, Guid id, CancellationToken cancellationToken)
@@ -329,7 +329,7 @@ public sealed class ScopedFileTests : IAsyncLifetime
     public async Task Usable_Should_answer_each_file_once_in_the_order_asked()
     {
         var (a, b) = (await Upload(Ada, "notes"), await Upload(Ada, "notes"));
-        (await Files.Usable(Ada, "notes", [b, Id<IFile>.New(), a, b], Ct)).Select(static f => f.Id).ShouldBe([b, a]);
+        (await Files.Usable(Ada, "notes", [b, Id<IFile>.New(), a, b], Ct)).Select(static f => f.File.Id).ShouldBe([b, a]);
         (await Files.Usable(Ada, "notes", [], Ct)).ShouldBeEmpty();
     }
 
@@ -351,7 +351,7 @@ public sealed class ScopedFileTests : IAsyncLifetime
     public async Task The_file_store_without_scopes_Should_not_see_them()
     {
         await using var provider = Services(static builder => Manuals(builder.UseInMemoryStore().AddFiles().UseInMemoryBlobStore().AddScopedFiles())).BuildServiceProvider();
-        var file = (await provider.GetRequiredService<IScopedFileStore>().Put(Ada, "notes", new MemoryStream(Pictures.Jpeg), null, FileRules.Pictures, Ct)).GetValueOrThrow();
+        var file = (await provider.GetRequiredService<IScopedFileStore>().Put(Ada, "notes", new MemoryStream(Pictures.Jpeg), null, FileRules.Pictures, Ct)).GetValueOrThrow().File;
         var plain = provider.GetRequiredService<IFileStore>();
         (await plain.Open(Ada, file, Ct)).IsNone.ShouldBeTrue();
         (await plain.Delete(Ada, file.Id, Ct)).ShouldBeFalse();
@@ -373,8 +373,8 @@ public sealed class ScopedFileTests : IAsyncLifetime
             await hosted.StartAsync(Ct);
         var files = provider.GetRequiredService<IScopedFileStore>();
         var machine = Machine.Install();
-        var picture = (await files.Put(Ada, Scope(machine.Id), new MemoryStream(Pictures.Jpeg), null, FileRules.Pictures, Ct)).GetValueOrThrow().Id;
-        var drawing = (await files.Put(Ada, "drawings", new MemoryStream(Pictures.Png), null, FileRules.Pictures, Ct)).GetValueOrThrow().Id;
+        var picture = (await files.Put(Ada, Scope(machine.Id), new MemoryStream(Pictures.Jpeg), null, FileRules.Pictures, Ct)).GetValueOrThrow().File.Id;
+        var drawing = (await files.Put(Ada, "drawings", new MemoryStream(Pictures.Png), null, FileRules.Pictures, Ct)).GetValueOrThrow().File.Id;
         machine.Draw([picture], [drawing]);
         (await provider.GetRequiredService<InMemoryAggregateStore>().Append(machine, 0, Ada, Option.None, Ct)).IsSuccess.ShouldBeTrue();
 
@@ -382,6 +382,42 @@ public sealed class ScopedFileTests : IAsyncLifetime
         (await files.Usable(Bob, "drawings", [drawing], Ct)).ShouldHaveSingleItem();
         foreach (var hosted in provider.GetServices<IHostedService>())
             await hosted.StopAsync(Ct);
+    }
+
+    [Fact]
+    public async Task A_picture_s_size_Should_be_stored_as_it_is_shown_and_come_with_every_answer()
+    {
+        var upright = (await Files.Put(Ada, "notes", new MemoryStream(Pictures.SimpleWebP), null, FileRules.Pictures, Ct)).GetValueOrThrow();
+        var turned = (await Files.Put(Ada, "notes", new MemoryStream(Pictures.Jpeg), null, FileRules.Pictures, Ct)).GetValueOrThrow();
+        var pdf = (await Files.Put(Ada, "notes", new MemoryStream(Samples.Pdf()), null, new FileRules { Types = [FileTypes.Pdf] }, Ct)).GetValueOrThrow();
+        upright.Size.ShouldBe(new PictureSize(24, 16));
+        turned.Size.ShouldBe(new PictureSize(16, 24));                         // the camera was held upright
+        pdf.Size.ShouldBeNull();
+
+        (await Files.Usable(Ada, "notes", [turned.File.Id, pdf.File.Id, upright.File.Id], Ct)).ShouldBe([turned, pdf, upright]);
+        foreach (var stored in (StoredFile[])[upright, turned, pdf])
+        {
+            var opened = (await Files.Open(Ada, "notes", stored.File.Id, Ct)).GetValueOrThrow();
+            await using (opened.Content)
+                new StoredFile(opened.File, opened.Size).ShouldBe(stored);
+        }
+    }
+
+    [Fact]
+    public async Task A_picture_that_is_stored_as_it_came_Should_have_its_size_too()
+    {
+        (await Size(Pictures.Jpeg, FileTypes.Jpeg)).ShouldBe(new PictureSize(16, 24));
+        (await Size([.. "GIF89a"u8, 0x2C, 1, 0xC8, 0, 0, 0, 0], FileTypes.Gif)).ShouldBe(new PictureSize(300, 200));
+        (await Size([.. "GIF89a"u8, 0x2C, 1, 0xC8], FileTypes.Gif)).ShouldBeNull();   // too short to say it
+        (await Size([.. "GIF89a"u8, 0, 0, 0xC8, 0], FileTypes.Gif)).ShouldBeNull();
+        (await Size(Samples.Jpeg(), FileTypes.Jpeg)).ShouldBeNull();           // only looks like one: these rules let it in
+
+        async Task<PictureSize?> Size(byte[] content, string type)
+        {
+            var stored = (await Files.Put(Ada, "notes", new MemoryStream(content), null, new FileRules { Types = [type] }, Ct)).GetValueOrThrow();
+            stored.File.Length.ShouldBe(content.Length);
+            return stored.Size;
+        }
     }
 
     [Fact]

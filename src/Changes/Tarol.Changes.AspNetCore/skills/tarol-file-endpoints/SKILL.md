@@ -79,7 +79,7 @@ app.MapPost("/bikes/{bike}/tour/pictures", (RequestDelegate)(async http =>
     if (stored.TryGetValue(out Violation? refused))
         await web.Problem(http, refused);
     else
-        await http.Response.WriteAsJsonAsync(stored.GetValueOrThrow(), BikeJson.Default.FileRef);
+        await http.Response.WriteAsJsonAsync(stored.GetValueOrThrow(), BikeJson.Default.StoredFile);
 })).RequireAuthorization();
 
 app.MapGet("/bikes/{bike}/tour/pictures/{picture}", (RequestDelegate)(async http =>
@@ -114,6 +114,7 @@ static async ValueTask<string?> TourScope(HttpContext http, ChangeEndpoints web,
 }
 ```
 
+The upload answers `{"file":{"id":…},"size":{"width":…,"height":…}}`: put both on the `<img>`, so nothing moves when it is there.
 No signed links for them: a link outlives the right. The page fetches the picture with its token and shows it as a blob.
 
 ## Answers

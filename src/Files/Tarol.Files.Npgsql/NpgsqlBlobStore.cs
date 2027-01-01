@@ -80,6 +80,8 @@ public sealed partial class NpgsqlBlobStore : IBlobStore
                 sha256       text        NOT NULL,
                 sealed_key   text        NOT NULL,
                 created_at   timestamptz NOT NULL,
+                width        integer     NULL,                  -- a picture's size as it is shown, turned
+                height       integer     NULL,
                 chunks       integer     NULL,
                 stored_bytes bigint      NULL,
                 PRIMARY KEY (tenant, id));
@@ -113,7 +115,7 @@ public sealed partial class NpgsqlBlobStore : IBlobStore
     public ValueTask Put(BlobInfo info, Stream ciphertext, CancellationToken cancellationToken) => Write("file", info, null, ciphertext, cancellationToken);
 
     /// <summary>Writes a blob into <c>&lt;kind&gt;s</c> and <c>&lt;kind&gt;_chunks</c>, in one transaction.</summary>
-    private async ValueTask Write(string kind, BlobInfo info, (string Scope, string Uploader)? scoped, Stream ciphertext, CancellationToken cancellationToken)
+    private async ValueTask Write(string kind, BlobInfo info, (string Scope, string Uploader, PictureSize? Size)? scoped, Stream ciphertext, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(info);
         ArgumentNullException.ThrowIfNull(ciphertext);
@@ -121,8 +123,8 @@ public sealed partial class NpgsqlBlobStore : IBlobStore
         await using var connection = await _db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await using (var header = new NpgsqlCommand($"""
-            INSERT INTO {Schema}.{kind}s (tenant, id, content_type, length, sha256, sealed_key, created_at{(scoped is null ? "" : ", scope, uploader")})
-            VALUES ($1, $2, $3, $4, $5, $6, $7{(scoped is null ? "" : ", $8, $9")})
+            INSERT INTO {Schema}.{kind}s (tenant, id, content_type, length, sha256, sealed_key, created_at{(scoped is null ? "" : ", scope, uploader, width, height")})
+            VALUES ($1, $2, $3, $4, $5, $6, $7{(scoped is null ? "" : ", $8, $9, $10, $11")})
             """, connection, transaction))
         {
             header.Parameters.Add(new NpgsqlParameter<Guid> { TypedValue = info.Tenant });
@@ -132,10 +134,12 @@ public sealed partial class NpgsqlBlobStore : IBlobStore
             header.Parameters.Add(new NpgsqlParameter<string> { TypedValue = info.Sha256 });
             header.Parameters.Add(new NpgsqlParameter<string> { TypedValue = info.SealedKey });
             header.Parameters.Add(new NpgsqlParameter<DateTimeOffset> { TypedValue = info.CreatedAt.ToUniversalTime() });
-            if (scoped is var (scope, uploader))
+            if (scoped is var (scope, uploader, size))
             {
                 header.Parameters.Add(new NpgsqlParameter<string> { TypedValue = scope });
                 header.Parameters.Add(new NpgsqlParameter<string> { TypedValue = uploader });
+                header.Parameters.Add(new NpgsqlParameter<int?> { TypedValue = size?.Width, NpgsqlDbType = NpgsqlDbType.Integer });
+                header.Parameters.Add(new NpgsqlParameter<int?> { TypedValue = size?.Height, NpgsqlDbType = NpgsqlDbType.Integer });
             }
 
             try

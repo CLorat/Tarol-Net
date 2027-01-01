@@ -26,7 +26,7 @@ internal static class TourPictures
             if (stored.TryGetValue(out Violation? refused))
                 await web.Problem(http, refused);
             else
-                await http.Response.WriteAsJsonAsync(stored.GetValueOrThrow(), BikeJson.Default.FileRef);
+                await http.Response.WriteAsJsonAsync(stored.GetValueOrThrow(), BikeJson.Default.StoredFile);
         })).RequireAuthorization();
 
         app.MapGet("/bikes/{bike}/tour/pictures/{picture}", (RequestDelegate)(async http =>

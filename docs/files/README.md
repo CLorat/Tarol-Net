@@ -102,7 +102,8 @@ services.KeepFiles<Machine, Machine.ManualWritten>((machine, e) => [new KeptFile
 A host whose modules keep files and that doesn't call `AddScopedFiles` refuses to start, and so does one that calls it while nobody keeps anything.
 
 1. **Upload.** The application's endpoint asks whether the caller may change what the scope stands for, then calls
-   `Put(context, scope, body, contentType, FileRules.Pictures, ct)`. The answer has the file's id.
+   `Put(context, scope, body, contentType, FileRules.Pictures, ct)`. The answer is a `StoredFile`: the file's id, and a
+   picture's `Size` as it is shown.
 2. **Until it is kept,** only its uploader opens and uses it. After 7 days (`Expiry`) it is deleted.
 3. **Save.** The event names the ids. In its transaction every file is marked as kept; if one isn't there, has another scope, or is somebody
    else's upload, nothing is saved: 409 `File.NotUsable`. `Usable(context, scope, ids, ct)` tells before that, for an error at the field.
@@ -112,6 +113,8 @@ A host whose modules keep files and that doesn't call `AddScopedFiles` refuses t
 
 The endpoints, tested, are in the [skill](../../src/Changes/Tarol.Changes.AspNetCore/skills/tarol-file-endpoints/SKILL.md).
 
+* **A picture's size** (`PictureSize`, in pixels, turned as the camera says) comes with `Put`, `Usable` and `Open`, so a page keeps the picture's place free before it is there.
+  The server read it from the file; a width and height that a client sends may be anything. What stores a size takes it from `Usable`, by the file's id.
 * **The store knows no rights.** A scope is a name; whoever passes it has asked before.
 * **The uploader** is the person an actor acts for (`OnBehalfOf`), else the actor. An anonymous caller uploads nothing (403 `File.NoUploader`).
 * **Pictures** (`FileRules.Picture`, also for `IFileStore.Put`): the pixels the file names are limited, 25 million by default, before anybody unpacks it (400

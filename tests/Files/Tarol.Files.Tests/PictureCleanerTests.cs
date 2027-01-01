@@ -31,6 +31,17 @@ public sealed class PictureCleanerTests
         return refused is null ? (output.Memory.ToArray(), null) : (null, refused.ShouldBeOfType<Invalid>().Errors.ShouldHaveSingleItem().Code);
     }
 
+    /// <summary>The size a cleaned picture is stored with: the same before it is cleaned, and of what was cleaned.</summary>
+    private static PictureSize Sizes(ReadOnlySpan<byte> file)
+    {
+        using var output = new PictureBuffer(file.Length);
+        var type = FileTypes.Sniff(file[..Math.Min(file.Length, FileTypes.SniffLength)])!;
+        PictureCleaner.Clean(type, file, new PictureRules(), output).ShouldBeNull();
+        PictureCleaner.Measure(type, file).ShouldBe(output.Size);
+        PictureCleaner.Measure(type, output.Memory.Span).ShouldBe(output.Size);
+        return output.Size.ShouldNotBeNull();
+    }
+
     /// <summary>What a picture is made of: marker, chunk or frame names, in order.</summary>
     private static List<string> Pieces(ReadOnlySpan<byte> file)
     {
@@ -131,6 +142,7 @@ public sealed class PictureCleanerTests
             byte[] jpeg = [.. Pictures.Jpeg[..2], 0xFF, 0xE1, 0, (byte)(exif.Length + 8), .. "Exif\0\0"u8, .. exif, .. Clean(Pictures.Jpeg).Picture![(2 + 18 + 36)..]];
             var clean = Clean(jpeg).Picture!;
             var at = clean.AsSpan().IndexOf("Exif\0\0"u8);
+            Sizes(jpeg).ShouldBe(turned is >= 5 and <= 8 ? new PictureSize(16, 24) : new PictureSize(24, 16));   // 5 to 8 lie on their side
             if (turned is 1 or 9)
                 at.ShouldBe(-1);                                               // upright, or no turning at all: nothing to say
             else
@@ -141,6 +153,29 @@ public sealed class PictureCleanerTests
         static byte[] Exif(bool little, int turned) => little
             ? [(byte)'I', (byte)'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, (byte)turned, 0, 0, 0, 0, 0, 0, 0]
             : [(byte)'M', (byte)'M', 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, (byte)turned, 0, 0, 0, 0, 0, 0];
+    }
+
+    [Theory]
+    [InlineData(nameof(Pictures.Jpeg), 16, 24)]
+    [InlineData(nameof(Pictures.ProgressiveJpeg), 16, 24)]
+    [InlineData(nameof(Pictures.Png), 16, 24)]
+    [InlineData(nameof(Pictures.AnimatedPng), 24, 16)]
+    [InlineData(nameof(Pictures.WebP), 16, 24)]
+    [InlineData(nameof(Pictures.LosslessWebP), 16, 24)]
+    [InlineData(nameof(Pictures.AnimatedWebP), 16, 24)]
+    [InlineData(nameof(Pictures.SimpleWebP), 24, 16)]
+    public void The_size_Should_be_the_one_a_viewer_shows(string name, int width, int height)
+        => Sizes(Samples[name]).ShouldBe(new PictureSize(width, height));
+
+    [Fact]
+    public void A_picture_too_large_to_be_cleaned_Should_still_be_measured()
+    {
+        var jpeg = Pictures.Jpeg.ToArray();
+        var frame = jpeg.AsSpan().IndexOf((ReadOnlySpan<byte>)[0xFF, 0xC0]);
+        ((ReadOnlySpan<byte>)[0xFF, 0xFF, 0xFF, 0xFE]).CopyTo(jpeg.AsSpan(frame + 5));
+        PictureCleaner.Measure(FileTypes.Jpeg, jpeg).ShouldBe(new PictureSize(65_535, 65_534));
+        PictureCleaner.Measure(FileTypes.Jpeg, jpeg.AsSpan(0, 500)).ShouldBeNull();
+        PictureCleaner.Measure(FileTypes.Pdf, Tests.Samples.Pdf()).ShouldBeNull();
     }
 
     [Theory]

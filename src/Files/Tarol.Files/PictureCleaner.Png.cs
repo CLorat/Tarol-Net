@@ -79,6 +79,7 @@ internal static partial class PictureCleaner
                     }
 
                     output.Prepend(file[..(PngSignature + header)]);
+                    output.Size = Shown(width, height, turned);
                     return Outcome.Done;
                 default:
                     if ((chunk[4] & 0x20) == 0)                                // a capital: the picture can't be drawn without it

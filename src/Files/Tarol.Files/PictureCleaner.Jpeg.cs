@@ -12,6 +12,7 @@ internal static partial class PictureCleaner
             return Outcome.Broken;
         Span<byte> jfif = stackalloc byte[18];
         var (hasJfif, hasExif, framed, scanned, turned) = (false, false, false, false, (byte)0);
+        long width = 0, height = 0;
         var at = 2;
         while (true)
         {
@@ -37,10 +38,10 @@ internal static partial class PictureCleaner
                     if (framed || body.Length < 6 || body[5] is 0 or > 4 || body.Length != 6 + (3 * body[5]))
                         return Outcome.Broken;
                     framed = true;
-                    var pixels = (long)BinaryPrimitives.ReadUInt16BigEndian(body[1..]) * BinaryPrimitives.ReadUInt16BigEndian(body[3..]);
-                    if (pixels == 0)
+                    (height, width) = (BinaryPrimitives.ReadUInt16BigEndian(body[1..]), BinaryPrimitives.ReadUInt16BigEndian(body[3..]));
+                    if (width == 0 || height == 0)
                         return Outcome.Broken;
-                    if (pixels > maxPixels)
+                    if (width * height > maxPixels)
                         return Outcome.TooManyPixels;
                     Segment(output, marker, body);
                     break;
@@ -94,6 +95,7 @@ internal static partial class PictureCleaner
         if (hasJfif)
             output.Prepend(jfif);
         output.Prepend([0xFF, 0xD8]);
+        output.Size = Shown(width, height, turned);
         return Outcome.Done;
     }
 

@@ -4,7 +4,7 @@ description: >-
   Use when a Tarol application stores, reads or deletes photos or documents (uploads, scans, generated PDFs), or the pictures a
   text shows. Covers IFileStore, FileStore, FileRef, FileRules, FileRules.Photos, FileTypes, FileErrors, IBlobStore, BlobInfo,
   InMemoryBlobStore, AddFiles, UseInMemoryBlobStore; pixels and camera data (FileRules.Picture, PictureRules); files with a scope
-  (KeepFiles, AddScopedFiles, IScopedFileStore). Do not decode pictures with an image library, put file bytes or base64 into events, trust a client's
+  (KeepFiles, AddScopedFiles, IScopedFileStore) and how large a picture is shown (StoredFile, PictureSize). Do not decode pictures with an image library, put file bytes or base64 into events, trust a client's
   Content-Type, or write to IBlobStore directly.
 ---
 # Tarol.Files: photos and documents
@@ -67,6 +67,8 @@ builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles();
 * Until an event keeps it, only the **uploader** opens and uses a file; after `Expiry` (7 days) it is deleted.
 * `KeepFiles` marks the files in the event's transaction. Each module says it for **every** event of its own that names files, in any order with
   `AddScopedFiles`, and names all of them, old ones too. An event named twice keeps what both name.
+* `Put` and `Usable` answer `StoredFile(File, Size)`, `Open` a `ScopedFile`; `Size` is a picture's width and height **as shown**, read from the file. Give it to
+  the page, which keeps the place free. To store a size, take it from `Usable` by the id, never from the request.
 * One that can't be used refuses the save: 409 `File.NotUsable`. For an error at the field ask `Usable(context, scope, ids, ct)` before.
 * Time never deletes a kept file. Before you erase what a scope stands for, read the ids from **all** its events (old versions too) and call
   `Delete` for each: nothing lists or deletes a whole scope, so once the events are gone (`[Retention]` too) the files stay until the tenant is erased.
