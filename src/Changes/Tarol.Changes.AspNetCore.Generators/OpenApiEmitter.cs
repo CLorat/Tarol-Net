@@ -175,10 +175,11 @@ internal static class OpenApiEmitter
         {
             sb.Append("\n    /// <summary>[ClientType]: what the client calls a type and the npm package it takes it from; null for a type it gets described.</summary>\n");
             sb.Append("    private static (string Name, string From)? ClientType(global::System.Type type)\n");
+            sb.Append("        => (type.Assembly.GetName().Name, type.FullName) switch\n        {\n");
             foreach (var t in clientTypes)
-                sb.Append(t.Equals(clientTypes.First()) ? "        => " : "         : ").Append("type == typeof(").Append(t.Type).Append(") ? (")
-                  .Append(Emitter.Literal(t.Name)).Append(", ").Append(Emitter.Literal(t.Package)).Append(")\n");
-            sb.Append("         : null;\n");
+                sb.Append("            (").Append(Emitter.Literal(t.Assembly)).Append(", ").Append(Emitter.Literal(t.Type)).Append(") => (")
+                  .Append(Emitter.Literal(t.Name)).Append(", ").Append(Emitter.Literal(t.Package)).Append("),\n");
+            sb.Append("            _ => null,\n        };\n");
         }
         sb.Append("}\n");
         return sb.ToString();

@@ -253,9 +253,9 @@ public sealed class GeneratorTests
         """;
 
     /// <summary>The same library as a package has it (a file) and as an editor does (another project's compilation).</summary>
-    private static MetadataReference Library(bool file)
+    private static MetadataReference Library(bool file, string name = "Colours", string source = Marked)
     {
-        var library = GeneratorTestHost.Compile(false, Marked).WithAssemblyName("Colours");
+        var library = GeneratorTestHost.Compile(false, source).WithAssemblyName(name);
         if (!file)
             return library.ToMetadataReference();
         using var stream = new MemoryStream();
@@ -278,12 +278,15 @@ public sealed class GeneratorTests
 
         generated.ShouldContain("""
                 private static (string Name, string From)? ClientType(global::System.Type type)
-                    => type == typeof(global::Colours.Shade) ? ("Colour", "@shop/colours")
-                     : type == typeof(global::Colours.Shade.Inner) ? ("Tone", "@shop/colours")
-                     : null;
+                    => (type.Assembly.GetName().Name, type.FullName) switch
+                    {
+                        ("Colours", "Colours.Shade") => ("Colour", "@shop/colours"),
+                        ("Colours", "Colours.Shade+Inner") => ("Tone", "@shop/colours"),
+                        _ => null,
+                    };
             """);
-        // the two above are all: internal, inside something internal, and types that need an argument can't stand in the code
-        generated.Split("::Colours.").Length.ShouldBe(3);
+        // the two above are all: no internal one, none inside something internal, none that needs an argument
+        generated.Split("\"@shop/colours\"").Length.ShouldBe(3);
         // without one, not a word of it
         OpenApi(compilation).ShouldNotContain("ClientType");
         OpenApi(compilation).ShouldNotContain("x-tarol-import");
@@ -309,10 +312,42 @@ public sealed class GeneratorTests
             """;
 
         OpenApi(GeneratorTestHost.Compile(true, GeneratorTestHost.Domain, Sources.Entries, own)).ShouldContain("""
-                    => type == typeof(global::Shop.Greeting) ? ("Say \"hi\"", "@shop/words")
-                     : null;
+                        ("Shop.Api", "Shop.Greeting") => ("Say \"hi\"", "@shop/words"),
+                        _ => null,
             """);
         string.Join("\n", GeneratorTestHost.Diagnose(true, Sources.Entries, own).Select(d => d.ToString())).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Marked_types_nobody_uses_Should_not_break_the_build()
+    {
+        const string old = """
+            using System;
+            using System.Diagnostics.CodeAnalysis;
+            using Tarol.Kernel;
+
+            namespace Colours.@event;
+
+            [Obsolete("Use Shade."), ClientType("Old", "@shop/colours")]
+            public sealed class Old;
+
+            [Obsolete("Use Shade.", error: true), ClientType("Gone", "@shop/colours")]
+            public sealed class Gone;
+
+            [Experimental("LIB1"), ClientType("Tried", "@shop/colours")]
+            public sealed class Tried;
+
+            [ClientType("Twice", "@shop/colours")]
+            public sealed class Twice;
+            """;
+        var compilation = GeneratorTestHost.Compile(true, GeneratorTestHost.Domain, Sources.Entries)
+            .AddReferences(Library(true, source: old), Library(true, "Paints", old.Replace("@shop/colours", "@shop/paints", StringComparison.Ordinal)));
+
+        string.Join("\n", GeneratorTestHost.Diagnose(compilation).Select(static d => d.ToString())).ShouldBeEmpty();
+        OpenApi(compilation).ShouldContain("""
+                        ("Colours", "Colours.event.Twice") => ("Twice", "@shop/colours"),
+                        ("Paints", "Colours.event.Twice") => ("Twice", "@shop/paints"),
+            """);
     }
 
     [Theory]

@@ -31,7 +31,10 @@ internal static class ClientTypes
         return new EquatableArray<ClientTypeModel>(found.ToImmutable());
     }
 
-    /// <summary>The mark of a type; <see langword="null"/> when the generated code can't name the type, or can't know all of them.</summary>
+    /// <summary>
+    /// The mark of a type, with the type's names at run time; <see langword="null"/> for a generic one and for one that nothing public can hold. The generated code compares names and never
+    /// says <c>typeof</c>: an application must build with a library whose marked type it doesn't use, also when that one is obsolete, experimental or in two references.
+    /// </summary>
     public static ClientTypeModel? Of(INamedTypeSymbol type)
     {
         if (type.IsGenericType || !IsReachable(type))                          // generic: also when only what it stands in is
@@ -39,13 +42,19 @@ internal static class ClientTypes
         foreach (var attribute in type.GetAttributes())
             if (attribute.AttributeClass?.ToDisplayString() == Attribute && attribute.ConstructorArguments.Length == 2
                 && attribute.ConstructorArguments[0].Value is string name && attribute.ConstructorArguments[1].Value is string package)
-                return new ClientTypeModel(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), name, package);
+                return new ClientTypeModel(type.ContainingAssembly.Identity.Name, FullName(type), name, package);
         return null;
     }
 
     /// <summary>In one order, whatever the order of the files and references is.</summary>
     public static EquatableArray<ClientTypeModel> Ordered(ImmutableArray<ClientTypeModel> own, EquatableArray<ClientTypeModel> referenced)
-        => new([.. own.Concat(referenced).Distinct().OrderBy(static t => t.Type, System.StringComparer.Ordinal)]);
+        => new([.. own.Concat(referenced).Distinct().OrderBy(static t => t.Type, System.StringComparer.Ordinal).ThenBy(static t => t.Assembly, System.StringComparer.Ordinal)]);
+
+    /// <summary><c>Type.FullName</c>: <c>Shop.Colours+Shade</c>.</summary>
+    private static string FullName(INamespaceOrTypeSymbol symbol)
+        => symbol.ContainingType is { } outer ? FullName(outer) + "+" + symbol.MetadataName
+            : symbol.ContainingNamespace is { IsGlobalNamespace: false } space ? FullName(space) + "." + symbol.MetadataName
+            : symbol.MetadataName;
 
     private static bool Uses(IAssemblySymbol assembly)
     {

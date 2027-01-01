@@ -151,5 +151,5 @@ internal sealed record HookResult(HookModel? Model, DiagnosticInfo? Diagnostic);
 /// <summary>A <c>[ContractType]</c> type (its fully qualified name) or a <c>[ContractConstant]</c> (name and C# literal) of the assembly (TN-35).</summary>
 internal sealed record ContractModel(string? Type, string? Constant, string? Literal);
 
-/// <summary>A type the client has in an npm package: <c>[ClientType(name, package)]</c>.</summary>
-internal sealed record ClientTypeModel(string Type, string Name, string Package);
+/// <summary>A type the client has in an npm package: <c>[ClientType(name, package)]</c>, and its <c>FullName</c> in its assembly.</summary>
+internal sealed record ClientTypeModel(string Assembly, string Type, string Name, string Package);
