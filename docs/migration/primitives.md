@@ -602,6 +602,11 @@ a partial split over two files; unchanged for 5 non-shape edits; changed for 9 s
 property, pinned name, new field, nested record member, enum member, renamed collection, set ↔ ref, `Option<T>` → `T`).
 Known limit: a change inside a type behind a custom `JsonConverter` (the JSON is the converter's) is not seen.
 
+**Since 2027-01-01 (N-69)** the events' versions follow the shape: `…}` + `;events:` + `alias@version`, by alias, comma-separated, for every stored event of the
+root and its entities that is not version 1. Without such an event nothing is added, and the schema is the one it was: of the six snapshot sets only `Orders` changed, whose
+`shop.order.line_removed` is version 2. Abstract events are not stored and don't count; events without an `On` (`Created`, `Deleted`) do. `[LoadByReplay]` stays 0. Why, what it
+costs and what it doesn't see: [persistence.md §46](persistence.md#46-the-stored-state-follows-the-versions-of-the-events-n-69-2027-01-01).
+
 ### 16.5 Restoring without events **[verified]**
 
 `ReadState` builds the tree with the pieces `Rehydrate` already uses: the root's constructor (the user's `(Id<T>)` one

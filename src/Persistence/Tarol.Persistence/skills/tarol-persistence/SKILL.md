@@ -81,7 +81,9 @@ store.Recorded[^1].Context.ShouldBe(context);
    upcasters chain, also across a renamed alias. An unknown alias or version throws on load: never catch it.
    **No new version** for an added member with a default (`record Requested(…, bool AlwaysEmail = false)`, or a nullable
    one): old payloads read the default. Renaming, removing, retyping or adding a member without a default needs the
-   version and an upcaster.
+   version and an upcaster. Stored states follow by themselves (`StateSchema` holds the versions); what was built from the events
+   doesn't: when an upcast changes a **value**, raise the `Version` of the projections, the search and the change log that show it.
+   Another result of the same upcaster, or a renamed event back in version 1, needs a new version too, or the state stays old.
 10. **Tests catch serialization bugs** with `new InMemoryAggregateStore(time, new InMemoryStoreOptions { Codec = codec,
     Lookups = lookups })`: every event goes through JSON, the state uses the codec's options. Share `StoreLookups`
     with the production store.

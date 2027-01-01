@@ -8,6 +8,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ### Fixed
 
+* `Tarol.Primitives`: an aggregate loaded from its stored state kept the old value when a new version of an event (`[EventType("…", 2)]`) is upcast to another value and no field changed;
+  lists and replays showed the new one, and `RebuildStates` passed it over. `StateSchema` now also follows the versions of the events of the aggregate and its entities. Upgrade: rebuild.
+  Aggregates whose events are all in version 1 keep their states. The others load by replay once, until each stream's next commit: run `RebuildStates<T>()` before the new version takes
+  requests to avoid slow first loads. Check first that every version above 1 has its upcasters: a forgotten one was hidden by the stored state, now the load throws. Two versions of an
+  application on one database stay right, only slower; the older one refuses a stream with an event version it doesn't know. Projections, search, the change log and unique keys still keep what they were built from: what
+  to do for each is in [migration/persistence.md](docs/migration/persistence.md) §46.
 * `Tarol.Messaging` (documentation): messages leave in version order per stream **and contract**; those of two contracts of one stream leave in any order, as before
   ([migration/messaging.md](docs/migration/messaging.md) §44).
 

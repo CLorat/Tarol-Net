@@ -55,7 +55,7 @@ Query the state with SQL (`state->>'lot'`); add expression or GIN indexes for yo
 * **Conflicts are results**: the stream row is updated only at the expected version and the events go in only if it was;
   a lost race returns `Stream.VersionConflict(expected, actual)`, a taken key `Lookup.Taken`, a stored key
   `Idempotency.DuplicateKey`. Nothing of a refused commit is written. Other database errors are exceptions.
-* **Loads** read the stored state; another schema (a changed model), no state, `[LoadByReplay]`, or a state that does
+* **Loads** read the stored state; another schema (a changed model or a new version of an event), no state, `[LoadByReplay]`, or a state that does
   not parse → the events are replayed, and the next commit rewrites the state. `RebuildStates<T>()` rewrites stale
   states ahead of time. `Load(ids, …)` asks for the states of all of them in one statement.
 * **Events are the truth**: an alias or version without an event or upcaster throws on load.

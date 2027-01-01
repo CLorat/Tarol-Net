@@ -30,7 +30,8 @@ One `NpgsqlBatch` = one round trip plus `COMMIT` **[verified]**. A lost race ins
 guard affects 0 rows, the follow-up statements see no event of this transaction, the store rolls back and returns
 `Stream.VersionConflict(expected, actual)` with the actual version read in the same batch **[verified]**.
 
-Loads read the stream row: `T.ReadState` when its `schema` equals `T.StateSchema`; another schema, no state,
+Loads read the stream row: `T.ReadState` when its `schema` equals `T.StateSchema`, which follows the state's shape and the versions of
+the aggregate's events ([persistence.md §46](../migration/persistence.md#46-the-stored-state-follows-the-versions-of-the-events-n-69-2027-01-01)); another schema, no state,
 `[LoadByReplay]`, or a state that fails to parse (P-12) → read the events and `T.Rehydrate`; the next commit rewrites the
 row with the current schema (primitives.md §16) **[verified]**. Several aggregates of one type (`Load(ids, …)`) are one statement for the
 states, one call for the keys, and one more statement for the events of those that must be replayed **[verified]**.

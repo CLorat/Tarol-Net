@@ -54,7 +54,8 @@ public interface IAggregateRoot<TSelf> : IAggregateRoot
 
     /// <summary>
     /// The shape of the stored state: a stable hash of the captured state names and types (the whole tree, nesting
-    /// included). It changes when the shape changes; a stored state with another value is not read (the load replays).
+    /// included), and of the versions of the aggregate's events that are not version 1. It changes when the shape or a version
+    /// changes; a stored state with another value is not read (the load replays).
     /// <c>0</c> when the aggregate loads by replay (<see cref="LoadByReplayAttribute"/>).
     /// </summary>
     static abstract int StateSchema { get; }

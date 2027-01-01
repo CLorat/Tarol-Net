@@ -216,8 +216,8 @@ namespace Shop
             __map2.Remove(entity.Id);
         }
 
-        /// <summary>The shape of the stored state (a hash of the captured names and types); 0 when the aggregate loads by replay.</summary>
-        public static int StateSchema => 732380472;
+        /// <summary>The shape of the stored state (a hash of the captured names and types, and of the events' versions); 0 when the aggregate loads by replay.</summary>
+        public static int StateSchema => 1496630453;
 
         /// <summary>Writes the current state of the aggregate and all its entities as one JSON object (no events).</summary>
         /// <param name="writer">The writer.</param>
@@ -233,7 +233,7 @@ namespace Shop
             writer.WriteStartObject();
             writer.WriteString(__sn0, aggregate.Id.Value);
             writer.WriteNumber(__sn6, aggregate.Version);
-            writer.WriteNumber(__sn7, 732380472);
+            writer.WriteNumber(__sn7, 1496630453);
             writer.WriteStartArray(__sn1);
             foreach (var child0 in aggregate.Lines)
                 __WriteState0(writer, child0, options);
@@ -296,7 +296,7 @@ namespace Shop
         public static global::Tarol.Options.Option<global::Shop.Order> ReadState(global::Tarol.StronglyTypedId.Id<global::Shop.Order> id, ref global::System.Text.Json.Utf8JsonReader reader, global::System.Text.Json.JsonSerializerOptions options)
         {
             global::System.ArgumentNullException.ThrowIfNull(options);
-            if (!global::Tarol.Primitives.StateJson.Begin(ref reader, 732380472, "Order"))
+            if (!global::Tarol.Primitives.StateJson.Begin(ref reader, 1496630453, "Order"))
                 return default;
             var aggregate = new global::Shop.Order(id);
             var version = 0L;

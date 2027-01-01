@@ -5,7 +5,8 @@ namespace Tarol.Primitives.Generators.Tests;
 
 /// <summary>
 /// The schema hash: stable across compilations, file order and declaration order; changed by every change of the stored
-/// JSON shape (names, member types, nesting, nested records, enum members); not changed by what is not stored.
+/// JSON shape (names, member types, nesting, nested records, enum members) and by every new version of an event; not changed
+/// by what is not stored.
 /// </summary>
 public partial class StateSchemaTests
 {
@@ -46,13 +47,14 @@ public partial class StateSchemaTests
         }
         """;
 
+    private const string ShopShape = "tarol-state/1:{id:id,version:long,schema:int,address:global::Shop.Address{City:string,Street:string}?,name:string,"
+                                     + "status:global::Shop.Status{Open,Closed},tags:global::System.Collections.Generic.List<string>,"
+                                     + "lines:{id:id,quantity:int,via:id}[],shipping:{id:id}?}";
+
     [Fact]
     public void The_Schema_Is_The_Fnv1a_Hash_Of_The_Shape()
     {
-        const string shape = "tarol-state/1:{id:id,version:long,schema:int,address:global::Shop.Address{City:string,Street:string}?,name:string,"
-                             + "status:global::Shop.Status{Open,Closed},tags:global::System.Collections.Generic.List<string>,"
-                             + "lines:{id:id,quantity:int,via:id}[],shipping:{id:id}?}";
-        Schema(Shop).ShouldBe(Fnv1a(shape));
+        Schema(Shop).ShouldBe(Fnv1a(ShopShape));
     }
 
     [Fact]
@@ -101,6 +103,44 @@ public partial class StateSchemaTests
         var renamed = Shop.Replace("Line", "Item", StringComparison.Ordinal).Replace("EntitySet<Item> Items", "EntitySet<Item> Lines", StringComparison.Ordinal);
         Schema(renamed).ShouldBe(Schema(Shop));
     }
+
+    private const string Placed = "public sealed record Placed(string Name) : Event;";
+    private const string Added = "public sealed record Added(int Quantity) : Created;";
+
+    [Fact]
+    public void The_Versions_Of_The_Events_Follow_The_Shape_By_Alias()
+    {
+        var versioned = Shop.Replace(Placed, "[EventType(\"order.placed\", 3)] " + Placed, StringComparison.Ordinal)
+            .Replace(Added, "[EventType(\"order.line.added\", version: 2)] " + Added, StringComparison.Ordinal);
+        Schema(versioned).ShouldBe(Fnv1a(ShopShape + ";events:order.line.added@2,order.placed@3"));
+    }
+
+    [Theory]
+    [InlineData("a pinned alias", Placed, "[EventType(\"order.ordered\")] " + Placed)]
+    [InlineData("version 1 written out", Placed, "[EventType(\"order.placed\", 1)] " + Placed)]
+    [InlineData("a version on an abstract base, which is never stored", Placed, "[EventType(\"order.any\", 2)] public abstract record Any : Event; public sealed record Placed(string Name) : Any;")]
+    public void Events_Of_Version_1_Keep_The_Schema(string change, string from, string to) => Not_Stored_Changes_Keep_The_Schema(change, from, to);
+
+    [Theory]
+    [InlineData("an event of the root", Placed, "[EventType(\"order.placed\", 2)] " + Placed)]
+    [InlineData("the creation of an entity", Added, "[EventType(\"order.line.added\", 2)] " + Added)]
+    [InlineData("an event of an entity that only the root handles", "private void On(Placed e) => Name = e.Name;",
+        "private void On(Placed e) => Name = e.Name;\n    private void On(Shipping.Assigned e) => _tags.Add(\"shipped\");\n    [EventType(\"order.assigned\", 2)] public sealed record Reassigned : Entity<Order, Shipping>.Created;")]
+    [InlineData("an event that derives from an abstract one", Placed, "public abstract record Any : Event; [EventType(\"order.placed\", 2)] public sealed record Placed(string Name) : Any;")]
+    public void A_Version_Of_An_Event_Changes_The_Schema(string change, string from, string to) => Shape_Changes_Change_The_Schema(change, from, to);
+
+    [Fact]
+    public void Each_New_Version_Changes_The_Schema_And_Going_Back_Restores_It()
+    {
+        string At(int version) => Shop.Replace(Placed, $"[EventType(\"order.placed\", {version})] " + Placed, StringComparison.Ordinal);
+        new[] { Schema(At(1)), Schema(At(2)), Schema(At(3)) }.Distinct().Count().ShouldBe(3);
+        Schema(At(1)).ShouldBe(Schema(Shop));
+    }
+
+    [Fact]
+    public void A_Replay_Only_Aggregate_Has_Schema_0_Whatever_Its_Versions()
+        => Schema(Shop.Replace("public partial class Order", "[LoadByReplay] public partial class Order", StringComparison.Ordinal)
+            .Replace(Placed, "[EventType(\"order.placed\", 2)] " + Placed, StringComparison.Ordinal)).ShouldBe(0);
 
     [Fact]
     public void A_Replay_Only_Aggregate_Has_Schema_0()

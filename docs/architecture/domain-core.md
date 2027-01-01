@@ -336,7 +336,7 @@ An analyzer can make it a build error:
 * **Apply failure**: discard + poison. **Invariants**: at the hand-off, all entities, the rule's `Error`.
 * **Analyzers** (Error): state assigned outside `On`; rule, throw, clock or `Raise` inside `On`.
 * **Stored state instead of snapshots** (round 3): every commit stores the current state with the events; loads never
-  replay; queryable JSON with property names and nested children; an uncapturable field is an Error; an old shape is
+  replay; queryable JSON with property names and nested children; an uncapturable field is an Error; an old shape, or a state from before a new event version, is
   replayed in memory and rewritten on the next change; step 8 adds a rebuild command. §5 above describes the earlier
   "cache" view and is superseded by this. Built in part B (round 4, primitives.md §16.10): static `StateSchema`,
   `WriteState`, `ReadState : Option<T>` on `IAggregateRoot<T>`, generated writer/reader code, fixed camelCase names,
