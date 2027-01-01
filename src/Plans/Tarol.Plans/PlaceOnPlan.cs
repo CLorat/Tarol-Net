@@ -25,6 +25,9 @@ namespace Tarol.Plans;
 [ClientType("PlaceOnPlan", "@clorat/tarol-components/plans")]
 public sealed record PlaceOnPlan(Guid Of, Id<PlanSheet> Sheet, int X, int Y, string? Kind = null) : IValidatable
 {
+    // a copy is a new place, which this version knows in full: server code may move one that a later version stored
+    private PlaceOnPlan(PlaceOnPlan from) => (Of, Sheet, X, Y, Kind) = (from.Of, from.Sheet, from.X, from.Y, from.Kind);
+
     /// <summary>As <see cref="PlanSheets.Unknown"/>.</summary>
     internal string? Unknown { get; init; }
 

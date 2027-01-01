@@ -1,4 +1,5 @@
 using Tarol.Files;
+using Tarol.RichText;
 using Tarol.StronglyTypedId;
 
 namespace Tarol.Plans;
@@ -57,6 +58,7 @@ public static class PlanCheck
         private readonly Dictionary<Id<PlanSheet>, PlanSheet> _sheets = [];
         private readonly Dictionary<Id<IFile>, PictureSize> _sizes = [];
         private readonly HashSet<(Id<IFile>, Id<IFile>)> _small = [];
+        private readonly HashSet<Id<IFile>> _smalls = [];
 
         public Stored(PlanSheets? plan)
         {
@@ -68,7 +70,10 @@ public static class PlanCheck
                     continue;
                 _sizes.TryAdd(sheet.Picture.Id, new PictureSize(sheet.Picture.Width, sheet.Picture.Height));
                 if (sheet.Picture.Small is { } small)
+                {
                     _small.Add((sheet.Picture.Id, small));
+                    _smalls.Add(small);
+                }
             }
         }
 
@@ -77,6 +82,9 @@ public static class PlanCheck
         public PictureSize? Size(Id<IFile> picture) => _sizes.GetValueOrDefault(picture);
 
         public bool HasSmall(PlanPicture picture) => picture.Small is not { } small || _small.Contains((picture.Id, small));
+
+        /// <summary>Whether a picture of the stored plan has this small one.</summary>
+        public bool IsSmall(Id<IFile> file) => _smalls.Contains(file);
 
         public IEnumerable<Id<IFile>> Lacks(PlanPicture picture)
         {
@@ -124,7 +132,7 @@ public static class PlanCheck
                 Add(sheet, PlanErrors.NameEmptyCode);
             else if (sheet.Name.Length > PlanLimits.MaxName)
                 Add(sheet, PlanErrors.NameTooLongCode, $"{sheet.Name.Length}/{PlanLimits.MaxName}");
-            else if (PlanLetters.Hidden(sheet.Name) is { } hidden)
+            else if (TextLetters.Refused(sheet.Name, breaks: false) is { } hidden)
                 Add(sheet, PlanErrors.CharacterCode, hidden);
             else if (!names.Add(sheet.Name))
                 Add(sheet, PlanErrors.NameTwiceCode);
@@ -173,16 +181,28 @@ public static class PlanCheck
                 Add(sheet, PlanErrors.SmallTooLargeCode, $"bytes {file.File.Length}/{PlanLimits.Small.MaxBytes}");
             else if (side > PlanLimits.MaxSmallSide)
                 Add(sheet, PlanErrors.SmallTooLargeCode, $"side {side}/{PlanLimits.MaxSmallSide}");
-            else if (!Same(size, picture))
+            // a small one of the plan belongs to another picture, or it wouldn't be asked here: the page forgot to make a new one
+            else if (stored.IsSmall(file.File.Id) || !(Same(size, picture) || IsNarrowed(size, picture)))
                 Add(sheet, PlanErrors.SmallOtherCode, $"{size.Width}x{size.Height}/{picture.Width}x{picture.Height}");
         }
 
-        /// <summary>Whether two pictures have the same proportions: within 0.5 %, or within a pixel of the shorter side, as near as a long and narrow one made smaller comes.</summary>
+        /// <summary>Whether two pictures have the same proportions, within 0.5 %.</summary>
         private static bool Same(PictureSize one, PictureSize other)
         {
-            Int128 across = (Int128)one.Width * other.Height, down = (Int128)one.Height * other.Width;
-            var apart = Int128.Abs(across - down);
-            return apart * 200 <= Int128.Max(across, down) || apart <= Math.Max(other.Width, other.Height);
+            var (across, down) = Crossed(one, other);
+            return Int128.Abs(across - down) * 200 <= Int128.Max(across, down);
         }
+
+        /// <summary>
+        /// Whether a small picture is as near as whole pixels come: a long and narrow one made smaller is up to a pixel of its shorter side away, which is more than
+        /// 0.5 % there. Not one that is hardly a picture, where a pixel is a large part of it. Never asked of a drawing: the places stand on its proportions.
+        /// </summary>
+        private static bool IsNarrowed(PictureSize small, PictureSize picture)
+        {
+            var (across, down) = Crossed(small, picture);
+            return Math.Max(small.Width, small.Height) >= 200 && Int128.Abs(across - down) <= Math.Max(picture.Width, picture.Height);
+        }
+
+        private static (Int128 Across, Int128 Down) Crossed(PictureSize one, PictureSize other) => ((Int128)one.Width * other.Height, (Int128)one.Height * other.Width);
     }
 }

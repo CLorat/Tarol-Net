@@ -1,3 +1,4 @@
+using System.Globalization;
 using Tarol.Files;
 using static Tarol.Plans.Tests.Draw;
 
@@ -64,6 +65,9 @@ public sealed class PlanCheckTests
     [InlineData(5826, 4142, "1 Plan.Proportions 5826x4142/5826x4120")]                      // 0.53 %
     [InlineData(5826, 4098, "1 Plan.Proportions 5826x4098/5826x4120")]
     [InlineData(4120, 5826, "1 Plan.Proportions 4120x5826/5826x4120")]                      // turned
+    [InlineData(1, 1, "1 Plan.Proportions 1x1/5826x4120")]                                  // as near as a pixel comes, and another shape
+    [InlineData(10, 8, "1 Plan.Proportions 10x8/5826x4120")]
+    [InlineData(60, 43, "1 Plan.Proportions 60x43/5826x4120")]
     public void Another_picture_of_a_sheet_Should_have_its_proportions(int width, int height, string? says)
     {
         var sent = Sent(Sheet(1, "Ground floor", 15), Sheet(2, "First floor", 21));
@@ -80,14 +84,55 @@ public sealed class PlanCheckTests
     [InlineData(1131, 1601, 1000, "3 Plan.SmallTooLarge side 1601/1600")]
     [InlineData(1600, 1131, 1024 * 1024 + 1, "3 Plan.SmallTooLarge bytes 1048577/1048576")]
     [InlineData(1600, 1120, 1000, "3 Plan.SmallOther 1600x1120/5826x4120")]
+    [InlineData(1, 1, 1000, "3 Plan.SmallOther 1x1/5826x4120")]
+    [InlineData(4, 3, 1000, "3 Plan.SmallOther 4x3/5826x4120")]
     public void A_small_picture_Should_be_small_and_the_same(int width, int height, long bytes, string? says)
         => PlanCheck.Check(Any, Sent(Sheet(3, "Roof", 31, small: 32)), null, [File(31, 5826, 4120), File(32, width, height, bytes)]).Said().ShouldBe(says is null ? [] : [says]);
 
     [Theory]
-    [InlineData(80, null)]                                                                  // 20,000 x 1,006 made 1,600 wide is 80.48 high: 0.6 % away
-    [InlineData(82, "3 Plan.SmallOther 1600x82/20000x1006")]
-    public void A_long_and_narrow_one_Should_come_as_near_as_a_pixel(int height, string? says)
-        => PlanCheck.Check(Any, Sent(Sheet(3, "Left side", 31, small: 32)), null, [File(31, 20_000, 1_006), File(32, 1_600, height)]).Said().ShouldBe(says is null ? [] : [says]);
+    [InlineData(1600, 80, null)]                                                            // 20,000 x 1,006 made 1,600 wide is 80.48 high: 0.6 % away
+    [InlineData(1600, 82, "3 Plan.SmallOther 1600x82/20000x1006")]
+    [InlineData(200, 11, null)]
+    [InlineData(199, 11, "3 Plan.SmallOther 199x11/20000x1006")]                            // a pixel is too much of it
+    public void A_long_and_narrow_small_one_Should_come_as_near_as_a_pixel(int width, int height, string? says)
+        => PlanCheck.Check(Any, Sent(Sheet(3, "Left side", 31, small: 32)), null, [File(31, 20_000, 1_006), File(32, width, height)]).Said().ShouldBe(says is null ? [] : [says]);
+
+    [Fact]
+    public void A_long_and_narrow_drawing_Should_come_as_near_as_any_other()
+        // the lower edge would go from 503 to 500: what may be rounded off a small picture isn't what places may move
+        => PlanCheck.Check(Any, Sent(Sheet(1, "Left side", 15)), Plan(Sheet(1, "Left side", 11, 20_000, 1_006)), [File(15, 1_600, 80)]).Said().ShouldBe(["1 Plan.Proportions 1600x80/20000x1006"]);
+
+    [Fact]
+    public void Two_sheets_Should_not_swap_drawings_of_other_proportions()
+    {
+        // both are stored, so no file is asked for
+        var swapped = Sent(Sheet(1, "Ground floor", 21), Sheet(2, "First floor", 11, small: 12));
+
+        PlanCheck.NewFiles(swapped, Stored).ShouldBeEmpty();
+        PlanCheck.Check(Any, swapped, Stored, []).Said().ShouldBe(["1 Plan.Proportions 4000x3000/5826x4120", "2 Plan.Proportions 5826x4120/4000x3000"]);
+    }
+
+    [Fact]
+    public void A_new_drawing_Should_not_keep_the_old_one_s_small_picture()
+    {
+        var sent = Sent(Sheet(1, "Ground floor", 15, small: 12), Sheet(2, "First floor", 21));
+
+        PlanCheck.NewFiles(sent, Stored).ShouldBe([FileId(15), FileId(12)]);
+        PlanCheck.Check(Any, sent, Stored, [File(15, 5826, 4120), File(12, 1600, 1131)]).Said().ShouldBe(["1 Plan.SmallOther 1600x1131/5826x4120"]);
+        PlanCheck.Check(Any, Sent(Sheet(1, "Ground floor", 15), Sheet(2, "First floor", 21)), Stored, [File(15, 5826, 4120)]).Said().ShouldBeEmpty();
+        PlanCheck.Check(Any, Sent(Sheet(1, "Ground floor", 15, small: 16), Sheet(2, "First floor", 21)), Stored, [File(15, 5826, 4120), File(16, 1600, 1131)]).Said().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_drawing_within_the_tolerance_Should_move_the_lower_edge_by_no_more_than_it()
+    {
+        // 20 pixels of 4,120 fewer: fine for the drawing, and the last steps of the sheet are gone
+        var cut = PlanCheck.Check(Any, Sent(Sheet(1, "Ground floor", 15)), Stored, [File(15, 5826, 4100)]);
+        cut.Said().ShouldBeEmpty();
+
+        PlaceCheck.ToDo(new(Id(7), SheetId(1), 10_000, 7_038), new PlanOf(Id(7), cut.Plan)).ShouldBeNull();
+        PlaceCheck.ToDo(new(Id(7), SheetId(1), 10_000, 7_072), new PlanOf(Id(7), cut.Plan)).ShouldBe(new PlanError("", "Place.OffSheet", "10000x7038"));
+    }
 
     [Fact]
     public void A_small_file_of_the_plan_Should_not_pass_as_a_picture_or_as_another_sheet_s_small_one()
@@ -121,7 +166,40 @@ public sealed class PlanCheckTests
         Said(Roof("Roof"), Sheet(4, "ROOF", 21)).ShouldBe(["4 Plan.NameTwice"]);
         Said(Roof("Ro\u202eof")).ShouldBe(["3 Plan.Character U+202E"]);
         Said(Roof("Ro\0of")).ShouldBe(["3 Plan.Character U+0000"]);
+        Said(Roof("Ro\nof")).ShouldBe(["3 Plan.Character U+000A"]);
+        Said(Roof("Ro\u2029of")).ShouldBe(["3 Plan.Character U+2029"]);
         Said(Roof("Dach \U0001f469\u200d\U0001f527")).ShouldBeEmpty();
+        Said(Roof("\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645")).ShouldBeEmpty();       // Persian needs the joiner's opposite
+    }
+
+    [Theory]
+    [InlineData("\u200d")]
+    [InlineData("\u3164")]
+    [InlineData("\u2800")]
+    [InlineData("\u034f")]
+    [InlineData("\u115f")]
+    [InlineData("\ufe0f")]
+    [InlineData("\uffff")]
+    public void A_character_that_shows_nothing_Should_be_no_name_and_make_no_other_one(string nothing)
+    {
+        foreach (var name in new[] { nothing, "First floor" + nothing })
+            PlanCheck.Check(Any, Sent([.. Stored.Sheets, Sheet(3, name, 21)]), Stored, []).Said().ShouldBe([$"3 Plan.Character U+{(int)nothing[0]:X4}"]);
+    }
+
+    [Fact]
+    public void Names_Should_be_compared_alike_whatever_the_server_s_language_is()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("tr-TR");                          // there the capital of i isn't I
+            PlanCheck.Check(Any, Sent(Sheet(1, "First floor", 11, small: 12), Sheet(3, "FIRST FLOOR", 21)), null, [File(11, 5826, 4120), File(12, 1600, 1131), File(21, 4000, 3000)]).Said()
+                .ShouldBe(["3 Plan.NameTwice"]);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
     }
 
     [Fact]
@@ -141,6 +219,10 @@ public sealed class PlanCheckTests
         PlanCheck.Check(new PlanRules { Max = 3 }, sent, old, []).ShouldSatisfyAllConditions(c => c.Said().ShouldBeEmpty(), c => c.Plan.ShouldBe(old));
         PlanCheck.Check(new PlanRules { Max = 3 }, Plan([.. sent.Sheets.Skip(20)]), old, []).Said().ShouldBeEmpty();
         PlanCheck.Check(Any, Plan([.. sent.Sheets, Sheet(61, "a", 161)]), old, []).Said().ShouldBe(["Plan.TooManySheets 61/50"]);
+        // one of them can get a new drawing
+        var drawn = Plan([.. sent.Sheets.Skip(1), Sheet(1, "", 200)]);
+        PlanCheck.NewFiles(drawn, old).ShouldBe([FileId(200)]);
+        PlanCheck.Check(Any, drawn, old, [File(200, 30_000, 1)]).Said().ShouldBeEmpty();
     }
 
     [Theory]

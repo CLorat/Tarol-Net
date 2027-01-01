@@ -33,7 +33,7 @@ public static class PlanErrors
     /// <summary>Another sheet has this name, whatever its capital letters are.</summary>
     public const string NameTwiceCode = "Plan.NameTwice";
 
-    /// <summary>A character in a name that nobody can see. Detail: <c>U+200B</c>, the first one.</summary>
+    /// <summary>A character in a name that nobody can see, as in a formatted text. Detail: <c>U+200B</c>, the first one.</summary>
     public const string CharacterCode = "Plan.Character";
 
     /// <summary>A new picture that isn't there, or not for this writer: the same answer for both. Detail: the file's id.</summary>
@@ -48,7 +48,10 @@ public static class PlanErrors
     /// <summary>A small picture above its limits. Detail: <c>bytes 1100000/1048576</c> or <c>side 1700/1600</c>.</summary>
     public const string SmallTooLargeCode = "Plan.SmallTooLarge";
 
-    /// <summary>A small picture with other proportions than the picture: another one. Detail: both sizes, <c>1600x900/5826x4120</c>.</summary>
+    /// <summary>
+    /// A small picture that isn't this picture's: it has other proportions, or it is the small one of another picture of the stored plan, e.g. of the drawing that was
+    /// replaced. Detail: both sizes, <c>1600x900/5826x4120</c>.
+    /// </summary>
     public const string SmallOtherCode = "Plan.SmallOther";
 
     /// <summary>

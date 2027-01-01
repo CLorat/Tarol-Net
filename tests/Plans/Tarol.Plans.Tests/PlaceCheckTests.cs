@@ -11,7 +11,7 @@ public sealed class PlaceCheckTests
     public static TheoryData<string> Names => [.. Samples.Keys];
 
     [Fact]
-    public void Every_sample_Should_be_there() => Samples.Count.ShouldBe(21);
+    public void Every_sample_Should_be_there() => Samples.Count.ShouldBe(22);
 
     private static string? Text(JsonElement sample, string member) => sample.TryGetProperty(member, out var value) ? value.ToString() : null;
 
@@ -52,5 +52,6 @@ public sealed class PlaceCheckTests
         PlaceCheck.Check(later, null, on).ShouldBe(new PlanError("", "Place.UnknownMember", "area"));
         PlaceCheck.ToDo(later, on).ShouldBeNull();
         PlaceCheck.Check(PlaceOnPlan.Parse(later.ToJson()), later).ShouldBeNull();        // the page sends back what it was given
+        PlaceCheck.Check(later with { X = 5 }, later, on).ShouldBeNull();                 // the server moves it: nobody sent the member
     }
 }
