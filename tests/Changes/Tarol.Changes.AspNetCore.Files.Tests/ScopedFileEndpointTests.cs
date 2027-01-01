@@ -139,12 +139,14 @@ public sealed class ScopedFileEndpointTests
         app.Blobs.ScopedCount.ShouldBe(0);
     }
 
-    [Fact]
-    public void The_skill_s_example_Should_be_the_tested_one_verbatim()
+    [Theory]
+    [InlineData("TourPictures.cs", "// skill: upload and read")]
+    [InlineData("ScopedRouteTests.cs", "// skill: the routes")]
+    public void The_skill_s_example_Should_be_the_tested_one_verbatim(string file, string start)
     {
         var skill = File.ReadAllText(Path.Combine(SkillExampleTests.Root, "src/Changes/Tarol.Changes.AspNetCore/skills/tarol-file-endpoints/SKILL.md"));
-        var code = File.ReadAllText(Path.Combine(SkillExampleTests.Root, "tests/Changes/Tarol.Changes.AspNetCore.Files.Tests/TourPictures.cs"));
-        var from = code.IndexOf("// skill: upload and read", StringComparison.Ordinal);
+        var code = File.ReadAllText(Path.Combine(SkillExampleTests.Root, "tests/Changes/Tarol.Changes.AspNetCore.Files.Tests", file));
+        var from = code.IndexOf(start, StringComparison.Ordinal);
         var example = code[(code.IndexOf('\n', from) + 1)..code.IndexOf("        // end of the skill", StringComparison.Ordinal)];
         skill.ShouldContain(string.Join('\n', example.Split('\n').Select(static line => line.Length > 8 ? line[8..] : line)).Trim());
     }

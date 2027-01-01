@@ -113,7 +113,8 @@ that saves events without starting a host calls `TarolStore.Prepare` first (`See
 5. **Read.** The application asks whether the caller may read, then `Open(context, scope, id, ct)` and `web.WriteScopedFile(http, file)`. A file of another scope is the
    same 404 as one that never was.
 
-The endpoints, tested, are in the [skill](../../src/Changes/Tarol.Changes.AspNetCore/skills/tarol-file-endpoints/SKILL.md).
+`app.MapTarolScopedFiles("/records/{record}/pictures", scope)` maps both endpoints, for an application whose question of rights is a function of its own: it is asked first, and who may not, an unknown file and
+one of another scope get the same 404. Endpoints written by hand, tested, are in the [skill](../../src/Changes/Tarol.Changes.AspNetCore/skills/tarol-file-endpoints/SKILL.md).
 
 * **A picture's size** (`PictureSize`, in pixels, as browsers show it: a JPEG or PNG turned as the camera says, a WebP never) comes with `Put`, `Usable` and `Open`, so a page keeps the picture's place free before it is there.
   The server read it from the file; a width and height that a client sends may be anything. What stores a size takes it from `Usable`, by the file's id.
@@ -131,6 +132,23 @@ The endpoints, tested, are in the [skill](../../src/Changes/Tarol.Changes.AspNet
 
 ## Limits
 
-* `Put` holds the content and its ciphertext in memory, up to `MaxBytes` (default 10 MiB) each.
+* **Memory and disk of uploads.** `Put` receives a file into a temporary one, already encrypted, in buffers of 64 KiB. Only a file that is there waits for its turn to be checked, cleaned and sealed; a picture is in memory
+  then, twice (`MaxBytes` for it, the same for its cleaned copy), and with the defaults one at a time. So a slow phone holds a place on the disk, never the turn. `AddFiles().LimitUploads(o => …)`, once, for `IFileStore` and
+  `IScopedFileStore` together:
+
+  | `UploadOptions` | Default | What it is |
+  |---|---|---|
+  | `MaxReceiving` | 32 | uploads received at once; the disk needs this times the largest `MaxBytes` (320 MiB) |
+  | `MaxCleaning` | 1 | pictures checked and cleaned at once; each needs twice `MaxBytes` of memory |
+  | `MaxWaiting` | 64 | uploads that wait for a place to be received |
+  | `MaxWait` | 10 s | how long one of them waits |
+  | `Directory` | the system's for temporary files | where the files go |
+
+  One more than may wait, or one that waited too long, is **503 `File.Busy`**; over HTTP with `Retry-After: 5`. Nothing is stored, so the same request is right again.
+* **The temporary files.** Each is readable by the host's user only, encrypted under a key that is nowhere but in the memory of this upload, and on Linux and macOS without a name from the moment it is open: it is gone when the upload ends,
+  is cancelled, or the process is killed. On Windows the system deletes it when it is closed. A full disk fails the upload (an exception, 500). In a container `/tmp` is the container's own disk unless it is mounted in memory
+  (`tmpfs`), which counts as the container's memory: name a `Directory` on a disk then. A root file system that can't be written keeps uploads in memory instead and logs a warning once; a `Directory` that is named and
+  missing stops the host at the start.
+* **Somebody who sends slowly on purpose** holds one of the `MaxReceiving` places. Kestrel ends requests below 240 bytes/s (`MinRequestBodyDataRate`); raise it, and limit the uploads per user with ASP.NET Core's rate limiter.
 * No subject per file, no export; an expiry only for files with a scope. Replaced photos stay stored unless the application turns on
   `SweepNpgsqlFiles()` (current state only, the owner's choice of 2026-12-19; [step note](../migration/files.md#files-step-fi-f-sweep)).

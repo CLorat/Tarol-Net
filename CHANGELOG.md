@@ -6,6 +6,22 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `Tarol.Files`: uploads keep memory small and hold nobody up. `Put` receives the body into a temporary file (encrypted, without a name, gone also when the process is killed) and only then checks, cleans and seals one picture at a time in buffers that are
+  used again. In a container of 256 MB, bursts of ten pictures of 10 MB stored 11 of 60 before and all of them now; beside a phone at 50 kB/s a quick upload takes 0.1 s. `LimitUploads(o => …)` sets the numbers (`UploadOptions`).
+  **Upgrade**: give the temporary directory room for 32 uploads at once (320 MiB with files of 10 MiB), or set `MaxReceiving` or `Directory`; a `tmpfs` counts as memory; an application's own semaphore around `Put` can go. More than 32 at once and 64 waiting
+  get 503 `File.Busy` with `Retry-After`; rebuild, and generate the client again, which then knows the code ([migration/files.md](docs/migration/files.md#files-step-fi-h-uploads-that-keep-memory-small-2027-01-01)).
+* `Tarol.Changes.AspNetCore`: `MapTarolScopedFiles(pattern, scope)` maps the routes to upload and read the files of a scope. The application's question of rights is asked before the store and before `If-None-Match`; not allowed, unknown and another
+  scope's are one 404.
+
+### Changed
+
+* `Tarol.Changes.AspNetCore`: **a member that a record inside an input doesn't have is 400 `Unknown` at its path** (`frame.widht`), in any depth, in lists and dictionaries. It was left out without a word: a misspelt one answered 204 and stored nothing. Beside the command's own
+  members it is still left out. Records with a converter of their own are theirs to judge; `[JsonExtensionData]` or `[JsonUnmappedMemberHandling(Skip)]` takes any. **Upgrade**: rebuild, and check the pages that send a nested record back with members only the view
+  has. During an update a page that sends a nested member one of the servers doesn't know gets 400 from it instead of losing the value. `ChangeEndpointOptions.UnknownMembers = UnknownMembers.Ignored` brings the old behaviour back, `Refused` is strict for the
+  command's own members too ([migration/rest.md](docs/migration/rest.md) §36).
+
 ### Fixed
 
 * `Tarol.Primitives`: an aggregate loaded from its stored state kept the old value when a new version of an event (`[EventType("…", 2)]`) is upcast to another value and no field changed;

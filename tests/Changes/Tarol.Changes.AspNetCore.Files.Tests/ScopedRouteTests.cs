@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,15 +22,24 @@ public sealed class ScopedRouteTests
     private static ByteArrayContent Picture(string type = "image/jpeg") => new(Jpeg) { Headers = { ContentType = new MediaTypeHeaderValue(type) } };
 
     /// <summary>Ann works on the records a and b, Mia reads them, Rob knows nothing of them.</summary>
-    private static ValueTask<string?> Scope(Microsoft.AspNetCore.Http.HttpContext http, ScopedFileAccess access, CancellationToken cancellationToken)
+    private static class Rights
     {
-        var record = http.Request.RouteValues["record"] as string;
-        var may = record is "a" or "b" && http.User.Identity!.Name is "ann" or "mia" && (access == ScopedFileAccess.Read || http.User.Identity.Name == "ann");
-        return ValueTask.FromResult(may ? "record/" + record : null);
+        public static ValueTask<bool> May(ClaimsPrincipal user, string? record, ScopedFileAccess access, CancellationToken cancellationToken)
+            => ValueTask.FromResult(record is "a" or "b" && (user.Identity!.Name == "ann" || (user.Identity.Name == "mia" && access == ScopedFileAccess.Read)));
     }
 
-    private static Task<FileApp> Started(Action<IServiceCollection>? services = null)
-        => StartWith(map: static app => app.MapTarolScopedFiles("/records/{record}/pictures", Scope), services: services);
+    private static void Map(WebApplication app)
+    {
+        // skill: the routes
+        app.MapTarolScopedFiles("/records/{record}/pictures", async (http, access, ct) =>
+        {
+            var record = http.Request.RouteValues["record"] as string;
+            return await Rights.May(http.User, record, access, ct) ? $"record/{record}" : null;    // null: 404, like a file that isn't there
+        });
+        // end of the skill
+    }
+
+    private static Task<FileApp> Started(Action<IServiceCollection>? services = null) => StartWith(map: Map, services: services);
 
     private static async Task<string> Uploaded(FileApp app, string record = "a")
     {
@@ -123,7 +133,7 @@ public sealed class ScopedRouteTests
         builder.Services.AddTarol(BikeJson.Default, codec => codec.Add<Bike>()).UseInMemoryStore();
         await using var app = builder.Build();
 
-        Should.Throw<InvalidOperationException>(() => app.MapTarolScopedFiles("/records/{record}/pictures", Scope)).Message.ShouldContain("AddScopedFiles()");
+        Should.Throw<InvalidOperationException>(() => Map(app)).Message.ShouldContain("AddScopedFiles()");
     }
 
     private sealed class Counting : IScopedFileStore
