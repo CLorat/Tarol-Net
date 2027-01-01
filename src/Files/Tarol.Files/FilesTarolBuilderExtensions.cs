@@ -31,32 +31,34 @@ public static class FilesTarolBuilderExtensions
     }
 
     /// <summary>
-    /// Registers the <see cref="IScopedFileStore"/>: files with a scope the application names, such as the pictures of a text. Say which
-    /// events keep them; what no event keeps is deleted after <see cref="ScopedFileOptions.Expiry"/> by a hosted service. Needs a key
+    /// Registers the <see cref="IScopedFileStore"/>: files with a scope the application names, such as the pictures of a text. The host calls
+    /// it once; which events keep them, each module says with <see cref="FilesServiceCollectionExtensions.KeepFiles"/>, before or after. What no event keeps is
+    /// deleted after <see cref="ScopedFileOptions.Expiry"/> by a hosted service, so without one <c>KeepFiles</c> the host doesn't start. Needs a key
     /// store and a blob store like <see cref="AddFiles"/>, and the event store of the same kind: the mark is set in its transaction.
     /// </summary>
     /// <example><code>
-    /// builder.UseNpgsqlStore(…).UseNpgsqlKeyStore().UseNpgsqlBlobStore()
-    ///     .AddScopedFiles(o => o.KeepOn&lt;Machine, Machine.ManualWritten&gt;((machine, e) => [new KeptFiles($"machine/{machine}/manual", e.Pictures)]));
+    /// builder.UseNpgsqlStore(…).UseNpgsqlKeyStore().UseNpgsqlBlobStore().AddScopedFiles();
+    /// services.KeepFiles&lt;Machine, Machine.ManualWritten&gt;((machine, e) => [new KeptFiles($"machine/{machine}/manual", e.Pictures)]);
     /// </code></example>
     /// <param name="builder">The builder.</param>
-    /// <param name="configure">What keeps files, and after which time the others are deleted.</param>
+    /// <param name="configure">After which time files that no event keeps are deleted, and how often they are looked for.</param>
     /// <returns>The builder.</returns>
-    /// <exception cref="InvalidOperationException">No event keeps files, a time is out of range, or it was called before.</exception>
-    public static TarolBuilder AddScopedFiles(this TarolBuilder builder, Action<ScopedFileOptions> configure)
+    /// <exception cref="InvalidOperationException">A time is out of range, or it was called before.</exception>
+    public static TarolBuilder AddScopedFiles(this TarolBuilder builder, Action<ScopedFileOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        ArgumentNullException.ThrowIfNull(configure);
         if (builder.Services.Any(static d => d.ServiceType == typeof(ScopedFileOptions)))
-            throw new InvalidOperationException("AddScopedFiles was called before: name every event that keeps files in one call.");
+            throw new InvalidOperationException("AddScopedFiles was called before: the host calls it once, and each module names its events that keep files with services.KeepFiles<TAggregate, TEvent>(…).");
         var options = new ScopedFileOptions();
-        configure(options);
+        configure?.Invoke(options);
         options.Check();
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton<IScopedFileStore>(static provider =>
         {
             var blobs = provider.GetService<IScopedBlobStore>() ?? throw new InvalidOperationException(
                 "AddScopedFiles needs a blob store that holds files with a scope: call UseInMemoryBlobStore(), or UseNpgsqlBlobStore() of Tarol.Files.Npgsql.");
+            if (provider.GetService<FileKeepers>() is null)
+                throw new InvalidOperationException("No event keeps files with a scope, so every one would be deleted after its time: name those that do with services.KeepFiles<TAggregate, TEvent>(…).");
             if (blobs.CannotKeep(provider) is { } problem)
                 throw new InvalidOperationException(problem);
             return new ScopedFileStore(blobs, provider.GetService<IKeyStore>() ?? throw new InvalidOperationException(

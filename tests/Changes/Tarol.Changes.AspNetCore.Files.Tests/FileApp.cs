@@ -72,7 +72,8 @@ internal sealed class FileApp : IAsyncDisposable
         if (files)
         {
             builder.Services.AddSingleton<IKeyStore>(p => new InMemoryKeyStore(master, p.GetRequiredService<TimeProvider>()));
-            tarol.AddFiles().UseInMemoryBlobStore().AddScopedFiles(TourPictures.Keep);
+            TourPictures.Keep(builder.Services);
+            tarol.AddFiles().UseInMemoryBlobStore().AddScopedFiles();
         }
         builder.Services.AddProblemDetails();
         builder.Services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, HeaderScheme>("test", null);

@@ -30,7 +30,7 @@ public sealed class ScopedFileStore : IScopedFileStore
 
     /// <inheritdoc />
     /// <exception cref="ArgumentException"><paramref name="scope"/> is empty, too long or holds a NUL.</exception>
-    public async ValueTask<Result<FileRef>> Put(OperationContext context, string scope, Stream content, string? declaredType, FileRules rules, CancellationToken cancellationToken)
+    public async ValueTask<Result<StoredFile>> Put(OperationContext context, string scope, Stream content, string? declaredType, FileRules rules, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(content);
@@ -38,13 +38,13 @@ public sealed class ScopedFileStore : IScopedFileStore
         CheckScope(scope);
         if (UploaderOf(context) is not { } uploader)
             return FileErrors.NoUploader();
-        var sealing = await _sealer.Seal(FileStore.TenantOf(context), content, declaredType, rules, cancellationToken).ConfigureAwait(false);
+        var sealing = await _sealer.Seal(FileStore.TenantOf(context), content, declaredType, rules, measured: true, cancellationToken).ConfigureAwait(false);
         if (sealing.TryGetValue(out Violation? refused))
             return refused;
-        var (info, ciphertext) = sealing.GetValueOrThrow();
+        var (info, ciphertext, size) = sealing.GetValueOrThrow();
         using (var stream = new MemoryStream(ciphertext, writable: false))
-            await _blobs.Put(info, scope, uploader, stream, cancellationToken).ConfigureAwait(false);
-        return FileSealer.Ref(info);
+            await _blobs.Put(info, size, scope, uploader, stream, cancellationToken).ConfigureAwait(false);
+        return new StoredFile(FileSealer.Ref(info), size);
     }
 
     /// <inheritdoc />
@@ -53,16 +53,16 @@ public sealed class ScopedFileStore : IScopedFileStore
     {
         ArgumentNullException.ThrowIfNull(context);
         CheckScope(scope);
-        if (await _blobs.Open(FileStore.TenantOf(context), scope, UploaderOf(context) ?? "", id.Value, cancellationToken).ConfigureAwait(false) is not var (blob, kept))
+        if (await _blobs.Open(FileStore.TenantOf(context), scope, UploaderOf(context) ?? "", id.Value, cancellationToken).ConfigureAwait(false) is not var (blob, size, kept))
             return Option.None;
         return await _sealer.Open(blob.Info, blob.Ciphertext, cancellationToken).ConfigureAwait(false) is { } content
-            ? new ScopedFile(FileSealer.Ref(blob.Info), kept, content)
+            ? new ScopedFile(FileSealer.Ref(blob.Info), size, kept, content)
             : Option.None;
     }
 
     /// <inheritdoc />
     /// <exception cref="ArgumentException"><paramref name="scope"/> is empty, too long or holds a NUL.</exception>
-    public async ValueTask<IReadOnlyList<FileRef>> Usable(OperationContext context, string scope, IReadOnlyCollection<Id<IFile>> ids, CancellationToken cancellationToken)
+    public async ValueTask<IReadOnlyList<StoredFile>> Usable(OperationContext context, string scope, IReadOnlyCollection<Id<IFile>> ids, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(ids);
@@ -70,8 +70,8 @@ public sealed class ScopedFileStore : IScopedFileStore
         if (ids.Count == 0)
             return [];
         Guid[] wanted = [.. ids.Select(static id => id.Value).Distinct()];
-        var found = (await _blobs.Find(FileStore.TenantOf(context), scope, UploaderOf(context) ?? "", wanted, cancellationToken).ConfigureAwait(false)).ToDictionary(static info => info.Id);
-        return [.. wanted.Where(found.ContainsKey).Select(id => FileSealer.Ref(found[id]))];
+        var found = (await _blobs.Find(FileStore.TenantOf(context), scope, UploaderOf(context) ?? "", wanted, cancellationToken).ConfigureAwait(false)).ToDictionary(static file => file.Info.Id);
+        return [.. wanted.Where(found.ContainsKey).Select(id => new StoredFile(FileSealer.Ref(found[id].Info), found[id].Size))];
     }
 
     /// <inheritdoc />

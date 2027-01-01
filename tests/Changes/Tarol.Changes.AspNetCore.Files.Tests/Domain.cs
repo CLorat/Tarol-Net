@@ -108,6 +108,6 @@ public sealed record BikeManual : IFileView<Bike, BikeManual>
 [JsonSerializable(typeof(RegisterBike)), JsonSerializable(typeof(SetBikePhoto)), JsonSerializable(typeof(RetireBike))]
 [JsonSerializable(typeof(Bike.Registered)), JsonSerializable(typeof(Bike.PhotoSet)), JsonSerializable(typeof(Bike.RetiredOn))]
 [JsonSerializable(typeof(TellStory)), JsonSerializable(typeof(TellPage)), JsonSerializable(typeof(Bike.StoryTold))]
-[JsonSerializable(typeof(DescribeTour)), JsonSerializable(typeof(Bike.TourDescribed)), JsonSerializable(typeof(FileRef))]
+[JsonSerializable(typeof(DescribeTour)), JsonSerializable(typeof(Bike.TourDescribed)), JsonSerializable(typeof(StoredFile))]
 [JsonSerializable(typeof(string))]
 public sealed partial class BikeJson : JsonSerializerContext;

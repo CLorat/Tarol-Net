@@ -11,40 +11,40 @@ public sealed partial class NpgsqlBlobStore : IScopedBlobStore
     // one answer for everybody: a kept file of the scope, or the caller's own upload
     private const string Usable = "tenant = $1 AND scope = $2 AND (kept_at IS NOT NULL OR uploader = $3) AND chunks IS NOT NULL";
 
-    ValueTask IScopedBlobStore.Put(BlobInfo info, string scope, string uploader, Stream ciphertext, CancellationToken cancellationToken)
+    ValueTask IScopedBlobStore.Put(BlobInfo info, PictureSize? size, string scope, string uploader, Stream ciphertext, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(info);
         ArgumentNullException.ThrowIfNull(ciphertext);
-        return Write("scoped_file", info, (scope, uploader), ciphertext, cancellationToken);
+        return Write("scoped_file", info, (scope, uploader, size), ciphertext, cancellationToken);
     }
 
-    async ValueTask<(StoredBlob Blob, bool Kept)?> IScopedBlobStore.Open(Guid tenant, string scope, string uploader, Guid id, CancellationToken cancellationToken)
+    async ValueTask<(StoredBlob Blob, PictureSize? Size, bool Kept)?> IScopedBlobStore.Open(Guid tenant, string scope, string uploader, Guid id, CancellationToken cancellationToken)
     {
         await Ready(cancellationToken).ConfigureAwait(false);
         await using var command = _db.CreateCommand($"""
-            SELECT id, content_type, length, sha256, sealed_key, created_at, chunks, stored_bytes, kept_at IS NOT NULL FROM {Schema}.scoped_files
+            SELECT id, content_type, length, sha256, sealed_key, created_at, width, height, chunks, stored_bytes, kept_at IS NOT NULL FROM {Schema}.scoped_files
             WHERE {Usable} AND id = $4
             """);
         Who(command, tenant, scope, uploader);
         command.Parameters.Add(new NpgsqlParameter<Guid> { TypedValue = id });
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
-            ? (new StoredBlob(Header(tenant, reader), new ChunkStream(this, "scoped_file", tenant, id, reader.GetInt32(6), reader.GetInt64(7))), reader.GetBoolean(8))
+            ? (new StoredBlob(Header(tenant, reader), new ChunkStream(this, "scoped_file", tenant, id, reader.GetInt32(8), reader.GetInt64(9))), Size(reader), reader.GetBoolean(10))
             : null;
     }
 
-    async ValueTask<IReadOnlyList<BlobInfo>> IScopedBlobStore.Find(Guid tenant, string scope, string uploader, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    async ValueTask<IReadOnlyList<(BlobInfo Info, PictureSize? Size)>> IScopedBlobStore.Find(Guid tenant, string scope, string uploader, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
         await Ready(cancellationToken).ConfigureAwait(false);
         await using var command = _db.CreateCommand($"""
-            SELECT id, content_type, length, sha256, sealed_key, created_at FROM {Schema}.scoped_files WHERE {Usable} AND id = ANY(string_to_array($4, ',')::uuid[])
+            SELECT id, content_type, length, sha256, sealed_key, created_at, width, height FROM {Schema}.scoped_files WHERE {Usable} AND id = ANY(string_to_array($4, ',')::uuid[])
             """);
         Who(command, tenant, scope, uploader);
         command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = string.Join(',', ids) });
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        var found = new List<BlobInfo>();
+        var found = new List<(BlobInfo, PictureSize?)>();
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            found.Add(Header(tenant, reader));
+            found.Add((Header(tenant, reader), Size(reader)));
         return found;
     }
 
@@ -114,6 +114,8 @@ public sealed partial class NpgsqlBlobStore : IScopedBlobStore
 
     private static BlobInfo Header(Guid tenant, NpgsqlDataReader reader)
         => new(tenant, reader.GetGuid(0), reader.GetString(1), reader.GetInt64(2), reader.GetString(3), reader.GetString(4), reader.GetFieldValue<DateTimeOffset>(5));
+
+    private static PictureSize? Size(NpgsqlDataReader reader) => reader.IsDBNull(6) ? null : new PictureSize(reader.GetInt32(6), reader.GetInt32(7));
 }
 
 /// <summary>
@@ -124,7 +126,7 @@ internal sealed class NpgsqlKeptFiles(IServiceProvider services) : INpgsqlCommit
 {
     public async ValueTask<Violation?> Join(StoreCommit commit, NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
-        if (services.GetService<ScopedFileOptions>()?.Kept(commit) is not { Count: > 0 } files)
+        if (services.GetService<FileKeepers>()?.Kept(commit) is not { Count: > 0 } files)
             return null;
         var store = services.GetRequiredService<NpgsqlBlobStore>();
         var uploader = ScopedFileStore.UploaderOf(commit.Context) ?? "";

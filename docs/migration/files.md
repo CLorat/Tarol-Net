@@ -502,7 +502,7 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
   sweeps `files` only and would delete a kept picture after a day; it never sees these. `IFileStore` answers for none of them either.
 * **The scope is a text the application makes** (1 to 400 characters), compared as it is written. The store never asks who may: it has one rule of its own, *kept, or
   yours*, in one SQL condition that reading, using and deleting share.
-* **The mark belongs to the commit.** `KeepOn<TAggregate, TEvent>` says which files an event names. The stores got a small hook for it ([persistence.md](persistence.md) §45).
+* **The mark belongs to the commit.** `KeepFiles<TAggregate, TEvent>` says which files an event names. The stores got a small hook for it ([persistence.md](persistence.md) §45).
   A projection or a reaction would mark later, and the expiry could win in between; a call by the application beside the save could be forgotten or outlive
   a refused save.
 * **A name that can't be used refuses the commit** (409 `File.NotUsable`), one answer for not there, expired, another scope and somebody else's: an event never names a
@@ -510,23 +510,38 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
 * **Order of locks:** the files of a commit are locked by scope and id, kept ones too. Two saves never wait for each other in a circle, and no file is deleted under
   a save. The expiry skips what is locked.
 * **Expiry on by default** (unlike the sweep): it deletes only what no event ever named. At the start and every hour; the age is counted on the application's clock, the
-  wait on the infrastructure's. At least one `KeepOn` is required, or everything would go.
+  wait on the infrastructure's. At least one `KeepFiles` is required, or everything would go.
+* **Each module says what its events keep, the host says once where files are.** `KeepFiles` is on `IServiceCollection`, because a module registers itself there and can't
+  ask who else has files; the order doesn't matter, because everything is read from the container at the first commit. It is the only way to say it: an
+  option of `AddScopedFiles` would be a second one that a module can't use. Two checks at the start: modules that keep files without `AddScopedFiles`, and `AddScopedFiles`
+  without a `KeepFiles`. The first could store no file, the second would delete every one after its time. `TarolStore.Prepare` makes the first check too, for a program that
+  fills the store and starts no host: its events would name files that nobody keeps, and the host beside it would delete them.
+* **The same event named twice counts twice.** One event may hold two texts, and then two parts that know nothing of each other name it, often with different
+  scopes. Refusing that would need them to agree. Nothing goes wrong by a repetition: an id counts once in a scope, and keeping a file again changes nothing.
+* **A picture's size comes from the server.** Cleaning reads it anyway. It is stored as browsers show it, tried with the three of Playwright: 5 to 8 of the
+  eight turnings swap width and height of a JPEG and a PNG, and no browser turns a WebP. Its turning stays in the file all the same, for programs that do turn it.
+  It isn't in `FileRef`, which is in the events of released versions, but beside it in `StoredFile`, and for a provider beside `BlobInfo`. A picture stored without `FileRules.Picture` is
+  measured too (one more pass over the file, only here, not in `IFileStore.Put`), and a GIF by its first ten bytes: who asks for a size shouldn't have to know which rules let the file in.
+  No size: another file, or a picture whose file is broken, which only such rules store.
 * **Wrong registration stops the start:** in-memory files with events in PostgreSQL, or the other way round, would never be kept. Two different databases can't be told
   apart at the start; the first save fails with a message that says so.
 * **Pictures are read, not decoded.** One pass over the file, a few headers by hand, no image library. What is kept is a list of known pieces; everything unknown goes,
   so the next maker's segment goes too. An unknown piece that the format calls necessary is a broken file.
-* **The turning** is written as an EXIF block with one entry. Without it, pictures of a phone would lie on their side.
+* **The turning** is written as an EXIF block with one entry. Without it, pictures of a phone would lie on their side. One that stands behind a PNG's picture goes: no browser
+  reads it there, and moved to the front it would turn what nobody saw turned.
 * **The colour profile stays:** without it the colours change. It describes the camera's or the screen's colours, never the photo.
 
 ## G3. API (public additions, all in `PublicAPI.Unshipped.txt`)
 
 | Type | Members |
 |---|---|
-| `IScopedFileStore`, `ScopedFileStore` | `Put`, `Open` → `Option<ScopedFile>`, `Usable` → `FileRef`s, `Delete`; `MaxScopeLength`, `UploaderOf(context)` |
-| `ScopedFile`, `KeptFiles` | `(FileRef File, bool Kept, Stream Content)`, `(string Scope, IEnumerable<Id<IFile>> Files)` |
-| `ScopedFileOptions` | `Expiry` (7 days), `Interval` (1 hour), `Batch` (1000), `KeepOn<TAggregate, TEvent>`, `Kept(commit)` for providers |
+| `IScopedFileStore`, `ScopedFileStore` | `Put` → `StoredFile`, `Open` → `Option<ScopedFile>`, `Usable` → `StoredFile`s, `Delete`; `MaxScopeLength`, `UploaderOf(context)` |
+| `StoredFile`, `PictureSize` | `(FileRef File, PictureSize? Size)`, `(int Width, int Height)` |
+| `ScopedFile`, `KeptFiles` | `(FileRef File, PictureSize? Size, bool Kept, Stream Content)`, `(string Scope, IEnumerable<Id<IFile>> Files)` |
+| `ScopedFileOptions` | `Expiry` (7 days), `Interval` (1 hour), `Batch` (1000) |
+| `FilesServiceCollectionExtensions`, `FileKeepers` | `KeepFiles<TAggregate, TEvent>(files)`; `Kept(commit)`, what all modules keep, for providers |
 | `IScopedBlobStore` | the provider's port; `InMemoryBlobStore` and `NpgsqlBlobStore` implement it |
-| `FilesTarolBuilderExtensions` | `AddScopedFiles(configure)` |
+| `FilesTarolBuilderExtensions` | `AddScopedFiles(configure = null)` |
 | `FileRules`, `PictureRules` | `FileRules.Pictures`, `FileRules.Picture`; `MaxPixels`, `DefaultMaxPixels` |
 | `FileErrors` | `PictureBroken`, `TooManyPixels`, `NotUsable`, `NoUploader` and their codes |
 | `InMemoryBlobStore` | `ScopedCount` |
@@ -538,6 +553,7 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
   `ensureSchema: false` run it again before `AddScopedFiles`. An application that never adds it needs no run: nothing asks for the tables, and a tenant's
   erasure leaves them out where they don't exist. The script only adds. Instances that start together upgrade one after the other: the script changes `file_chunks`
   first, and that lock is held to its end.
+* A database that a build of this step without the picture's size has made (never released) has a `scoped_files` without `width` and `height`: drop the two tables.
 * `ForgetTenant` deletes and counts a tenant's files of both kinds.
 * A file is read whole into memory, as before, and a picture's cleaned copy beside it: at most three times `MaxBytes` with the ciphertext, cleared afterwards.
 * Kept: JPEG tables, frame, scans, JFIF without its small picture, Adobe's colour mark, ICC; PNG `IHDR PLTE IDAT IEND tRNS cHRM gAMA iCCP sBIT sRGB cICP mDCV cLLI bKGD
@@ -552,8 +568,12 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
   them one by one. After a retention (`[Retention]`) only an application that holds the ids itself can name them; else the files stay, kept, until the tenant is
   erased. A `DeleteScope(context, scope)` would close this; it is a new API and the owner's decision.
 * An event that names a deleted file again is refused.
+* A size is what the file says, not what is drawn: no picture is decoded. If a file lies, the page keeps a place of the wrong size free, nothing worse. Browsers differ for two
+  kinds: WebKit (Playwright's, on Linux; Safari itself wasn't tried) doesn't turn a PNG, Chromium and Firefox do; and a GIF whose first frame is larger than the GIF says
+  is larger in all three, each in its own way (a GIF87a also with a smaller one). `FileRules.Picture` takes no GIF. A JPEG without its end mark has no size, though browsers show it.
+* A program that saves events without starting a host and without `TarolStore.Prepare` isn't checked: without a blob store nobody marks the files its events name.
 * The uploader's id stays in the row after the file is kept, like the actor's in the events.
-* `KeepOn` gets the aggregate's id, not that of an entity inside it; an entity's event names it itself if the scope needs it.
+* `KeepFiles` gets the aggregate's id, not that of an entity inside it; an entity's event names it itself if the scope needs it.
 * How much one person uploads within the 7 days isn't limited here: limit the endpoint's rate.
 * In the in-memory store a part's refusal doesn't take back what an earlier part wrote ([persistence.md](persistence.md) §45).
 
@@ -566,23 +586,29 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
 
 | Skill | Task | Expected | Mistakes to avoid |
 |---|---|---|---|
-| `tarol-files` | pictures in a formatted text | `AddScopedFiles` with `KeepOn`, `FileRules.Pictures` | `IFileStore` and the sweep (old versions lose their pictures); marking in a reaction |
+| `tarol-files` | pictures in a formatted text | `KeepFiles` in the module, `AddScopedFiles` in the host, `FileRules.Pictures` | `IFileStore` and the sweep (old versions lose their pictures); marking in a reaction |
 | `tarol-files` | limit a photo's pixels, remove its place | `Picture = new()` in the rules | an image library; drawing it anew |
 | `tarol-file-endpoints` | the endpoints for them | the application's right first, then `Put` / `Open`, `WriteScopedFile` | 403 for another scope; headers by hand; signed links |
-| `tarol-files-npgsql` | "why is my picture gone after a week?" | no event named it: `KeepOn` for every event that does | a longer `Expiry` as the remedy |
+| `tarol-files-npgsql` | "why is my picture gone after a week?" | no event named it: `KeepFiles` for every event that does | a longer `Expiry` as the remedy |
 
 ## G8. Verification (SDK 11.0.x, 2027-01-01)
 
-* **[verified]** `Tarol.Files.Tests` (128): `PictureCleanerTests` over eight real pictures (JPEG, progressive JPEG, PNG, animated PNG, WebP, lossless, animated and simple WebP): the pieces left, no word
+* **[verified]** `Tarol.Files.Tests` (146): `PictureCleanerTests` over eight real pictures (JPEG, progressive JPEG, PNG, animated PNG, WebP, lossless, animated and simple WebP): the pieces left, no word
   of the camera's data, the compressed bytes unchanged, every turning 1 to 9 in both byte orders, cut at every length, 20,000 damaged versions of each (never an
-  exception, what is accepted reads again and comes out the same), 10 MiB of nothing in one pass with under 64 KiB allocated; `ScopedFileTests` on the in-memory store.
-* **[verified]** `Tarol.Files.Npgsql.IntegrationTests` (47, PostgreSQL 17 in Testcontainers): the mark and the event have the same transaction id; a save beside the expiry and beside a deletion;
-  40 saves of the same files at once; the sweep of FI-F leaves them; another tenant with the same scope and user id; the tables of 0.8.0 with a file in them,
+  exception, what is accepted reads again and comes out the same), 10 MiB of nothing in one pass with under 64 KiB allocated; `ScopedFileTests` on the in-memory store,
+  with two modules before and after the host's call that name the same event, and both checks at the start. The sizes of the eight pictures are the ones browsers show.
+* **[verified]** by hand, not in the tests: 37 pictures in Chromium, Firefox and WebKit (Playwright 1.66.1, Linux), as they came and, but for the GIFs, cleaned: JPEG, PNG and WebP with the turnings 1, 3, 5, 6 and 8,
+  the eight of the tests, and GIFs of both versions with six sizes. The size is the browser's but for what G5 names.
+* **[verified]** `Tarol.Files.Npgsql.IntegrationTests` (49, PostgreSQL 19 in Testcontainers): the mark and the event have the same transaction id; a save beside the expiry and beside a deletion;
+  40 saves of the same files at once; two modules that name the same event, one file and two scopes; the sweep of FI-F leaves them; another tenant with the same scope and user id; the tables of 0.8.0 with a file in them,
   upgraded by the start and, with `ensureSchema: false`, as they are.
-* **[verified]** `Tarol.Changes.AspNetCore.Files.Tests`: the skill's endpoints, verbatim. Both smoke apps published with Native AOT, 0 IL warnings.
+* **[verified]** `Tarol.Changes.AspNetCore.Files.Tests`: the skill's endpoints, verbatim, with the size in the upload's answer; a web host that refuses to start without `AddScopedFiles`. Both smoke apps published with Native AOT, 0 IL warnings.
 * **[verified]** by hand, not in the tests: 15 pictures (up to 4000 × 3000, CMYK, grey, 16 bit, palette) decoded with Pillow before and after: the same pixels, the same turning, the same
   profile, no other EXIF entry. Cleaning the 4 MB JPEG took 2 ms.
 * **[verified]** broken on purpose, each found by a test and restored: PostgreSQL: the expiry ignores the mark, the uploader or the scope isn't asked, no `SKIP LOCKED`, no order of locks, the
   commit's parts not asked, a refusal that commits, the tenant's erasure without the new table. In memory: the same four, the check at the start, the expiry at the start.
   Pictures: the turning lost, every segment kept, no pixel limit, frames not counted, no checksum, a missing check of a length, a frame with a larger picture in it, `Put` without cleaning.
+  Modules: only the first or the last one counts, only the first scope or the last event, an id counted twice, a scope not checked, another aggregate's asked, no check at the start
+  or in `Prepare`, `AddScopedFiles` twice or without a `KeepFiles`. Sizes: not turned, a WebP turned, turned one value too early or late, not stored, width and height swapped, missing
+  in `Open` or `Usable`, in both stores.
   Also: the tenant not asked, the erasure on the tables of 0.8.0, a failed run of the expiry that stops the host, an answer without its cache headers.
