@@ -33,6 +33,27 @@ def write(path, lines):
         f.write(HEADER + "\n" + "".join(l + "\n" for l in sorted(set(lines), key=lambda l: (l.lstrip("~"), l))))
 
 
+def reported(sarif):
+    """The lines a SARIF log asks for: those of undeclared symbols (RS0016) and of symbols that are gone (RS0017).
+
+    RS0016 also names siblings its code fix would remove (ApiNamesOfSiblingsToRemove). They are not read: for a record that has an
+    undeclared member the list holds members that exist (Equals, ToString, the operators), so removing them made the next run add
+    them again and remove others, without end. Every line whose symbol is gone has its own RS0017.
+    """
+    add, remove = set(), set()
+    for run in sarif["runs"]:
+        for result in run.get("results", []):
+            if result["ruleId"] in ("RS0016", "RS0017"):
+                (add if result["ruleId"] == "RS0016" else remove).add(result["properties"]["customProperties"]["APIName"])
+    return add, remove
+
+
+def merge(shipped, unshipped, add, remove):
+    """The lines of both files after the reported ones were added (to Unshipped) and removed."""
+    return ([l for l in shipped if l not in remove],
+            [l for l in unshipped if l not in remove] + sorted(add - set(shipped)))
+
+
 def update():
     logs = os.path.join(ROOT, "artifacts", "public-api")
     shutil.rmtree(logs, ignore_errors=True)
@@ -48,19 +69,11 @@ def update():
         sarif = os.path.join(logs, name + ".sarif")
         if not os.path.exists(sarif):
             sys.exit(f"public-api: no SARIF log for {name}")
-        add, remove = set(), set()
-        for run in json.load(open(sarif, encoding="utf-8-sig"))["runs"]:
-            for result in run.get("results", []):
-                props = result.get("properties", {}).get("customProperties", {})
-                if result["ruleId"] == "RS0016":
-                    add.add(props["APIName"])
-                    remove.update(s for s in props.get("ApiNamesOfSiblingsToRemove", "").split(";;") if s)
-                elif result["ruleId"] == "RS0017":
-                    remove.add(props["APIName"])
+        with open(sarif, encoding="utf-8-sig") as f:
+            add, remove = reported(json.load(f))
         shipped_path, unshipped_path = (os.path.join(directory, f) for f in ("PublicAPI.Shipped.txt", "PublicAPI.Unshipped.txt"))
         shipped, unshipped = read(shipped_path), read(unshipped_path)
-        new_shipped = [l for l in shipped if l not in remove]
-        new_unshipped = [l for l in unshipped if l not in remove] + sorted(add - set(shipped))
+        new_shipped, new_unshipped = merge(shipped, unshipped, add, remove)
         if new_shipped != shipped or sorted(set(new_unshipped)) != sorted(unshipped) or not os.path.exists(unshipped_path):
             changed += 1
         write(shipped_path, new_shipped)
