@@ -28,16 +28,16 @@ internal static partial class PictureCleaner
         };
     }
 
-    /// <summary>The size of a picture that is stored as it came; <see langword="null"/> when it is none or its file is broken.</summary>
-    public static PictureSize? Measure(string type, ReadOnlySpan<byte> file)
+    /// <summary>The size of a picture that is stored as it came; <see langword="null"/> when its file is broken. Of a GIF its first bytes are enough.</summary>
+    /// <param name="type">Its type, one that <see cref="Reads"/> or a GIF; others have no size.</param>
+    /// <param name="file">The file.</param>
+    /// <param name="unused">Room for the cleaned picture, which nobody asks for here.</param>
+    public static PictureSize? Measure(string type, ReadOnlySpan<byte> file, PictureBuffer? unused)
     {
         if (type == FileTypes.Gif)                                             // the size its first bytes name; a frame outside it browsers show each in their own way
             return file.Length >= 10 && BinaryPrimitives.ReadUInt16LittleEndian(file[6..]) is > 0 and var width
                 && BinaryPrimitives.ReadUInt16LittleEndian(file[8..]) is > 0 and var height ? new PictureSize(width, height) : null;
-        if (!Reads(type))
-            return null;
-        using var unused = new PictureBuffer(file.Length);
-        return Clean(type, file, Unlimited, unused) is null ? unused.Size : null;
+        return Reads(type) && unused is not null && Clean(type, file, Unlimited, unused) is null ? unused.Size : null;
     }
 
     // nobody unpacks it here; a sum of frames stays far below what a long holds

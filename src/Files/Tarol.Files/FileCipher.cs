@@ -23,27 +23,27 @@ internal static class FileCipher
 
     public static long CiphertextLength(long length) => Magic.Length + length + (Chunks(length) * TagSize);
 
-    public static byte[] Encrypt(ReadOnlySpan<byte> key, Guid tenant, Guid id, ReadOnlySpan<byte> plaintext)
+    /// <summary>Encrypts one chunk; <paramref name="output"/> gets the ciphertext and its tag.</summary>
+    /// <returns>The bytes written.</returns>
+    public static int Encrypt(AesGcm aes, Guid tenant, Guid id, long index, bool last, ReadOnlySpan<byte> chunk, Span<byte> output)
     {
-        var output = new byte[CiphertextLength(plaintext.Length)];
-        Magic.CopyTo(output);
-        using var aes = new AesGcm(key, TagSize);
         Span<byte> nonce = stackalloc byte[NonceSize];
         Span<byte> ad = stackalloc byte[AdSize];
-        var chunks = Chunks(plaintext.Length);
-        var at = Magic.Length;
-        for (long i = 0; i < chunks; i++)
-        {
-            var chunk = plaintext.Slice((int)(i * ChunkSize), (int)Math.Min(ChunkSize, plaintext.Length - (i * ChunkSize)));
-            Bind(tenant, id, i, i == chunks - 1, nonce, ad);
-            aes.Encrypt(nonce, chunk, output.AsSpan(at, chunk.Length), output.AsSpan(at + chunk.Length, TagSize), ad);
-            at += chunk.Length + TagSize;
-        }
-
-        return output;
+        Bind(tenant, id, index, last, nonce, ad);
+        aes.Encrypt(nonce, chunk, output[..chunk.Length], output.Slice(chunk.Length, TagSize), ad);
+        return chunk.Length + TagSize;
     }
 
-    public static void Bind(Guid tenant, Guid id, long index, bool last, Span<byte> nonce, Span<byte> ad)
+    /// <summary>Decrypts and verifies one chunk.</summary>
+    public static void Decrypt(AesGcm aes, Guid tenant, Guid id, long index, bool last, ReadOnlySpan<byte> sealedChunk, Span<byte> output)
+    {
+        Span<byte> nonce = stackalloc byte[NonceSize];
+        Span<byte> ad = stackalloc byte[AdSize];
+        Bind(tenant, id, index, last, nonce, ad);
+        aes.Decrypt(nonce, sealedChunk[..^TagSize], sealedChunk[^TagSize..], output, ad);
+    }
+
+    private static void Bind(Guid tenant, Guid id, long index, bool last, Span<byte> nonce, Span<byte> ad)
     {
         nonce.Clear();
         BinaryPrimitives.WriteInt64BigEndian(nonce[4..], index);
@@ -186,18 +186,10 @@ internal sealed class DecryptingStream : Stream
     private void Next(int read)
     {
         var size = read - FileCipher.TagSize;
-        Decrypt(size);
+        FileCipher.Decrypt(_aes, _tenant, _id, _next, _next == _chunks - 1, _cipher.AsSpan(0, read), _plain.AsSpan(0, size));
         _next++;
         _offset = 0;
         _available = size;
-    }
-
-    private void Decrypt(int size)
-    {
-        Span<byte> nonce = stackalloc byte[12];
-        Span<byte> ad = stackalloc byte[41];
-        FileCipher.Bind(_tenant, _id, _next, _next == _chunks - 1, nonce, ad);
-        _aes.Decrypt(nonce, _cipher.AsSpan(0, size), _cipher.AsSpan(size, FileCipher.TagSize), _plain.AsSpan(0, size), ad);
     }
 
     private int ReadExactly(int count)

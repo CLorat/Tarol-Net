@@ -1,1 +1,16 @@
 #nullable enable
+Tarol.Files.UploadOptions
+Tarol.Files.UploadOptions.Directory.get -> string?
+Tarol.Files.UploadOptions.Directory.set -> void
+Tarol.Files.UploadOptions.MaxCleaning.get -> int
+Tarol.Files.UploadOptions.MaxCleaning.set -> void
+Tarol.Files.UploadOptions.MaxReceiving.get -> int
+Tarol.Files.UploadOptions.MaxReceiving.set -> void
+Tarol.Files.UploadOptions.MaxWait.get -> System.TimeSpan
+Tarol.Files.UploadOptions.MaxWait.set -> void
+Tarol.Files.UploadOptions.MaxWaiting.get -> int
+Tarol.Files.UploadOptions.MaxWaiting.set -> void
+Tarol.Files.UploadOptions.UploadOptions() -> void
+const Tarol.Files.FileErrors.BusyCode = "File.Busy" -> string!
+static Tarol.Files.FileErrors.Busy() -> Tarol.Results.Error!
+static Tarol.Files.FilesTarolBuilderExtensions.LimitUploads(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Files.UploadOptions!>! configure) -> Tarol.Persistence.TarolBuilder!

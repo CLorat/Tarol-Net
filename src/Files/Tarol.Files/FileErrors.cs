@@ -35,6 +35,9 @@ public static class FileErrors
     /// <summary>The code of <see cref="TenantErased"/>.</summary>
     public const string TenantErasedCode = "File.TenantErased";
 
+    /// <summary>The code of <see cref="Busy"/>.</summary>
+    public const string BusyCode = "File.Busy";
+
     /// <summary>The code of a file that is not there: a view whose aggregate refers to none, or whose content is gone (404).</summary>
     public const string NotFoundCode = "File.NotFound";
 
@@ -83,6 +86,13 @@ public static class FileErrors
     /// <summary>The tenant's keys are erased: no new file is stored for it (409).</summary>
     /// <returns>The error.</returns>
     public static Error TenantErased() => Error.Conflict(TenantErasedCode, "the tenant's keys are erased");
+
+    /// <summary>
+    /// Too many uploads at once (<see cref="UploadOptions"/>): nothing of this one was read or stored, and the same request again in a few seconds may pass (503; the
+    /// endpoints of Tarol.Changes.AspNetCore add <c>Retry-After</c>).
+    /// </summary>
+    /// <returns>The error.</returns>
+    public static Error Busy() => Error.Unavailable(BusyCode, "too many files are being received: try again in a few seconds");
 
     /// <summary>No file: the aggregate refers to none, or its content is gone or unreadable (404).</summary>
     /// <param name="detail">What was asked for.</param>

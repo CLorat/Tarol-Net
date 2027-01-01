@@ -26,9 +26,39 @@ public static class FilesTarolBuilderExtensions
                 "Tarol.Files needs a blob store: call UseInMemoryBlobStore(), or UseNpgsqlBlobStore() of Tarol.Files.Npgsql."),
             provider.GetService<IKeyStore>() ?? throw new InvalidOperationException(
                 "Tarol.Files encrypts every file and needs a key store: call UseNpgsqlKeyStore() of Tarol.Persistence.Npgsql, or AddDataProtection() and UseInMemoryKeyStore() of Tarol.DataProtection."),
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(), Gate(provider)));
+        return Uploads(builder);
+    }
+
+    /// <summary>
+    /// How many uploads this process receives and cleans at once, and where: for <see cref="AddFiles"/> and <see cref="AddScopedFiles"/> together, before or after
+    /// them. Without it the defaults of <see cref="UploadOptions"/>.
+    /// </summary>
+    /// <example><code>builder.AddScopedFiles().LimitUploads(o => o.Directory = "/uploads");</code></example>
+    /// <param name="builder">The builder.</param>
+    /// <param name="configure">Sets the options.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="InvalidOperationException">An option is out of range or names no directory, or it was called before.</exception>
+    public static TarolBuilder LimitUploads(this TarolBuilder builder, Action<UploadOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(configure);
+        if (builder.Services.Any(static d => d.ServiceType == typeof(UploadOptions)))
+            throw new InvalidOperationException("LimitUploads was called before: the host calls it once, for all files.");
+        var options = new UploadOptions();
+        configure(options);
+        options.Check();
+        builder.Services.AddSingleton(options);
         return builder;
     }
+
+    private static TarolBuilder Uploads(TarolBuilder builder)
+    {
+        builder.Services.TryAddSingleton(static provider => new UploadGate(provider.GetService<UploadOptions>() ?? new UploadOptions(), provider.GetService<ILogger<FileStore>>()));
+        return builder;
+    }
+
+    private static UploadGate Gate(IServiceProvider provider) => provider.GetRequiredService<UploadGate>();
 
     /// <summary>
     /// Registers the <see cref="IScopedFileStore"/>: files with a scope the application names, such as the pictures of a text. The host calls
@@ -63,11 +93,11 @@ public static class FilesTarolBuilderExtensions
                 throw new InvalidOperationException(problem);
             return new ScopedFileStore(blobs, provider.GetService<IKeyStore>() ?? throw new InvalidOperationException(
                 "Tarol.Files encrypts every file and needs a key store: call UseNpgsqlKeyStore() of Tarol.Persistence.Npgsql, or AddDataProtection() and UseInMemoryKeyStore() of Tarol.DataProtection."),
-                provider.GetRequiredService<TimeProvider>());
+                provider.GetRequiredService<TimeProvider>(), Gate(provider));
         });
         builder.Services.AddSingleton<IHostedService>(static provider => new ScopedFileExpiry(provider,
             provider.GetRequiredService<ScopedFileOptions>(), provider.GetService<ILogger<ScopedFileExpiry>>()));
-        return builder;
+        return Uploads(builder);
     }
 
     /// <summary>Stores files in this process's memory (<see cref="InMemoryBlobStore"/>; tests and samples).</summary>

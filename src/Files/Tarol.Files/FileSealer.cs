@@ -8,50 +8,79 @@ using Tarol.StronglyTypedId;
 namespace Tarol.Files;
 
 /// <summary>What both file stores do with a content: check it against its rules, clean a picture, hash and encrypt it, and open it again.</summary>
-internal sealed class FileSealer(IKeyStore keys, TimeProvider time)
+internal sealed class FileSealer(IKeyStore keys, TimeProvider time, UploadGate gate)
 {
     private static readonly Guid[] Subjects = [FileStore.TenantFilesSubject];
 
     public static FileRef Ref(BlobInfo info) => new((Id<IFile>)info.Id, info.ContentType, info.Length, info.Sha256);
 
-    /// <summary>Checks, cleans, hashes and encrypts. With <paramref name="measured"/> a picture the rules don't read gets its size too, for one more pass over the file.</summary>
-    public async ValueTask<Result<(BlobInfo Info, byte[] Ciphertext, PictureSize? Size)>> Seal(Guid tenant, Stream content, string? declaredType, FileRules rules, bool measured, CancellationToken cancellationToken)
+    /// <summary>
+    /// Receives a content into a temporary file, checks it, cleans a picture and hands the encrypted file to <paramref name="store"/>. With <paramref name="measured"/> a
+    /// picture the rules don't read gets its size too. Nothing of it is left afterwards, however it ends.
+    /// </summary>
+    public async ValueTask<Result<StoredFile>> Seal(Guid tenant, Stream content, string? declaredType, FileRules rules, bool measured,
+        Func<BlobInfo, PictureSize?, Stream, CancellationToken, ValueTask> store, CancellationToken cancellationToken)
     {
-        using var uploaded = await ReadLimited(content, rules.MaxBytes, cancellationToken).ConfigureAwait(false);
-        if (uploaded.Length == 0)
+        using var place = await gate.Enter(cancellationToken).ConfigureAwait(false);
+        if (place is null)
+            return FileErrors.Busy();
+        using var upload = new SealedUpload(gate.Create(), tenant, time);
+        await upload.Receive(content, rules.MaxBytes, cancellationToken).ConfigureAwait(false);
+        if (upload.Length == 0)
             return FileErrors.Empty();
-        if (uploaded.Length > rules.MaxBytes)
+        if (upload.Length > rules.MaxBytes)
             return FileErrors.TooLarge(rules.MaxBytes);
-        var sniffed = FileTypes.Sniff(uploaded.Span[..Math.Min(uploaded.Length, FileTypes.SniffLength)]);
+        var sniffed = FileTypes.Sniff(upload.Head);
         if (sniffed is null || !rules.Types.Contains(sniffed, StringComparer.Ordinal))
             return FileErrors.TypeNotAllowed(sniffed, rules.Types);
         if (declaredType is { Length: > 0 } && FileTypes.Normalize(declaredType) is var declared && declared != "application/octet-stream" && declared != sniffed)
             return FileErrors.TypeMismatch(declared, sniffed);
 
-        using var picture = rules.Picture is null || !PictureCleaner.Reads(sniffed) ? null : new PictureBuffer(uploaded.Length);
-        if (picture is not null && PictureCleaner.Clean(sniffed, uploaded.Span, rules.Picture!, picture) is { } refused)
-            return refused;
-        var plaintext = picture?.Memory ?? uploaded.Memory;
-        var size = picture is not null ? picture.Size : measured ? PictureCleaner.Measure(sniffed, uploaded.Span) : null;
+        PictureSize? size;
+        if (PictureCleaner.Reads(sniffed) && (rules.Picture is not null || measured))
+        {
+            using var turn = await gate.Clean(cancellationToken).ConfigureAwait(false);
+            if (Read(upload, sniffed, rules.Picture, out size) is { } refused)
+                return refused;
+        }
+        else
+        {
+            size = measured ? PictureCleaner.Measure(sniffed, upload.Head, null) : null;
+        }
 
         var ring = await keys.Keys(tenant, Subjects, create: true, cancellationToken).ConfigureAwait(false);
         if (!ring.TryGet(FileStore.TenantFilesSubject, out var tenantKey) || tenantKey.IsErased)
             return FileErrors.TenantErased();
+        var envelope = new byte[Envelope.MaxLength(SubjectKey.KeySize)];
+        var sealedKey = Encoding.UTF8.GetString(envelope, 0, Envelope.Seal(tenantKey, upload.Key, envelope));
+        var info = new BlobInfo(tenant, upload.Id, sniffed, upload.Length, upload.Sha256, sealedKey, time.GetUtcNow());
+        var stored = upload.Stored();
+        await using (stored.ConfigureAwait(false))
+            await store(info, size, stored, cancellationToken).ConfigureAwait(false);
+        return new StoredFile(Ref(info), size);
+    }
 
-        var id = Id<IFile>.New(time);
-        var sha256 = Convert.ToHexStringLower(SHA256.HashData(plaintext.Span));
-        var fileKey = new byte[SubjectKey.KeySize];
+    /// <summary>Reads a whole picture: cleans it with <paramref name="rules"/>, else only measures it.</summary>
+    private Violation? Read(SealedUpload upload, string type, PictureRules? rules, out PictureSize? size)
+    {
+        var length = checked((int)upload.Length);
+        var buffers = gate.Rent();
         try
         {
-            RandomNumberGenerator.Fill(fileKey);
-            var envelope = new byte[Envelope.MaxLength(fileKey.Length)];
-            var sealedKey = Encoding.UTF8.GetString(envelope, 0, Envelope.Seal(tenantKey, fileKey, envelope));
-            var ciphertext = FileCipher.Encrypt(fileKey, tenant, id.Value, plaintext.Span);
-            return (new BlobInfo(tenant, id.Value, sniffed, plaintext.Length, sha256, sealedKey, time.GetUtcNow()), ciphertext, size);
+            buffers.Fit(length);
+            var file = buffers.Upload.AsSpan(0, length);
+            upload.Open(file);
+            using var picture = new PictureBuffer(buffers.Cleaned);
+            var refused = rules is null ? null : PictureCleaner.Clean(type, file, rules, picture);
+            size = rules is null ? PictureCleaner.Measure(type, file, picture) : picture.Size;
+            if (rules is not null && refused is null)
+                upload.Replace(picture.Memory.Span);
+            return refused;
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(fileKey);
+            CryptographicOperations.ZeroMemory(buffers.Upload.AsSpan(0, Math.Min(length, buffers.Upload.Length)));
+            gate.Return(buffers);
         }
     }
 
@@ -83,58 +112,6 @@ internal sealed class FileSealer(IKeyStore keys, TimeProvider time)
         finally
         {
             CryptographicOperations.ZeroMemory(fileKey);
-        }
-    }
-
-    /// <summary>Reads at most <paramref name="max"/> + 1 bytes: one more than allowed is enough to refuse.</summary>
-    private static async ValueTask<Buffer> ReadLimited(Stream content, long max, CancellationToken cancellationToken)
-    {
-        var limit = max + 1;
-        var buffer = new Buffer((int)Math.Min(limit, 81_920));
-        while (buffer.Length < limit)
-        {
-            var span = buffer.Free((int)Math.Min(limit - buffer.Length, 81_920));
-            var read = await content.ReadAsync(span, cancellationToken).ConfigureAwait(false);
-            if (read == 0)
-                break;
-            buffer.Advance(read);
-        }
-
-        return buffer;
-    }
-
-    /// <summary>A growing pooled buffer that is cleared when returned (it holds plaintext).</summary>
-    private sealed class Buffer(int capacity) : IDisposable
-    {
-        private byte[] _array = ArrayPool<byte>.Shared.Rent(capacity);
-
-        public int Length { get; private set; }
-
-        public ReadOnlyMemory<byte> Memory => _array.AsMemory(0, Length);
-
-        public ReadOnlySpan<byte> Span => _array.AsSpan(0, Length);
-
-        public Memory<byte> Free(int size)
-        {
-            if (_array.Length - Length < size)
-            {
-                var larger = ArrayPool<byte>.Shared.Rent(Math.Max(_array.Length * 2, Length + size));
-                _array.AsSpan(0, Length).CopyTo(larger);
-                Return(_array, Length);
-                _array = larger;
-            }
-
-            return _array.AsMemory(Length, size);
-        }
-
-        public void Advance(int count) => Length += count;
-
-        public void Dispose() => Return(_array, Length);
-
-        private static void Return(byte[] array, int used)
-        {
-            CryptographicOperations.ZeroMemory(array.AsSpan(0, used));
-            ArrayPool<byte>.Shared.Return(array);
         }
     }
 }
