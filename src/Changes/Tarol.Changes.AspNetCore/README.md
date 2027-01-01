@@ -104,7 +104,8 @@ app.MapChanges();
   `minimum`, `minItems`, … as JSON Schema keywords too), `Count`, `IgnoreCase` (`flags: "i"`), Unicode categories
   (`flags: "u"`), and `x-tarol-email` with `[Email]`'s exact check. Patterns a JavaScript `RegExp` reads differently warn TVAL010.
   A type with `[ClientType("Colour", "@shop/colours")]` (Tarol.Kernel), such as `FormattedText` or `PlanSheets`, is written by its own converter, so its schema doesn't show
-  its form: `x-tarol-type` is its .NET name, `x-tarol-import: {name, from}` what the client imports instead, and from which npm package.
+  its form: `x-tarol-type` is its .NET name, `x-tarol-import: {name, from}` what the client imports instead, and from which npm package. Only the two of `x-tarol-import`
+  say which type it is: an application may have a `PlanSheets` of its own.
   With `Tarol.Messaging.SignalR`'s `PushToUi` in the app, the document also has `x-tarol-topics` (BC-25): per UI push topic
   `{version?, stream?, schema?, subscribe?, publish?}`, the contract record's schema in `components/schemas` (see that
   package's README).

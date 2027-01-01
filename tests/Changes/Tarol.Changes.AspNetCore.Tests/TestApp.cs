@@ -45,7 +45,7 @@ internal sealed class TestApp : IAsyncDisposable
             .Store(store)
             .AddSecurity(roles =>
             {
-                roles.Role("seller").May<CreateAuction>().May<CloseAuction>().May<RenameAuction>();
+                roles.Role("seller").May<CreateAuction>().May<CloseAuction>().May<RenameAuction>().May<FrameAuction>();
                 roles.Role("bidder").May<PlaceBid>().May<Read<Auction>>().May<Read<Memo>>();
                 roles.Role("reader").May<Read<Auction>>();
                 roles.Role("admin").May<CloseAuction>().May<Read<Auction>>();

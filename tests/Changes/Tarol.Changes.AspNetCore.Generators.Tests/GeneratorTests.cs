@@ -350,6 +350,46 @@ public sealed class GeneratorTests
             """);
     }
 
+    /// <summary>What a converter reads has names only the converter knows, so the binder doesn't look for the record's members in it.</summary>
+    [Theory]
+    [InlineData("", "", true)]
+    [InlineData("[JsonConverter(typeof(ShadeConverter))]", "", false)]
+    [InlineData("[Own]", "", false)]                                             // an attribute derived from it
+    [InlineData("[Tarol.Kernel.ClientType(\"Shade\", \"@shop/colours\")]", "", false)]
+    [InlineData("", "[property: JsonConverter(typeof(ShadeConverter))] ", false)]
+    public void A_record_with_a_converter_of_its_own_Should_not_be_searched_for_missing_members(string onType, string onMember, bool searched)
+    {
+        var source = GeneratorTestHost.Usings + $$"""
+            namespace Shop;
+
+            {{onType}}
+            public sealed record Shade(int Depth);
+
+            public sealed record Wall(int Height, {{onMember}}Shade Inside);
+
+            public sealed class OwnAttribute : JsonConverterAttribute { public override JsonConverter CreateConverter(Type type) => new ShadeConverter(); }
+
+            public sealed class ShadeConverter : JsonConverter<Shade>
+            {
+                public override Shade? Read(ref System.Text.Json.Utf8JsonReader reader, Type type, System.Text.Json.JsonSerializerOptions options) => null;
+                public override void Write(System.Text.Json.Utf8JsonWriter writer, Shade value, System.Text.Json.JsonSerializerOptions options) => writer.WriteNullValue();
+            }
+
+            [Endpoint("POST /orders/{order}/paint")]
+            public sealed partial record Paint(Id<Order> Order, Wall Front, System.Collections.Generic.IReadOnlyList<Wall> Others) : IChange<Order>
+            {
+                public Result Execute(Order order, ChangeContext context) => order.Add(1);
+            }
+            """;
+
+        string.Join("\n", GeneratorTestHost.Diagnose(true, source).Select(static d => d.ToString())).ShouldBeEmpty();
+        var generated = GeneratorTestHost.Run(GeneratorTestHost.Compile(false, GeneratorTestHost.Domain, source)).GetRunResult().GeneratedTrees
+            .Single(static t => t.FilePath.EndsWith("GeneratedEndpoints.g.cs", StringComparison.Ordinal)).GetText(TestContext.Current.CancellationToken).ToString();
+
+        generated.Split("new(\"Height\", null, false").Length.ShouldBe(3);         // what stands around it is still looked for
+        generated.Split("new(\"Depth\", null, false").Length.ShouldBe(searched ? 3 : 1);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

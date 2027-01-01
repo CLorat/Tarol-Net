@@ -17,6 +17,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   references: the fixed list of `Tarol.RichText`'s types is gone. An application without a marked type gets the same generated code and the same document; one with
   `Tarol.RichText` the same `x-tarol-type` values. Upgrade: none; a `tarol-codegen` that doesn't know `x-tarol-import` ignores it.
 
+### Fixed
+
+* `Tarol.Changes.AspNetCore`: an input's record with a `[JsonConverter]` (or `[ClientType]`) of its own is read by that converter alone. The binder looked in its JSON for the record's C#
+  members, in the application's naming, and refused what the converter reads with `Required`. Upgrade: rebuild. What such a converter refuses, a missing member too, is now `Json`
+  at the input's member; no other input changes.
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
