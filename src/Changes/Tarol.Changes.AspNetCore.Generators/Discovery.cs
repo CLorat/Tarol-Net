@@ -910,7 +910,7 @@ internal static class Discovery
     /// <summary>FI-B: a change with files can answer the file refusals (Tarol.Files.FileErrors), each a code a client shows.</summary>
     private static EquatableArray<string> WithFileCodes(EquatableArray<string> codes, List<Member> members)
         => members.Any(static m => m.File is not null)
-            ? new EquatableArray<string>(codes.Concat(["File.Empty", "File.TenantErased", "File.TooLarge", "File.TypeMismatch", "File.TypeNotAllowed"])
+            ? new EquatableArray<string>(codes.Concat(["File.Busy", "File.Empty", "File.TenantErased", "File.TooLarge", "File.TypeMismatch", "File.TypeNotAllowed"])
                 .Distinct().OrderBy(static c => c, StringComparer.Ordinal).ToImmutableArray())
             : codes;
 

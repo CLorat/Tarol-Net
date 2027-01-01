@@ -54,7 +54,7 @@ public static class GeneratedEndpoints
                     new string[] {  },
                     null)
                 {
-                    Errors = new string[] { "Auth.Forbidden", "File.Empty", "File.TenantErased", "File.TooLarge", "File.TypeMismatch", "File.TypeNotAllowed", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Order.NotFound", "Stream.VersionConflict" },
+                    Errors = new string[] { "Auth.Forbidden", "File.Busy", "File.Empty", "File.TenantErased", "File.TooLarge", "File.TypeMismatch", "File.TypeNotAllowed", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Order.NotFound", "Stream.VersionConflict" },
                     Owner = typeof(GeneratedEndpoints).Assembly,
                     Files = Files_Shop_SetOrderPhoto(web),
                     Aggregate = "Order",
@@ -96,7 +96,7 @@ public static class GeneratedEndpoints
                     new string[] { web.Names(("Note", null))[0] },
                     null)
                 {
-                    Errors = new string[] { "Auth.Forbidden", "File.Empty", "File.TenantErased", "File.TooLarge", "File.TypeMismatch", "File.TypeNotAllowed", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Order.NotFound", "Stream.VersionConflict" },
+                    Errors = new string[] { "Auth.Forbidden", "File.Busy", "File.Empty", "File.TenantErased", "File.TooLarge", "File.TypeMismatch", "File.TypeNotAllowed", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Order.NotFound", "Stream.VersionConflict" },
                     Owner = typeof(GeneratedEndpoints).Assembly,
                     Files = Files_Shop_AttachReceipt(web),
                     Aggregate = "Order",

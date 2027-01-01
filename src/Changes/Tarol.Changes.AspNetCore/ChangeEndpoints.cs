@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Tarol.Files;
 using Tarol.Kernel;
 using Tarol.Options;
 using Tarol.Persistence;
@@ -565,6 +566,8 @@ public sealed partial class ChangeEndpoints
                 http.Response.Headers.WWWAuthenticate = challenge;               // TM-3, RFC 9470: sign in again, a refresh does not help
             return;
         }
+        if (violation is Error { Code: FileErrors.BusyCode })
+            http.Response.Headers.RetryAfter = "5";                             // the places for uploads change hands within seconds
         var naming = Json.PropertyNamingPolicy ?? JsonNamingPolicy.CamelCase;
         if (Options.UseProblemDetailsService && http.RequestServices.GetService<IProblemDetailsService>() is { } service)
         {
