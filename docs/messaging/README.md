@@ -20,7 +20,7 @@ in-database bus and dead letters, PR 11C), `Tarol.Messaging.Nats` and `Tarol.Mes
 6. **Tests need no broker.** `MessageTest` runs the consumers on the in-memory store and transport with a standing clock;
    `MessagingTest` runs several systems together.
 7. **Your events leave through the outbox.** A `[Publishes<TEvent>]` mapping method per contract version; the commit
-   writes a row, the reaction worker publishes it at least once and in order per stream. An effect is an outgoing call
+   writes a row, the reaction worker publishes it at least once, in version order per stream and contract; two contracts of one stream leave in any order. An effect is an outgoing call
    run the same way, with the event id as the receiver's idempotency key.
 
 ## Packages

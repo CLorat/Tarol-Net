@@ -153,7 +153,8 @@ The reply for the client is Tarol-Svelte `docs/backend/tarol-net-reply.md`.
   (`TAROL_OPENSEARCH`, `TAROL_TYPESENSE`) **[verified]**.
 * **Public API** (`Tarol.Search`, generated): `SearchHit.Highlights`, `SearchHighlight`, `SearchSnippets` (`Open`, `Close`,
   `Parse`, `Hit`). `eng/public-api.py update` had to run twice: the first run, while `SearchHighlight` was still undeclared,
-  dropped `SearchHit`'s record members; the second restored them (worth knowing for the script, not fixed here).
+  dropped `SearchHit`'s record members; the second restored them (fixed in the script on 2027-01-01,
+  [release.md §29](release.md#29-public-apipy-settles-in-one-run-2027-01-01)).
 * **Suppressions**: none.
 
 ## 8. PR A4: admin problems and the incomplete erasure (BC-10)

@@ -16,6 +16,11 @@ namespace Tarol.Persistence;
 /// }
 /// </code>
 /// </summary>
+/// <remarks>
+/// A stored state follows the versions of the aggregate's events (<see cref="IAggregateRoot{TSelf}.StateSchema"/>): an upcast may change a
+/// value and no member, and the aggregate has it. It doesn't follow the code of an upcaster: give the event a new version when an upcaster
+/// that has been in use must answer differently.
+/// </remarks>
 public interface IEventUpcaster
 {
     /// <summary>The stored alias and version this upcaster reads.</summary>

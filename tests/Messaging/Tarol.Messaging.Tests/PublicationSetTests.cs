@@ -165,13 +165,17 @@ public sealed class PublicationSetTests
         (await store.Append(auction, 0, context, Option.None, TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
 
         (await pipeline.Run(new RecordPayment(auction.Id, "inv-9", 5m), context, default, TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
+        for (var n = 1; n <= 5; n++)
+            (await pipeline.Run(new NoteAuction(auction.Id, n), context, default, TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
         var mailbox = host.Services.GetRequiredService<Mailbox>();
         var deadline = Stopwatch.StartNew();
-        while ((transport.Published.Count < 2 || mailbox.Mails.Count < 1) && deadline.Elapsed < TimeSpan.FromSeconds(10))
+        while ((transport.Published.Count < 7 || mailbox.Mails.Count < 1) && deadline.Elapsed < TimeSpan.FromMinutes(1))
             await Task.Delay(20, TestContext.Current.CancellationToken);
         await host.StopAsync(TestContext.Current.CancellationToken);
 
-        transport.Published.Select(m => m.Type).ShouldBe(["artflow.auction-settled", "artflow.payment-recorded"]);
+        // four workers: a stream's messages of one contract leave in version order, those of two contracts in any order
+        transport.Published.Select(m => m.Type).Where(t => t != "artflow.auction-noted").ShouldBe(["artflow.auction-settled", "artflow.payment-recorded"], ignoreOrder: true);
+        transport.Published.Where(m => m.Type == "artflow.auction-noted").Select(m => m.StreamVersion).ShouldBe([4, 5, 6, 7, 8]);
         mailbox.Mails.ShouldBe(["receipt inv-9"]);
         lock (activities)
             activities.ShouldContain("effect send-receipt");

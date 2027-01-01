@@ -807,6 +807,15 @@ OpenSearch 2.19.1 → 3.10.1, mock-oauth2-server 2.1.10 → 8.1.0, Zitadel v4.20
 CycloneDX validator 0.29.1 → 0.33.1; the sample runs on PostgreSQL 19 instead of Aspire's 18.3. No change in `src/`: the 788
 integration tests pass **[verified]**. PostgreSQL 17 and 18 are no longer tested. Measurements in these docs keep the version they were made on.
 
+## 29. `public-api.py` settles in one run (2027-01-01)
+
+`eng/public-api.py update` never settled when a positional record that is in `PublicAPI.Unshipped.txt` got a member: each run dropped the record's generated members (`Equals`,
+`ToString`, `GetHashCode`, `Clone`, the operators) or wrote them back. RS0016 names them in `ApiNamesOfSiblingsToRemove`, although they still exist, and the script removed what it
+names. It now adds what RS0016 reports and removes only what RS0017 reports; RS0017 is reported for every line whose API is gone, so nothing stays behind.
+
+* **[verified]** with the analyzer on about 15 shapes of records, shipped and not: one run, then a build without warnings, with the same lines as a file written from nothing.
+* **Tests**: `eng/tests/test_public_api.py`; with the old removal two of the four fail.
+
 ## 15. Lesson from the first publish: 403 when the package name belongs to another repository
 
 The first push of step 17 to GitHub Packages failed with **403 Forbidden** for package ids that already existed in the owner's

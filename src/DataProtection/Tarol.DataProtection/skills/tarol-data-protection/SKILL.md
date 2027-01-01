@@ -21,7 +21,8 @@ description: >-
 * Register the store with keys (`UseNpgsqlKeyStore()` or `UseInMemoryKeyStore()`), then `AddDataProtection()`. The master
   key comes from `Tarol:DataProtection:MasterKey` (base64, 32 bytes), kept in a secret store and never in the repository.
 * Erase and export only through `IDataSubjects` or the admin endpoints. They audit, and they make projections, page
-  caches and personal lookups forget.
+  caches and personal lookups forget. An export holds the stored states: after a model change or a new event version run
+  `store.RebuildStates<T>(ct)` first.
 * A unique lookup over a personal value: `StoreLookups.DefinePersonal<T>(name, key)`, which keeps a blind index.
 * Contracts carry ids, not personal data; the receiver asks the owning service. Logs carry ids, never values.
 * Plaintext written before a member was marked stays plaintext until `store.SealHistory<T>(500, ct)` has run once.

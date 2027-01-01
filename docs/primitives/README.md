@@ -25,8 +25,8 @@ Concept: [docs/architecture/domain-core.md](../architecture/domain-core.md). Rev
    reached through `[UnsafeAccessor]`; `AggregateTest.Given(…).When(…)` gives behaviour tests in a few lines.
 6. **Stored state: loads never replay.** Every commit also stores the aggregate's current state: every instance field of
    the root and its entities, as queryable camelCase JSON with children nested by id and `id`/`version`/`schema` on the
-   root. A load reads it back without running a handler, invariant or rule. `StateSchema` is a stable hash of the shape;
-   when the shape changes, old rows read as `None`, the store replays the events in memory and rewrites the row on the
+   root. A load reads it back without running a handler, invariant or rule. `StateSchema` is a stable hash of the shape and
+   of the events' versions above 1; when one of them changes, old rows read as `None`, the store replays the events in memory and rewrites the row on the
    next commit. Fields the state cannot hold (entities, delegates, `object`) are compile errors (TPRM024);
    `[StateName]` pins a name across a rename, `[Transient]` leaves caches out, `[LoadByReplay]` opts an aggregate out.
    `AggregateTest.StoredStateMatchesReplay` proves state == replay on your own aggregates.

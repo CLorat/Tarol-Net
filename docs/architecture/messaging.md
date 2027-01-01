@@ -81,7 +81,7 @@ public sealed partial record IssueInvoice(Guid Auction, string Buyer, Amount Amo
   malformed data, an unknown version → buried at once; an unknown contract → acknowledged and dropped (subscriptions
   filter by contract, so it arrives only by misconfiguration) **[verified]** on all four transports.
 * **Order** (changes.md §7): not across systems. A payment before its settlement is a Conflict, retried until the
-  settlement commits **[verified]**. Per stream, the publisher sends in version order (§4) and a subscription with
+  settlement commits **[verified]**. Per stream and contract, the publisher sends in version order (§4; the rows of two contracts run side by side, in any order) and a subscription with
   concurrency 1 keeps it **[verified]**; with concurrency 4 the order per stream breaks (1–11 inversions in 50 messages)
   **[verified]**.
 * **Where they run**: a consumer host (`BackgroundService`, `Tarol.Messaging`) next to the reaction worker; any number of

@@ -44,8 +44,8 @@ description: >-
    `null` written, enums by name. Keep state in plain data: no entity, root, collection of them, delegate or `object`
    in a field (TPRM024): hold children in `EntitySet`/`EntityRef`, refer by `Id<T>`. Derived caches: `[Transient]`, and
    never fill one in `On` (TPRM027; `_cache = null;` is fine). Rename a stored member safely with
-   `[StateName("oldName")]`. Shape changes need nothing: `StateSchema` changes, old rows load by replay and are
-   rewritten on the next commit. `[LoadByReplay]` on the root turns the state off. Member types other than primitives,
+   `[StateName("oldName")]`. Shape changes and a new event version (`[EventType("…", 2)]`) need nothing: `StateSchema`
+   changes, old rows load by replay and are rewritten on the next commit. `[LoadByReplay]` on the root turns the state off. Member types other than primitives,
    `Id<T>`, enums, `T?`/`Option<T>` of them go through the JSON options: list them in your `JsonSerializerContext`
    (with value objects of the same assembly: metadata-only and `ValueObjectJson.Options(context)`, see AOT).
 9. **Lifecycles.** `[Lifecycle]` on a state enum, `[To(...)]` on each state with outgoing edges (initial = member 0

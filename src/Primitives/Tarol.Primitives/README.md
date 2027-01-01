@@ -72,7 +72,8 @@ var loaded = AggregateState.Read(gallery.Id, state, options);   // Option<Galler
 * **Stored state**: every instance field of the root and its entities, as camelCase JSON with children nested by id
   and `id`/`version`/`schema` on the root (`Gallery.WriteState`/`ReadState`, or `AggregateState.Write`/`Read`).
   Generated writer/reader code, no reflection, nothing runs on read (no handler, invariant or rule). `StateSchema` is a
-  stable hash of the shape: an old row reads as `None`, the store replays and rewrites it on the next commit.
+  stable hash of the shape and of the events' versions (an aggregate with all events in version 1: of the shape alone): an
+  old row reads as `None`, the store replays and rewrites it on the next commit.
   `[StateName("x")]` pins a name, `[Transient]` leaves a cache out, `[LoadByReplay]` turns the state off.
 * **Lifecycles**: `[Lifecycle] public enum AuctionStatus { [To(Closed)] Open, [To(Settled)] Closed, Settled }` declares
   the graph once. Generated `AuctionStatusLifecycle`: `Initial`, a Mermaid `Diagram` (edges labelled by

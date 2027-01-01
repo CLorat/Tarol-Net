@@ -28,7 +28,7 @@ namespace Tarol.Persistence;
 public sealed class EventCodec
 {
     private readonly Lock _gate = new();
-    private volatile Tables _tables = new([], [], [], [], [], [], [], []);
+    private volatile Tables _tables = new([], [], [], [], [], [], [], [], []);
 
     /// <summary>Creates a codec over <paramref name="options"/> (made read-only).</summary>
     /// <param name="options">
@@ -85,6 +85,7 @@ public sealed class EventCodec
                 Current = current,
                 Entries = entries,
                 Personal = personal,
+                Schemas = new Dictionary<string, int>(t.Schemas) { [catalog.StreamType] = T.StateSchema },
                 States = states,
                 Retention = catalog.RetentionDays is { } days ? new Dictionary<string, int>(t.Retention) { [catalog.StreamType] = days } : t.Retention,
             };
@@ -216,6 +217,12 @@ public sealed class EventCodec
 
     /// <summary>The <c>[Retention(Days)]</c> of the registered aggregates, by stream type (DP-7).</summary>
     public IReadOnlyDictionary<string, int> RetentionDays => _tables.Retention;
+
+    /// <summary>
+    /// The <see cref="IAggregateRoot{TSelf}.StateSchema"/> of the registered aggregates, by stream type; 0 = no stored state. Who reads the
+    /// table <c>streams</c> itself compares it with the column <c>schema</c>: a state of another schema is not what a load returns.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> StateSchemas => _tables.Schemas;
 
     /// <summary>The registered stream types.</summary>
     public IReadOnlyCollection<string> StreamTypes => _tables.Streams.Keys;
@@ -525,5 +532,6 @@ public sealed class EventCodec
         Dictionary<(string, string), ResolvedShape> Personal,
         Dictionary<string, ResolvedShape> States,
         Dictionary<string, int> Retention,
-        Dictionary<(string, Type), EventCatalogEntry> Entries);
+        Dictionary<(string, Type), EventCatalogEntry> Entries,
+        Dictionary<string, int> Schemas);
 }

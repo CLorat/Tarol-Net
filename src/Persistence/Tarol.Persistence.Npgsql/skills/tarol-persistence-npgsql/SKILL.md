@@ -32,7 +32,9 @@ description: >-
 6. **Projections** read `ReadAll(checkpoint, limit, ct)` and persist `PositionedEvent.Position` (a `GlobalPosition`).
    The feed waits for every older transaction that has written, **in every database of the server**: keep transactions short, set
    `idle_in_transaction_session_timeout` for the server, and do not put applications with long transactions on it.
-7. **Model changed?** Loads replay old states automatically; `RebuildStates<T>(ct)` rewrites them ahead of time.
+7. **Model changed**, or an event has a new version? Loads replay old states automatically; `RebuildStates<T>(ct)` rewrites them
+   ahead of time; the sweep of files and a person's export read the stored states, so they need it. `[Unique]` keys keep the old value
+   until the next commit or `RebuildUniqueClaims<T>(ct)`; two versions of the application beside each other must not both write such a key.
 8. **Keys**: call `PurgeKeys(now - window, batch, ct)` periodically (default window 7 days) until it returns less than `batch`.
 9. **Outbox**: set `NpgsqlStoreOptions.Reactions = GeneratedReactions.Set` (or `OutboxReactions.From(table)` over static
    arrays) and run the `Tarol.Sagas` worker; by hand: `Outbox.Claim(max, lease, ct)` → run the reaction for `row.Event`

@@ -422,7 +422,7 @@ refers to it; a sweep deletes the others after a grace period. Built in `Tarol.F
   * a stream without a stored state (`[LoadByReplay]`) whose type is not listed in `StreamTypesWithoutFiles`;
   * a state that is not a JSON object.
 
-  `SweepBlockers` lists them, and the service logs each pair once per process, at warning level.
+  Since 2027-01-01 also a state of another version of the model ([below](#the-sweep-keeps-the-files-of-states-of-another-version-of-the-model-n-69-2027-01-01)). `SweepBlockers` lists them, and the service logs each pair once per process, at warning level.
 * **Grace** 1 day by default. It covers uploads whose change hasn't committed yet and links to a photo that was just replaced.
 * **Interval and batch:** every hour by default; the first run is one interval after the start. Up to 1000 files per statement,
   repeated until fewer are deleted. A failed run is logged, and the next interval tries again.
@@ -480,6 +480,23 @@ Checks proven by a deliberate break, each failing a test and restored **[verifie
 * **Upgrade**: an input that is now reported (TWEB008, error) makes the file a direct `[File]` member of the change, or marks the
   property `[JsonIgnore]` when only code sets it.
 * **Tests**: `GeneratorTests.TWEB008_a_nested_file_reference_…` (8 shapes) and `TWEB008_is_silent_where_…` (3).
+
+# The sweep keeps the files of states of another version of the model (N-69, 2027-01-01)
+
+The sweep (FI-F) reads the files' references in `streams.state`. A state whose `schema` isn't the aggregate's is not what a load returns: the load replays the events. If the replay names another file, by an
+upcast or because a member is new, the sweep saw only the old one and deleted the file the aggregate refers to **[verified]**. With the schema of [persistence.md](persistence.md) §46 that
+happens with a new event version too.
+
+* **Behaviour**: a state of another schema than the application's blocks its tenant, as a stream without a state does: no file of the tenant is deleted, and the service logs the stream type once
+  per process. A type in `StreamTypesWithoutFiles` doesn't block. A stream type that the application doesn't know blocks nothing, as before: its state counts as it is.
+* **Upgrade**: run `RebuildStates<T>()` after every change that gives an aggregate another `StateSchema`. Without it the sweep deletes nothing for a tenant until each of its old streams of that type has its next
+  commit: storage grows, nothing is lost. An instance with an earlier Tarol beside it still sweeps without the check: rebuild before a file that only an upcast names is older than `Grace`, or stop it.
+* **Not seen**: what `StateSchema` doesn't see either, another result of an upcaster without a new version.
+* **API**: `NpgsqlBlobStore.Sweep` and `SweepBlockers` with `stateSchemas` (`EventCodec.StateSchemas`, new in `Tarol.Persistence`); the service passes them. The overloads without them are as they were.
+* **Tests**: `SweepTests`, a state from before an upcast to another file, before and after `RebuildStates`: without the check the file was deleted; and a type without files.
+* **Suppressions**: none.
+
+---
 
 # Files: step FI-G (pictures of a text, 2027-01-01)
 

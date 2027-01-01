@@ -14,8 +14,23 @@ internal sealed partial class Emitter
     private readonly Dictionary<string, int> _names = new(System.StringComparer.Ordinal);
     private readonly Dictionary<string, (int Index, StateField Field)> _enums = new(System.StringComparer.Ordinal);
 
-    /// <summary>The canonical description of the stored JSON shape: names, member shapes and nesting, in a fixed order.</summary>
-    public string StateShape() => "tarol-state/1:" + Shape(_root, []);
+    /// <summary>The canonical description of the stored JSON shape: names, member shapes and nesting, in a fixed order; then the event versions.</summary>
+    public string StateShape() => "tarol-state/1:" + Shape(_root, []) + EventVersions();
+
+    /// <summary>
+    /// Every event that is not version 1, by alias, and nothing for an aggregate without one (its states stay as they are). A
+    /// version says that older payloads are upcast, and an upcast can change a value and no field: a state built before it is
+    /// stale though its shape is the same. All of the aggregate's events count, whoever handles them and entities' included:
+    /// upcasters are registered at run time, so whether a version changes this state is not known here.
+    /// </summary>
+    private string EventVersions()
+    {
+        var versions = _model.Events.Where(static e => !e.IsAbstract && e.AliasVersion != 1)
+            .OrderBy(static e => e.Alias, System.StringComparer.Ordinal)
+            .Select(static e => e.Alias + "@" + e.AliasVersion.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .ToArray();
+        return versions.Length == 0 ? "" : ";events:" + string.Join(",", versions);
+    }
 
     /// <summary>The schema: FNV-1a (32 bit, UTF-8) of <see cref="StateShape"/>, positive and never 0 (0 means no stored state).</summary>
     public int StateSchema()
@@ -69,7 +84,7 @@ internal sealed partial class Emitter
     {
         var root = RootName;
         var schema = StateSchema();
-        Line("/// <summary>The shape of the stored state (a hash of the captured names and types); 0 when the aggregate loads by replay.</summary>");
+        Line($"/// <summary>The shape of the stored state (a hash of the captured names and types{(EventVersions().Length == 0 ? "" : ", and of the events' versions")}); 0 when the aggregate loads by replay.</summary>");
         Line($"public static int StateSchema => {schema};");
         Line();
 

@@ -42,7 +42,7 @@ A failing participant does not stop the others. The erasure then throws `Erasure
 ## Export and retention
 
 * `Export` returns one JSON document: every event holding the subject's data, opened with **that subject's key only**,
-  plus the state of the subject's own streams. It is audited.
+  plus the stored state of the subject's own streams (after a change of the model run `RebuildStates<T>()` first). It is audited.
 * `[Retention(Days = n)]` on an aggregate, or `Tarol:Retention:<streamType>:Days`, makes the system job `tarol.retention`
   (hourly, with `AddJobs`) delete whole streams n days after their last event, 500 per statement. Streams with pending
   reactions are skipped, and projections drop their rows. A participant that fails does not stop the others: the job fails, and its

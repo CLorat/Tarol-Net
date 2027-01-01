@@ -44,7 +44,8 @@ public static class NpgsqlFilesTarolBuilderExtensions
     /// Deletes files no current state refers to any more (files.md D3, option 1): a replaced photo, a cleared file, the files of
     /// a stream retention deleted. Every <see cref="NpgsqlFileSweepOptions.Interval"/> a hosted service deletes the files older
     /// than <see cref="NpgsqlFileSweepOptions.Grace"/> that no row of the event store's <c>streams</c> holds in its stored state.
-    /// A file only an event refers to (a history view) is deleted too. Needs <c>UseNpgsqlStore</c> in the same database and
+    /// A file only an event refers to (a history view) is deleted too. A tenant with a stored state of another version of the model
+    /// keeps its files until <see cref="NpgsqlAggregateStore.RebuildStates{T}"/> rewrote it. Needs <c>UseNpgsqlStore</c> in the same database and
     /// <see cref="UseNpgsqlBlobStore"/>.
     /// </summary>
     /// <example><code>builder.UseNpgsqlStore(…).UseNpgsqlKeyStore().AddFiles().UseNpgsqlBlobStore().SweepNpgsqlFiles();</code></example>
@@ -62,7 +63,7 @@ public static class NpgsqlFilesTarolBuilderExtensions
         builder.Services.AddSingleton<IHostedService>(provider => new NpgsqlFileSweeper(
             provider.GetService<NpgsqlBlobStore>() ?? throw new InvalidOperationException("SweepNpgsqlFiles needs UseNpgsqlBlobStore()."),
             provider.GetService<NpgsqlAggregateStore>()?.Schema ?? throw new InvalidOperationException("SweepNpgsqlFiles needs the event store in the same database: UseNpgsqlStore(…)."),
-            options, provider.GetRequiredService<TimeProvider>(), provider.GetService<ILogger<NpgsqlFileSweeper>>()));
+            options, builder.Codec, provider.GetRequiredService<TimeProvider>(), provider.GetService<ILogger<NpgsqlFileSweeper>>()));
         return builder;
     }
 

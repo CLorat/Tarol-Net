@@ -63,7 +63,7 @@ else
     await using (var streams = db.CreateCommand(NpgsqlSchema.Script(schema)))
         await streams.ExecuteNonQueryAsync();
     var orphan = (await files.Put(context, new MemoryStream(photo), null, new FileRules { Types = [FileTypes.Jpeg] }, CancellationToken.None)).GetValueOrThrow();
-    Check("the sweep deletes a file no state refers to", await blobs.Sweep(schema, TimeProvider.System.GetUtcNow().AddMinutes(1), 100, [], CancellationToken.None) == 1
+    Check("the sweep deletes a file no state refers to", await blobs.Sweep(schema, TimeProvider.System.GetUtcNow().AddMinutes(1), 100, [], new Dictionary<string, int> { ["machine"] = 1 }, CancellationToken.None) == 1
         && await blobs.Open(tenant, orphan.Id.Value, CancellationToken.None) is null);
 
     // a file with a scope: kept in the append's transaction
