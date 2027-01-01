@@ -72,12 +72,14 @@ public partial class Damage : AggregateRoot<Damage>
         return damage;
     }
 
-    public Result Put(PlaceOnPlan? place, PlanOf trailer)
+    public Result Put(PlaceOnPlan place, PlanOf trailer)
     {
         if (PlaceCheck.Check(place, Place, trailer).ToInvalid("place") is { } invalid)
             return invalid;                                                   // 400: "place": ["Place.NotHere"]
         return place == Place ? Result.Success() : Raise(new Placed(place));
     }
+
+    public Result TakeOff() => Place is null ? Result.Success() : Raise(new Placed(null));
 
     public sealed record Reported(Id<Trailer> Trailer) : Event;
     public sealed record Placed(PlaceOnPlan? Place) : Event;
@@ -124,7 +126,7 @@ public sealed class PlanFiles(IScopedFileStore files) : IChangeReader<PlanFiles>
 
 // the trailer comes from the damage, not from the request: a caller could name another one
 [Endpoint("PUT /damages/{damage}/place")]
-public sealed partial record PutDamage(Id<Damage> Damage, PlaceOnPlan? Place = null) : ILoads<Damage, PlanOf>, IValidatable
+public sealed partial record PutDamage(Id<Damage> Damage, PlaceOnPlan Place) : ILoads<Damage, PlanOf>, IValidatable
 {
     public async ValueTask<Result<Loaded<Damage, PlanOf>>> Load(IAggregateReader reader, ChangeContext context, CancellationToken cancellationToken)
     {
@@ -136,6 +138,13 @@ public sealed partial record PutDamage(Id<Damage> Damage, PlaceOnPlan? Place = n
     }
 
     public Result Execute(Damage aggregate, PlanOf data, ChangeContext context) => aggregate.Put(Place, data);
+}
+
+// taking it off is a change of its own: were the member above optional, a request without it, or with a misspelt one, would do that
+[Endpoint("DELETE /damages/{damage}/place")]
+public sealed partial record TakeDamageOff(Id<Damage> Damage) : IChange<Damage>
+{
+    public Result Execute(Damage aggregate, ChangeContext context) => aggregate.TakeOff();
 }
 
 [Endpoint("GET /models/{model}")]
@@ -158,10 +167,17 @@ public sealed record FirstDrawings(IReadOnlyList<PlanChange> Changes) : IView<Tr
 }
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, GenerationMode = JsonSourceGenerationMode.Metadata)]
-[JsonSerializable(typeof(OfferModel)), JsonSerializable(typeof(BuyTrailer)), JsonSerializable(typeof(ReportDamage)), JsonSerializable(typeof(DrawModel)), JsonSerializable(typeof(PutDamage))]
+[JsonSerializable(typeof(OfferModel)), JsonSerializable(typeof(BuyTrailer)), JsonSerializable(typeof(ReportDamage)), JsonSerializable(typeof(DrawModel)), JsonSerializable(typeof(PutDamage)), JsonSerializable(typeof(TakeDamageOff))]
 [JsonSerializable(typeof(ModelView)), JsonSerializable(typeof(DamageView)), JsonSerializable(typeof(FirstDrawings)), JsonSerializable(typeof(StoredFile))]
 [JsonSerializable(typeof(TrailerModel.Offered)), JsonSerializable(typeof(TrailerModel.Drawn)), JsonSerializable(typeof(Trailer.Bought)), JsonSerializable(typeof(Damage.Reported)), JsonSerializable(typeof(Damage.Placed))]
 public sealed partial class TrailerJson : JsonSerializerContext;
+
+/// <summary>System.Text.Json's own settings: names as in C#, capitals and all.</summary>
+[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
+[JsonSerializable(typeof(OfferModel)), JsonSerializable(typeof(BuyTrailer)), JsonSerializable(typeof(ReportDamage)), JsonSerializable(typeof(DrawModel)), JsonSerializable(typeof(PutDamage)), JsonSerializable(typeof(TakeDamageOff))]
+[JsonSerializable(typeof(ModelView)), JsonSerializable(typeof(DamageView)), JsonSerializable(typeof(FirstDrawings)), JsonSerializable(typeof(StoredFile))]
+[JsonSerializable(typeof(TrailerModel.Offered)), JsonSerializable(typeof(TrailerModel.Drawn)), JsonSerializable(typeof(Trailer.Bought)), JsonSerializable(typeof(Damage.Reported)), JsonSerializable(typeof(Damage.Placed))]
+public sealed partial class PlainJson : JsonSerializerContext;
 
 /// <summary>The same types in an application that chose otherwise, wherever System.Text.Json lets it choose.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseUpper, DefaultIgnoreCondition = JsonIgnoreCondition.Never, WriteIndented = true,

@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -34,7 +35,7 @@ internal sealed class TrailerApp : IAsyncDisposable
 
     public InMemoryBlobStore Blobs => _app.Services.GetRequiredService<InMemoryBlobStore>();
 
-    public static async Task<TrailerApp> Start(bool keeps = true, bool files = true)
+    public static async Task<TrailerApp> Start(bool keeps = true, bool files = true, JsonSerializerContext? json = null)
     {
         var master = new ConfiguredKeyEncryptionKey("k1", RandomNumberGenerator.GetBytes(32));
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 31, 8, 0, 0, TimeSpan.Zero));
@@ -43,12 +44,12 @@ internal sealed class TrailerApp : IAsyncDisposable
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton<TimeProvider>(time);
         builder.Services.AddSingleton<IKeyStore>(p => new InMemoryKeyStore(master, p.GetRequiredService<TimeProvider>()));
-        var tarol = builder.Services.AddTarol(TrailerJson.Default, codec => codec.Add<TrailerModel>().Add<Trailer>().Add<Damage>())
+        var tarol = builder.Services.AddTarol(json ?? TrailerJson.Default, codec => codec.Add<TrailerModel>().Add<Trailer>().Add<Damage>())
             .UseInMemoryStore()
             .AddSecurity(roles =>
             {
-                roles.Role("writer").May<OfferModel>().May<BuyTrailer>().May<ReportDamage>().May<DrawModel>().May<PutDamage>().May<Read<TrailerModel>>().May<Read<Trailer>>().May<Read<Damage>>();
-                roles.Role("driver").May<ReportDamage>().May<PutDamage>().May<Read<Trailer>>().May<Read<Damage>>();
+                roles.Role("writer").May<OfferModel>().May<BuyTrailer>().May<ReportDamage>().May<DrawModel>().May<PutDamage>().May<TakeDamageOff>().May<Read<TrailerModel>>().May<Read<Trailer>>().May<Read<Damage>>();
+                roles.Role("driver").May<ReportDamage>().May<PutDamage>().May<TakeDamageOff>().May<Read<Trailer>>().May<Read<Damage>>();
             })
             .AddEndpoints()
             .AddFiles().UseInMemoryBlobStore();

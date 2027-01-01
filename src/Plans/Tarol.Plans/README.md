@@ -36,7 +36,7 @@ PlaceCheck.Check(place, Place, new PlanOf(buildingId, buildingPlan))            
 ```
 
 * **A measure of its own.** 10,000 is the width of a sheet's first picture, and the same unit counts down. Another picture of the sheet must have the same
-  proportions, so every place stays where it was; a drawing with other edges is a new sheet.
+  proportions within 0.5 %, so no place moves by more than that; a drawing with other edges is a new sheet.
 * **`of`** is the thing on whose plan the place is, also when its type gives the sheets: forty trailers may share the drawings of their model. `kind` is
   there only where a place may be on the plans of several kinds of things.
 * **No version number.** A later version adds optional members whose absence says something. Reading leaves out what this version doesn't know;
@@ -58,6 +58,7 @@ PlaceCheck.Check(place, Place, new PlanOf(buildingId, buildingPlan))            
 * **Removing a sheet is never refused.** What stands on it has something to do; the same sheet put back brings the places back.
 * **What is there may stay**: a stored name, picture, number of sheets or place isn't checked again.
 * **Not there and not yours get the same answer**, for a picture and for a place.
+* **Ask for the place in its command, and take it off with another one.** An optional member would take something off whenever a request lacks it.
 * **A plan is no photo of a person.** Pictures are encrypted with the tenant's key, so erasing one person doesn't erase them.
 
 What isn't here: who may see which plan, a thing's own sheets against those of its type, areas, directions, PDF or SVG drawings, making small pictures.

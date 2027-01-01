@@ -21,9 +21,12 @@ description: >-
 6. **Load the things a place may be on from the stored record**, never from the request: the damage's trailer, the camera's room and that room's building.
    Give all of them, each with the plan that counts there (`PlanOf(trailer, model.Drawings)`), and leave out a plan this writer may not read.
    `Kind` only when they are of several kinds.
-7. **A stored place that no longer counts is something to do, never a refusal**: `PlaceCheck.ToDo(place, plans)`. Draw nothing there.
+7. **A stored place that no longer counts is something to do, never a refusal**: `PlaceCheck.ToDo(place, plans)`. Draw nothing there. Here give it all things and plans,
+   whoever asks, and show the answer only to who may read the plan: with one left out it says `Place.NotHere`, as for a camera that moved.
 8. **Read a picture at the view that shows the plan**: who may read the trailer sees its drawings, whether or not they may read the model.
-9. **Never a picture of a person** (an X-ray, a body chart filled in): a plan's pictures have the tenant's key and stay when a person is erased.
+9. **The command that puts something down has a `PlaceOnPlan`, not a `PlaceOnPlan?`**, and another one takes it off. A left-out optional member is `null`, so a misspelt
+   name would take it off.
+10. **Never a picture of a person** (an X-ray, a body chart filled in): a plan's pictures have the tenant's key and stay when a person is erased.
 
 ## Example
 
@@ -65,7 +68,7 @@ public sealed class PlanFiles(IScopedFileStore files) : IChangeReader<PlanFiles>
 
 // the trailer comes from the damage, not from the request: a caller could name another one
 [Endpoint("PUT /damages/{damage}/place")]
-public sealed partial record PutDamage(Id<Damage> Damage, PlaceOnPlan? Place = null) : ILoads<Damage, PlanOf>, IValidatable
+public sealed partial record PutDamage(Id<Damage> Damage, PlaceOnPlan Place) : ILoads<Damage, PlanOf>, IValidatable
 {
     public async ValueTask<Result<Loaded<Damage, PlanOf>>> Load(IAggregateReader reader, ChangeContext context, CancellationToken cancellationToken)
     {
@@ -79,13 +82,22 @@ public sealed partial record PutDamage(Id<Damage> Damage, PlaceOnPlan? Place = n
     public Result Execute(Damage aggregate, PlanOf data, ChangeContext context) => aggregate.Put(Place, data);
 }
 
+// taking it off is a change of its own: were the member above optional, a request without it, or with a misspelt one, would do that
+[Endpoint("DELETE /damages/{damage}/place")]
+public sealed partial record TakeDamageOff(Id<Damage> Damage) : IChange<Damage>
+{
+    public Result Execute(Damage aggregate, ChangeContext context) => aggregate.TakeOff();
+}
+
 // in Damage
-public Result Put(PlaceOnPlan? place, PlanOf trailer)
+public Result Put(PlaceOnPlan place, PlanOf trailer)
 {
     if (PlaceCheck.Check(place, Place, trailer).ToInvalid("place") is { } invalid)
         return invalid;                                                   // 400: "place": ["Place.NotHere"]
     return place == Place ? Result.Success() : Raise(new Placed(place));
 }
+
+public Result TakeOff() => Place is null ? Result.Success() : Raise(new Placed(null));
 
 // registration, beside AddScopedFiles()
 services.KeepFiles<TrailerModel, TrailerModel.Drawn>(static (model, e) => [new KeptFiles($"model/{model}/drawings", e.Drawings.Files)]);
@@ -114,6 +126,7 @@ app.MapGet("/trailers/{trailer}/drawings/{picture}", (RequestDelegate)(async htt
 |---|---|
 | `Raise(new Drawn(drawings))` with what was sent | the size a page invented is stored, and places are off the sheet |
 | another picture with other edges for a sheet | `Plan.Proportions`, detail `5826x3000/5826x4120`: add it as a new sheet |
+| a new drawing with the old one's `small` | `Plan.SmallOther`: the page makes a small picture of each drawing |
 | `files` looked up in another scope, or not at all | `Plan.PictureUnknown` at the sheet |
 | the trailer of a place from the request's `of` | a damage on somebody else's trailer; from the record it is `Place.NotHere` |
 | removing a sheet refused because something stands on it | an old floor nobody can take out; its places say `Place.SheetGone` in `ToDo` |

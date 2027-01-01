@@ -20,12 +20,13 @@ has, and draws those with `of` = this building.
 a picture goes.
 
 Another picture of a sheet has the same proportions (within 0.5 %). One with other edges would move every place without anybody noticing, so the
-check refuses it with `Plan.Proportions`. The writer adds it as a new sheet.
+check refuses it with `Plan.Proportions`. The writer adds it as a new sheet. Within the 0.5 % nothing moves further than that, but the lower edge does: with a picture of
+5826 × 4100 pixels the last step is 7038, and a place at 7072 has something to do (`Place.OffSheet`).
 
 ## Saving a plan
 
 1. **Upload** each picture before the save, with a [scope](../files/README.md#the-pictures-of-a-text-step-fi-g) of this plan, `PlanLimits.Picture` or `PlanLimits.Small` as
-   rules. The page makes the small one: the server has no image library.
+   rules. The page makes the small one, a new one for each drawing: the server has no image library.
 2. **The command** has `PlanSheets Plan`. `IValidatable` refuses only a member of a later version.
 3. **Look up** the files the stored plan doesn't have: `PlanCheck.NewFiles(plan, stored)`, then `IScopedFileStore.Usable(context, scope, ids, ct)`. In a command that is
    an `IReads<T, TReader, TData>`.
@@ -51,11 +52,15 @@ PlaceCheck.Check(place, Place, new PlanOf(room.Id.Value, room.Plan), new PlanOf(
 * **Load them from the stored record** (the camera's room, that room's building), not from what the request says. Otherwise a caller who names another building gets
   a camera there.
 * **Leave out a plan this writer may not read.** It answers `Place.NotHere`, like one that isn't there.
-* `null` takes something off the plan and is always allowed.
+* `null` takes something off the plan and is always allowed. Give that a command of its own, without a place, and the one that puts something down a `PlaceOnPlan` that must be
+  there: an optional member that a request leaves out or misspells is `null` too.
 * `kind` is there only when the things are of several kinds, e.g. a finding on a trailer or in a room. Give `PlanOf` the same word.
 
 A stored place counts when the record still stands in the thing, its plan has the sheet and the point is on the picture. Otherwise it isn't drawn, and
 `PlaceCheck.ToDo(place, plans)` says why: something to do, never a refusal. Somebody removed the sheet, or the camera moved to another room.
+
+Here pass **all** things with their plans, whoever asks. `ToDo` can't tell a plan that was left out because this reader may not read it from a camera that moved: both are
+`Place.NotHere`. Show its answer only to who may read the plan. Anybody else sees the thing's name, without a sheet, a point or something to do.
 
 ## Sheets of a type
 
@@ -77,11 +82,11 @@ model's. Who may read the trailer but not its model still sees the drawing.
 | `Plan.TooManySheets` | `51/50` | the field's most, or 50 |
 | `Plan.SheetTwice` | | two sheets with one id |
 | `Plan.NameEmpty`, `Plan.NameTooLong`, `Plan.NameTwice` | `81/80` for the second | a name is there, at most 80 long, once in a plan whatever its capitals |
-| `Plan.Character` | `U+200B` | a sign nobody can see |
+| `Plan.Character` | `U+200B` | a sign nobody can see, as in a formatted text: alone it is no name, and behind one it would make another name that looks the same |
 | `Plan.PictureUnknown` | the file's id | not there, or not this writer's: the same answer |
 | `Plan.NoPicture` | `application/pdf` | no JPEG, PNG or WebP, or a broken one |
 | `Plan.PictureTooLarge`, `Plan.SmallTooLarge` | `bytes 1100000/1048576`, `pixels …/…`, `side 1700/1600` | |
-| `Plan.SmallOther` | `1600x900/5826x4120` | the small picture shows something else |
+| `Plan.SmallOther` | `1600x900/5826x4120` | the small picture shows something else: it has other proportions, or belongs to another drawing of the stored plan |
 | `Plan.Proportions` | `5826x3000/5826x4120` | the new picture's size, then the old one's |
 | `Plan.UnknownMember`, `Place.UnknownMember` | `sheets.picture.lies` | sent by a later page |
 | `Place.NotHere` | `kind`, when only that is wrong | not there, without a plan, or not for this writer |

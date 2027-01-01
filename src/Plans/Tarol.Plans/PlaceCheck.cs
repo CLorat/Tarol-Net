@@ -26,7 +26,8 @@ public static class PlaceCheck
 
     /// <summary>Why a stored place doesn't count, e.g. because its sheet is gone or the camera has another room now: something to do, never a refusal. Nothing is drawn there.</summary>
     /// <param name="place">The place.</param>
-    /// <param name="plans">As for <see cref="Check"/>, for this reader.</param>
+    /// <param name="plans">All things this record may be on, with their plans, <b>whoever asks</b>: a plan left out looks like a camera that moved. Who may not read the plan isn't
+    /// told the answer: there is nothing they could do.</param>
     /// <returns><see langword="null"/> when it counts.</returns>
     public static PlanError? ToDo(PlaceOnPlan place, params ReadOnlySpan<PlanOf> plans)
     {

@@ -92,8 +92,39 @@ public sealed class HttpTests
         Error((await Put(app, damage, trailer, Right)).Body, "place").ShouldBe("Place.SheetGone");
         Error((await Put(app, damage, trailer, Left, 10_000, 7_501)).Body, "place").ShouldBe("Place.OffSheet");
         (await app.Get($"/damages/{damage}", "driver")).GetProperty("place").GetRawText().ShouldBe($$"""{"of":"{{trailer}}","sheet":"{{Left}}","x":100,"y":100}""");
-        (await app.Json("PUT", $"/damages/{damage}/place", """{"place":null}""", "driver")).Status.ShouldBe(204);
+        // what names no place takes nothing off: a page that spells the member otherwise must hear of it
+        foreach (var nothing in new[] { "{}", "{\"place\":null}", $$$"""{"plaze":{"of":"{{{trailer}}}","sheet":"{{{Left}}}","x":1,"y":1}}""" })
+        {
+            (status, body) = await app.Json("PUT", $"/damages/{damage}/place", nothing, "driver");
+            status.ShouldBe(400, nothing);
+            Error(body, "place").ShouldBe("Required");
+        }
+
+        (await app.Get($"/damages/{damage}", "driver")).GetProperty("place").ValueKind.ShouldBe(JsonValueKind.Object);
+        (await app.Send("DELETE", $"/damages/{damage}/place", role: "driver")).Status.ShouldBe(204);
         (await app.Get($"/damages/{damage}", "driver")).GetProperty("place").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Both_Should_be_saved_as_they_are_in_an_application_with_names_as_in_C_sharp()
+    {
+        await using var app = await TrailerApp.Start(json: PlainJson.Default);
+        var model = await app.Created("/models", """{"Name":"Curtainsider"}""");
+        var trailer = await app.Created("/trailers", $$"""{"Model":"{{model}}"}""");
+        var damage = await app.Created("/damages", $$"""{"Trailer":"{{trailer}}"}""");
+        var sheet = Sheet(Left, "Left side", await app.Upload(model, 400, 300));
+        var place = $$"""{"of":"{{trailer}}","sheet":"{{Left}}","x":1,"y":2}""";
+
+        var (status, body) = await app.Json("PUT", $"/models/{model}/drawings", $$$"""{"Drawings":{"sheets":[{{{sheet}}}]}}""");
+        status.ShouldBe(204, body);
+        (status, body) = await app.Json("PUT", $"/damages/{damage}/place", $$"""{"Place":{{place}}}""");
+        status.ShouldBe(204, body);
+
+        (await app.Get($"/damages/{damage}")).GetProperty("Place").GetRawText().ShouldBe(place);
+        // half a place is refused at its member, by the one who knows the names in it
+        (status, body) = await app.Json("PUT", $"/damages/{damage}/place", $$$"""{"Place":{"of":"{{{trailer}}}"}}""");
+        status.ShouldBe(400);
+        Error(body, "place").ShouldBe("Json");                                     // a problem has camelCase names where the application names none
     }
 
     [Fact]
@@ -167,7 +198,7 @@ public sealed class HttpTests
         foreach (var type in new[] { "PlanSheets", "PlaceOnPlan" })
             Flat(schemas.GetProperty(type)).ShouldBe($$$"""{"type":"object","x-tarol-type":"{{{type}}}","x-tarol-import":{"name":"{{{type}}}","from":"@clorat/tarol-components/plans"}}""");
         schemas.GetProperty("DrawModel").GetProperty("properties").GetProperty("drawings").GetProperty("$ref").GetString().ShouldBe("#/components/schemas/PlanSheets");
-        Flat(schemas.GetProperty("PutDamage").GetProperty("properties").GetProperty("place")).ShouldBe("""{"oneOf":[{"type":"null"},{"$ref":"#/components/schemas/PlaceOnPlan"}]}""");
+        Flat(schemas.GetProperty("DamageView").GetProperty("properties").GetProperty("place")).ShouldBe("""{"oneOf":[{"type":"null"},{"$ref":"#/components/schemas/PlaceOnPlan"}]}""");
         // nobody meets the parts of a plan in a client
         schemas.TryGetProperty("PlanSheet", out _).ShouldBeFalse();
         schemas.TryGetProperty("PlanPicture", out _).ShouldBeFalse();
