@@ -219,6 +219,115 @@ public sealed class GeneratorTests
         => GeneratorTestHost.Run(GeneratorTestHost.Compile(false, GeneratorTestHost.Domain, Sources.Entries)).GetRunResult().GeneratedTrees
             .ShouldNotContain(t => t.FilePath.EndsWith("GeneratedOpenApi.g.cs", StringComparison.Ordinal));
 
+    // ---- [ClientType]: types the client has in an npm package ----
+
+    private const string Marked = """
+        using Tarol.Kernel;
+
+        namespace Colours;
+
+        [ClientType("Colour", "@shop/colours")]
+        public sealed record Shade(int Value)
+        {
+            [ClientType("Tone", "@shop/colours")]
+            public sealed class Inner;
+        }
+
+        [ClientType("Hidden", "@shop/colours")]
+        internal sealed class Hidden
+        {
+            [ClientType("Covered", "@shop/colours")]
+            public sealed class Covered;
+        }
+
+        [ClientType("Several", "@shop/colours")]
+        public sealed class Several<T>;
+
+        public static class OfAll<T>
+        {
+            [ClientType("Within", "@shop/colours")]
+            public sealed class Within;
+        }
+
+        public sealed class Plain;
+        """;
+
+    /// <summary>The same library as a package has it (a file) and as an editor does (another project's compilation).</summary>
+    private static MetadataReference Library(bool file)
+    {
+        var library = GeneratorTestHost.Compile(false, Marked).WithAssemblyName("Colours");
+        if (!file)
+            return library.ToMetadataReference();
+        using var stream = new MemoryStream();
+        library.Emit(stream, cancellationToken: TestContext.Current.CancellationToken).Success.ShouldBeTrue();
+        return MetadataReference.CreateFromImage(stream.ToArray());
+    }
+
+    private static string OpenApi(CSharpCompilation compilation)
+        => GeneratorTestHost.Run(compilation).GetRunResult().GeneratedTrees.Single(static t => t.FilePath.EndsWith("GeneratedOpenApi.g.cs", StringComparison.Ordinal))
+            .GetText(TestContext.Current.CancellationToken).ToString();
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_marked_type_of_a_library_Should_be_named_and_one_nobody_can_name_not(bool file)
+    {
+        var compilation = GeneratorTestHost.Compile(true, GeneratorTestHost.Domain, Sources.Entries);
+
+        var generated = OpenApi(compilation.AddReferences(Library(file)));
+
+        generated.ShouldContain("""
+                private static (string Name, string From)? ClientType(global::System.Type type)
+                    => type == typeof(global::Colours.Shade) ? ("Colour", "@shop/colours")
+                     : type == typeof(global::Colours.Shade.Inner) ? ("Tone", "@shop/colours")
+                     : null;
+            """);
+        // the two above are all: internal, inside something internal, and types that need an argument can't stand in the code
+        generated.Split("::Colours.").Length.ShouldBe(3);
+        // without one, not a word of it
+        OpenApi(compilation).ShouldNotContain("ClientType");
+        OpenApi(compilation).ShouldNotContain("x-tarol-import");
+    }
+
+    [Fact]
+    public void A_marked_type_of_the_application_Should_be_named_too_and_the_code_compile()
+    {
+        const string own = """
+            namespace Shop;
+
+            [Tarol.Kernel.ClientType("Say \"hi\"", "@shop/words")]
+            internal sealed record Greeting(string Text);
+
+            internal static class Holder
+            {
+                [Tarol.Kernel.ClientType("Own", "@shop/words")]
+                private sealed class Own;
+            }
+
+            [Tarol.Kernel.ClientType("Near", "@shop/words")]
+            file sealed class Near;
+            """;
+
+        OpenApi(GeneratorTestHost.Compile(true, GeneratorTestHost.Domain, Sources.Entries, own)).ShouldContain("""
+                    => type == typeof(global::Shop.Greeting) ? ("Say \"hi\"", "@shop/words")
+                     : null;
+            """);
+        string.Join("\n", GeneratorTestHost.Diagnose(true, Sources.Entries, own).Select(d => d.ToString())).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_unrelated_file_Should_regenerate_nothing_beside_marked_types(bool file)
+    {
+        var compilation = GeneratorTestHost.Compile(true, GeneratorTestHost.Domain, Sources.Entries).AddReferences(Library(file));
+        var driver = GeneratorTestHost.Run(compilation);
+        var next = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("namespace Shop; public sealed class Unrelated;", GeneratorTestHost.Parse, "Other.cs",
+            cancellationToken: TestContext.Current.CancellationToken));
+
+        Incrementality.RegeneratedOutputs(driver.RunGenerators(next, TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
     private static (GeneratorDriver Driver, CSharpCompilation Compilation) First()
     {
         var compilation = GeneratorTestHost.Compile(false, GeneratorTestHost.Domain, Sources.Entries);

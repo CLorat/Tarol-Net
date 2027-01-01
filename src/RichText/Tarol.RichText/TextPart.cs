@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Tarol.Kernel;
 
 namespace Tarol.RichText;
 
@@ -43,6 +44,7 @@ public readonly record struct TextTarget(string Kind, string Id)
 /// depends on its <see cref="Kind"/> (<see cref="TextCheck"/> refuses the others). Two parts are equal when their normal form is.
 /// </summary>
 [JsonConverter(typeof(TextPartJsonConverter))]
+[ClientType("Part", "@clorat/tarol-richtext")]
 public sealed record TextPart
 {
     /// <summary>6 to 12 of <c>a-z0-9</c>, once in the text. Empty: <see cref="FormattedText.Create"/> gives it one.</summary>
@@ -100,6 +102,7 @@ public sealed record TextPart
 
 /// <summary>A piece of text with one look, a target, or something of an application inside a line: exactly one of the three.</summary>
 [JsonConverter(typeof(TextRunJsonConverter))]
+[ClientType("Run", "@clorat/tarol-richtext")]
 public sealed record TextRun
 {
     /// <summary>The text; <c>\n</c> is a line break.</summary>

@@ -1,1 +1,5 @@
 #nullable enable
+Tarol.Kernel.ClientTypeAttribute
+Tarol.Kernel.ClientTypeAttribute.ClientTypeAttribute(string! name, string! package) -> void
+Tarol.Kernel.ClientTypeAttribute.Name.get -> string!
+Tarol.Kernel.ClientTypeAttribute.Package.get -> string!

@@ -147,13 +147,9 @@ public sealed class HttpTests
         await using var app = await ProcedureApp.Start();
         var schemas = JsonElement.Parse((await app.Send("GET", "/openapi/v1.json")).Body).GetProperty("components").GetProperty("schemas");
 
-        foreach (var type in new[] { "FormattedText", "TextPart", "TextRun" })
-        {
-            var schema = schemas.GetProperty(type);
-            schema.GetProperty("x-tarol-type").GetString().ShouldBe(type);
-            schema.GetProperty("type").GetString().ShouldBe("object");
-            schema.TryGetProperty("properties", out _).ShouldBeFalse();
-        }
+        // the name of the .NET type, and what the client's package calls it
+        foreach (var (type, import) in new[] { ("FormattedText", "FormattedText"), ("TextPart", "Part"), ("TextRun", "Run") })
+            Flat(schemas.GetProperty(type)).ShouldBe($$$"""{"type":"object","x-tarol-type":"{{{type}}}","x-tarol-import":{"name":"{{{import}}}","from":"@clorat/tarol-richtext"}}""");
 
         schemas.GetProperty("WriteText").GetProperty("properties").GetProperty("text").GetProperty("$ref").GetString().ShouldBe("#/components/schemas/FormattedText");
         // null or the text, with a default or without one
