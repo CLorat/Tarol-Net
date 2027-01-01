@@ -166,10 +166,9 @@ public static class GeneratedEndpoints
                 return global::Tarol.Results.Invalid.Field("", "Json");
             while (reader.Read() && reader.TokenType == global::System.Text.Json.JsonTokenType.PropertyName)
             {
-                {
-                    reader.Read();
-                    reader.Skip();                             // a member the input does not have (or a route member)
-                }
+                web.Unknown(ref reader, ref errors, web.Names(("Order", null))[0]);
+                if (errors is { Count: >= global::Tarol.Changes.AspNetCore.ChangeEndpoints.MaxErrors })
+                    return new global::Tarol.Results.Invalid(errors);
             }
         }
         catch (global::System.Text.Json.JsonException)
@@ -250,7 +249,7 @@ public static class GeneratedEndpoints
                 if (web.Is(ref reader, names[0]))
                 {
                     reader.Read();
-                    if (web.TryValue<global::Shop.Note>(ref reader, out var value_Note))
+                    if (web.TryValue<global::Shop.Note>(ref reader, "Note", ref errors, out var value_Note))
                         (v_Note, has_Note) = (value_Note!, true);
                     else
                     {
@@ -259,10 +258,7 @@ public static class GeneratedEndpoints
                     }
                 }
                 else
-                {
-                    reader.Read();
-                    reader.Skip();                             // a member the input does not have (or a route member)
-                }
+                    web.Unknown(ref reader, ref errors, web.Names(("Order", null))[0]);
                 if (errors is { Count: >= global::Tarol.Changes.AspNetCore.ChangeEndpoints.MaxErrors })
                     return new global::Tarol.Results.Invalid(errors);
             }

@@ -169,7 +169,7 @@ public static class GeneratedEndpoints
                 if (web.Is(ref reader, names[0]))
                 {
                     reader.Read();
-                    if (web.TryValue<global::Shop.Note>(ref reader, out var value_Wish))
+                    if (web.TryValue<global::Shop.Note>(ref reader, "Wish", ref errors, out var value_Wish))
                         (v_Wish, has_Wish) = (value_Wish!, true);
                     else
                     {
@@ -180,7 +180,7 @@ public static class GeneratedEndpoints
                 else if (web.Is(ref reader, names[1]))
                 {
                     reader.Read();
-                    if (web.TryValue<global::Tarol.StronglyTypedId.Id<global::Shop.Order>?>(ref reader, out var value_Like))
+                    if (web.TryValue<global::Tarol.StronglyTypedId.Id<global::Shop.Order>?>(ref reader, "Like", ref errors, out var value_Like))
                         (v_Like, has_Like) = (value_Like!, true);
                     else
                     {
@@ -191,7 +191,7 @@ public static class GeneratedEndpoints
                 else if (web.Is(ref reader, names[2]))
                 {
                     reader.Read();
-                    if (web.TryValue<global::Tarol.Options.Option<global::Tarol.StronglyTypedId.Id<global::Shop.Order>>>(ref reader, out var value_Base))
+                    if (web.TryValue<global::Tarol.Options.Option<global::Tarol.StronglyTypedId.Id<global::Shop.Order>>>(ref reader, "Base", ref errors, out var value_Base))
                         (v_Base, has_Base) = (value_Base!, true);
                     else
                     {
@@ -200,10 +200,7 @@ public static class GeneratedEndpoints
                     }
                 }
                 else
-                {
-                    reader.Read();
-                    reader.Skip();                             // a member the input does not have (or a route member)
-                }
+                    web.Unknown(ref reader, ref errors, web.Names(("Order", null))[0]);
                 if (errors is { Count: >= global::Tarol.Changes.AspNetCore.ChangeEndpoints.MaxErrors })
                     return new global::Tarol.Results.Invalid(errors);
             }

@@ -599,15 +599,16 @@ internal static class Emitter
             var m = body[i];
             sb.Append("                ").Append(i == 0 ? "if" : "else if").Append(" (web.Is(ref reader, names[").Append(i).Append("]))\n                {\n");
             sb.Append("                    reader.Read();\n");
-            sb.Append("                    if (web.TryValue<").Append(m.Type).Append(">(ref reader, out var value_").Append(m.Name).Append("))\n");
+            sb.Append("                    if (web.TryValue<").Append(m.Type).Append(">(ref reader, \"").Append(Field(m)).Append("\", ref errors, out var value_").Append(m.Name).Append("))\n");
             sb.Append("                        (v_").Append(m.Name).Append(", has_").Append(m.Name).Append(") = (value_").Append(m.Name).Append("!, true);\n");
             sb.Append("                    else\n                    {\n");
             sb.Append("                        (errors ??= new()).Add(new(\"").Append(Field(m)).Append("\", \"Json\"));\n");
             sb.Append("                        reader.Skip();\n                    }\n                }\n");
         }
-        sb.Append(body.Length > 0 ? "                else\n" : "").Append("                {\n                    reader.Read();\n                    reader.Skip();                             // a member the input does not have (or a route member)\n                }\n");
-        if (body.Length > 0)                                                    // the same mistyped member again and again
-            sb.Append("                if (errors is { Count: >= ").Append(Web).Append(".MaxErrors })\n                    return new global::Tarol.Results.Invalid(errors);\n");
+        // a member the input does not have: left out, or refused when the application says so; the route's may stand here too
+        sb.Append(body.Length > 0 ? "                else\n    " : "").Append("                web.Unknown(ref reader, ref errors")
+          .Append(string.Concat(e.Members.Where(m => m.RouteKind is not null).Select(m => ", " + NameOf(m)))).Append(");\n");
+        sb.Append("                if (errors is { Count: >= ").Append(Web).Append(".MaxErrors })\n                    return new global::Tarol.Results.Invalid(errors);\n");
         sb.Append("            }\n        }\n");
         sb.Append("        catch (global::System.Text.Json.JsonException)\n        {\n            return global::Tarol.Results.Invalid.Field(\"\", \"Json\");\n        }\n");
         foreach (var m in body.Where(m => !m.Optional))

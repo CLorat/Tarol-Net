@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Tarol.Kernel;
+using Tarol.Options;
 using Tarol.Primitives;
 using Tarol.Results;
 using Tarol.Security;
@@ -92,6 +93,58 @@ public sealed class FrameConverter : JsonConverter<Frame>
         writer.WriteEndObject();
     }
 }
+
+/// <summary>An input with records in it, in every way one can hold them.</summary>
+[Endpoint("PUT /auctions/{auction}/catalogue")]
+public sealed partial record WriteCatalogue(Id<Auction> Auction, CatalogueEntry Entry, IReadOnlyList<CatalogueEntry>? More = null, CatalogueEntry[]? Others = null,
+    IReadOnlyDictionary<string, CatalogueEntry>? Walls = null, CatalogueSection? Section = null, CatalogueSpot? Spot = null, Frame? Frame = null, CatalogueTags? Tags = null,
+    CatalogueNotes? Notes = null, CatalogueMedia? Media = null, IReadOnlyList<CatalogueSpot?>? Spots = null) : IChange<Auction>
+{
+    public Result Execute(Auction auction, ChangeContext context) => auction.Watch(Entry.Artist ?? "no artist");
+}
+
+public sealed record CatalogueEntry(int Number, string? Artist = null, [property: JsonPropertyName("sub_title")] string? Subtitle = null)
+{
+    public string? Hint { get; init; }
+
+    [JsonConverter(typeof(StampConverter))]
+    public CatalogueMark? Stamp { get; init; }
+
+    public string Label => $"{Number} {Subtitle}";
+}
+
+/// <summary>A record that holds itself: as deep as somebody writes it.</summary>
+public sealed record CatalogueSection(string Name, IReadOnlyList<CatalogueSection>? Sections = null)
+{
+    public Option<CatalogueMark> Mark { get; init; }
+}
+
+public sealed record CatalogueMark(string Name);
+
+/// <summary>Reads a mark its own way, on one member only.</summary>
+public sealed class StampConverter : JsonConverter<CatalogueMark>
+{
+    public override CatalogueMark Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new(JsonElement.ParseValue(ref reader).GetProperty("printed").GetString()!);
+
+    public override void Write(Utf8JsonWriter writer, CatalogueMark value, JsonSerializerOptions options) => throw new NotSupportedException();
+}
+
+public readonly record struct CatalogueSpot(int X, int Y);
+
+public sealed record CatalogueTags(string First)
+{
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Others { get; init; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+public sealed record CatalogueNotes(string First, CatalogueEntry? Entry = null);
+
+[JsonDerivedType(typeof(CataloguePicture), "picture")]
+public record CatalogueMedia(string Name);
+
+public sealed record CataloguePicture(string Name, int Width) : CatalogueMedia(Name);
 
 /// <summary>An endpoint without any resource handler: fail closed (403), never "allowed because nobody said no".</summary>
 [Endpoint("POST /auctions/{auction}/touch")]

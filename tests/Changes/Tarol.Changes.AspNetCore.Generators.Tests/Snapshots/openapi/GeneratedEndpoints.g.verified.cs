@@ -147,7 +147,7 @@ public static class GeneratedEndpoints
                 if (web.Is(ref reader, names[0]))
                 {
                     reader.Read();
-                    if (web.TryValue<string>(ref reader, out var value_Customer))
+                    if (web.TryValue<string>(ref reader, "Customer", ref errors, out var value_Customer))
                         (v_Customer, has_Customer) = (value_Customer!, true);
                     else
                     {
@@ -156,10 +156,7 @@ public static class GeneratedEndpoints
                     }
                 }
                 else
-                {
-                    reader.Read();
-                    reader.Skip();                             // a member the input does not have (or a route member)
-                }
+                    web.Unknown(ref reader, ref errors);
                 if (errors is { Count: >= global::Tarol.Changes.AspNetCore.ChangeEndpoints.MaxErrors })
                     return new global::Tarol.Results.Invalid(errors);
             }
@@ -245,7 +242,7 @@ public static class GeneratedEndpoints
                 if (web.Is(ref reader, names[0]))
                 {
                     reader.Read();
-                    if (web.TryValue<global::Shop.Quantity>(ref reader, out var value_Quantity))
+                    if (web.TryValue<global::Shop.Quantity>(ref reader, "Quantity", ref errors, out var value_Quantity))
                         (v_Quantity, has_Quantity) = (value_Quantity!, true);
                     else
                     {
@@ -256,7 +253,7 @@ public static class GeneratedEndpoints
                 else if (web.Is(ref reader, names[1]))
                 {
                     reader.Read();
-                    if (web.TryValue<global::Shop.Note?>(ref reader, out var value_Note))
+                    if (web.TryValue<global::Shop.Note?>(ref reader, "note_text", ref errors, out var value_Note))
                         (v_Note, has_Note) = (value_Note!, true);
                     else
                     {
@@ -267,7 +264,7 @@ public static class GeneratedEndpoints
                 else if (web.Is(ref reader, names[2]))
                 {
                     reader.Read();
-                    if (web.TryValue<int>(ref reader, out var value_Priority))
+                    if (web.TryValue<int>(ref reader, "Priority", ref errors, out var value_Priority))
                         (v_Priority, has_Priority) = (value_Priority!, true);
                     else
                     {
@@ -276,10 +273,7 @@ public static class GeneratedEndpoints
                     }
                 }
                 else
-                {
-                    reader.Read();
-                    reader.Skip();                             // a member the input does not have (or a route member)
-                }
+                    web.Unknown(ref reader, ref errors, web.Names(("Order", null))[0]);
                 if (errors is { Count: >= global::Tarol.Changes.AspNetCore.ChangeEndpoints.MaxErrors })
                     return new global::Tarol.Results.Invalid(errors);
             }

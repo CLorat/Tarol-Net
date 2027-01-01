@@ -1,1 +1,9 @@
 #nullable enable
+Tarol.Changes.AspNetCore.ChangeEndpointOptions.UnknownMembers.get -> Tarol.Changes.AspNetCore.UnknownMembers
+Tarol.Changes.AspNetCore.ChangeEndpointOptions.UnknownMembers.set -> void
+Tarol.Changes.AspNetCore.ChangeEndpoints.TryValue<TMember>(ref System.Text.Json.Utf8JsonReader reader, string! field, ref System.Collections.Generic.List<Tarol.Results.FieldError!>? errors, out TMember? value) -> bool
+Tarol.Changes.AspNetCore.ChangeEndpoints.Unknown(ref System.Text.Json.Utf8JsonReader reader, ref System.Collections.Generic.List<Tarol.Results.FieldError!>? errors, params System.ReadOnlySpan<string!> route) -> void
+Tarol.Changes.AspNetCore.UnknownMembers
+Tarol.Changes.AspNetCore.UnknownMembers.Ignored = 0 -> Tarol.Changes.AspNetCore.UnknownMembers
+Tarol.Changes.AspNetCore.UnknownMembers.Refused = 2 -> Tarol.Changes.AspNetCore.UnknownMembers
+Tarol.Changes.AspNetCore.UnknownMembers.RefusedInRecords = 1 -> Tarol.Changes.AspNetCore.UnknownMembers

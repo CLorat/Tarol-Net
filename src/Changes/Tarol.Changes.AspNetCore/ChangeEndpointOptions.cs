@@ -56,6 +56,12 @@ public sealed class ChangeEndpointOptions
     /// <summary>The largest body read (bytes); larger requests get 413. Default 64 KiB. One entry can have its own: <see cref="EndpointAttribute.MaxBody"/>.</summary>
     public int MaxBody { get; set; } = 64 * 1024;
 
+    /// <summary>
+    /// What happens to a member of a request's JSON that its type doesn't have (default <see cref="AspNetCore.UnknownMembers.RefusedInRecords"/>). A record that takes any member says so itself, with
+    /// <c>[JsonExtensionData]</c> or <c>[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]</c>; what a converter of its own reads, and a polymorphic type, aren't looked into.
+    /// </summary>
+    public UnknownMembers UnknownMembers { get; set; } = UnknownMembers.RefusedInRecords;
+
     /// <summary>How far <c>Tarol-Captured-At</c> may lie ahead of the server's clock (default 5 minutes; a device's clock drifts; TN-60).</summary>
     public TimeSpan CaptureSkew { get; set; } = TimeSpan.FromMinutes(5);
 
@@ -77,6 +83,8 @@ public sealed class ChangeEndpointOptions
         ArgumentException.ThrowIfNullOrWhiteSpace(ClientClaim);
         ArgumentException.ThrowIfNullOrWhiteSpace(TenantClaim);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxBody, 1);
+        if (!Enum.IsDefined(UnknownMembers))
+            throw new InvalidOperationException($"ChangeEndpointOptions.UnknownMembers: {UnknownMembers} is no value of it.");
     }
 }
 
