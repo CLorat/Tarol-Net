@@ -517,7 +517,8 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
   without a `KeepFiles`. The first could store no file, the second would delete every one after its time.
 * **The same event named twice counts twice.** One event may hold two texts, and then two parts that know nothing of each other name it, often with different
   scopes. Refusing that would need them to agree. Nothing goes wrong by a repetition: an id counts once in a scope, and keeping a file again changes nothing.
-* **A picture's size comes from the server.** Cleaning reads it anyway. It is stored as it is shown: 5 to 8 of the eight turnings swap width and height.
+* **A picture's size comes from the server.** Cleaning reads it anyway. It is stored as browsers show it, tried with the three of Playwright: 5 to 8 of the
+  eight turnings swap width and height of a JPEG and a PNG, and no browser turns a WebP. Its turning stays in the file all the same, for programs that do turn it.
   It isn't in `FileRef`, which is in the events of released versions, but beside it in `StoredFile`, and for a provider beside `BlobInfo`. A picture stored without `FileRules.Picture` is
   measured too (one more pass over the file, only here, not in `IFileStore.Put`), and a GIF by its first ten bytes: who asks for a size shouldn't have to know which rules let the file in.
   No size: another file, or a picture whose file is broken, which only such rules store.
@@ -525,7 +526,8 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
   apart at the start; the first save fails with a message that says so.
 * **Pictures are read, not decoded.** One pass over the file, a few headers by hand, no image library. What is kept is a list of known pieces; everything unknown goes,
   so the next maker's segment goes too. An unknown piece that the format calls necessary is a broken file.
-* **The turning** is written as an EXIF block with one entry. Without it, pictures of a phone would lie on their side.
+* **The turning** is written as an EXIF block with one entry. Without it, pictures of a phone would lie on their side. One that stands behind a PNG's picture goes: no browser
+  reads it there, and moved to the front it would turn what nobody saw turned.
 * **The colour profile stays:** without it the colours change. It describes the camera's or the screen's colours, never the photo.
 
 ## G3. API (public additions, all in `PublicAPI.Unshipped.txt`)
@@ -565,7 +567,9 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
   them one by one. After a retention (`[Retention]`) only an application that holds the ids itself can name them; else the files stay, kept, until the tenant is
   erased. A `DeleteScope(context, scope)` would close this; it is a new API and the owner's decision.
 * An event that names a deleted file again is refused.
-* A size is what the file says, not what is drawn: no picture is decoded. If a file lies, the page keeps a place of the wrong size free, nothing worse.
+* A size is what the file says, not what is drawn: no picture is decoded. If a file lies, the page keeps a place of the wrong size free, nothing worse. Browsers differ for two
+  kinds: WebKit (Playwright's, on Linux; Safari itself wasn't tried) doesn't turn a PNG, Chromium and Firefox do; and a GIF whose first frame is larger than the GIF says
+  is larger in all three, each in its own way (a GIF87a also with a smaller one). `FileRules.Picture` takes no GIF. A JPEG without its end mark has no size, though browsers show it.
 * The uploader's id stays in the row after the file is kept, like the actor's in the events.
 * `KeepFiles` gets the aggregate's id, not that of an entity inside it; an entity's event names it itself if the scope needs it.
 * How much one person uploads within the 7 days isn't limited here: limit the endpoint's rate.
@@ -587,10 +591,12 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
 
 ## G8. Verification (SDK 11.0.x, 2027-01-01)
 
-* **[verified]** `Tarol.Files.Tests` (142): `PictureCleanerTests` over eight real pictures (JPEG, progressive JPEG, PNG, animated PNG, WebP, lossless, animated and simple WebP): the pieces left, no word
+* **[verified]** `Tarol.Files.Tests` (143): `PictureCleanerTests` over eight real pictures (JPEG, progressive JPEG, PNG, animated PNG, WebP, lossless, animated and simple WebP): the pieces left, no word
   of the camera's data, the compressed bytes unchanged, every turning 1 to 9 in both byte orders, cut at every length, 20,000 damaged versions of each (never an
   exception, what is accepted reads again and comes out the same), 10 MiB of nothing in one pass with under 64 KiB allocated; `ScopedFileTests` on the in-memory store,
-  with two modules before and after the host's call that name the same event, and both checks at the start. The sizes of the eight pictures are the ones Pillow shows after turning them.
+  with two modules before and after the host's call that name the same event, and both checks at the start. The sizes of the eight pictures are the ones browsers show.
+* **[verified]** by hand, not in the tests: 37 pictures in Chromium, Firefox and WebKit (Playwright 1.66.1, Linux), as they came and, but for the GIFs, cleaned: JPEG, PNG and WebP with the turnings 1, 3, 5, 6 and 8,
+  the eight of the tests, and GIFs of both versions with six sizes. The size is the browser's but for what G5 names.
 * **[verified]** `Tarol.Files.Npgsql.IntegrationTests` (48, PostgreSQL 19 in Testcontainers): the mark and the event have the same transaction id; a save beside the expiry and beside a deletion;
   40 saves of the same files at once; the sweep of FI-F leaves them; another tenant with the same scope and user id; the tables of 0.8.0 with a file in them,
   upgraded by the start and, with `ensureSchema: false`, as they are.
@@ -600,6 +606,6 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
 * **[verified]** broken on purpose, each found by a test and restored: PostgreSQL: the expiry ignores the mark, the uploader or the scope isn't asked, no `SKIP LOCKED`, no order of locks, the
   commit's parts not asked, a refusal that commits, the tenant's erasure without the new table. In memory: the same four, the check at the start, the expiry at the start.
   Pictures: the turning lost, every segment kept, no pixel limit, frames not counted, no checksum, a missing check of a length, a frame with a larger picture in it, `Put` without cleaning.
-  Modules: only the first or the last one counts, another aggregate's asked, no check at the start, `AddScopedFiles` twice or without a `KeepFiles`. Sizes: not turned, turned one value too
-  early or late, not stored, width and height swapped, missing in `Open` or `Usable`, in both stores.
+  Modules: only the first or the last one counts, another aggregate's asked, no check at the start, `AddScopedFiles` twice or without a `KeepFiles`. Sizes: not turned, a WebP turned, turned one value too early or late, not stored, width and height swapped, missing
+  in `Open` or `Usable`, in both stores.
   Also: the tenant not asked, the erasure on the tables of 0.8.0, a failed run of the expiry that stops the host, an answer without its cache headers.

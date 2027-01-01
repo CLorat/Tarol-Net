@@ -61,8 +61,9 @@ public interface IScopedFileStore
 }
 
 /// <summary>
-/// How large a picture is shown, in pixels: turned as its camera says, so a page can keep its place free before it is there. The server reads it
-/// from the picture's file. What a client sends may be anything: take the size from <see cref="IScopedFileStore.Usable"/>, by the file's id.
+/// How large a browser shows a picture, in pixels, so a page can keep its place free before it is there: a JPEG or PNG turned as its camera
+/// says, a WebP as it lies, because no browser turns one. The server reads it from the picture's file. What a client sends may be anything: take
+/// the size from <see cref="IScopedFileStore.Usable"/>, by the file's id.
 /// </summary>
 /// <param name="Width">The width.</param>
 /// <param name="Height">The height.</param>

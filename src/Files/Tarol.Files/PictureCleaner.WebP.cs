@@ -26,7 +26,7 @@ internal static partial class PictureCleaner
                 return Outcome.TooManyPixels;
             Chunk(output, type, body);
             Riff(output);
-            output.Size = Shown(simple.Width, simple.Height, 0);
+            output.Size = new PictureSize((int)simple.Width, (int)simple.Height);
             return Outcome.Done;
         }
 
@@ -113,7 +113,7 @@ internal static partial class PictureCleaner
         file.Slice(24, 6).CopyTo(head[12..]);                                  // the canvas
         output.Prepend(head);
         Riff(output);
-        output.Size = Shown(canvas.Width, canvas.Height, turned);
+        output.Size = new PictureSize((int)canvas.Width, (int)canvas.Height);   // no browser turns a WebP; other programs do, so the turning stays
         return Outcome.Done;
     }
 

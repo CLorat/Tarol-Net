@@ -31,7 +31,7 @@ internal static partial class PictureCleaner
     /// <summary>The size of a picture that is stored as it came; <see langword="null"/> when it is none or its file is broken.</summary>
     public static PictureSize? Measure(string type, ReadOnlySpan<byte> file)
     {
-        if (type == FileTypes.Gif)                                             // its frames lie inside the size its first bytes name
+        if (type == FileTypes.Gif)                                             // the size its first bytes name; a frame outside it browsers show each in their own way
             return file.Length >= 10 && BinaryPrimitives.ReadUInt16LittleEndian(file[6..]) is > 0 and var width
                 && BinaryPrimitives.ReadUInt16LittleEndian(file[8..]) is > 0 and var height ? new PictureSize(width, height) : null;
         if (!Reads(type))
@@ -52,7 +52,7 @@ internal static partial class PictureCleaner
 
     private const int ExifLength = 26;
 
-    /// <summary>The size a viewer shows: the turnings 5 to 8 lay the picture on its side.</summary>
+    /// <summary>The size a browser shows a JPEG or PNG in: the turnings 5 to 8 lay the picture on its side.</summary>
     private static PictureSize Shown(long width, long height, byte turned)
         => turned >= 5 ? new PictureSize((int)height, (int)width) : new PictureSize((int)width, (int)height);
 

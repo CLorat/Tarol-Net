@@ -113,7 +113,7 @@ A host whose modules keep files and that doesn't call `AddScopedFiles` refuses t
 
 The endpoints, tested, are in the [skill](../../src/Changes/Tarol.Changes.AspNetCore/skills/tarol-file-endpoints/SKILL.md).
 
-* **A picture's size** (`PictureSize`, in pixels, turned as the camera says) comes with `Put`, `Usable` and `Open`, so a page keeps the picture's place free before it is there.
+* **A picture's size** (`PictureSize`, in pixels, as browsers show it: a JPEG or PNG turned as the camera says, a WebP never) comes with `Put`, `Usable` and `Open`, so a page keeps the picture's place free before it is there.
   The server read it from the file; a width and height that a client sends may be anything. What stores a size takes it from `Usable`, by the file's id.
 * **The store knows no rights.** A scope is a name; whoever passes it has asked before.
 * **The uploader** is the person an actor acts for (`OnBehalfOf`), else the actor. An anonymous caller uploads nothing (403 `File.NoUploader`).

@@ -61,7 +61,7 @@ internal static partial class PictureCleaner
                     output.Append(chunk);
                     break;
                 case 0x65584966:                                               // eXIf
-                    if (!hasExif)
+                    if (!hasExif && !pictured)                                 // no browser looks behind the picture for it
                         turned = Orientation(body);
                     hasExif = true;
                     break;

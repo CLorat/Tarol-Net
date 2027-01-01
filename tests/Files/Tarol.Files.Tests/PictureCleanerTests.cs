@@ -155,17 +155,30 @@ public sealed class PictureCleanerTests
             : [(byte)'M', (byte)'M', 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, (byte)turned, 0, 0, 0, 0, 0, 0];
     }
 
+    // as Chromium, Firefox and WebKit show them; WebKit on Linux doesn't turn the PNG, and none of the three turns a WebP
     [Theory]
     [InlineData(nameof(Pictures.Jpeg), 16, 24)]
     [InlineData(nameof(Pictures.ProgressiveJpeg), 16, 24)]
     [InlineData(nameof(Pictures.Png), 16, 24)]
     [InlineData(nameof(Pictures.AnimatedPng), 24, 16)]
-    [InlineData(nameof(Pictures.WebP), 16, 24)]
-    [InlineData(nameof(Pictures.LosslessWebP), 16, 24)]
-    [InlineData(nameof(Pictures.AnimatedWebP), 16, 24)]
+    [InlineData(nameof(Pictures.WebP), 24, 16)]
+    [InlineData(nameof(Pictures.LosslessWebP), 24, 16)]
+    [InlineData(nameof(Pictures.AnimatedWebP), 24, 16)]
     [InlineData(nameof(Pictures.SimpleWebP), 24, 16)]
-    public void The_size_Should_be_the_one_a_viewer_shows(string name, int width, int height)
+    public void The_size_Should_be_the_one_a_browser_shows(string name, int width, int height)
         => Sizes(Samples[name]).ShouldBe(new PictureSize(width, height));
+
+    [Fact]
+    public void A_turning_behind_a_PNG_s_picture_Should_not_count()            // no browser turns it, so the cleaned one mustn't turn either
+    {
+        var png = Clean(Pictures.Png).Picture!;
+        var exif = png.AsSpan(png.AsSpan().IndexOf("eXIf"u8) - 4, 12 + 26).ToArray();
+        byte[] late = [.. png[..33], .. png[(33 + exif.Length)..^12], .. exif, .. png[^12..]];
+        Pieces(late).ShouldBe(["IHDR", "pHYs", "IDAT", "eXIf", "IEND"]);
+        Sizes(png).ShouldBe(new PictureSize(16, 24));
+        Sizes(late).ShouldBe(new PictureSize(24, 16));
+        Pieces(Clean(late).Picture!).ShouldBe(["IHDR", "pHYs", "IDAT", "IEND"]);
+    }
 
     [Fact]
     public void A_picture_too_large_to_be_cleaned_Should_still_be_measured()
