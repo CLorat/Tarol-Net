@@ -188,7 +188,8 @@ public sealed class NpgsqlBlobStoreTests(Postgres postgres) : IDisposable
         new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(photo, 0);
         var stored = (await files.Put(context, new MemoryStream(photo), null, new FileRules { Types = [FileTypes.Png] }, Ct)).GetValueOrThrow();
 
-        await postgres.Execute($"UPDATE {_schema}.file_chunks SET bytes = overlay(bytes placing '\\x00'::bytea from 100) WHERE id = '{stored.Id.Value}'");
+        // one bit, whatever it was: one encrypted byte in 256 is already the value that a fixed one would put there
+        await postgres.Execute($"UPDATE {_schema}.file_chunks SET bytes = set_byte(bytes, 99, get_byte(bytes, 99) # 1) WHERE id = '{stored.Id.Value}'");
 
         (await files.Open(context, stored, Ct)).TryGetValue(out Stream? content).ShouldBeTrue();
         await Should.ThrowAsync<CryptographicException>(async () => await ReadAll(content!));
