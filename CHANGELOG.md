@@ -16,6 +16,10 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 * `Tarol.Changes.AspNetCore`: the OpenAPI document of an application that references `Tarol.RichText` names `FormattedText`, `TextPart` and `TextRun` with
   `x-tarol-type`. Others get the same generated code as before.
 
+* `Tarol.Changes.AspNetCore`: a command, creation or operation can have its own limit of its request's size, `[Endpoint("PUT /…", MaxBody = 512 * 1024)]`,
+  in place of `ChangeEndpointOptions.MaxBody` (64 KiB for all). With files it is the limit of the `input` part. A lower limit of the server is raised for these
+  requests. Every other command stays as it is. Upgrade: none ([migration/rest.md](docs/migration/rest.md) §35).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

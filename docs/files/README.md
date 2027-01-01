@@ -70,7 +70,7 @@ public sealed record BikePhoto : IFileView<Bike, BikePhoto>
 
 * The request is `multipart/form-data`: the part `input` with the other members' JSON (none here), and the part `photo`.
 * A refused file is **400** with the code at the member (`errors.photo: ["File.TooLarge"]`), so a form shows it at the field
-  (the owner's decision, 2026-12-19; not 413/415). The `input` part above `MaxBody` is 413, a body that is not multipart 415.
+  (the owner's decision, 2026-12-19; not 413/415). The `input` part above `MaxBody` (the application's, or the entry's own: `[Endpoint(…, MaxBody = …)]`) is 413, a body that is not multipart 415.
 * Files are stored before the change runs and deleted when it doesn't commit them (a refusal, a failed or unauthorized change,
   a replayed `Idempotency-Key`). The key's fingerprint covers the files' hashes: the same key with another photo is 422.
 * The download is authorized like a view, answers the stored type with `ETag` = the SHA-256 (304), `nosniff`,
@@ -81,7 +81,7 @@ public sealed record BikePhoto : IFileView<Bike, BikePhoto>
   expiry; keys in `FileLinkOptions.Keys` (configuration `Tarol:Files:Links:Keys:0`, the first signs, all verify), lifetime
   5 minutes by default. A changed link is 403 `File.LinkInvalid`, an expired one 410 `File.LinkExpired`.
 * Kestrel limits a request to 30 MB by default (`KestrelServerLimits.MaxRequestBodySize`) **[unverified]**;
-  raise it for larger `MaxBytes`.
+  raise it for larger `MaxBytes`. An entry with its own `MaxBody` raises it for its requests, its files included.
 
 ## Limits
 

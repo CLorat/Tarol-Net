@@ -53,7 +53,7 @@ public sealed class ChangeEndpointOptions
     /// <c>None</c> refuses the request (401 <c>Auth.Tenant</c>); the empty id is no tenant (<see cref="RequireTenant"/>). Absent: the value must parse as an <c>Id&lt;ITenant&gt;</c>.</summary>
     public Func<string, Option<Id<ITenant>>>? Tenant { get; set; }
 
-    /// <summary>The largest body read (bytes); larger requests get 413. Default 64 KiB.</summary>
+    /// <summary>The largest body read (bytes); larger requests get 413. Default 64 KiB. One entry can have its own: <see cref="EndpointAttribute.MaxBody"/>.</summary>
     public int MaxBody { get; set; } = 64 * 1024;
 
     /// <summary>How far <c>Tarol-Captured-At</c> may lie ahead of the server's clock (default 5 minutes; a device's clock drifts; TN-60).</summary>

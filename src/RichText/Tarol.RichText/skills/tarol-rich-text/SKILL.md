@@ -80,7 +80,7 @@ var text = FormattedText.Create([
 | data with a wrong member in a kind of your own | `Text.Data` with the word its `Check` answered; an `Alt` other than `AltOf` says: `Text.Alt` |
 | `With(…)` on a text of a newer version | `InvalidOperationException`; the check says `Text.Version` |
 | `null` in the parts, or `Data` that is no object | `ArgumentException` from `Create`; `JsonException` when it is read |
-| a long text and `AddEndpoints()` as it is | 413 above 64 KiB, before the check runs: raise `ChangeEndpointOptions.MaxBody` |
+| a long text and `AddEndpoints()` as it is | 413 above 64 KiB, before the check runs: `[Endpoint("PUT /…", MaxBody = 512 * 1024)]` on the command with the text |
 
 ## AOT
 

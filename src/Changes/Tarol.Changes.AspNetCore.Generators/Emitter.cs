@@ -270,7 +270,7 @@ internal static class Emitter
             Route(sb, m);
         if (e.HasBody)
         {
-            sb.Append("        var (bytes, status) = await web.ReadJson(http);\n");
+            sb.Append("        var (bytes, status) = await web.ReadJson(http").Append(Limit(e)).Append(");\n");
             sb.Append("        if (bytes is null)\n        {\n            http.Response.StatusCode = status;                          // 413, 415\n            return;\n        }\n");
             sb.Append("        var invalid = Bind_").Append(Key(e)).Append("(web, bytes").Append(string.Concat(route.Select(m => ", route_" + m.Name))).Append(", out var input);\n");
             sb.Append("        if (invalid is not null)\n        {\n            await web.Problem(http, invalid);\n            return;\n        }\n");
@@ -501,6 +501,9 @@ internal static class Emitter
 
     private const string Refused = "        if (refused is not null)\n        {\n            await web.Problem(http, refused);\n            return;\n        }\n";
 
+    // an entry's own limit of its body, else the application's
+    private static string Limit(EntryModel e) => e.MaxBody is { } max ? ", " + max.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+
     private static void Change(StringBuilder sb, EntryModel e)
     {
         var route = e.Members.Where(m => m.RouteKind is not null).ToArray();
@@ -513,7 +516,7 @@ internal static class Emitter
         if (e.HasFiles)
         {
             // FI-B: the edge, then every part stored with its rules (refusals answered there), then the binder, the change, the clean-up
-            sb.Append("        var upload = await web.Receive(http, Files_").Append(Key(e)).Append("(web));\n");
+            sb.Append("        var upload = await web.Receive(http, Files_").Append(Key(e)).Append("(web)").Append(Limit(e)).Append(");\n");
             sb.Append("        if (upload is null)\n            return;                                                     // 400, 401, 404, 409, 413 or 415 written\n");
             sb.Append("        var invalid = Bind_").Append(Key(e)).Append("(web, upload.Json").Append(string.Concat(route.Select(m => ", route_" + m.Name)));
             var index = 0;
@@ -530,7 +533,7 @@ internal static class Emitter
         }
         if (e.HasBody)
         {
-            sb.Append("        var (bytes, status) = await web.ReadJson(http);\n");
+            sb.Append("        var (bytes, status) = await web.ReadJson(http").Append(Limit(e)).Append(");\n");
             sb.Append("        if (bytes is null)\n        {\n            http.Response.StatusCode = status;                          // 413, 415\n            return;\n        }\n");
             if (e.Capability)                                               // the token first: a stranger's body is not bound
                 sb.Append("        var (context, options, refused) = await web.CapabilityEdge(http, ").Append(Literal(e.Name)).Append(", typeof(").Append(e.FullName).Append("), bytes);\n").Append(Refused);

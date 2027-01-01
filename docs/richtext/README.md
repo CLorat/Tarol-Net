@@ -42,8 +42,13 @@ Otherwise somebody could show a picture of a closed field in an open one.
 
 ### The request's size
 
-A text at the limit has 200,000 bytes, and an endpoint reads 64 KiB by default (413 above). `AddEndpoints(o => o.MaxBody = 512 * 1024)` raises it. That is
-one number for all commands of the application; a limit for one command isn't there yet.
+A text at the limit has 200,000 bytes, and an endpoint reads 64 KiB by default (413 above). Give the command that takes the text a limit of its own; every
+other command keeps the 64 KiB:
+
+```csharp
+[Endpoint("PUT /machines/{machine}/manual", MaxBody = 512 * 1024)]
+public sealed partial record WriteManual(Id<Machine> Machine, FormattedText Text) : IChange<Machine> { … }
+```
 
 ## Showing two versions
 

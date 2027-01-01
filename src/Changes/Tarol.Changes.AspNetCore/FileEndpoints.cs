@@ -110,10 +110,20 @@ public sealed partial class ChangeEndpoints
     /// <param name="fields">The entry's file members.</param>
     /// <returns>The stored files, or <see langword="null"/> when the answer is written.</returns>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public async Task<FileUpload?> Receive(HttpContext http, IReadOnlyList<FileField> fields)
+    public Task<FileUpload?> Receive(HttpContext http, IReadOnlyList<FileField> fields) => Receive(http, fields, null);
+
+    /// <summary><see cref="Receive(HttpContext, IReadOnlyList{FileField})"/> for an entry with its own limit (<see cref="EndpointAttribute.MaxBody"/>).</summary>
+    /// <param name="http">The request.</param>
+    /// <param name="fields">The entry's file members.</param>
+    /// <param name="maxBody">The limit of the <c>input</c> part in bytes; <see langword="null"/>: <see cref="ChangeEndpointOptions.MaxBody"/>.</param>
+    /// <returns>The stored files, or <see langword="null"/> when the answer is written.</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public async Task<FileUpload?> Receive(HttpContext http, IReadOnlyList<FileField> fields, int? maxBody)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(fields);
+        if (maxBody is { } own)
+            AllowBody(http, fields.Aggregate((long)own, static (sum, field) => Math.Min(field.Rules.MaxBytes, long.MaxValue / 8 - sum) + sum));
         var (context, _, refused) = Edge(http);
         if (refused is not null)
         {
@@ -154,7 +164,7 @@ public sealed partial class ChangeEndpoints
                             status = StatusCodes.Status415UnsupportedMediaType;
                             break;
                         }
-                        json = await Part(section.Body, http.RequestAborted).ConfigureAwait(false);
+                        json = await Part(section.Body, maxBody ?? Options.MaxBody, http.RequestAborted).ConfigureAwait(false);
                         if (json is null)
                             status = StatusCodes.Status413PayloadTooLarge;
                         continue;
@@ -239,8 +249,8 @@ public sealed partial class ChangeEndpoints
         return boundary.Length is > 0 and <= 70;                                // RFC 2046 §5.1.1
     }
 
-    // the input part, at most MaxBody bytes (else null)
-    private async ValueTask<byte[]?> Part(Stream body, CancellationToken cancellationToken)
+    // the input part, at most maxBody bytes (else null)
+    private static async ValueTask<byte[]?> Part(Stream body, int maxBody, CancellationToken cancellationToken)
     {
         var buffer = new ArrayBufferWriter<byte>(4096);
         while (true)
@@ -249,7 +259,7 @@ public sealed partial class ChangeEndpoints
             if (read == 0)
                 return buffer.WrittenSpan.ToArray();
             buffer.Advance(read);
-            if (buffer.WrittenCount > Options.MaxBody)
+            if (buffer.WrittenCount > maxBody)
                 return null;
         }
     }

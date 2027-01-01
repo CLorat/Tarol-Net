@@ -58,6 +58,14 @@ public sealed class EndpointAttribute(string route) : Attribute
 
     /// <summary>For an operation that answers a <see cref="FileAnswer"/>: its content type, e.g. <c>"application/pdf"</c>.</summary>
     public string? Produces { get; init; }
+
+    /// <summary>
+    /// The largest body this entry reads (bytes, at least 1), e.g. <c>512 * 1024</c> for one with a long text; a larger one gets 413.
+    /// Absent: <see cref="ChangeEndpointOptions.MaxBody"/>, the limit of every other entry. With files it is the limit of the
+    /// <c>input</c> part; each file keeps its own (<c>[File(MaxBytes = …)]</c>). A lower limit of the server
+    /// (<c>KestrelServerLimits.MaxRequestBodySize</c>) is raised for this entry's requests. For entries that read a body (TWEB002).
+    /// </summary>
+    public int MaxBody { get; init; }
 }
 
 /// <summary>

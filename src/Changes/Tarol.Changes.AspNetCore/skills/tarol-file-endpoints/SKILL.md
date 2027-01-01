@@ -67,7 +67,7 @@ builder.Services.AddTarol(BikeJson.Default, codec => codec.Add<Bike>())
 |---|---|
 | a file too large, of a type not allowed, empty, or declared as another type than its content | 400, `File.TooLarge` / `File.TypeNotAllowed` / `File.Empty` / `File.TypeMismatch` at the member's path (`errors.photo`) |
 | a required file missing, an unknown or repeated part | 400 `Required` / `Unknown` / `Multiple` (no part is read after 100 errors) |
-| not `multipart/form-data`; the `input` part above `MaxBody` | 415; 413 |
+| not `multipart/form-data`; the `input` part above `MaxBody` (64 KiB, or the entry's own `[Endpoint(…, MaxBody = …)]`) | 415; 413 |
 | the tenant's keys erased | 409 `File.TenantErased` on upload, 404 `File.NotFound` on download |
 | a signed link | 200 content until `expiresAt`; a changed or foreign link 403 `File.LinkInvalid`, an expired one 410 `File.LinkExpired`, a deleted file 404 |
 | a file view | 200 with the stored type, `ETag` = the SHA-256 (304 for `If-None-Match`), `nosniff`, `Content-Security-Policy: sandbox`, `inline` for images and `attachment` otherwise; `None` is 404 `File.NotFound` |
@@ -81,7 +81,7 @@ builder.Services.AddTarol(BikeJson.Default, codec => codec.Add<Bike>())
 * `?link` without `FileLinkOptions.Keys` (or a key under 32 bytes): `InvalidOperationException` naming `Tarol:Files:Links:Keys`.
 * Different keys per instance: a link from one instance is 403 on another. Every instance needs the same keys.
 * Uploads above Kestrel's request limit (30 MB by default) are cut off before Tarol sees them; raise the server's
-  `MaxRequestBodySize` when `MaxBytes` needs more.
+  `MaxRequestBodySize` when `MaxBytes` needs more. An entry with its own `MaxBody` raises it by itself, for its files too.
 * The OpenAPI document describes the body as `multipart/form-data` with `x-tarol-files` (name, types, `maxBytes`,
   `optional`) and the download as binary (`x-tarol-kind: file`); the input's JSON schema leaves the files out.
 

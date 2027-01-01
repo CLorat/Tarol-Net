@@ -22,6 +22,19 @@ internal static class Discovery
 
     public static EntryResult Entry(GeneratorAttributeSyntaxContext context, CancellationToken ct)
     {
+        var result = Discover(context, ct);
+        if (result.Model is not { } entry || context.Attributes[0].NamedArguments.FirstOrDefault(static n => n.Key == "MaxBody") is not { Key: not null, Value.Value: int max })
+            return result;
+        return max < 1 ? Fail("MaxBody is the largest body in bytes, at least 1")
+            : !entry.HasBody ? Fail("MaxBody is the limit of a request's body, and this entry reads none")
+            : result with { Model = entry with { MaxBody = max } };
+
+        EntryResult Fail(string why) => new(null, default, new EquatableArray<DiagnosticInfo>(ImmutableArray.Create(
+            DiagnosticInfo.Create(Diagnostics.NotAnEntry, entry.Location, context.TargetSymbol.Name, why))));
+    }
+
+    private static EntryResult Discover(GeneratorAttributeSyntaxContext context, CancellationToken ct)
+    {
         var type = (INamedTypeSymbol)context.TargetSymbol;
         var attribute = context.Attributes[0];
         var location = LocationInfo.From(type.Locations.FirstOrDefault() ?? Location.None);
