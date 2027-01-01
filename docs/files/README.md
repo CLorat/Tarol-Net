@@ -99,7 +99,8 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Machine>())
 services.KeepFiles<Machine, Machine.ManualWritten>((machine, e) => [new KeptFiles($"machine/{machine}/manual", e.Pictures)]);
 ```
 
-A host whose modules keep files and that doesn't call `AddScopedFiles` refuses to start, and so does one that calls it while nobody keeps anything.
+A host whose modules keep files and that doesn't call `AddScopedFiles` refuses to start, and so does one that calls it while nobody keeps anything. A program
+that saves events without starting a host calls `TarolStore.Prepare` first (`SeedIfEmpty` does): it refuses the same.
 
 1. **Upload.** The application's endpoint asks whether the caller may change what the scope stands for, then calls
    `Put(context, scope, body, contentType, FileRules.Pictures, ct)`. The answer is a `StoredFile`: the file's id, and a

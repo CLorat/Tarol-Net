@@ -25,12 +25,12 @@ public partial class Machine : AggregateRoot<Machine>
         return machine;
     }
 
-    public void Write(string manual, params Id<IFile>[] pictures) => Raise(new ManualWritten(manual, pictures, []));
+    public void Write(string manual, params Id<IFile>[] pictures) => Raise(new ManualWritten(manual, pictures, [], []));
 
-    public void Draw(Id<IFile>[] pictures, Id<IFile>[] drawings) => Raise(new ManualWritten("see", pictures, drawings));
+    public void Draw(Id<IFile>[] pictures, Id<IFile>[] drawings, Id<IFile>[] plans) => Raise(new ManualWritten("see", pictures, drawings, plans));
 
     public sealed record Installed : Event;
-    public sealed record ManualWritten(string Manual, IReadOnlyList<Id<IFile>> Pictures, IReadOnlyList<Id<IFile>> Drawings) : Event;
+    public sealed record ManualWritten(string Manual, IReadOnlyList<Id<IFile>> Pictures, IReadOnlyList<Id<IFile>> Drawings, IReadOnlyList<Id<IFile>> Plans) : Event;
 
 #pragma warning disable CA1822 // nothing to remember of the installation; the handler is needed all the same
     private void On(Installed e)
@@ -366,7 +366,7 @@ public sealed class ScopedFileTests : IAsyncLifetime
         {
             Manuals(builder);
             builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles();
-            builder.Services.KeepFiles<Machine, Machine.ManualWritten>(static (_, e) => [new KeptFiles("drawings", e.Drawings), new KeptFiles("drawings", e.Drawings)]);
+            builder.Services.KeepFiles<Machine, Machine.ManualWritten>(static (_, e) => [new KeptFiles("drawings", e.Drawings), new KeptFiles("drawings", e.Drawings), new KeptFiles("plans", e.Plans)]);
             builder.Services.KeepFiles<Tool, Machine.ManualWritten>(static (_, _) => throw new InvalidOperationException("another aggregate's"));
         }).BuildServiceProvider();
         foreach (var hosted in provider.GetServices<IHostedService>())
@@ -375,13 +375,36 @@ public sealed class ScopedFileTests : IAsyncLifetime
         var machine = Machine.Install();
         var picture = (await files.Put(Ada, Scope(machine.Id), new MemoryStream(Pictures.Jpeg), null, FileRules.Pictures, Ct)).GetValueOrThrow().File.Id;
         var drawing = (await files.Put(Ada, "drawings", new MemoryStream(Pictures.Png), null, FileRules.Pictures, Ct)).GetValueOrThrow().File.Id;
-        machine.Draw([picture], [drawing]);
+        var (first, last) = (await Plan(), await Plan());
+        machine.Draw([picture], [drawing], [first]);
+        machine.Draw([], [], [last]);                                          // every event of a commit counts
         (await provider.GetRequiredService<InMemoryAggregateStore>().Append(machine, 0, Ada, Option.None, Ct)).IsSuccess.ShouldBeTrue();
 
         (await files.Usable(Bob, Scope(machine.Id), [picture], Ct)).ShouldHaveSingleItem();
         (await files.Usable(Bob, "drawings", [drawing], Ct)).ShouldHaveSingleItem();
+        (await files.Usable(Bob, "plans", [first, last], Ct)).Count.ShouldBe(2);
         foreach (var hosted in provider.GetServices<IHostedService>())
             await hosted.StopAsync(Ct);
+
+        async Task<Id<IFile>> Plan() => (await files.Put(Ada, "plans", new MemoryStream(Pictures.Png), null, FileRules.Pictures, Ct)).GetValueOrThrow().File.Id;
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("a\0b")]
+    [InlineData(null)]                                                          // one character too many
+    public async Task A_module_that_names_no_valid_scope_Should_fail_the_save(string? scope)
+    {
+        await using var provider = Services(builder =>
+        {
+            builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles();
+            builder.Services.KeepFiles<Machine, Machine.ManualWritten>((_, e) => [new KeptFiles(scope ?? new string('a', 401), e.Pictures)]);
+        }).BuildServiceProvider();
+        var events = provider.GetRequiredService<InMemoryAggregateStore>();
+        var machine = Machine.Install();
+        machine.Write("see", Id<IFile>.New());
+        (await Should.ThrowAsync<ArgumentException>(async () => _ = await events.Append(machine, 0, Ada, Option.None, Ct))).ParamName.ShouldBe("scope");
+        events.Recorded.ShouldBeEmpty();
     }
 
     [Fact]
@@ -430,6 +453,11 @@ public sealed class ScopedFileTests : IAsyncLifetime
         }).BuildServiceProvider();
         var check = forgotten.GetServices<IHostedService>().ShouldHaveSingleItem();   // one for all modules
         (await Should.ThrowAsync<InvalidOperationException>(() => check.StartAsync(Ct))).Message.ShouldContain("call AddScopedFiles()");
+        // a program that fills the store and starts no host
+        (await Should.ThrowAsync<InvalidOperationException>(() => TarolStore.Prepare(forgotten, Ct))).Message.ShouldContain("call AddScopedFiles()");
+        await using var noBlobs = Services(static b => Manuals(b.UseInMemoryStore().AddScopedFiles())).BuildServiceProvider();
+        (await Should.ThrowAsync<InvalidOperationException>(() => TarolStore.Prepare(noBlobs, Ct))).Message.ShouldContain("UseInMemoryBlobStore()");
+        await TarolStore.Prepare(_services, Ct);
     }
 
     [Fact]

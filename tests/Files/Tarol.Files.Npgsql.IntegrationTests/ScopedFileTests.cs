@@ -45,7 +45,7 @@ public sealed class ScopedFileTests(Postgres postgres) : IAsyncLifetime
         _master.Dispose();
     }
 
-    private ServiceProvider Services(Action<TarolBuilder> blobs, bool npgsql = true)
+    private ServiceProvider Services(Action<TarolBuilder> blobs, bool npgsql = true, Action<IServiceCollection>? module = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<TimeProvider>(_time);
@@ -57,6 +57,7 @@ public sealed class ScopedFileTests(Postgres postgres) : IAsyncLifetime
             builder.UseNpgsqlStore(static p => p.GetRequiredService<NpgsqlDataSource>(), new NpgsqlStoreOptions { Schema = _schema });
         else
             builder.UseInMemoryStore();
+        module?.Invoke(services);
         blobs(builder);
         builder.AddScopedFiles();
         services.KeepFiles<Bike, Bike.Kept>(static (_, e) => [new KeptFiles(Gallery, [e.Photo.Id])]);
@@ -144,6 +145,28 @@ public sealed class ScopedFileTests(Postgres postgres) : IAsyncLifetime
             await using (opened.Content)
                 new StoredFile(opened.File, opened.Size).ShouldBe(stored);
         }
+    }
+
+    [Fact]
+    public async Task Modules_that_name_the_same_event_Should_both_count()
+    {
+        // the gallery is named by two modules, the album by one: the same file and another one
+        FileRef? album = null;
+        await using var services = Services(static builder => builder.UseNpgsqlBlobStore(), module: services => services
+            .KeepFiles<Bike, Bike.Kept>(static (_, e) => [new KeptFiles(Gallery, [e.Photo.Id, e.Photo.Id])])
+            .KeepFiles<Bike, Bike.Kept>((_, _) => album is null ? [] : [new KeptFiles("album", [album.Id])]));
+        var events = services.GetRequiredService<NpgsqlAggregateStore>();
+        var (first, second) = (await Upload(Ada), await Upload(Ada, "album"));
+
+        album = first;                                                         // not of this scope: refused, and nothing is kept
+        var refused = With(first);
+        Code((await events.Append(refused, 0, Ada, Option.None, Ct)).ToResult()).ShouldBe(FileErrors.NotUsableCode);
+        (await Kept(Ada, first)).ShouldBe(false);
+
+        album = second;
+        (await events.Append(With(first), 0, Ada, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+        (await Kept(Bob, first)).ShouldBe(true);
+        (await Kept(Bob, second, "album")).ShouldBe(true);
     }
 
     [Fact]

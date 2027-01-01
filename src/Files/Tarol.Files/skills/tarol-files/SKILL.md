@@ -86,7 +86,7 @@ builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles();
 | a PNG declared as `image/jpeg` | `Invalid` with `File.TypeMismatch` |
 | a put after `IKeyStore.EraseTenant` | `Error` 409 `File.TenantErased` |
 | an event that names files without a `KeepFiles` | they are deleted after 7 days: the picture is gone from a saved text |
-| `KeepFiles` without `AddScopedFiles`, or the other way round | the host doesn't start |
+| `KeepFiles` without `AddScopedFiles`, or the other way round | the host doesn't start; a program that starts none gets the error from `TarolStore.Prepare` or `SeedIfEmpty`: call one before it saves, else it keeps nothing and says nothing |
 | `AddScopedFiles` a second time, e.g. in a module | `InvalidOperationException`: the host calls it once |
 | `AddScopedFiles` with events in PostgreSQL and files in memory | the host doesn't start |
 | a broken picture, or one with too many pixels | `Invalid` with `File.PictureBroken` / `File.TooManyPixels` (only with `Picture`) |

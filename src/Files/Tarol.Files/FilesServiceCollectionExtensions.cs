@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Tarol.Persistence;
 using Tarol.Primitives;
 using Tarol.StronglyTypedId;
 
@@ -16,7 +16,8 @@ public static class FilesServiceCollectionExtensions
     /// </summary>
     /// <remarks>
     /// Every module says it for its own events, before or after <see cref="FilesTarolBuilderExtensions.AddScopedFiles"/>, which the host calls once. Without that
-    /// call the host doesn't start. The same event named twice keeps what both name: it may hold two texts, and keeping a file twice is keeping it.
+    /// call the host doesn't start, and <see cref="TarolStore.Prepare"/> throws in a program that fills the store without starting a host. The same event
+    /// named twice keeps what both name: it may hold two texts, and keeping a file twice is keeping it.
     /// </remarks>
     /// <example><code>
     /// services.KeepFiles&lt;Machine, Machine.ManualWritten&gt;((machine, e) => [new KeptFiles($"machine/{machine}/manual", e.Pictures)]);
@@ -35,18 +36,24 @@ public static class FilesServiceCollectionExtensions
         services.AddSingleton(new FileKeeper((commit, change) => commit.Aggregate == typeof(TAggregate) && change.Event is TEvent found
             ? files((Id<TAggregate>)commit.Stream.Id, found)
             : []));
-        services.TryAddSingleton(static provider => new FileKeepers(provider.GetServices<FileKeeper>()));
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, KeptFilesCheck>());
+        if (services.Any(static d => d.ServiceType == typeof(FileKeepers)))    // another module said so before
+            return services;
+        services.AddSingleton(static provider => new FileKeepers(provider.GetServices<FileKeeper>()));
+        services.AddSingleton<IHostedService, KeptFilesCheck>();
+        services.AddSingleton(new StorePreparation("kept files", static (provider, _) => CheckStore(provider)));
         return services;
     }
+
+    private static Task CheckStore(IServiceProvider services)
+        => services.GetService<ScopedFileOptions>() is not null && services.GetService<IScopedBlobStore>() is not null ? Task.CompletedTask
+            : throw new InvalidOperationException(
+                "Events of this application keep files (KeepFiles), but the host has no store for them: call AddScopedFiles() on the Tarol builder, once, with a blob store "
+                + "(UseNpgsqlBlobStore() of Tarol.Files.Npgsql, or UseInMemoryBlobStore()).");
 
     /// <summary>Stops the start of a host whose modules keep files that it doesn't store.</summary>
     private sealed class KeptFilesCheck(IServiceProvider services) : IHostedService
     {
-        public Task StartAsync(CancellationToken cancellationToken)
-            => services.GetService<ScopedFileOptions>() is not null ? Task.CompletedTask : throw new InvalidOperationException(
-                "Events of this application keep files (KeepFiles), but the host has no store for them: call AddScopedFiles() on the Tarol builder, once, with a blob store "
-                + "(UseNpgsqlBlobStore() of Tarol.Files.Npgsql, or UseInMemoryBlobStore()).");
+        public Task StartAsync(CancellationToken cancellationToken) => CheckStore(services);
 
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
