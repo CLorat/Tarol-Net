@@ -16,7 +16,7 @@ public static class TextLimits
     public const int MaxParts = 1_500;
 
     /// <summary>Pictures of a text.</summary>
-    public const int MaxImages = 20;
+    public const int MaxImages = 50;
 
     /// <summary>Targets and pictures that are new in one save: each has to be looked up.</summary>
     public const int MaxNewTargets = 200;

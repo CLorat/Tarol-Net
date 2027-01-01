@@ -64,7 +64,7 @@ is asked when the text is shown.
 * **Only what somebody can see may be saved.** Control characters, direction marks, zero-width characters outside the scripts that need them and
   half characters are refused; so is any address but `http(s)` with a host and without a user, and `mailto`.
 * **Markdown says only what the text is.** What a writer typed is escaped: no picture, no code, no rule comes from it.
-* **Limits** (`TextLimits`): 200,000 bytes, 1,500 parts, 20 pictures, tables of 12 by 200. For a text at these limits the check takes about 4 ms and the
+* **Limits** (`TextLimits`): 200,000 bytes, 1,500 parts, 50 pictures, tables of 12 by 200. For a text at these limits the check takes about 4 ms and the
   comparison 5 to 20 ms; the worst text found takes the comparison 45 ms. What is too long to be compared word by word is shown as replaced (`Rough`).
 * **Two texts are the same** when `Changed` is 0 and `Rough` is `false`. `Rough` alone says that something differs which this version can't name.
 

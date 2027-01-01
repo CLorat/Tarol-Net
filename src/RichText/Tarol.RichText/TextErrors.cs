@@ -30,7 +30,7 @@ public static class TextErrors
     /// <summary>More new targets and pictures than <see cref="TextLimits.MaxNewTargets"/> in one save. Detail: <c>201/200</c>.</summary>
     public const string TooManyTargetsCode = "Text.TooManyTargets";
 
-    /// <summary>More pictures than <see cref="TextLimits.MaxImages"/>. Detail: <c>21/20</c>.</summary>
+    /// <summary>More pictures than <see cref="TextLimits.MaxImages"/>. Detail: <c>51/50</c>.</summary>
     public const string TooManyImagesCode = "Text.TooManyImages";
 
     /// <summary>More characters than the field's <see cref="TextRules.Max"/>. Detail: <c>5012/5000</c>.</summary>
