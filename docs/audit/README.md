@@ -29,6 +29,8 @@ app.MapAudit("/protokoll", "audit:read");
 | a granted read of an `[Endpoint(…, Sensitive = true)]` (a 304 too) | `Read` |
 | a refusal of a signed-in caller | `Denied` with the code; anonymous refusals are only counted |
 
+The list is newest first, also inside one save: its last event on top, the fields of an event in the order of its members.
+
 A field is the member's JSON name; `Before`/`After` are JSON values. `[property: NotAudited(Reason = "…")]` leaves a member out.
 `[property: AuditItem]` names the item of a list inside the object (a form's field by its key): the values are compared per item, every row of
 the event has `item`, and `Created` is the item's first event. Mark it in every event of the list; an entity needs no mark.

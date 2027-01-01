@@ -245,6 +245,27 @@ public abstract class ItemContract
     }
 
     [Fact]
+    public async Task The_rows_of_one_commit_come_in_the_order_of_its_events()
+    {
+        var s = await Create();
+        for (var i = 0; i < 4; i++)                                                             // many rows, so that no chance sorts them
+            await s.Do(f => f.Define($"a{i}", "A", "cm")).Do(f => f.Retire(i % 2 == 0)).Do(f => f.Define($"b{i}", "B", "kg")).Do(f => f.Hide($"a{i}"))
+                .Do(f => f.Relabel($"b{i}", "C")).Commit();
+
+        // newest first: the last event on top, and the fields of an event as the event has them
+        string?[] expected = [.. Enumerable.Range(0, 4).Reverse().SelectMany(static i => new[]
+        {
+            $"b{i}.label=\"C\"", $"a{i}.=", $"b{i}.label=\"B\"", $"b{i}.unit=\"kg\"", $".retired={(i % 2 == 0 ? "true" : "false")}", $"a{i}.label=\"A\"", $"a{i}.unit=\"cm\"",
+        }), ".title=\"Extinguisher\""];
+        var all = await s.Entries();
+        all.Select(static e => $"{e.Item}.{e.Field}={e.After}").ShouldBe(expected);
+        (await s.Entries(new AuditQuery { Limit = 1 })).ShouldBe(all);                           // a page ends inside a commit
+        (await s.Entries(version: 2)).ShouldBe(all);
+        all.Select(static e => e.Id).Distinct().Count().ShouldBe(all.Count);
+        all.ShouldAllBe(static e => e.Id.Version == 8 && (e.Id.Variant & 0xC) == 8);
+    }
+
+    [Fact]
     public async Task A_rebuild_in_one_batch_writes_the_rows_of_many_small_ones()
     {
         var s = await Create();

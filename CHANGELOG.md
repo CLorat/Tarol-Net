@@ -29,6 +29,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 * `Tarol.Persistence`, `Tarol.Persistence.Npgsql`: what a package writes in a commit, `IInMemoryCommitPart` and `INpgsqlCommitPart`, with the events or not at all.
   Notes: [migration/files.md](docs/migration/files.md) step FI-G, [migration/persistence.md](docs/migration/persistence.md) §45. Upgrade: none.
 
+### Changed
+
+* `Tarol.Audit`: the rows of one save come in the order of its events (the log is newest first: the last event on top, an event's fields in the order of its members).
+  They came in any order, because their ids were a hash. Upgrade: none; rows that exist keep their place until `a.Version` is raised
+  ([migration/audit.md](docs/migration/audit.md)).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
