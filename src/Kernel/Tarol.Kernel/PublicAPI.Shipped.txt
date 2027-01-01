@@ -20,6 +20,10 @@ Tarol.Kernel.Capture.Deconstruct(out string? Device, out System.DateTimeOffset? 
 Tarol.Kernel.Capture.Device.get -> string?
 Tarol.Kernel.Capture.Device.init -> void
 Tarol.Kernel.Capture.Equals(Tarol.Kernel.Capture? other) -> bool
+Tarol.Kernel.ClientTypeAttribute
+Tarol.Kernel.ClientTypeAttribute.ClientTypeAttribute(string! name, string! package) -> void
+Tarol.Kernel.ClientTypeAttribute.Name.get -> string!
+Tarol.Kernel.ClientTypeAttribute.Package.get -> string!
 Tarol.Kernel.ContractConstantAttribute
 Tarol.Kernel.ContractConstantAttribute.ContractConstantAttribute(string? name = null) -> void
 Tarol.Kernel.ContractConstantAttribute.Name.get -> string?
