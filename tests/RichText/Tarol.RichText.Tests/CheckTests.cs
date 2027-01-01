@@ -196,8 +196,8 @@ public sealed class CheckTests
     {
         static FormattedText Pictures(int count) => Text([.. Enumerable.Range(0, count).Select(static i => Image($"aaaa{i:00}", Picture.Id))]);
 
-        TextCheck.Check(Full, Pictures(21), Pictures(22), Known).ShouldBeEmpty();
-        TextCheck.Check(Full, Pictures(23), Pictures(22), Known).Said().ShouldBe([" Text.TooManyImages 23/20"]);
+        TextCheck.Check(Full, Pictures(51), Pictures(52), Known).ShouldBeEmpty();
+        TextCheck.Check(Full, Pictures(53), Pictures(52), Known).Said().ShouldBe([" Text.TooManyImages 53/50"]);
     }
 
     [Fact]
