@@ -45,10 +45,10 @@ public sealed class FileStore : IFileStore
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(rules);
-        var sealing = await _sealer.Seal(TenantOf(context), content, declaredType, rules, cancellationToken).ConfigureAwait(false);
+        var sealing = await _sealer.Seal(TenantOf(context), content, declaredType, rules, measured: false, cancellationToken).ConfigureAwait(false);
         if (sealing.TryGetValue(out Violation? refused))
             return refused;
-        var (info, ciphertext) = sealing.GetValueOrThrow();
+        var (info, ciphertext, _) = sealing.GetValueOrThrow();
         using (var stream = new MemoryStream(ciphertext, writable: false))
             await _blobs.Put(info, stream, cancellationToken).ConfigureAwait(false);
         return FileSealer.Ref(info);

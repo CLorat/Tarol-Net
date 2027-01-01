@@ -61,7 +61,7 @@ internal static partial class PictureCleaner
                     output.Append(chunk);
                     break;
                 case 0x65584966:                                               // eXIf
-                    if (!hasExif)
+                    if (!hasExif && !pictured)                                 // no browser looks behind the picture for it
                         turned = Orientation(body);
                     hasExif = true;
                     break;
@@ -79,6 +79,7 @@ internal static partial class PictureCleaner
                     }
 
                     output.Prepend(file[..(PngSignature + header)]);
+                    output.Size = Shown(width, height, turned);
                     return Outcome.Done;
                 default:
                     if ((chunk[4] & 0x20) == 0)                                // a capital: the picture can't be drawn without it

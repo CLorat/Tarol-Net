@@ -14,6 +14,9 @@ internal sealed class PictureBuffer(int length) : IDisposable
     private int _start = Front;
     private int _end = Front;
 
+    /// <summary>How large the picture is shown; set when it is cleaned.</summary>
+    public PictureSize? Size { get; set; }
+
     public int Length => _end - _start;
 
     public ReadOnlyMemory<byte> Memory => _array.AsMemory(_start, Length);

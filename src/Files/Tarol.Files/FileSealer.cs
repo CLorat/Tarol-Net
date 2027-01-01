@@ -14,7 +14,8 @@ internal sealed class FileSealer(IKeyStore keys, TimeProvider time)
 
     public static FileRef Ref(BlobInfo info) => new((Id<IFile>)info.Id, info.ContentType, info.Length, info.Sha256);
 
-    public async ValueTask<Result<(BlobInfo Info, byte[] Ciphertext)>> Seal(Guid tenant, Stream content, string? declaredType, FileRules rules, CancellationToken cancellationToken)
+    /// <summary>Checks, cleans, hashes and encrypts. With <paramref name="measured"/> a picture the rules don't read gets its size too, for one more pass over the file.</summary>
+    public async ValueTask<Result<(BlobInfo Info, byte[] Ciphertext, PictureSize? Size)>> Seal(Guid tenant, Stream content, string? declaredType, FileRules rules, bool measured, CancellationToken cancellationToken)
     {
         using var uploaded = await ReadLimited(content, rules.MaxBytes, cancellationToken).ConfigureAwait(false);
         if (uploaded.Length == 0)
@@ -31,6 +32,7 @@ internal sealed class FileSealer(IKeyStore keys, TimeProvider time)
         if (picture is not null && PictureCleaner.Clean(sniffed, uploaded.Span, rules.Picture!, picture) is { } refused)
             return refused;
         var plaintext = picture?.Memory ?? uploaded.Memory;
+        var size = picture is not null ? picture.Size : measured ? PictureCleaner.Measure(sniffed, uploaded.Span) : null;
 
         var ring = await keys.Keys(tenant, Subjects, create: true, cancellationToken).ConfigureAwait(false);
         if (!ring.TryGet(FileStore.TenantFilesSubject, out var tenantKey) || tenantKey.IsErased)
@@ -45,7 +47,7 @@ internal sealed class FileSealer(IKeyStore keys, TimeProvider time)
             var envelope = new byte[Envelope.MaxLength(fileKey.Length)];
             var sealedKey = Encoding.UTF8.GetString(envelope, 0, Envelope.Seal(tenantKey, fileKey, envelope));
             var ciphertext = FileCipher.Encrypt(fileKey, tenant, id.Value, plaintext.Span);
-            return (new BlobInfo(tenant, id.Value, sniffed, plaintext.Length, sha256, sealedKey, time.GetUtcNow()), ciphertext);
+            return (new BlobInfo(tenant, id.Value, sniffed, plaintext.Length, sha256, sealedKey, time.GetUtcNow()), ciphertext, size);
         }
         finally
         {

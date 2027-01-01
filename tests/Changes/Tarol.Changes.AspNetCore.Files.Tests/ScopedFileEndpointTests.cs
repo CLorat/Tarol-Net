@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Logging;
 using Tarol.Files;
 using Tarol.Options;
 using Tarol.StronglyTypedId;
@@ -23,7 +26,9 @@ public sealed class ScopedFileEndpointTests
     {
         var uploaded = await app.Send(HttpMethod.Post, $"/bikes/{bike}/tour/pictures", caller, null, Picture(Jpeg));
         uploaded.Status.ShouldBe(HttpStatusCode.OK);
-        return JsonDocument.Parse(uploaded.Body).RootElement.GetProperty("id").GetString()!;
+        var stored = JsonDocument.Parse(uploaded.Body).RootElement;
+        stored.GetProperty("size").GetRawText().ShouldBe("""{"width":1,"height":1}""");   // the page keeps the picture's place free
+        return stored.GetProperty("file").GetProperty("id").GetString()!;
     }
 
     private static Task<Answer> Describe(FileApp app, string bike, FileApp.Caller caller, string picture)
@@ -91,8 +96,8 @@ public sealed class ScopedFileEndpointTests
         var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Jpeg));
         var file = new FileRef(Id<IFile>.New(), FileTypes.Jpeg, Jpeg.Length, hash);
 
-        (await Write(Option.Some(new ScopedFile(file, true, new MemoryStream(Jpeg))))).ShouldBe((200, "private, no-cache", "Authorization"));
-        (await Write(Option.Some(new ScopedFile(file, true, new MemoryStream(Jpeg))), "\"" + hash + "\"")).ShouldBe((304, "private, no-cache", "Authorization"));
+        (await Write(Option.Some(new ScopedFile(file, null, true, new MemoryStream(Jpeg))))).ShouldBe((200, "private, no-cache", "Authorization"));
+        (await Write(Option.Some(new ScopedFile(file, null, true, new MemoryStream(Jpeg))), "\"" + hash + "\"")).ShouldBe((304, "private, no-cache", "Authorization"));
         (await Write(Option.None)).ShouldBe((404, "private, no-cache", "Authorization"));
 
         // no web.Load before it, which sets them too
@@ -105,6 +110,18 @@ public sealed class ScopedFileEndpointTests
             await ChangeEndpoints.Of(http).WriteScopedFile(http, answer);
             return (http.Response.StatusCode, http.Response.Headers.CacheControl.ToString(), http.Response.Headers.Vary.ToString());
         }
+    }
+
+    [Fact]
+    public async Task A_host_whose_module_keeps_files_Should_not_start_without_AddScopedFiles()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseTestServer();
+        TourPictures.Keep(builder.Services);
+        builder.Services.AddTarol(BikeJson.Default, codec => codec.Add<Bike>()).UseInMemoryStore();
+        await using var app = builder.Build();
+        (await Should.ThrowAsync<InvalidOperationException>(() => app.StartAsync(TestContext.Current.CancellationToken))).Message.ShouldContain("call AddScopedFiles()");
     }
 
     [Fact]

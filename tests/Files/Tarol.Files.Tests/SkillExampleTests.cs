@@ -34,8 +34,10 @@ public sealed class SkillExampleTests
         var builder = new TarolBuilder(services, json, new EventCodec(json).Add<Machine>());
 
         // from the skill
-        builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles(options =>   // in PostgreSQL: both stores of Npgsql
-            options.KeepOn<Machine, Machine.ManualWritten>((machine, e) => [new KeptFiles($"machine/{machine}/manual", e.Pictures)]));
+        // where the module registers its services
+        services.KeepFiles<Machine, Machine.ManualWritten>((machine, e) => [new KeptFiles($"machine/{machine}/manual", e.Pictures)]);
+        // in the host, once, for every module; in PostgreSQL: both stores of Npgsql
+        builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles();
         // end of the skill
 
         using var provider = services.BuildServiceProvider();

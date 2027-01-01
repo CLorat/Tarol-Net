@@ -27,8 +27,8 @@ var services = new ServiceCollection();
 var json = new JsonSerializerOptions(SmokeJson.Default.Options);
 services.AddSingleton<IKeyEncryptionKey>(new ConfiguredKeyEncryptionKey("k1", RandomNumberGenerator.GetBytes(32)));
 services.AddSingleton<IKeyStore>(static p => new InMemoryKeyStore(p.GetRequiredService<IKeyEncryptionKey>(), p.GetRequiredService<TimeProvider>()));
-new TarolBuilder(services, json, new EventCodec(json).Add<Machine>()).UseInMemoryStore().AddFiles().UseInMemoryBlobStore()
-    .AddScopedFiles(static o => o.KeepOn<Machine, Machine.ManualWritten>(static (_, e) => [new KeptFiles("manual", e.Pictures)]));
+new TarolBuilder(services, json, new EventCodec(json).Add<Machine>()).UseInMemoryStore().AddFiles().UseInMemoryBlobStore().AddScopedFiles();
+services.KeepFiles<Machine, Machine.ManualWritten>(static (_, e) => [new KeptFiles("manual", e.Pictures)]);
 await using var provider = services.BuildServiceProvider();
 var files = provider.GetRequiredService<IFileStore>();
 var keys = provider.GetRequiredService<IKeyStore>();
@@ -62,7 +62,8 @@ Check("a FileRef round-trips in source-generated JSON", JsonSerializer.Deseriali
 byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xFE, 0, 8, .. "Secret"u8, .. Convert.FromHexString("FFC0000B080001000101011100FFDA0008010100003F00D2FFD9")];
 var scoped = provider.GetRequiredService<IScopedFileStore>();
 var c = a with { Actor = Actor.User("cleo") };
-var picture = (await scoped.Put(a, "manual", new MemoryStream(jpeg), null, FileRules.Pictures, default)).GetValueOrThrow();
+var (picture, size) = (await scoped.Put(a, "manual", new MemoryStream(jpeg), null, FileRules.Pictures, default)).GetValueOrThrow();
+Check("its size is known", size == new PictureSize(1, 1));
 Check("the picture's comment is gone", picture.Length == jpeg.Length - 10);
 Check("a cut picture is refused", !(await scoped.Put(a, "manual", new MemoryStream(jpeg[..^1]), null, FileRules.Pictures, default)).IsSuccess);
 Check("before it is kept nobody else opens it", (await scoped.Open(c, "manual", picture.Id, default)).IsNone);

@@ -70,7 +70,7 @@ public static class FileErrors
     public static Invalid TooManyPixels(long maxPixels) => One(TooManyPixelsCode, $"the picture has more than {maxPixels} pixels");
 
     /// <summary>
-    /// A commit names a file of a scope (<see cref="ScopedFileOptions.KeepOn{TAggregate, TEvent}"/>) that isn't there, has expired, is of another
+    /// A commit names a file of a scope (<see cref="FilesServiceCollectionExtensions.KeepFiles"/>) that isn't there, has expired, is of another
     /// scope, or is somebody else's upload that was never kept (409): one answer for all of them.
     /// </summary>
     /// <returns>The error.</returns>
