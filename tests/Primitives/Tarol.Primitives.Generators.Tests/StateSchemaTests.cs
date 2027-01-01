@@ -110,9 +110,10 @@ public partial class StateSchemaTests
     [Fact]
     public void The_Versions_Of_The_Events_Follow_The_Shape_By_Alias()
     {
-        var versioned = Shop.Replace(Placed, "[EventType(\"order.placed\", 3)] " + Placed, StringComparison.Ordinal)
-            .Replace(Added, "[EventType(\"order.line.added\", version: 2)] " + Added, StringComparison.Ordinal);
-        Schema(versioned).ShouldBe(Fnv1a(ShopShape + ";events:order.line.added@2,order.placed@3"));
+        // the aliases stand in the other order than the classes (Line.Added, Order.Placed): renaming a class keeps the schema
+        var versioned = Shop.Replace(Placed, "[EventType(\"order.a-placed\", 3)] " + Placed, StringComparison.Ordinal)
+            .Replace(Added, "[EventType(\"order.b-line-added\", version: 2)] " + Added, StringComparison.Ordinal);
+        Schema(versioned).ShouldBe(Fnv1a(ShopShape + ";events:order.a-placed@3,order.b-line-added@2"));
     }
 
     [Theory]
