@@ -321,7 +321,7 @@ public sealed partial class ChangeEndpoints
 
     // An entry with its own limit says what its requests may have; the server's limit is for those that say nothing. It is raised and
     // never lowered, and has room for what the server counts too: the frames of a chunked body and the heads of the parts.
-    private static void AllowBody(HttpContext http, long bytes)
+    internal static void AllowBody(HttpContext http, long bytes)
     {
         if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false, MaxRequestBodySize: { } limit } server
             && 2 * bytes + 64 * 1024 is var needed && limit < needed)

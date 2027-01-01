@@ -3,7 +3,15 @@ Tarol.Changes.AspNetCore.ChangeEndpointOptions.UnknownMembers.get -> Tarol.Chang
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.UnknownMembers.set -> void
 Tarol.Changes.AspNetCore.ChangeEndpoints.TryValue<TMember>(ref System.Text.Json.Utf8JsonReader reader, string! field, ref System.Collections.Generic.List<Tarol.Results.FieldError!>? errors, out TMember? value) -> bool
 Tarol.Changes.AspNetCore.ChangeEndpoints.Unknown(ref System.Text.Json.Utf8JsonReader reader, ref System.Collections.Generic.List<Tarol.Results.FieldError!>? errors, params System.ReadOnlySpan<string!> route) -> void
+Tarol.Changes.AspNetCore.FileScope
+Tarol.Changes.AspNetCore.ScopedFileAccess
+Tarol.Changes.AspNetCore.ScopedFileAccess.Read = 0 -> Tarol.Changes.AspNetCore.ScopedFileAccess
+Tarol.Changes.AspNetCore.ScopedFileAccess.Upload = 1 -> Tarol.Changes.AspNetCore.ScopedFileAccess
+Tarol.Changes.AspNetCore.ScopedFileEndpoints
 Tarol.Changes.AspNetCore.UnknownMembers
 Tarol.Changes.AspNetCore.UnknownMembers.Ignored = 0 -> Tarol.Changes.AspNetCore.UnknownMembers
 Tarol.Changes.AspNetCore.UnknownMembers.Refused = 2 -> Tarol.Changes.AspNetCore.UnknownMembers
 Tarol.Changes.AspNetCore.UnknownMembers.RefusedInRecords = 1 -> Tarol.Changes.AspNetCore.UnknownMembers
+const Tarol.Changes.AspNetCore.ScopedFileEndpoints.FileValue = "file" -> string!
+static Tarol.Changes.AspNetCore.ScopedFileEndpoints.MapTarolScopedFiles(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern, Tarol.Changes.AspNetCore.FileScope! scope, Tarol.Files.FileRules? rules = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+virtual Tarol.Changes.AspNetCore.FileScope.Invoke(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Changes.AspNetCore.ScopedFileAccess access, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
