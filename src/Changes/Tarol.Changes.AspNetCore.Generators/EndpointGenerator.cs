@@ -56,7 +56,14 @@ public sealed class EndpointGenerator : IIncrementalGenerator
 
         var assembly = context.CompilationProvider.Select(static (c, _) => c.AssemblyName);
         var openApi = context.CompilationProvider.Select(static (c, _) => c.GetTypeByMetadataName("Microsoft.AspNetCore.OpenApi.OpenApiOptions") is not null);
-        var richText = context.CompilationProvider.Select(static (c, _) => c.GetTypeByMetadataName("Tarol.RichText.FormattedText") is not null);
+        // [ClientType]: types the client has in an npm package, of this assembly and of the referenced ones
+        var clientTypes = context.SyntaxProvider
+            .ForAttributeWithMetadataName(ClientTypes.Attribute, static (node, _) => node is TypeDeclarationSyntax,
+                static (ctx, _) => ClientTypes.Of((INamedTypeSymbol)ctx.TargetSymbol))
+            .Where(static t => t is not null).Select(static (t, _) => t!).Collect()
+            .Combine(context.CompilationProvider.Select(static (c, ct) => ClientTypes.Referenced(c, ct)))
+            .Select(static (pair, _) => ClientTypes.Ordered(pair.Left, pair.Right))
+            .WithTrackingName("ClientTypes");
 
         // BC-28: the codes row rules deny with, for the x-tarol-errors of the entries they guard
         IncrementalValueProvider<ImmutableArray<DenyModel>> denies = context.SyntaxProvider
@@ -89,12 +96,12 @@ public sealed class EndpointGenerator : IIncrementalGenerator
         });
 
 
-        context.RegisterSourceOutput(models.Combine(valueObjects).Combine(memberRules).Combine(openApi).Combine(assembly).Combine(contracts).Combine(denies).Combine(richText), static (spc, all) =>
+        context.RegisterSourceOutput(models.Combine(valueObjects).Combine(memberRules).Combine(openApi).Combine(assembly).Combine(contracts).Combine(denies).Combine(clientTypes), static (spc, all) =>
         {
-            var (((((((entryModels, objects), rules), available), name), contractList), denyList), withText) = all;
+            var (((((((entryModels, objects), rules), available), name), contractList), denyList), rich) = all;
             if (!available || entryModels.IsEmpty)
                 return;
-            spc.AddSource("GeneratedOpenApi.g.cs", OpenApiEmitter.Emit(Discovery.WithDenies(entryModels, denyList), objects, rules, name, contractList, withText));
+            spc.AddSource("GeneratedOpenApi.g.cs", OpenApiEmitter.Emit(Discovery.WithDenies(entryModels, denyList), objects, rules, name, contractList, rich));
         });
     }
 }

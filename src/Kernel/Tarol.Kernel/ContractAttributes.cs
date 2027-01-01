@@ -33,3 +33,24 @@ public sealed class ContractConstantAttribute(string? name = null) : Attribute
     /// <summary>The exported name, or <see langword="null"/> for the type's and the field's name.</summary>
     public string? Name { get; } = name;
 }
+
+/// <summary>
+/// A type the client has in an npm package, e.g. <c>FormattedText</c>: its own converter writes it, so a schema can't show its form. The generated
+/// <c>AddTarolEndpoints</c> of every assembly whose entries use it writes <c>{"type":"object"}</c> with the type's .NET name
+/// (<c>x-tarol-type</c>) and where the client takes it from (<c>x-tarol-import</c>), and <c>tarol-codegen</c> imports it instead of describing it.
+/// </summary>
+/// <remarks>
+/// For a type with a <c>[JsonConverter]</c> of its own whose JSON is an object, in a library or in the application: no generator has a list of them. It works on a
+/// class or record that isn't generic, in every public place: a member, a nullable member, an item of a list.
+/// </remarks>
+/// <param name="name">What the npm package calls it, e.g. <c>"Part"</c>. It may differ from the .NET name.</param>
+/// <param name="package">What the client imports it from, e.g. <c>"@clorat/tarol-richtext"</c>; an entry of a package is fine (<c>"@clorat/tarol-components/plans"</c>).</param>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+public sealed class ClientTypeAttribute(string name, string package) : Attribute
+{
+    /// <summary>What the npm package calls it.</summary>
+    public string Name { get; } = name;
+
+    /// <summary>What the client imports it from.</summary>
+    public string Package { get; } = package;
+}

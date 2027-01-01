@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Tarol.Kernel;
 using Tarol.Validations;
 
 namespace Tarol.RichText;
@@ -22,6 +23,7 @@ namespace Tarol.RichText;
 /// </para>
 /// </remarks>
 [JsonConverter(typeof(FormattedTextJsonConverter))]
+[ClientType("FormattedText", "@clorat/tarol-richtext")]
 public sealed class FormattedText : IEquatable<FormattedText>, IValidatable
 {
     /// <summary>The version of the form this package reads and writes.</summary>

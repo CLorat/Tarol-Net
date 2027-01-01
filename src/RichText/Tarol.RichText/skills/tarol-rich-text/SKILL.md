@@ -86,4 +86,5 @@ var text = FormattedText.Create([
 ## AOT
 
 No reflection, `IsAotCompatible`. `FormattedText`, `TextPart` and `TextRun` have their own converters; list the record that holds them in your
-`JsonSerializerContext`. OpenAPI names them with `x-tarol-type`, and `tarol-codegen` types them from `@clorat/tarol-richtext`.
+`JsonSerializerContext`. OpenAPI names them with `x-tarol-type` and says with `x-tarol-import` that their types are in
+`@clorat/tarol-richtext`.

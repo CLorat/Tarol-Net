@@ -110,9 +110,11 @@ internal static class GeneratorTestHost
     public static ImmutableArray<Diagnostic> Diagnose(bool openApi, params string[] sources) => Diagnose(openApi, false, sources);
 
     /// <summary>As <see cref="Diagnose(bool, string[])"/>, with <paramref name="pushTopics"/> against <c>Tarol.Messaging.SignalR</c>.</summary>
-    public static ImmutableArray<Diagnostic> Diagnose(bool openApi, bool pushTopics, params string[] sources)
+    public static ImmutableArray<Diagnostic> Diagnose(bool openApi, bool pushTopics, params string[] sources) => Diagnose(Compile(openApi, pushTopics, [Domain, .. sources]));
+
+    /// <summary>As <see cref="Diagnose(bool, string[])"/>, for a compilation with references of its own.</summary>
+    public static ImmutableArray<Diagnostic> Diagnose(CSharpCompilation compilation)
     {
-        var compilation = Compile(openApi, pushTopics, [Domain, .. sources]);
         _ = CSharpGeneratorDriver
             .Create([new AggregateGenerator().AsSourceGenerator(), new ChangesGenerator().AsSourceGenerator(), new ValidationGenerator().AsSourceGenerator(),
                 new ProjectionGenerator().AsSourceGenerator(), new EndpointGenerator().AsSourceGenerator()], parseOptions: Parse)

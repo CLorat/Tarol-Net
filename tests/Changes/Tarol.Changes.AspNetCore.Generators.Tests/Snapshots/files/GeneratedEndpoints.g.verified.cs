@@ -231,11 +231,11 @@ public static class GeneratedEndpoints
         new(web.Names(("Signature", "signature_image"))[0], "signature_image", new global::Tarol.Files.FileRules { Types = new string[] { "image/png" }, MaxBytes = 10485760L }, true),
     };
 
-    private static string[]? names_Shop_AttachReceipt;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::Tarol.Changes.AspNetCore.ChangeEndpoints, string[]> names_Shop_AttachReceipt = new();
 
     private static global::Tarol.Results.Invalid? Bind_Shop_AttachReceipt(global::Tarol.Changes.AspNetCore.ChangeEndpoints web, byte[] bytes, global::Tarol.StronglyTypedId.Id<global::Shop.Order> route_Order, global::Tarol.Files.FileRef? file_Receipt, global::Tarol.Files.FileRef? file_Signature, out global::Shop.AttachReceipt? input)
     {
-        var names = names_Shop_AttachReceipt ??= web.Names(("Note", null));
+        var names = names_Shop_AttachReceipt.GetValue(web, static web => web.Names(("Note", null)));
         input = null;
         global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
         global::Shop.Note v_Note = default!;

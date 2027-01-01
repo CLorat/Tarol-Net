@@ -219,6 +219,190 @@ public sealed class GeneratorTests
         => GeneratorTestHost.Run(GeneratorTestHost.Compile(false, GeneratorTestHost.Domain, Sources.Entries)).GetRunResult().GeneratedTrees
             .ShouldNotContain(t => t.FilePath.EndsWith("GeneratedOpenApi.g.cs", StringComparison.Ordinal));
 
+    // ---- [ClientType]: types the client has in an npm package ----
+
+    private const string Marked = """
+        using Tarol.Kernel;
+
+        namespace Colours;
+
+        [ClientType("Colour", "@shop/colours")]
+        public sealed record Shade(int Value)
+        {
+            [ClientType("Tone", "@shop/colours")]
+            public sealed class Inner;
+        }
+
+        [ClientType("Hidden", "@shop/colours")]
+        internal sealed class Hidden
+        {
+            [ClientType("Covered", "@shop/colours")]
+            public sealed class Covered;
+        }
+
+        [ClientType("Several", "@shop/colours")]
+        public sealed class Several<T>;
+
+        public static class OfAll<T>
+        {
+            [ClientType("Within", "@shop/colours")]
+            public sealed class Within;
+        }
+
+        public sealed class Plain;
+        """;
+
+    /// <summary>The same library as a package has it (a file) and as an editor does (another project's compilation).</summary>
+    private static MetadataReference Library(bool file, string name = "Colours", string source = Marked)
+    {
+        var library = GeneratorTestHost.Compile(false, source).WithAssemblyName(name);
+        if (!file)
+            return library.ToMetadataReference();
+        using var stream = new MemoryStream();
+        library.Emit(stream, cancellationToken: TestContext.Current.CancellationToken).Success.ShouldBeTrue();
+        return MetadataReference.CreateFromImage(stream.ToArray());
+    }
+
+    private static string OpenApi(CSharpCompilation compilation)
+        => GeneratorTestHost.Run(compilation).GetRunResult().GeneratedTrees.Single(static t => t.FilePath.EndsWith("GeneratedOpenApi.g.cs", StringComparison.Ordinal))
+            .GetText(TestContext.Current.CancellationToken).ToString();
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_marked_type_of_a_library_Should_be_named_and_one_nobody_can_name_not(bool file)
+    {
+        var compilation = GeneratorTestHost.Compile(true, GeneratorTestHost.Domain, Sources.Entries);
+
+        var generated = OpenApi(compilation.AddReferences(Library(file)));
+
+        generated.ShouldContain("""
+                private static (string Name, string From)? ClientType(global::System.Type type)
+                    => (type.Assembly.GetName().Name, type.FullName) switch
+                    {
+                        ("Colours", "Colours.Shade") => ("Colour", "@shop/colours"),
+                        ("Colours", "Colours.Shade+Inner") => ("Tone", "@shop/colours"),
+                        _ => null,
+                    };
+            """);
+        // the two above are all: no internal one, none inside something internal, none that needs an argument
+        generated.Split("\"@shop/colours\"").Length.ShouldBe(3);
+        // without one, not a word of it
+        OpenApi(compilation).ShouldNotContain("ClientType");
+        OpenApi(compilation).ShouldNotContain("x-tarol-import");
+    }
+
+    [Fact]
+    public void A_marked_type_of_the_application_Should_be_named_too_and_the_code_compile()
+    {
+        const string own = """
+            namespace Shop;
+
+            [Tarol.Kernel.ClientType("Say \"hi\"", "@shop/words")]
+            internal sealed record Greeting(string Text);
+
+            internal static class Holder
+            {
+                [Tarol.Kernel.ClientType("Own", "@shop/words")]
+                private sealed class Own;
+            }
+
+            [Tarol.Kernel.ClientType("Near", "@shop/words")]
+            file sealed class Near;
+            """;
+
+        OpenApi(GeneratorTestHost.Compile(true, GeneratorTestHost.Domain, Sources.Entries, own)).ShouldContain("""
+                        ("Shop.Api", "Shop.Greeting") => ("Say \"hi\"", "@shop/words"),
+                        _ => null,
+            """);
+        string.Join("\n", GeneratorTestHost.Diagnose(true, Sources.Entries, own).Select(d => d.ToString())).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Marked_types_nobody_uses_Should_not_break_the_build()
+    {
+        const string old = """
+            using System;
+            using System.Diagnostics.CodeAnalysis;
+            using Tarol.Kernel;
+
+            namespace Colours.@event;
+
+            [Obsolete("Use Shade."), ClientType("Old", "@shop/colours")]
+            public sealed class Old;
+
+            [Obsolete("Use Shade.", error: true), ClientType("Gone", "@shop/colours")]
+            public sealed class Gone;
+
+            [Experimental("LIB1"), ClientType("Tried", "@shop/colours")]
+            public sealed class Tried;
+
+            [ClientType("Twice", "@shop/colours")]
+            public sealed class Twice;
+            """;
+        var compilation = GeneratorTestHost.Compile(true, GeneratorTestHost.Domain, Sources.Entries)
+            .AddReferences(Library(true, source: old), Library(true, "Paints", old.Replace("@shop/colours", "@shop/paints", StringComparison.Ordinal)));
+
+        string.Join("\n", GeneratorTestHost.Diagnose(compilation).Select(static d => d.ToString())).ShouldBeEmpty();
+        OpenApi(compilation).ShouldContain("""
+                        ("Colours", "Colours.event.Twice") => ("Twice", "@shop/colours"),
+                        ("Paints", "Colours.event.Twice") => ("Twice", "@shop/paints"),
+            """);
+    }
+
+    /// <summary>What a converter reads has names only the converter knows, so the binder doesn't look for the record's members in it.</summary>
+    [Theory]
+    [InlineData("", "", true)]
+    [InlineData("[JsonConverter(typeof(ShadeConverter))]", "", false)]
+    [InlineData("[Own]", "", false)]                                             // an attribute derived from it
+    [InlineData("[Tarol.Kernel.ClientType(\"Shade\", \"@shop/colours\")]", "", false)]
+    [InlineData("", "[property: JsonConverter(typeof(ShadeConverter))] ", false)]
+    public void A_record_with_a_converter_of_its_own_Should_not_be_searched_for_missing_members(string onType, string onMember, bool searched)
+    {
+        var source = GeneratorTestHost.Usings + $$"""
+            namespace Shop;
+
+            {{onType}}
+            public sealed record Shade(int Depth);
+
+            public sealed record Wall(int Height, {{onMember}}Shade Inside);
+
+            public sealed class OwnAttribute : JsonConverterAttribute { public override JsonConverter CreateConverter(Type type) => new ShadeConverter(); }
+
+            public sealed class ShadeConverter : JsonConverter<Shade>
+            {
+                public override Shade? Read(ref System.Text.Json.Utf8JsonReader reader, Type type, System.Text.Json.JsonSerializerOptions options) => null;
+                public override void Write(System.Text.Json.Utf8JsonWriter writer, Shade value, System.Text.Json.JsonSerializerOptions options) => writer.WriteNullValue();
+            }
+
+            [Endpoint("POST /orders/{order}/paint")]
+            public sealed partial record Paint(Id<Order> Order, Wall Front, System.Collections.Generic.IReadOnlyList<Wall> Others) : IChange<Order>
+            {
+                public Result Execute(Order order, ChangeContext context) => order.Add(1);
+            }
+            """;
+
+        string.Join("\n", GeneratorTestHost.Diagnose(true, source).Select(static d => d.ToString())).ShouldBeEmpty();
+        var generated = GeneratorTestHost.Run(GeneratorTestHost.Compile(false, GeneratorTestHost.Domain, source)).GetRunResult().GeneratedTrees
+            .Single(static t => t.FilePath.EndsWith("GeneratedEndpoints.g.cs", StringComparison.Ordinal)).GetText(TestContext.Current.CancellationToken).ToString();
+
+        generated.Split("new(\"Height\", null, false").Length.ShouldBe(3);         // what stands around it is still looked for
+        generated.Split("new(\"Depth\", null, false").Length.ShouldBe(searched ? 3 : 1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_unrelated_file_Should_regenerate_nothing_beside_marked_types(bool file)
+    {
+        var compilation = GeneratorTestHost.Compile(true, GeneratorTestHost.Domain, Sources.Entries).AddReferences(Library(file));
+        var driver = GeneratorTestHost.Run(compilation);
+        var next = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("namespace Shop; public sealed class Unrelated;", GeneratorTestHost.Parse, "Other.cs",
+            cancellationToken: TestContext.Current.CancellationToken));
+
+        Incrementality.RegeneratedOutputs(driver.RunGenerators(next, TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
     private static (GeneratorDriver Driver, CSharpCompilation Compilation) First()
     {
         var compilation = GeneratorTestHost.Compile(false, GeneratorTestHost.Domain, Sources.Entries);

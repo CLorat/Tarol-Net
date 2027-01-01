@@ -13,8 +13,8 @@ description: >-
 1. **An endpoint is an attribute on the change**: `[Endpoint("POST /auctions/{auction}/bids", Policy = "auctions:bid")]`
    on the `partial record`. Route values bind the members of the same name (`Id<T>`, `Guid`, `string`, `int`, `long`, an enum by its name, case-insensitive); the
    others come from the JSON body, every missing (`Required`) or mistyped (`Json`) member reported at once (at most 100 errors). A left-out
-   `Option<T>`, `T?` or member with a default is none, null or the default, in nested records too; a missing list or date is `Required`. List the record
-   in the app's `JsonSerializerContext`.
+   `Option<T>`, `T?` or member with a default is none, null or the default, in nested records too; a missing list or date is `Required`. In a record with a
+   `[JsonConverter]` of its own only the converter knows the names: what it refuses is `Json` at the member. List the record in the app's `JsonSerializerContext`.
 2. **Register once, map once**: `AddTarol(…).UseNpgsqlStore(…).AddSecurity(roles => …).AddEndpoints()`, then
    `app.MapChanges()` (a route group: `app.MapGroup("/v1").MapChanges(names: "V1")`). `AddSecurity` is required.
 3. **Two checks**: the endpoint `Policy` (or the default policy: authenticated) and the change's authorization (skill

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Plans for Tarol: where something is. PlanSheets are the drawings of a thing (a floor plan, the sides of a trailer), PlaceOnPlan a point on one of them, both members of an event, a command, a state or a view. One normal form, whatever the application's JSON settings; a check of new sheets and a new place against what is stored, with each picture's size from the server's own file; what changed between two versions. Native-AOT ready.</Description>
+    <PackageTags>tarol;ddd;event-sourcing;plan;floor-plan;drawing;location;aot</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- StoredFile and Id<IFile>: a picture's size comes from the stored file, never from a request. -->
+    <ProjectReference Include="../../Files/Tarol.Files/Tarol.Files.csproj" />
+    <!-- [ClientType]: what the client calls these types. IValidatable (a command's member) and, through it, Invalid of Tarol.Results. -->
+    <ProjectReference Include="../../Kernel/Tarol.Kernel/Tarol.Kernel.csproj" />
+    <ProjectReference Include="../../Validations/Tarol.Validations/Tarol.Validations.csproj" />
+    <!-- The Options, Results and Kernel analyzers on this package's own code (analyzer references do not flow; kernel.md §8). -->
+    <ProjectReference Include="../../Options/Tarol.Options.Generators/Tarol.Options.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="../../Results/Tarol.Results.Generators/Tarol.Results.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="../../Kernel/Tarol.Kernel.Generators/Tarol.Kernel.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <!-- Which characters may stand in a name is what may stand in a text. -->
+    <Compile Include="../../RichText/Tarol.RichText/TextLetters.cs" Link="TextLetters.cs" />
+    <InternalsVisibleTo Include="$(AssemblyName).Tests" />
+  </ItemGroup>
+</Project>

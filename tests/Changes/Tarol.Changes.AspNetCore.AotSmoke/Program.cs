@@ -219,6 +219,8 @@ Check("OpenAPI natively: x-tarol-rules on a value object, an input member and a 
     && ruled.GetProperty("MakeOffer").GetProperty("properties").GetProperty("contacts").GetProperty("x-tarol-rules")[0].GetProperty("rule").GetString() == "Count"
     && ruled.GetProperty("Price").GetProperty("properties").GetProperty("currency").GetProperty("x-tarol-rules")[0].GetProperty("flags").GetString() == "i",
     openapi.Body.Length);
+Check("OpenAPI natively: x-tarol-import, found by the names of a [ClientType]",
+    ruled.GetProperty("Frame").GetProperty("x-tarol-type").GetString() == "Frame" && ruled.GetProperty("Frame").GetProperty("x-tarol-import").GetProperty("name").GetString() == "Moulding", ruled.GetProperty("Frame").ToString());
 var topic = JsonElement.Parse(openapi.Body).GetProperty("x-tarol-topics").GetProperty("artflow.bid-placed");
 Check("OpenAPI natively: x-tarol-topics with the contract's version, stream and schema (BC-25)",
     topic.GetProperty("version").GetInt32() == 1 && topic.GetProperty("stream").GetString() == "Auction" && topic.GetProperty("subscribe").GetBoolean()

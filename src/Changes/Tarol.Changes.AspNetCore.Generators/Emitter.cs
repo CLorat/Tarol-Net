@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
@@ -262,7 +263,7 @@ internal static class Emitter
         var route = e.Members.Where(m => m.RouteKind is not null).ToArray();
         var query = e.Members.Where(m => m.Query is not null).ToArray();
         if (query.Length > 0)
-            sb.Append("\n    private static string[]? names_").Append(Key(e)).Append(";\n");
+            OfApplication(sb, "string[]", "names_" + Key(e));
         sb.Append("\n    private static async global::System.Threading.Tasks.Task ").Append(Method(e)).Append('(').Append(Http).Append(".HttpContext http)\n    {\n");
         sb.Append("        var web = ").Append(Web).Append(".Of(http);\n");
         sb.Append("        if (!await web.Enter(http, typeof(").Append(e.FullName).Append(")))\n            return;                                                     // 401 or 403 written: nothing could grant it to the caller\n");
@@ -297,11 +298,19 @@ internal static class Emitter
             Binder(sb, e);
     }
 
+    // what the application's JSON options decide is kept for each application: a process may run several (tests do), and the
+    // first one's names would be everybody's in a plain static field
+    private static void OfApplication(StringBuilder sb, string type, string field) =>
+        sb.Append("\n    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<").Append(Web).Append(", ").Append(type).Append("> ").Append(field).Append(" = new();\n");
+
+    private static void Names(StringBuilder sb, EntryModel e, IEnumerable<(string Member, string? Json)> members) =>
+        sb.Append("        var names = names_").Append(Key(e)).Append(".GetValue(web, static web => web.Names(")
+          .Append(string.Join(", ", members.Select(static m => $"(\"{m.Member}\", {(m.Json is null ? "null" : Literal(m.Json))})"))).Append("));\n");
+
     // an operation read with GET: one value per key, every problem reported at once
     private static void Query(StringBuilder sb, EntryModel e, Member[] query)
     {
-        sb.Append("        var names = names_").Append(Key(e)).Append(" ??= web.Names(")
-          .Append(string.Join(", ", query.Select(m => $"(\"{m.Name}\", {(m.JsonName is null ? "null" : Literal(m.JsonName))})"))).Append(");\n");
+        Names(sb, e, query.Select(static m => (m.Name, m.JsonName)));
         sb.Append("        global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;\n");
         for (var i = 0; i < query.Length; i++)
         {
@@ -364,9 +373,9 @@ internal static class Emitter
         var query = q.Filters.Where(f => f.Source == "query").ToArray();
         var faceted = query.Any(IsFacet);
         if (query.Length > 0)
-            sb.Append("\n    private static string[]? names_").Append(Key(e)).Append(";\n");
+            OfApplication(sb, "string[]", "names_" + Key(e));
         if (faceted)
-            sb.Append("\n    private static global::Tarol.Changes.AspNetCore.ListFacet[]? facets_").Append(Key(e)).Append(";\n");
+            OfApplication(sb, "global::Tarol.Changes.AspNetCore.ListFacet[]", "facets_" + Key(e));
         sb.Append("\n    private static async global::System.Threading.Tasks.Task ").Append(Method(e)).Append('(').Append(Http).Append(".HttpContext http)\n    {\n");
         sb.Append("        var web = ").Append(Web).Append(".Of(http);\n");
         foreach (var m in e.Members)
@@ -395,19 +404,19 @@ internal static class Emitter
         foreach (var f in q.Filters.Where(f => f.Source == "route"))
             sb.Append("        filters.Add(new(").Append(Literal(f.Column)).Append(", route_").Append(f.Member).Append("));\n");
         if (query.Length > 0)
-            sb.Append("        var names = names_").Append(Key(e)).Append(" ??= web.Names(").Append(string.Join(", ", query.Select(f => $"(\"{f.Member}\", null)"))).Append(");\n");
+            Names(sb, e, query.Select(static f => (f.Member, (string?)null)));
         if (faceted)
         {
-            sb.Append("        var facets = facets_").Append(Key(e)).Append(" ??= new global::Tarol.Changes.AspNetCore.ListFacet[]\n        {\n");
+            sb.Append("        var facets = facets_").Append(Key(e)).Append(".GetValue(web, static web => new global::Tarol.Changes.AspNetCore.ListFacet[]\n        {\n");
             for (var i = 0; i < query.Length; i++)
             {
                 var f = query[i];
                 if (!IsFacet(f))
                     continue;
                 sb.Append("            global::Tarol.Changes.AspNetCore.ListFacet.").Append(f.OpenApiKind switch { "enum" => "Enum<" + f.Type + ">", "boolean" => "Boolean", _ => "Id" })
-                  .Append("(names[").Append(i).Append("], ").Append(Literal(f.Column)).Append("),\n");
+                  .Append("(web.Names((\"").Append(f.Member).Append("\", null))[0], ").Append(Literal(f.Column)).Append("),\n");
             }
-            sb.Append("        };\n");
+            sb.Append("        });\n");
         }
         for (var i = 0; i < query.Length; i++)
         {
@@ -561,7 +570,7 @@ internal static class Emitter
         var body = e.Members.Where(m => m.RouteKind is null && m.File is null).ToArray();
         var files = e.Members.Where(m => m.File is not null).ToArray();
         if (body.Length > 0)
-            sb.Append("\n    private static string[]? names_").Append(Key(e)).Append(";\n");
+            OfApplication(sb, "string[]", "names_" + Key(e));
         if (body.Any(m => m.Nested.Count > 0))
             sb.Append("\n    private static global::Tarol.Changes.AspNetCore.RequiredMember[]? nested_").Append(Key(e)).Append(";\n");
         sb.Append('\n');
@@ -572,8 +581,7 @@ internal static class Emitter
             sb.Append(", global::Tarol.Files.FileRef? file_").Append(m.Name);
         sb.Append(", out ").Append(e.FullName).Append("? input)\n    {\n");
         if (body.Length > 0)
-            sb.Append("        var names = names_").Append(Key(e)).Append(" ??= web.Names(")
-              .Append(string.Join(", ", body.Select(m => $"(\"{m.Name}\", {(m.JsonName is null ? "null" : Literal(m.JsonName))})"))).Append(");\n");
+            Names(sb, e, body.Select(static m => (m.Name, m.JsonName)));
         sb.Append("        input = null;\n");
         sb.Append("        global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;\n");
         foreach (var m in body)

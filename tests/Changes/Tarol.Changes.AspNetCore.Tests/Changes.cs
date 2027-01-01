@@ -1,5 +1,7 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
+using Tarol.Kernel;
 using Tarol.Primitives;
 using Tarol.Results;
 using Tarol.Security;
@@ -66,6 +68,29 @@ public sealed partial record MakeOffer(Id<Auction> Auction, [Length(2, 40)] stri
 public sealed partial record RenameAuction(Id<Auction> Auction, [property: JsonPropertyName("new_title")] Title Title, string Reason = "none") : IChange<Auction>, IValidatable
 {
     public Result Execute(Auction auction, ChangeContext context) => auction.Watch(Reason);
+}
+
+/// <summary>A type the client has in an npm package, with a converter that gives it another name in JSON than in C#.</summary>
+[Endpoint("PUT /auctions/{auction}/frame")]
+public sealed partial record FrameAuction(Id<Auction> Auction, Frame Frame) : IChange<Auction>
+{
+    public Result Execute(Auction auction, ChangeContext context) => auction.Watch($"{Frame.Width} mm");
+}
+
+[ClientType("Moulding", "@artflow/frames"), JsonConverter(typeof(FrameConverter))]
+public sealed record Frame(int Width);
+
+public sealed class FrameConverter : JsonConverter<Frame>
+{
+    public override Frame Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => JsonElement.ParseValue(ref reader) is { ValueKind: JsonValueKind.Object } frame && frame.TryGetProperty("mm", out var width) && width.TryGetInt32(out var mm) ? new Frame(mm) : throw new JsonException();
+
+    public override void Write(Utf8JsonWriter writer, Frame value, JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WriteNumber("mm", value.Width);
+        writer.WriteEndObject();
+    }
 }
 
 /// <summary>An endpoint without any resource handler: fail closed (403), never "allowed because nobody said no".</summary>

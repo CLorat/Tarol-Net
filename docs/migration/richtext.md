@@ -74,6 +74,9 @@ package gets the same generated code as before (its snapshots didn't change **[v
 
 `tarol-codegen` has to write `FormattedText`, `TextPart` and `TextRun` as types of `@clorat/tarol-richtext`: Tarol-Svelte's step.
 
+Since then the types say it themselves: `[ClientType("Part", "@clorat/tarol-richtext")]` on `TextPart`, and the schemas have `x-tarol-import` beside
+`x-tarol-type` ([plans.md](plans.md) §5). The package references `Tarol.Kernel` for it, which came with `Tarol.Validations` anyway.
+
 ## 6. Not in RT-A
 
 * A limit of the request's size for one command. Since then: `[Endpoint(…, MaxBody = …)]` ([rest.md](rest.md) §35).

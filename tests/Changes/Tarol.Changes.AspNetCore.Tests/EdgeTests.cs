@@ -214,6 +214,19 @@ public sealed class EdgeTests
     }
 
     [Fact]
+    public async Task A_type_with_a_converter_of_its_own_is_read_by_it_and_named_for_the_client()
+    {
+        await using var app = await Start();
+        var id = await app.Created(Alice);
+
+        (await app.Send(HttpMethod.Put, $"/auctions/{id}/frame", """{"frame":{"mm":40}}""", Alice)).Status.ShouldBe(HttpStatusCode.NoContent);
+        (await app.Send(HttpMethod.Put, $"/auctions/{id}/frame", """{"frame":{"width":40}}""", Alice)).Body.ShouldContain("\"errors\":{\"frame\":[\"Json\"]}");
+
+        var schema = JsonElement.Parse((await app.Get("/openapi/v1.json", Nobody)).Body).GetProperty("components").GetProperty("schemas").GetProperty("Frame");
+        JsonSerializer.Serialize(schema).ShouldBe("""{"type":"object","x-tarol-type":"Frame","x-tarol-import":{"name":"Moulding","from":"@artflow/frames"}}""");
+    }
+
+    [Fact]
     public async Task A_list_of_ids_describes_its_items()            // Tarol-Atlas Net 05: a typed client refuses an array without items
     {
         await using var app = await Start();

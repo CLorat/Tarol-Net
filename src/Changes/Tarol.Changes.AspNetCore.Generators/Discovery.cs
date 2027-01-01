@@ -410,14 +410,14 @@ internal static class Discovery
     /// TN-23 (Tatalu FB-F02.1-3, FB-F03.9-1): the constructor members of the record <paramref name="type"/> holds (through
     /// <c>Option&lt;T&gt;</c>, <c>T?</c> or a list), to a depth of four, so the binder reports a missing one as <c>Required</c>
     /// instead of reading a <c>DateOnly</c> as 0001-01-01 or an enum as its first value. A missing <c>Option&lt;T&gt;</c> is none, as
-    /// its type says (V-4). Value objects and BCL types end it.
+    /// its type says (V-4). Value objects and BCL types end it, and so does a converter of its own: only that knows what its members are called in JSON.
     /// </summary>
     private static EquatableArray<RequiredModel> NestedOf(ITypeSymbol type, int depth)
     {
         if (depth >= 4 || ValueObject(Unwrap(type)) is not null)
             return default;
         if (Unwrap(type) is not INamedTypeSymbol { IsRecord: true, TypeKind: TypeKind.Class or TypeKind.Struct } record
-            || record.ContainingNamespace?.ToDisplayString().StartsWith("System", StringComparison.Ordinal) == true)
+            || record.ContainingNamespace?.ToDisplayString().StartsWith("System", StringComparison.Ordinal) == true || HasConverter(record))
             return default;
         var ctor = record.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public
                 && !(c.Parameters.Length == 1 && SymbolEqualityComparer.Default.Equals(c.Parameters[0].Type, record)))
@@ -432,9 +432,22 @@ internal static class Discovery
             var optional = IsOption(inner.Type) || inner.HasExplicitDefaultValue || inner.NullableAnnotation == NullableAnnotation.Annotated
                            || inner.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
             nested.Add(new RequiredModel(name, JsonName(inner.GetAttributes()) ?? (property is null ? null : JsonName(property.GetAttributes())), optional,
-                IsList(inner.Type), NestedOf(inner.Type, depth + 1)));
+                IsList(inner.Type), property is not null && HasConverter(property) ? default : NestedOf(inner.Type, depth + 1)));
         }
         return new EquatableArray<RequiredModel>(nested.ToImmutableArray());
+    }
+
+    /// <summary>
+    /// Whether a converter of its own reads the type or the property: <c>[JsonConverter]</c>, or an attribute derived from it. <c>[ClientType]</c> says the
+    /// same of a type whose converter stands in the application's options.
+    /// </summary>
+    private static bool HasConverter(ISymbol symbol)
+    {
+        foreach (var attribute in symbol.GetAttributes())
+            for (var a = attribute.AttributeClass; a is not null; a = a.BaseType)
+                if (a.ToDisplayString() is "System.Text.Json.Serialization.JsonConverterAttribute" or ClientTypes.Attribute)
+                    return true;
+        return false;
     }
 
     private static bool IsList(ITypeSymbol type)
