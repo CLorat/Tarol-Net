@@ -146,11 +146,11 @@ public static class GeneratedEndpoints
         await web.Answer(http, result);
     }
 
-    private static string[]? names_Shop_DraftQuote;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::Tarol.Changes.AspNetCore.ChangeEndpoints, string[]> names_Shop_DraftQuote = new();
 
     private static global::Tarol.Results.Invalid? Bind_Shop_DraftQuote(global::Tarol.Changes.AspNetCore.ChangeEndpoints web, byte[] bytes, global::Tarol.StronglyTypedId.Id<global::Shop.Order> route_Order, out global::Shop.DraftQuote? input)
     {
-        var names = names_Shop_DraftQuote ??= web.Names(("Wish", null), ("Like", null), ("Base", null));
+        var names = names_Shop_DraftQuote.GetValue(web, static web => web.Names(("Wish", null), ("Like", null), ("Base", null)));
         input = null;
         global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
         global::Shop.Note v_Wish = default!;
@@ -220,7 +220,7 @@ public static class GeneratedEndpoints
         return null;
     }
 
-    private static string[]? names_Shop_OrderSheet;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::Tarol.Changes.AspNetCore.ChangeEndpoints, string[]> names_Shop_OrderSheet = new();
 
     private static async global::System.Threading.Tasks.Task Run_Shop_OrderSheet(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
@@ -232,7 +232,7 @@ public static class GeneratedEndpoints
             await web.Problem(http, global::Tarol.Results.Invalid.Field("Order", "Format"));
             return;
         }
-        var names = names_Shop_OrderSheet ??= web.Names(("Prices", null));
+        var names = names_Shop_OrderSheet.GetValue(web, static web => web.Names(("Prices", null)));
         global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
         bool v_Prices = (bool)(false);
         if (!global::Tarol.Changes.AspNetCore.ChangeEndpoints.One(http, names[0], out var q_Prices))
@@ -274,14 +274,14 @@ public static class GeneratedEndpoints
         await web.Answer(http, result);
     }
 
-    private static string[]? names_Shop_Suggest;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::Tarol.Changes.AspNetCore.ChangeEndpoints, string[]> names_Shop_Suggest = new();
 
     private static async global::System.Threading.Tasks.Task Run_Shop_Suggest(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
         var web = global::Tarol.Changes.AspNetCore.ChangeEndpoints.Of(http);
         if (!await web.Enter(http, typeof(global::Shop.Suggest)))
             return;                                                     // 401 or 403 written: nothing could grant it to the caller
-        var names = names_Shop_Suggest ??= web.Names(("Count", null), ("Pieces", null), ("Size", "the_size"), ("Day", null), ("At", null), ("Since", null), ("Than", null), ("Text", null), ("Price", null));
+        var names = names_Shop_Suggest.GetValue(web, static web => web.Names(("Count", null), ("Pieces", null), ("Size", "the_size"), ("Day", null), ("At", null), ("Since", null), ("Than", null), ("Text", null), ("Price", null)));
         global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
         int v_Count = default!;
         if (!global::Tarol.Changes.AspNetCore.ChangeEndpoints.One(http, names[0], out var q_Count))

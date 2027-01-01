@@ -215,9 +215,9 @@ public static class GeneratedEndpoints
         await web.List<global::Shop.OrderRow>(http, query);
     }
 
-    private static string[]? names_Shop_MyOrders;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::Tarol.Changes.AspNetCore.ChangeEndpoints, string[]> names_Shop_MyOrders = new();
 
-    private static global::Tarol.Changes.AspNetCore.ListFacet[]? facets_Shop_MyOrders;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::Tarol.Changes.AspNetCore.ChangeEndpoints, global::Tarol.Changes.AspNetCore.ListFacet[]> facets_Shop_MyOrders = new();
 
     private static async global::System.Threading.Tasks.Task List_Shop_MyOrders(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
@@ -227,11 +227,11 @@ public static class GeneratedEndpoints
             return;                                                     // 401, 403 or 404 written
         global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
         var filters = new global::System.Collections.Generic.List<global::Tarol.Queries.ColumnFilter>(3);
-        var names = names_Shop_MyOrders ??= web.Names(("State", null), ("Day", null), ("Slot", null));
-        var facets = facets_Shop_MyOrders ??= new global::Tarol.Changes.AspNetCore.ListFacet[]
+        var names = names_Shop_MyOrders.GetValue(web, static web => web.Names(("State", null), ("Day", null), ("Slot", null)));
+        var facets = facets_Shop_MyOrders.GetValue(web, static web => new global::Tarol.Changes.AspNetCore.ListFacet[]
         {
-            global::Tarol.Changes.AspNetCore.ListFacet.Enum<global::Shop.OrderState>(names[0], "state"),
-        };
+            global::Tarol.Changes.AspNetCore.ListFacet.Enum<global::Shop.OrderState>(web.Names(("State", null))[0], "state"),
+        });
         if (!global::Tarol.Changes.AspNetCore.ChangeEndpoints.One(http, names[0], out var q_State))
             (errors ??= new()).Add(new("State", "Multiple"));
         else if (q_State is not null)
@@ -283,9 +283,9 @@ public static class GeneratedEndpoints
         await web.Row<global::Shop.OrderRowById, global::Shop.Order, global::Shop.OrderRow>(http, route_Order.Value, new global::Tarol.Changes.ReadScope(typeof(global::Shop.OrderRowById), true), requiresScope: true);
     }
 
-    private static string[]? names_Shop_OrderSearch;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::Tarol.Changes.AspNetCore.ChangeEndpoints, string[]> names_Shop_OrderSearch = new();
 
-    private static global::Tarol.Changes.AspNetCore.ListFacet[]? facets_Shop_OrderSearch;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::Tarol.Changes.AspNetCore.ChangeEndpoints, global::Tarol.Changes.AspNetCore.ListFacet[]> facets_Shop_OrderSearch = new();
 
     private static async global::System.Threading.Tasks.Task List_Shop_OrderSearch(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
@@ -295,11 +295,11 @@ public static class GeneratedEndpoints
             return;                                                     // 401, 403 or 404 written
         global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
         var filters = new global::System.Collections.Generic.List<global::Tarol.Queries.ColumnFilter>(2);
-        var names = names_Shop_OrderSearch ??= web.Names(("State", null), ("Customer", null));
-        var facets = facets_Shop_OrderSearch ??= new global::Tarol.Changes.AspNetCore.ListFacet[]
+        var names = names_Shop_OrderSearch.GetValue(web, static web => web.Names(("State", null), ("Customer", null)));
+        var facets = facets_Shop_OrderSearch.GetValue(web, static web => new global::Tarol.Changes.AspNetCore.ListFacet[]
         {
-            global::Tarol.Changes.AspNetCore.ListFacet.Enum<global::Shop.OrderState>(names[0], "state"),
-        };
+            global::Tarol.Changes.AspNetCore.ListFacet.Enum<global::Shop.OrderState>(web.Names(("State", null))[0], "state"),
+        });
         if (!global::Tarol.Changes.AspNetCore.ChangeEndpoints.One(http, names[0], out var q_State))
             (errors ??= new()).Add(new("State", "Multiple"));
         else if (q_State is not null)
@@ -339,9 +339,9 @@ public static class GeneratedEndpoints
         await web.List<global::Shop.OrderRow>(http, query, asked);
     }
 
-    private static string[]? names_Shop_OrdersContaining;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::Tarol.Changes.AspNetCore.ChangeEndpoints, string[]> names_Shop_OrdersContaining = new();
 
-    private static global::Tarol.Changes.AspNetCore.ListFacet[]? facets_Shop_OrdersContaining;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::Tarol.Changes.AspNetCore.ChangeEndpoints, global::Tarol.Changes.AspNetCore.ListFacet[]> facets_Shop_OrdersContaining = new();
 
     private static async global::System.Threading.Tasks.Task List_Shop_OrdersContaining(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
@@ -352,11 +352,11 @@ public static class GeneratedEndpoints
         global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
         var filters = new global::System.Collections.Generic.List<global::Tarol.Queries.ColumnFilter>(2);
         var texts = new global::System.Collections.Generic.List<global::Tarol.Queries.TextFilter>(1);
-        var names = names_Shop_OrdersContaining ??= web.Names(("Q", null), ("State", null));
-        var facets = facets_Shop_OrdersContaining ??= new global::Tarol.Changes.AspNetCore.ListFacet[]
+        var names = names_Shop_OrdersContaining.GetValue(web, static web => web.Names(("Q", null), ("State", null)));
+        var facets = facets_Shop_OrdersContaining.GetValue(web, static web => new global::Tarol.Changes.AspNetCore.ListFacet[]
         {
-            global::Tarol.Changes.AspNetCore.ListFacet.Enum<global::Shop.OrderState>(names[1], "state"),
-        };
+            global::Tarol.Changes.AspNetCore.ListFacet.Enum<global::Shop.OrderState>(web.Names(("State", null))[0], "state"),
+        });
         if (!global::Tarol.Changes.AspNetCore.ChangeEndpoints.One(http, names[0], out var q_Q))
             (errors ??= new()).Add(new("Q", "Multiple"));
         else if (q_Q is not null)
@@ -385,9 +385,9 @@ public static class GeneratedEndpoints
         await web.List<global::Shop.OrderRow>(http, query, asked);
     }
 
-    private static string[]? names_Shop_TaggedOrders;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::Tarol.Changes.AspNetCore.ChangeEndpoints, string[]> names_Shop_TaggedOrders = new();
 
-    private static global::Tarol.Changes.AspNetCore.ListFacet[]? facets_Shop_TaggedOrders;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::Tarol.Changes.AspNetCore.ChangeEndpoints, global::Tarol.Changes.AspNetCore.ListFacet[]> facets_Shop_TaggedOrders = new();
 
     private static async global::System.Threading.Tasks.Task List_Shop_TaggedOrders(global::Microsoft.AspNetCore.Http.HttpContext http)
     {
@@ -398,11 +398,11 @@ public static class GeneratedEndpoints
         global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
         var filters = new global::System.Collections.Generic.List<global::Tarol.Queries.ColumnFilter>(3);
         var sets = new global::System.Collections.Generic.List<global::Tarol.Queries.SetFilter>(3);
-        var names = names_Shop_TaggedOrders ??= web.Names(("Tags", null), ("State", null), ("Day", null));
-        var facets = facets_Shop_TaggedOrders ??= new global::Tarol.Changes.AspNetCore.ListFacet[]
+        var names = names_Shop_TaggedOrders.GetValue(web, static web => web.Names(("Tags", null), ("State", null), ("Day", null)));
+        var facets = facets_Shop_TaggedOrders.GetValue(web, static web => new global::Tarol.Changes.AspNetCore.ListFacet[]
         {
-            global::Tarol.Changes.AspNetCore.ListFacet.Enum<global::Shop.OrderState>(names[1], "state"),
-        };
+            global::Tarol.Changes.AspNetCore.ListFacet.Enum<global::Shop.OrderState>(web.Names(("State", null))[0], "state"),
+        });
         var t_Tags = http.Request.Query[names[0]];
         if (t_Tags.Count > 0)
         {

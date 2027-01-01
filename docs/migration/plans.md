@@ -84,6 +84,9 @@ type would have changed both.
   C# no place could be saved, and a marked record with other names in its JSON never. Now a record with a `[JsonConverter]` or `[ClientType]`, or a property with a converter, ends
   the search. **A change for applications with such a record of their own**: a missing member is no longer `Required` at its path but what the converter makes of it, `Json` at the
   input's member when it throws. A converter that only stands in the application's options can't be seen by the generator; `[ClientType]` says it.
+* **JSON names belong to an application.** The generated code kept them in static fields, filled by the first application of the process; GitHub's run showed it, where another test came
+  first. They are kept for each `ChangeEndpoints` now, in a `ConditionalWeakTable`: one lookup a request, and nothing stays when an application is gone.
+  **[verified]** `JsonNameTests` (a command, an operation, a list's filter and its counts; it fails with either of the old fields).
 * **The document**: a marked type's schema is
 
   ```json
@@ -91,8 +94,8 @@ type would have changed both.
   ```
 
   `x-tarol-type` is the name of the .NET type, as before; `x-tarol-import` is new.
-* **Who sees a difference**: an application without a marked type nobody, its generated code and its document are the same bytes **[verified]**: no snapshot changed, and the code
-  generated for the application of `Tarol.Changes.AspNetCore.Files.Tests` is equal. One with `Tarol.RichText` gets `x-tarol-import` at three schemas and nothing else **[verified]**;
+* **Who sees a difference**: in an application without a marked type nobody: the mark changed no snapshot, and not the code generated for the application of
+  `Tarol.Changes.AspNetCore.Files.Tests` **[verified]**. The one change to everybody's generated code is where the JSON names are kept (above). One with `Tarol.RichText` gets `x-tarol-import` at three schemas and nothing else **[verified]**;
   today's `tarol-codegen` writes the same TypeScript from both documents **[verified]**. From an application with plans it writes `type PlanSheets = object`, until it reads the mark **[verified]**.
 * `Tarol.RichText` references `Tarol.Kernel`, which came with `Tarol.Validations` before.
 
@@ -172,7 +175,7 @@ A review by somebody else tried other things. What it found, each with a test th
 |---|---|
 | `dotnet build Tarol.slnx` | 0 warnings, 0 errors |
 | `dotnet format Tarol.slnx --verify-no-changes` | exit 0 |
-| `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"` | 3552 total, 0 failed; of them 133 in `Tarol.Plans.Tests` and 19 in `Tarol.Plans.Changes.Tests`. No snapshot of a generator changed |
+| `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"` | 3553 total, 0 failed; of them 133 in `Tarol.Plans.Tests` and 19 in `Tarol.Plans.Changes.Tests`; built as Release, as CI does |
 | `Tarol.Changes.AspNetCore.IntegrationTests` (PostgreSQL in a container) | 14 total, 0 failed: the only ones on a package this step changes. The others are CI's |
 | `eng/verify-packages.sh` | OK; `Tarol.Plans` holds `lib/`, `README.md`, `skills/tarol-plans/SKILL.md`; its consumer passes |
 | Native AOT, every `*.AotSmoke` as `eng/aot-smoke.sh` does it, one after the other | 36 apps, 0 IL warnings, all checks pass natively; the checks that need a database, a broker or a search server were skipped by the apps themselves |

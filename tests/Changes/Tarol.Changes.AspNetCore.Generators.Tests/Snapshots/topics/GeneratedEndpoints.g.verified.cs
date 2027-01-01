@@ -128,11 +128,11 @@ public static class GeneratedEndpoints
         await web.Write(http, result, created: true);
     }
 
-    private static string[]? names_Shop_OpenOrder;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::Tarol.Changes.AspNetCore.ChangeEndpoints, string[]> names_Shop_OpenOrder = new();
 
     private static global::Tarol.Results.Invalid? Bind_Shop_OpenOrder(global::Tarol.Changes.AspNetCore.ChangeEndpoints web, byte[] bytes, out global::Shop.OpenOrder? input)
     {
-        var names = names_Shop_OpenOrder ??= web.Names(("Customer", null));
+        var names = names_Shop_OpenOrder.GetValue(web, static web => web.Names(("Customer", null)));
         input = null;
         global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
         string v_Customer = default!;
@@ -222,11 +222,11 @@ public static class GeneratedEndpoints
         await web.Write(http, result, created: false);
     }
 
-    private static string[]? names_Shop_AddItems;
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::Tarol.Changes.AspNetCore.ChangeEndpoints, string[]> names_Shop_AddItems = new();
 
     private static global::Tarol.Results.Invalid? Bind_Shop_AddItems(global::Tarol.Changes.AspNetCore.ChangeEndpoints web, byte[] bytes, global::Tarol.StronglyTypedId.Id<global::Shop.Order> route_Order, out global::Shop.AddItems? input)
     {
-        var names = names_Shop_AddItems ??= web.Names(("Quantity", null), ("Note", "note_text"), ("Priority", null));
+        var names = names_Shop_AddItems.GetValue(web, static web => web.Names(("Quantity", null), ("Note", "note_text"), ("Priority", null)));
         input = null;
         global::System.Collections.Generic.List<global::Tarol.Results.FieldError>? errors = null;
         global::Shop.Quantity v_Quantity = default!;
