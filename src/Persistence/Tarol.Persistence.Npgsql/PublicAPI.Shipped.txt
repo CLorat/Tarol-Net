@@ -1,4 +1,6 @@
 #nullable enable
+Tarol.Persistence.Npgsql.INpgsqlCommitPart
+Tarol.Persistence.Npgsql.INpgsqlCommitPart.Join(Tarol.Persistence.StoreCommit! commit, Npgsql.NpgsqlTransaction! transaction, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Violation?>
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Append<T>(T! aggregate, long expectedVersion, Tarol.Kernel.OperationContext! context, Tarol.Options.Option<Tarol.Persistence.IdempotencyKey> key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Persistence.GlobalPosition>>
 Tarol.Persistence.Npgsql.NpgsqlAggregateStore.Audit(string! actor, string! action, string! target, string? detail, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
@@ -140,6 +142,8 @@ Tarol.Persistence.Npgsql.NpgsqlStoreOptions.Notify.init -> void
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.NotifyFeed.get -> bool
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.NotifyFeed.init -> void
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.NpgsqlStoreOptions() -> void
+Tarol.Persistence.Npgsql.NpgsqlStoreOptions.Parts.get -> System.Collections.Generic.IReadOnlyList<Tarol.Persistence.Npgsql.INpgsqlCommitPart!>!
+Tarol.Persistence.Npgsql.NpgsqlStoreOptions.Parts.init -> void
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.Reactions.get -> Tarol.Persistence.IOutboxReactions?
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.Reactions.init -> void
 Tarol.Persistence.Npgsql.NpgsqlStoreOptions.Schema.get -> string!

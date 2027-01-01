@@ -1,5 +1,1 @@
 #nullable enable
-Tarol.Persistence.Npgsql.INpgsqlCommitPart
-Tarol.Persistence.Npgsql.INpgsqlCommitPart.Join(Tarol.Persistence.StoreCommit! commit, Npgsql.NpgsqlTransaction! transaction, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Violation?>
-Tarol.Persistence.Npgsql.NpgsqlStoreOptions.Parts.get -> System.Collections.Generic.IReadOnlyList<Tarol.Persistence.Npgsql.INpgsqlCommitPart!>!
-Tarol.Persistence.Npgsql.NpgsqlStoreOptions.Parts.init -> void
