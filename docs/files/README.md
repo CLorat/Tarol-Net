@@ -36,7 +36,8 @@ whose blob the new provider does not hold opens as `None` (no migration support,
 so a download holds no connection between chunks. The tables are created on first use and by `TarolStore.Prepare`; with
 `ensureSchema: false` a migration tool runs `NpgsqlBlobStore.Script()`. A tenant erasure deletes the tenant's files. Files of
 replaced or cleared files and the files of deleted streams are deleted by the opt-in `SweepNpgsqlFiles()`: every hour,
-files older than a day that no aggregate's stored state refers to (FI-F).
+files older than a day that no aggregate's stored state refers to (FI-F). After a change of the model or a new event version run
+`RebuildStates<T>()`: until then a tenant with an old state keeps all its files.
 
 ## Storing and reading
 

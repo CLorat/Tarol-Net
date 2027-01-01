@@ -1272,11 +1272,13 @@ value; the aggregate loaded from its stored state kept the old one, decided by i
 
 * **Behaviour** (`Tarol.Primitives`, generator): `StateSchema` also covers every event of the root and its entities whose version is not 1. A state from before is replayed, through the
   upcasters, and rewritten by the next commit or by `RebuildStates<T>()`. The stores are as they were, in memory too.
+* **New**: `EventCodec.StateSchemas`, the schema of each registered stream type, for who reads the table `streams` itself. The sweep of files uses it
+  ([files.md](files.md#the-sweep-keeps-the-files-of-states-of-another-version-of-the-model-n-69-2027-01-01)).
 * **Upgrade**: rebuild. An aggregate whose events are all in version 1 keeps its schema, and its states stay. One that already has an event in another version gets a new schema once:
   each of its streams is replayed when it loads (the work of reading and applying its events) until its next commit.
 * **Avoid slow first loads**: call `RebuildStates<T>(ct)` for these aggregates as a maintenance step before the new version takes requests, or right after the start, beside them. It takes
   streams in pages of 500 and may be run again or broken off. The same goes for every later version of an event. Loads are right without it, but what reads
-  the stored state itself needs it: a person's export (the table below).
+  the stored state itself needs it: the sweep of files and a person's export (the table below).
 * **A version without an upcaster** counts as well: upcasters are registered at run time, the generator doesn't see them. If one was forgotten, an aggregate with old events used
   to load from its state; now the load throws "no upcaster moves it", and so does `RebuildStates`, as the feed, the projections and `LoadAt` already did. **Before upgrading, check that each
   version above 1 has its upcasters from every version that was stored.**
@@ -1303,6 +1305,8 @@ Only the stored state changed. For the rest, what happens today and what an appl
 | `[Unique]` keys | yes, until the stream's next commit: the new value isn't taken yet, the old one still is **[verified]** | `RebuildUniqueClaims<T>()` |
 | Other lookups (`StoreLookups`) | yes, until the stream's next commit **[verified by reading]** | there is no rebuild; commit, or keep the key out of the upcast |
 | HTTP answers of an aggregate's view | the `ETag` is the stream's version, so a browser with the old copy gets 304 until the next event **[verified by reading]** | nothing for most; a view for its reader and lists have an `ETag` of their content |
+| Files without a scope (`SweepNpgsqlFiles`) | the sweep reads the files' references in the stored states. A file that only the upcast state names would have been deleted **[verified]**; now a state of another schema keeps all files of its tenant | `RebuildStates<T>()`, then the sweep goes on; until then it deletes nothing of the tenant and logs a warning |
+| Files with a scope (`KeepFiles`) | a file is kept when the event that names it is committed; one that only the upcast names is not, and expires **[verified by reading]** | don't name a new file in an upcast; raise an event |
 | A person's export (`IDataSubjects.Export`, `StateOf`) | its `states` are the stored ones, until the next commit; its events are upcast **[verified]** for `StateOf`, the export by reading | `RebuildStates<T>()` before an export |
 | Messages | sent ones stay; one sent after the upgrade has the new value **[verified by reading]** | publish a correction if others need it |
 

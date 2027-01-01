@@ -37,6 +37,24 @@ public partial class Bike : AggregateRoot<Bike>
     private void On(Described e) => Spec = e.Sheet;
 }
 
+/// <summary>A poster whose event is in version 2: the upcast from version 1 puts another file in the place of the one it names (N-69).</summary>
+public partial class Poster : AggregateRoot<Poster>
+{
+    public FileRef? Picture { get; private set; }
+
+    public static Poster Print(FileRef picture)
+    {
+        var poster = new Poster(Id<Poster>.New());
+        poster.Raise(new Printed(picture));
+        return poster;
+    }
+
+    [EventType("poster.printed", 2)]
+    public sealed record Printed(FileRef Picture) : Event;
+
+    private void On(Printed e) => Picture = e.Picture;
+}
+
 /// <summary>A record that holds a file one level down.</summary>
 public sealed record Sheet(string Title, Sheet.Pages Content)
 {
@@ -64,5 +82,5 @@ public partial class Ledger : AggregateRoot<Ledger>
 }
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
-[JsonSerializable(typeof(Bike.PhotoSet)), JsonSerializable(typeof(List<FileRef>)), JsonSerializable(typeof(Bike.Kept)), JsonSerializable(typeof(Bike.Described)), JsonSerializable(typeof(Sheet)), JsonSerializable(typeof(Ledger.Opened))]
+[JsonSerializable(typeof(Bike.PhotoSet)), JsonSerializable(typeof(List<FileRef>)), JsonSerializable(typeof(Bike.Kept)), JsonSerializable(typeof(Bike.Described)), JsonSerializable(typeof(Sheet)), JsonSerializable(typeof(Ledger.Opened)), JsonSerializable(typeof(Poster.Printed))]
 internal sealed partial class SweepJson : JsonSerializerContext;

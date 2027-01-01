@@ -15,6 +15,10 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   application on one database load the right state, only slower; the older one refuses a stream with an event version it doesn't know. A `[Unique]` key whose value an upcast changes is claimed by
   the version that committed last: don't let both write, and run `RebuildUniqueClaims<T>()` when the old one is gone. Projections, search, the change log, unique keys and a person's export still keep what they were
   built from: what to do for each is in [migration/persistence.md](docs/migration/persistence.md) §46.
+* `Tarol.Files.Npgsql`: `SweepNpgsqlFiles` read the stored states as they are, also those of another version of the model, which a load replays. A file that only the replayed state names, by an upcast or a new member,
+  was deleted. A tenant with such a state now keeps all its files. Upgrade: after every change that gives an aggregate another `StateSchema`, run `RebuildStates<T>()`, or the sweep deletes nothing for the tenants that still
+  have an old state (it logs a warning with the stream type). A type that never holds a file goes into `StreamTypesWithoutFiles`. Who calls `NpgsqlBlobStore.Sweep` or `SweepBlockers` passes
+  `EventCodec.StateSchemas`; without it they work as before ([migration/files.md](docs/migration/files.md#the-sweep-keeps-the-files-of-states-of-another-version-of-the-model-n-69-2027-01-01)).
 * `Tarol.Messaging` (documentation): messages leave in version order per stream **and contract**; those of two contracts of one stream leave in any order, as before
   ([migration/messaging.md](docs/migration/messaging.md) §44).
 

@@ -22,6 +22,8 @@ description: >-
   than a day (`Grace`) that no stored state (`streams.state`) refers to. A file only an event or a projection refers to is
   deleted too, so keep the `FileRef` that a view serves in the aggregate's state. A tenant with a `[LoadByReplay]` stream keeps
   all its files unless that stream type is listed in `StreamTypesWithoutFiles` (the sweep logs a warning naming it).
+  So does a tenant with a stored state from before a change of the model or a new event version: run
+  `store.RebuildStates<T>(ct)` after such an upgrade, or the sweep deletes nothing there.
 * Files with a scope (`AddScopedFiles`, skill `tarol-files`) are in `<schema>.scoped_files` (with a picture's `width` and `height`) and `scoped_file_chunks`. `kept_at` is set in the append's
   transaction, so the files must be in the event store's **database** (another schema is fine). The sweep never touches them, their own expiry deletes only
   what no event kept. An application from before gets the tables at its next start; with `ensureSchema: false` run

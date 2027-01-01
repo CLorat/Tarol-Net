@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
@@ -154,6 +155,59 @@ public sealed class SweepTests(Postgres postgres) : IAsyncLifetime
         (await Exists(context, orphan)).ShouldBeTrue();
     }
 
+    private sealed class OtherPicture(FileRef picture) : IEventUpcaster
+    {
+        public EventType From => new("poster.printed", 1);
+        public EventType Into => new("poster.printed", 2);
+        public void Upcast(JsonObject payload) => payload["picture"] = JsonSerializer.SerializeToNode(picture, SweepJson.Default.Options);
+    }
+
+    [Fact]
+    public async Task A_state_of_another_version_of_the_model_Should_keep_every_file_of_its_tenant_until_it_is_rebuilt()
+    {
+        var context = Tenant();
+        var old = await Photo(context);
+        var upcast = await Photo(context);                                     // only the upcast names it
+        _codec.Add<Poster>().Upcast<Poster>(new OtherPicture(upcast));
+        var poster = Poster.Print(old);
+        await Commit(poster, 0, context);
+        // what the application wrote before the event had a version 2: the event, and a state with the old file
+        await postgres.Execute($"UPDATE {_schema}.events SET alias_version = 1; UPDATE {_schema}.streams SET schema = schema - 1");
+        var other = Tenant();
+        var orphan = await Photo(other);
+        _time.Advance(TimeSpan.FromDays(2));
+        var (type, schemas) = (_codec.StreamTypeOf<Poster>(), _codec.StateSchemas);
+        var sweeper = new NpgsqlFileSweeper(_blobs, _schema, new NpgsqlFileSweepOptions(), _codec, _time, null);
+
+        (await _events.Load(poster.Id, context, Ct)).GetValueOrThrow().Picture.ShouldBe(upcast);
+        (await _blobs.SweepBlockers(_schema, [], schemas, Ct)).ShouldBe([(TenantOf(context), type)]);
+        (await sweeper.RunOnce([], Ct)).ShouldBe(1);
+        (await Exists(other, orphan)).ShouldBeFalse();
+        (await Exists(context, upcast)).ShouldBeTrue();
+        (await Exists(context, old)).ShouldBeTrue();
+
+        (await _events.RebuildStates<Poster>(Ct)).ShouldBe(1);
+        (await _blobs.SweepBlockers(_schema, [], schemas, Ct)).ShouldBeEmpty();
+        (await sweeper.RunOnce([], Ct)).ShouldBe(1);
+        (await Exists(context, upcast)).ShouldBeTrue();
+        (await Exists(context, old)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_stale_state_of_a_type_without_files_Should_not_stop_the_sweep()
+    {
+        var context = Tenant();
+        await Commit(Bike.Register(await Photo(context)), 0, context);
+        await postgres.Execute($"UPDATE {_schema}.streams SET schema = schema - 1 WHERE tenant = '{TenantOf(context)}'");
+        await Photo(context);
+        _time.Advance(TimeSpan.FromDays(2));
+        var (older, bike) = (_time.GetUtcNow() - TimeSpan.FromDays(1), _codec.StreamTypeOf<Bike>());
+
+        (await _blobs.Sweep(_schema, older, 1000, [], _codec.StateSchemas, Ct)).ShouldBe(0);
+        (await _blobs.SweepBlockers(_schema, [bike], _codec.StateSchemas, Ct)).ShouldBeEmpty();
+        (await _blobs.Sweep(_schema, older, 1000, [bike], _codec.StateSchemas, Ct)).ShouldBe(1);   // the file its state names stays
+    }
+
     [Fact]
     public async Task The_stored_state_Should_name_the_file_as_the_sweep_reads_it()
     {
@@ -174,7 +228,7 @@ public sealed class SweepTests(Postgres postgres) : IAsyncLifetime
         for (var i = 0; i < 5; i++)
             await Photo(context);
         _time.Advance(TimeSpan.FromDays(2));
-        var sweeper = new NpgsqlFileSweeper(_blobs, _schema, new NpgsqlFileSweepOptions { Batch = 2 }, _time, null);
+        var sweeper = new NpgsqlFileSweeper(_blobs, _schema, new NpgsqlFileSweepOptions { Batch = 2 }, _codec, _time, null);
 
         (await sweeper.RunOnce([], Ct)).ShouldBe(5);
 
