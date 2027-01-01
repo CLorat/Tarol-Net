@@ -6,6 +6,11 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Fixed
+
+* `Tarol.Messaging` (documentation): messages leave in version order per stream **and contract**; those of two contracts of one stream leave in any order, as before
+  ([migration/messaging.md](docs/migration/messaging.md) §44).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

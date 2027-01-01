@@ -1756,6 +1756,14 @@ client that stops polling; 15.4 s before, below its limit of 5 s now), `A_client
 The reason of a dead message is cleaned before it is stored, as all reasons:
 [persistence.md §37](persistence.md#37-fix-a-failure-is-recorded-whatever-its-reason-says-gapcode-2-2026-12-25).
 
+## 44. Said exactly: the order of publications is per stream and contract (2027-01-01)
+
+The documentation said "in version order per stream". The outbox keeps the order per (stream, row name), and a publication's row is named by its contract: with the four workers of
+the default, `artflow.auction-settled` and a later `artflow.payment-recorded` of one auction are published in either order. Nothing changed but the words; a consumer that needs one
+before the other answers `Conflict` and is asked again, as across systems. `PublicationSetTests.AddMessaging_publishes_and_runs_effects_on_the_reaction_worker` asserted the order
+between the two and failed in 11 of 1500 runs under load; it now asserts what is promised, five messages of one contract in version order, and the two others in any order
+**[verified]** (1500 runs; with the outbox's rule of the first row broken, 48 of 300 fail).
+
 ## Tatalu round 3
 
 Public API and behaviour changes of this family in round 3 are listed item by item in [tatalu-round-3.md](tatalu-round-3.md).

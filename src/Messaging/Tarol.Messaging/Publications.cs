@@ -36,7 +36,7 @@ namespace Tarol.Messaging;
 /// returns a class, the contract record; returning <see langword="null"/> publishes nothing for that event (TMSG004). One method
 /// per (contract, version) in an assembly (TMSG005). The store writes one outbox row
 /// <c>publish:&lt;contract&gt;@&lt;version&gt;</c> per publication in the commit (M-10); the reaction worker maps and publishes
-/// it, at least once, in version order per stream. The message id is the event id.
+/// it, at least once, in version order per stream and contract; the messages of two contracts leave in any order. The message id is the event id.
 /// </remarks>
 /// <param name="contract">The contract, prefixed by this system, e.g. <c>artflow.auction-settled</c>.</param>
 /// <param name="version">The contract version, 1 or more.</param>
@@ -324,7 +324,7 @@ public sealed class PublicationSet : IOutboxReactions
     public DateTimeOffset? DueAt(DomainEvent domainEvent, string reaction) => null;
 
     /// <inheritdoc />
-    /// <remarks>Publications are never scheduled: one stream's messages leave in version order.</remarks>
+    /// <remarks>Publications are never scheduled: one stream's messages of a contract leave in version order.</remarks>
     public bool IsScheduled(string reaction) => false;
 }
 

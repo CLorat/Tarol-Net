@@ -86,7 +86,7 @@ public sealed partial record RecordPayment(Id<Auction> Auction, string Invoice, 
    publish the domain event itself. One record per contract version (TMSG005); v2 is a second method. Several events may
    feed one contract version with the same record (a live "this conversation changed" topic): one method per event.
 10. **Rows, not sends**: the commit writes `publish:<contract>@<version>` rows; the reaction worker publishes them at
-    least once, in version order per stream, so `AddReactionWorker()` must run (it needs no reactions). Message id =
+    least once, in version order per stream and contract (two contracts of one stream: in any order), so `AddReactionWorker()` must run (it needs no reactions). Message id =
     event id: a duplicate is dropped by the transport or replayed by the consumer's key. `Message.StreamVersion`
     (`ce-streamversion`) is the event's stream version, `Message.Position` (`ce-position`) its feed position at the
     publisher: a hint for the publisher's own UI, opaque to other systems, `null` from an older publisher.
