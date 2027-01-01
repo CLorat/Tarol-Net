@@ -172,9 +172,10 @@ A review by somebody else tried other things. What it found, each with a test th
 |---|---|
 | `dotnet build Tarol.slnx` | 0 warnings, 0 errors |
 | `dotnet format Tarol.slnx --verify-no-changes` | exit 0 |
-| `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"` | 3524 total, 0 failed; of them 113 in `Tarol.Plans.Tests` and 18 in `Tarol.Plans.Changes.Tests`. No snapshot of a generator changed |
+| `dotnet test --solution Tarol.slnx -- --filter-not-trait "Category=Integration"` | 3552 total, 0 failed; of them 133 in `Tarol.Plans.Tests` and 19 in `Tarol.Plans.Changes.Tests`. No snapshot of a generator changed |
 | `Tarol.Changes.AspNetCore.IntegrationTests` (PostgreSQL in a container) | 14 total, 0 failed: the only ones on a package this step changes. The others are CI's |
 | `eng/verify-packages.sh` | OK; `Tarol.Plans` holds `lib/`, `README.md`, `skills/tarol-plans/SKILL.md`; its consumer passes |
 | Native AOT, every `*.AotSmoke` as `eng/aot-smoke.sh` does it, one after the other | 36 apps, 0 IL warnings, all checks pass natively; the checks that need a database, a broker or a search server were skipped by the apps themselves |
 | `eng/public-api.py update` | nothing to change |
-| Plans in PostgreSQL, a browser | not run: the events are JSON like any other's, and the page is Tarol-Svelte's step |
+| Plans in PostgreSQL | by hand only, in the review: saved, read, replaced and put back over HTTP; no test does it |
+| A browser | not run: the page is Tarol-Svelte's step |
