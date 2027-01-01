@@ -9,7 +9,7 @@ namespace Tarol.Files;
 /// Files with a scope: a name the application chooses, e.g. for the pictures of one text. The store knows nothing about rights: the
 /// application asks whether the caller may read or change what the scope stands for, then names the scope here. A file of another
 /// scope answers like one that doesn't exist. Until an event of the application keeps a file
-/// (<see cref="ScopedFileOptions.KeepOn{TAggregate, TEvent}"/>), only its uploader sees it, and it is deleted after
+/// (<see cref="FilesServiceCollectionExtensions.KeepFiles"/>), only its uploader sees it, and it is deleted after
 /// <see cref="ScopedFileOptions.Expiry"/>. <see cref="IFileStore"/> does not see these files.
 /// </summary>
 /// <remarks>

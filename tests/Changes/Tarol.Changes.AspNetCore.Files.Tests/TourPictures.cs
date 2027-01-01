@@ -10,8 +10,8 @@ namespace Tarol.Changes.AspNetCore.Files.Tests;
 /// <summary>The pictures of a tour's text: uploaded one by one, kept by the event that saves the text (the example of skills/tarol-file-endpoints).</summary>
 internal static class TourPictures
 {
-    public static void Keep(ScopedFileOptions options)
-        => options.KeepOn<Bike, Bike.TourDescribed>(static (bike, e) => [new KeptFiles($"bike/{bike}/tour", e.Pictures)]);
+    public static void Keep(IServiceCollection services)
+        => services.KeepFiles<Bike, Bike.TourDescribed>(static (bike, e) => [new KeptFiles($"bike/{bike}/tour", e.Pictures)]);
 
     public static void Map(WebApplication app)
     {

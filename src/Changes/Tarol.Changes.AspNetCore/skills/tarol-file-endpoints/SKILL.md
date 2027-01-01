@@ -64,7 +64,7 @@ builder.Services.AddTarol(BikeJson.Default, codec => codec.Add<Bike>())
 
 ## The pictures of a text
 
-Uploaded while the text is written, before anything is saved: files with a **scope** (`AddScopedFiles`, skill `tarol-files`). The two
+Uploaded while the text is written, before anything is saved: files with a **scope** (`KeepFiles`, `AddScopedFiles`, skill `tarol-files`). The two
 endpoints are yours, because the rights are. The command that saves the text names the ids (`IReadOnlyList<Id<IFile>>`), its event keeps
 them; one the caller may not use is 409 `File.NotUsable`.
 

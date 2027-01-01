@@ -1,6 +1,9 @@
 #nullable enable
+Tarol.Files.FileKeepers
+Tarol.Files.FileKeepers.Kept(Tarol.Persistence.StoreCommit! commit) -> System.Collections.Generic.IReadOnlyList<(string! Scope, System.Collections.Generic.IReadOnlyList<System.Guid>! Ids)>!
 Tarol.Files.FileRules.Picture.get -> Tarol.Files.PictureRules?
 Tarol.Files.FileRules.Picture.init -> void
+Tarol.Files.FilesServiceCollectionExtensions
 Tarol.Files.IScopedBlobStore
 Tarol.Files.IScopedBlobStore.CannotKeep(System.IServiceProvider! services) -> string?
 Tarol.Files.IScopedBlobStore.Delete(System.Guid tenant, string! scope, string! uploader, System.Guid id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
@@ -47,8 +50,6 @@ Tarol.Files.ScopedFileOptions.Expiry.get -> System.TimeSpan
 Tarol.Files.ScopedFileOptions.Expiry.set -> void
 Tarol.Files.ScopedFileOptions.Interval.get -> System.TimeSpan
 Tarol.Files.ScopedFileOptions.Interval.set -> void
-Tarol.Files.ScopedFileOptions.KeepOn<TAggregate, TEvent>(System.Func<Tarol.StronglyTypedId.Id<TAggregate!>, TEvent!, System.Collections.Generic.IEnumerable<Tarol.Files.KeptFiles!>!>! files) -> Tarol.Files.ScopedFileOptions!
-Tarol.Files.ScopedFileOptions.Kept(Tarol.Persistence.StoreCommit! commit) -> System.Collections.Generic.IReadOnlyList<(string! Scope, System.Collections.Generic.IReadOnlyList<System.Guid>! Ids)>!
 Tarol.Files.ScopedFileOptions.ScopedFileOptions() -> void
 Tarol.Files.ScopedFileStore
 Tarol.Files.ScopedFileStore.Delete(Tarol.Kernel.OperationContext! context, string! scope, Tarol.StronglyTypedId.Id<Tarol.Files.IFile!> id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
@@ -76,7 +77,8 @@ static Tarol.Files.FileErrors.NotUsable() -> Tarol.Results.Error!
 static Tarol.Files.FileErrors.PictureBroken() -> Tarol.Results.Invalid!
 static Tarol.Files.FileErrors.TooManyPixels(long maxPixels) -> Tarol.Results.Invalid!
 static Tarol.Files.FileRules.Pictures.get -> Tarol.Files.FileRules!
-static Tarol.Files.FilesTarolBuilderExtensions.AddScopedFiles(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Files.ScopedFileOptions!>! configure) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Files.FilesServiceCollectionExtensions.KeepFiles<TAggregate, TEvent>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<Tarol.StronglyTypedId.Id<TAggregate!>, TEvent!, System.Collections.Generic.IEnumerable<Tarol.Files.KeptFiles!>!>! files) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Tarol.Files.FilesTarolBuilderExtensions.AddScopedFiles(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Files.ScopedFileOptions!>? configure = null) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Files.KeptFiles.operator !=(Tarol.Files.KeptFiles? left, Tarol.Files.KeptFiles? right) -> bool
 static Tarol.Files.KeptFiles.operator ==(Tarol.Files.KeptFiles? left, Tarol.Files.KeptFiles? right) -> bool
 static Tarol.Files.PictureRules.operator !=(Tarol.Files.PictureRules? left, Tarol.Files.PictureRules? right) -> bool

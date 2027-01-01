@@ -27,8 +27,8 @@ var services = new ServiceCollection();
 var json = new JsonSerializerOptions(SmokeJson.Default.Options);
 services.AddSingleton<IKeyEncryptionKey>(new ConfiguredKeyEncryptionKey("k1", RandomNumberGenerator.GetBytes(32)));
 services.AddSingleton<IKeyStore>(static p => new InMemoryKeyStore(p.GetRequiredService<IKeyEncryptionKey>(), p.GetRequiredService<TimeProvider>()));
-new TarolBuilder(services, json, new EventCodec(json).Add<Machine>()).UseInMemoryStore().AddFiles().UseInMemoryBlobStore()
-    .AddScopedFiles(static o => o.KeepOn<Machine, Machine.ManualWritten>(static (_, e) => [new KeptFiles("manual", e.Pictures)]));
+new TarolBuilder(services, json, new EventCodec(json).Add<Machine>()).UseInMemoryStore().AddFiles().UseInMemoryBlobStore().AddScopedFiles();
+services.KeepFiles<Machine, Machine.ManualWritten>(static (_, e) => [new KeptFiles("manual", e.Pictures)]);
 await using var provider = services.BuildServiceProvider();
 var files = provider.GetRequiredService<IFileStore>();
 var keys = provider.GetRequiredService<IKeyStore>();

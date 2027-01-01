@@ -124,7 +124,7 @@ internal sealed class NpgsqlKeptFiles(IServiceProvider services) : INpgsqlCommit
 {
     public async ValueTask<Violation?> Join(StoreCommit commit, NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
-        if (services.GetService<ScopedFileOptions>()?.Kept(commit) is not { Count: > 0 } files)
+        if (services.GetService<FileKeepers>()?.Kept(commit) is not { Count: > 0 } files)
             return null;
         var store = services.GetRequiredService<NpgsqlBlobStore>();
         var uploader = ScopedFileStore.UploaderOf(commit.Context) ?? "";

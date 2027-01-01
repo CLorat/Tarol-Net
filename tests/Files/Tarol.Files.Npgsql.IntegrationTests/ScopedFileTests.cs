@@ -58,7 +58,8 @@ public sealed class ScopedFileTests(Postgres postgres) : IAsyncLifetime
         else
             builder.UseInMemoryStore();
         blobs(builder);
-        builder.AddScopedFiles(static o => o.KeepOn<Bike, Bike.Kept>(static (_, e) => [new KeptFiles(Gallery, [e.Photo.Id])]));
+        builder.AddScopedFiles();
+        services.KeepFiles<Bike, Bike.Kept>(static (_, e) => [new KeptFiles(Gallery, [e.Photo.Id])]);
         return services.BuildServiceProvider();
     }
 

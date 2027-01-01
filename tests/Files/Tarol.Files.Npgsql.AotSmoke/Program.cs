@@ -70,8 +70,8 @@ else
     var json = new JsonSerializerOptions(SmokeJson.Default.Options);
     var services = new ServiceCollection();
     services.AddSingleton<IKeyStore>(new InMemoryKeyStore(master, TimeProvider.System));
-    new TarolBuilder(services, json, new EventCodec(json).Add<Machine>()).UseNpgsqlStore(connectionString, new NpgsqlStoreOptions { Schema = schema }).UseNpgsqlBlobStore()
-        .AddScopedFiles(static o => o.KeepOn<Machine, Machine.ManualWritten>(static (_, e) => [new KeptFiles("manual", e.Pictures)]));
+    new TarolBuilder(services, json, new EventCodec(json).Add<Machine>()).UseNpgsqlStore(connectionString, new NpgsqlStoreOptions { Schema = schema }).UseNpgsqlBlobStore().AddScopedFiles();
+    services.KeepFiles<Machine, Machine.ManualWritten>(static (_, e) => [new KeptFiles("manual", e.Pictures)]);
     await using (var provider = services.BuildServiceProvider())
     {
         await TarolStore.Prepare(provider, CancellationToken.None);

@@ -113,7 +113,7 @@ internal sealed class InMemoryKeptFiles(IServiceProvider services) : IInMemoryCo
 {
     public Violation? Join(StoreCommit commit)
     {
-        if (services.GetService<ScopedFileOptions>()?.Kept(commit) is not { Count: > 0 } files)
+        if (services.GetService<FileKeepers>()?.Kept(commit) is not { Count: > 0 } files)
             return null;
         return services.GetRequiredService<InMemoryBlobStore>().Keep(commit.Stream.Tenant, ScopedFileStore.UploaderOf(commit.Context) ?? "", files) ? null : FileErrors.NotUsable();
     }

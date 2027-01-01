@@ -93,8 +93,13 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Machine>())
     .UseNpgsqlStore(connectionString)
     .UseNpgsqlKeyStore()
     .UseNpgsqlBlobStore()          // in tests: UseInMemoryStore() with UseInMemoryBlobStore()
-    .AddScopedFiles(o => o.KeepOn<Machine, Machine.ManualWritten>((machine, e) => [new KeptFiles($"machine/{machine}/manual", e.Pictures)]));
+    .AddScopedFiles();             // once, in the host; the time after which the others go is an option of it
+
+// each module, for its own events, before or after that
+services.KeepFiles<Machine, Machine.ManualWritten>((machine, e) => [new KeptFiles($"machine/{machine}/manual", e.Pictures)]);
 ```
+
+A host whose modules keep files and that doesn't call `AddScopedFiles` refuses to start, and so does one that calls it while nobody keeps anything.
 
 1. **Upload.** The application's endpoint asks whether the caller may change what the scope stands for, then calls
    `Put(context, scope, body, contentType, FileRules.Pictures, ct)`. The answer has the file's id.

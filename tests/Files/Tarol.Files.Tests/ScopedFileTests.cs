@@ -25,10 +25,12 @@ public partial class Machine : AggregateRoot<Machine>
         return machine;
     }
 
-    public void Write(string manual, params Id<IFile>[] pictures) => Raise(new ManualWritten(manual, pictures));
+    public void Write(string manual, params Id<IFile>[] pictures) => Raise(new ManualWritten(manual, pictures, []));
+
+    public void Draw(Id<IFile>[] pictures, Id<IFile>[] drawings) => Raise(new ManualWritten("see", pictures, drawings));
 
     public sealed record Installed : Event;
-    public sealed record ManualWritten(string Manual, IReadOnlyList<Id<IFile>> Pictures) : Event;
+    public sealed record ManualWritten(string Manual, IReadOnlyList<Id<IFile>> Pictures, IReadOnlyList<Id<IFile>> Drawings) : Event;
 
 #pragma warning disable CA1822 // nothing to remember of the installation; the handler is needed all the same
     private void On(Installed e)
@@ -38,6 +40,9 @@ public partial class Machine : AggregateRoot<Machine>
 
     private void On(ManualWritten e) => Manual = e.Manual;
 }
+
+/// <summary>A tool of another module, without files.</summary>
+public partial class Tool : AggregateRoot<Tool>;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(Machine.Installed)), JsonSerializable(typeof(Machine.ManualWritten))]
@@ -65,7 +70,7 @@ public sealed class ScopedFileTests : IAsyncLifetime
 
     public ValueTask InitializeAsync()
     {
-        _services = Services(static builder => builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles(Manuals)).BuildServiceProvider();
+        _services = Services(static builder => Manuals(builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles())).BuildServiceProvider();
         return ValueTask.CompletedTask;
     }
 
@@ -75,8 +80,8 @@ public sealed class ScopedFileTests : IAsyncLifetime
         _master.Dispose();
     }
 
-    private static void Manuals(ScopedFileOptions options)
-        => options.KeepOn<Machine, Machine.ManualWritten>(static (machine, e) => [new KeptFiles(Scope(machine), e.Pictures)]);
+    private static void Manuals(TarolBuilder builder)
+        => builder.Services.KeepFiles<Machine, Machine.ManualWritten>(static (machine, e) => [new KeptFiles(Scope(machine), e.Pictures)]);
 
     private static string Scope(Id<Machine> machine) => $"machine/{machine}/manual";
 
@@ -221,11 +226,8 @@ public sealed class ScopedFileTests : IAsyncLifetime
     [Fact]
     public async Task The_host_Should_delete_expired_uploads_at_its_start_and_every_interval()
     {
-        await using var provider = Services(static builder => builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles(static o =>
-        {
-            Manuals(o);
-            (o.Expiry, o.Interval, o.Batch) = (TimeSpan.FromHours(2), TimeSpan.FromMinutes(10), 1);
-        })).BuildServiceProvider();
+        await using var provider = Services(static builder => Manuals(builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles(static o
+            => (o.Expiry, o.Interval, o.Batch) = (TimeSpan.FromHours(2), TimeSpan.FromMinutes(10), 1)))).BuildServiceProvider();
         var files = provider.GetRequiredService<IScopedFileStore>();
         var blobs = provider.GetRequiredService<InMemoryBlobStore>();
         for (var i = 0; i < 3; i++)
@@ -250,11 +252,8 @@ public sealed class ScopedFileTests : IAsyncLifetime
     public async Task A_failed_run_Should_not_stop_the_host_and_the_next_one_Should_delete()
     {
         var flaky = new FailsOnce();
-        var registered = Services(static builder => builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles(static o =>
-        {
-            Manuals(o);
-            (o.Expiry, o.Interval) = (TimeSpan.FromHours(2), TimeSpan.FromMinutes(10));
-        }));
+        var registered = Services(static builder => Manuals(builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles(static o
+            => (o.Expiry, o.Interval) = (TimeSpan.FromHours(2), TimeSpan.FromMinutes(10)))));
         registered.AddSingleton<IScopedBlobStore>(flaky);
         await using var provider = registered.BuildServiceProvider();
         flaky.Blobs = provider.GetRequiredService<InMemoryBlobStore>();
@@ -351,7 +350,7 @@ public sealed class ScopedFileTests : IAsyncLifetime
     [Fact]
     public async Task The_file_store_without_scopes_Should_not_see_them()
     {
-        await using var provider = Services(static builder => builder.UseInMemoryStore().AddFiles().UseInMemoryBlobStore().AddScopedFiles(Manuals)).BuildServiceProvider();
+        await using var provider = Services(static builder => Manuals(builder.UseInMemoryStore().AddFiles().UseInMemoryBlobStore().AddScopedFiles())).BuildServiceProvider();
         var file = (await provider.GetRequiredService<IScopedFileStore>().Put(Ada, "notes", new MemoryStream(Pictures.Jpeg), null, FileRules.Pictures, Ct)).GetValueOrThrow();
         var plain = provider.GetRequiredService<IFileStore>();
         (await plain.Open(Ada, file, Ct)).IsNone.ShouldBeTrue();
@@ -360,24 +359,65 @@ public sealed class ScopedFileTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Modules_Should_say_what_they_keep_each_on_its_own_and_in_any_order()
+    {
+        // two modules, one before the host's call and one after it, and both name the same event: it holds two texts
+        await using var provider = Services(static builder =>
+        {
+            Manuals(builder);
+            builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles();
+            builder.Services.KeepFiles<Machine, Machine.ManualWritten>(static (_, e) => [new KeptFiles("drawings", e.Drawings), new KeptFiles("drawings", e.Drawings)]);
+            builder.Services.KeepFiles<Tool, Machine.ManualWritten>(static (_, _) => throw new InvalidOperationException("another aggregate's"));
+        }).BuildServiceProvider();
+        foreach (var hosted in provider.GetServices<IHostedService>())
+            await hosted.StartAsync(Ct);
+        var files = provider.GetRequiredService<IScopedFileStore>();
+        var machine = Machine.Install();
+        var picture = (await files.Put(Ada, Scope(machine.Id), new MemoryStream(Pictures.Jpeg), null, FileRules.Pictures, Ct)).GetValueOrThrow().Id;
+        var drawing = (await files.Put(Ada, "drawings", new MemoryStream(Pictures.Png), null, FileRules.Pictures, Ct)).GetValueOrThrow().Id;
+        machine.Draw([picture], [drawing]);
+        (await provider.GetRequiredService<InMemoryAggregateStore>().Append(machine, 0, Ada, Option.None, Ct)).IsSuccess.ShouldBeTrue();
+
+        (await files.Usable(Bob, Scope(machine.Id), [picture], Ct)).ShouldHaveSingleItem();
+        (await files.Usable(Bob, "drawings", [drawing], Ct)).ShouldHaveSingleItem();
+        foreach (var hosted in provider.GetServices<IHostedService>())
+            await hosted.StopAsync(Ct);
+    }
+
+    [Fact]
+    public async Task A_host_whose_modules_keep_files_Should_not_start_without_a_store_for_them()
+    {
+        await using var forgotten = Services(static b =>
+        {
+            Manuals(b.UseInMemoryStore().UseInMemoryBlobStore());
+            Manuals(b);
+        }).BuildServiceProvider();
+        var check = forgotten.GetServices<IHostedService>().ShouldHaveSingleItem();   // one for all modules
+        (await Should.ThrowAsync<InvalidOperationException>(() => check.StartAsync(Ct))).Message.ShouldContain("call AddScopedFiles()");
+    }
+
+    [Fact]
+    public async Task A_store_whose_files_nobody_keeps_Should_stop_the_start()
+    {
+        await using var provider = Services(static b => b.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles()).BuildServiceProvider();
+        var expiry = provider.GetServices<IHostedService>().OfType<ScopedFileExpiry>().Single();
+        (await Should.ThrowAsync<InvalidOperationException>(() => expiry.StartAsync(Ct))).Message.ShouldContain("KeepFiles");
+    }
+
+    [Fact]
     public void Wrong_registrations_Should_be_refused()
     {
-        Should.Throw<InvalidOperationException>(() => Services(static b => b.AddScopedFiles(static _ => { }))).Message.ShouldContain("KeepOn");
-        Should.Throw<InvalidOperationException>(() => Services(static b => b.AddScopedFiles(static o =>
-        {
-            Manuals(o);
-            o.Expiry = TimeSpan.Zero;
-        }))).Message.ShouldContain("Expiry");
-        Should.Throw<InvalidOperationException>(() => Services(static b => b.AddScopedFiles(Manuals).AddScopedFiles(Manuals))).Message.ShouldContain("before");
+        Should.Throw<InvalidOperationException>(() => Services(static b => b.AddScopedFiles(static o => o.Expiry = TimeSpan.Zero))).Message.ShouldContain("Expiry");
+        Should.Throw<InvalidOperationException>(() => Services(static b => b.AddScopedFiles().AddScopedFiles())).Message.ShouldContain("services.KeepFiles");
     }
 
     [Fact]
     public async Task Without_the_store_whose_commit_keeps_files_the_host_Should_not_start()
     {
-        await using var noEvents = Services(static b => b.UseInMemoryBlobStore().AddScopedFiles(Manuals)).BuildServiceProvider();
+        await using var noEvents = Services(static b => Manuals(b.UseInMemoryBlobStore().AddScopedFiles())).BuildServiceProvider();
         (await Should.ThrowAsync<InvalidOperationException>(() => noEvents.GetServices<IHostedService>().OfType<ScopedFileExpiry>().Single().StartAsync(Ct)))
             .Message.ShouldContain("UseInMemoryStore()");
-        await using var noBlobs = Services(static b => b.UseInMemoryStore().AddScopedFiles(Manuals)).BuildServiceProvider();
+        await using var noBlobs = Services(static b => Manuals(b.UseInMemoryStore().AddScopedFiles())).BuildServiceProvider();
         Should.Throw<InvalidOperationException>(() => noBlobs.GetRequiredService<IScopedFileStore>()).Message.ShouldContain("UseInMemoryBlobStore()");
     }
 }

@@ -502,7 +502,7 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
   sweeps `files` only and would delete a kept picture after a day; it never sees these. `IFileStore` answers for none of them either.
 * **The scope is a text the application makes** (1 to 400 characters), compared as it is written. The store never asks who may: it has one rule of its own, *kept, or
   yours*, in one SQL condition that reading, using and deleting share.
-* **The mark belongs to the commit.** `KeepOn<TAggregate, TEvent>` says which files an event names. The stores got a small hook for it ([persistence.md](persistence.md) §45).
+* **The mark belongs to the commit.** `KeepFiles<TAggregate, TEvent>` says which files an event names. The stores got a small hook for it ([persistence.md](persistence.md) §45).
   A projection or a reaction would mark later, and the expiry could win in between; a call by the application beside the save could be forgotten or outlive
   a refused save.
 * **A name that can't be used refuses the commit** (409 `File.NotUsable`), one answer for not there, expired, another scope and somebody else's: an event never names a
@@ -510,7 +510,13 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
 * **Order of locks:** the files of a commit are locked by scope and id, kept ones too. Two saves never wait for each other in a circle, and no file is deleted under
   a save. The expiry skips what is locked.
 * **Expiry on by default** (unlike the sweep): it deletes only what no event ever named. At the start and every hour; the age is counted on the application's clock, the
-  wait on the infrastructure's. At least one `KeepOn` is required, or everything would go.
+  wait on the infrastructure's. At least one `KeepFiles` is required, or everything would go.
+* **Each module says what its events keep, the host says once where files are.** `KeepFiles` is on `IServiceCollection`, because a module registers itself there and can't
+  ask who else has files; the order doesn't matter, because everything is read from the container at the first commit. It is the only way to say it: an
+  option of `AddScopedFiles` would be a second one that a module can't use. Two checks at the start: modules that keep files without `AddScopedFiles`, and `AddScopedFiles`
+  without a `KeepFiles`. The first could store no file, the second would delete every one after its time.
+* **The same event named twice counts twice.** One event may hold two texts, and then two parts that know nothing of each other name it, often with different
+  scopes. Refusing that would need them to agree. Nothing goes wrong by a repetition: an id counts once in a scope, and keeping a file again changes nothing.
 * **Wrong registration stops the start:** in-memory files with events in PostgreSQL, or the other way round, would never be kept. Two different databases can't be told
   apart at the start; the first save fails with a message that says so.
 * **Pictures are read, not decoded.** One pass over the file, a few headers by hand, no image library. What is kept is a list of known pieces; everything unknown goes,
@@ -524,9 +530,10 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
 |---|---|
 | `IScopedFileStore`, `ScopedFileStore` | `Put`, `Open` → `Option<ScopedFile>`, `Usable` → `FileRef`s, `Delete`; `MaxScopeLength`, `UploaderOf(context)` |
 | `ScopedFile`, `KeptFiles` | `(FileRef File, bool Kept, Stream Content)`, `(string Scope, IEnumerable<Id<IFile>> Files)` |
-| `ScopedFileOptions` | `Expiry` (7 days), `Interval` (1 hour), `Batch` (1000), `KeepOn<TAggregate, TEvent>`, `Kept(commit)` for providers |
+| `ScopedFileOptions` | `Expiry` (7 days), `Interval` (1 hour), `Batch` (1000) |
+| `FilesServiceCollectionExtensions`, `FileKeepers` | `KeepFiles<TAggregate, TEvent>(files)`; `Kept(commit)`, what all modules keep, for providers |
 | `IScopedBlobStore` | the provider's port; `InMemoryBlobStore` and `NpgsqlBlobStore` implement it |
-| `FilesTarolBuilderExtensions` | `AddScopedFiles(configure)` |
+| `FilesTarolBuilderExtensions` | `AddScopedFiles(configure = null)` |
 | `FileRules`, `PictureRules` | `FileRules.Pictures`, `FileRules.Picture`; `MaxPixels`, `DefaultMaxPixels` |
 | `FileErrors` | `PictureBroken`, `TooManyPixels`, `NotUsable`, `NoUploader` and their codes |
 | `InMemoryBlobStore` | `ScopedCount` |
@@ -553,7 +560,7 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
   erased. A `DeleteScope(context, scope)` would close this; it is a new API and the owner's decision.
 * An event that names a deleted file again is refused.
 * The uploader's id stays in the row after the file is kept, like the actor's in the events.
-* `KeepOn` gets the aggregate's id, not that of an entity inside it; an entity's event names it itself if the scope needs it.
+* `KeepFiles` gets the aggregate's id, not that of an entity inside it; an entity's event names it itself if the scope needs it.
 * How much one person uploads within the 7 days isn't limited here: limit the endpoint's rate.
 * In the in-memory store a part's refusal doesn't take back what an earlier part wrote ([persistence.md](persistence.md) §45).
 
@@ -566,10 +573,10 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
 
 | Skill | Task | Expected | Mistakes to avoid |
 |---|---|---|---|
-| `tarol-files` | pictures in a formatted text | `AddScopedFiles` with `KeepOn`, `FileRules.Pictures` | `IFileStore` and the sweep (old versions lose their pictures); marking in a reaction |
+| `tarol-files` | pictures in a formatted text | `KeepFiles` in the module, `AddScopedFiles` in the host, `FileRules.Pictures` | `IFileStore` and the sweep (old versions lose their pictures); marking in a reaction |
 | `tarol-files` | limit a photo's pixels, remove its place | `Picture = new()` in the rules | an image library; drawing it anew |
 | `tarol-file-endpoints` | the endpoints for them | the application's right first, then `Put` / `Open`, `WriteScopedFile` | 403 for another scope; headers by hand; signed links |
-| `tarol-files-npgsql` | "why is my picture gone after a week?" | no event named it: `KeepOn` for every event that does | a longer `Expiry` as the remedy |
+| `tarol-files-npgsql` | "why is my picture gone after a week?" | no event named it: `KeepFiles` for every event that does | a longer `Expiry` as the remedy |
 
 ## G8. Verification (SDK 11.0.x, 2027-01-01)
 

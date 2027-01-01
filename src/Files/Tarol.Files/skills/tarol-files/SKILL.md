@@ -4,7 +4,7 @@ description: >-
   Use when a Tarol application stores, reads or deletes photos or documents (uploads, scans, generated PDFs), or the pictures a
   text shows. Covers IFileStore, FileStore, FileRef, FileRules, FileRules.Photos, FileTypes, FileErrors, IBlobStore, BlobInfo,
   InMemoryBlobStore, AddFiles, UseInMemoryBlobStore; pixels and camera data (FileRules.Picture, PictureRules); files with a scope
-  (AddScopedFiles, IScopedFileStore, KeepOn). Do not decode pictures with an image library, put file bytes or base64 into events, trust a client's
+  (KeepFiles, AddScopedFiles, IScopedFileStore). Do not decode pictures with an image library, put file bytes or base64 into events, trust a client's
   Content-Type, or write to IBlobStore directly.
 ---
 # Tarol.Files: photos and documents
@@ -56,14 +56,17 @@ In an application use `AddFiles()` and take `IFileStore` from the container.
 Uploaded while the text is written, shown by old versions too. Not for a file that is a member of a change.
 
 ```csharp
-builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles(options =>   // in PostgreSQL: both stores of Npgsql
-    options.KeepOn<Machine, Machine.ManualWritten>((machine, e) => [new KeptFiles($"machine/{machine}/manual", e.Pictures)]));
+// where the module registers its services
+services.KeepFiles<Machine, Machine.ManualWritten>((machine, e) => [new KeptFiles($"machine/{machine}/manual", e.Pictures)]);
+// in the host, once, for every module; in PostgreSQL: both stores of Npgsql
+builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles();
 ```
 
 * **The scope is yours, and so are the rights**: ask first whether the caller may change (`Put`) or read (`Open`) what it stands for; the store
   doesn't. A file of another scope is `None`, like one that doesn't exist: answer 404 for both (`web.WriteScopedFile`, skill `tarol-file-endpoints`).
 * Until an event keeps it, only the **uploader** opens and uses a file; after `Expiry` (7 days) it is deleted.
-* `KeepOn` marks the files in the event's transaction. Register **every** event that names files, and name all of them, old ones too.
+* `KeepFiles` marks the files in the event's transaction. Each module says it for **every** event of its own that names files, in any order with
+  `AddScopedFiles`, and names all of them, old ones too. An event named twice keeps what both name.
 * One that can't be used refuses the save: 409 `File.NotUsable`. For an error at the field ask `Usable(context, scope, ids, ct)` before.
 * Time never deletes a kept file. Before you erase what a scope stands for, read the ids from **all** its events (old versions too) and call
   `Delete` for each: nothing lists or deletes a whole scope, so once the events are gone (`[Retention]` too) the files stay until the tenant is erased.
@@ -80,7 +83,9 @@ builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles(options =>   //
 | content larger than `MaxBytes` | `Invalid` with `File.TooLarge` (reading stops at `MaxBytes + 1`) |
 | a PNG declared as `image/jpeg` | `Invalid` with `File.TypeMismatch` |
 | a put after `IKeyStore.EraseTenant` | `Error` 409 `File.TenantErased` |
-| an event that names files without a `KeepOn` | they are deleted after 7 days: the picture is gone from a saved text |
+| an event that names files without a `KeepFiles` | they are deleted after 7 days: the picture is gone from a saved text |
+| `KeepFiles` without `AddScopedFiles`, or the other way round | the host doesn't start |
+| `AddScopedFiles` a second time, e.g. in a module | `InvalidOperationException`: the host calls it once |
 | `AddScopedFiles` with events in PostgreSQL and files in memory | the host doesn't start |
 | a broken picture, or one with too many pixels | `Invalid` with `File.PictureBroken` / `File.TooManyPixels` (only with `Picture`) |
 | switching provider and expecting old files | old files open as `None`; nothing is copied |

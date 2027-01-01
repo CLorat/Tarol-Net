@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Logging;
 using Tarol.Files;
 using Tarol.Options;
 using Tarol.StronglyTypedId;
@@ -105,6 +108,18 @@ public sealed class ScopedFileEndpointTests
             await ChangeEndpoints.Of(http).WriteScopedFile(http, answer);
             return (http.Response.StatusCode, http.Response.Headers.CacheControl.ToString(), http.Response.Headers.Vary.ToString());
         }
+    }
+
+    [Fact]
+    public async Task A_host_whose_module_keeps_files_Should_not_start_without_AddScopedFiles()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseTestServer();
+        TourPictures.Keep(builder.Services);
+        builder.Services.AddTarol(BikeJson.Default, codec => codec.Add<Bike>()).UseInMemoryStore();
+        await using var app = builder.Build();
+        (await Should.ThrowAsync<InvalidOperationException>(() => app.StartAsync(TestContext.Current.CancellationToken))).Message.ShouldContain("call AddScopedFiles()");
     }
 
     [Fact]
