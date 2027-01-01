@@ -12,8 +12,9 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   lists and replays showed the new one, and `RebuildStates` passed it over. `StateSchema` now also follows the versions of the events of the aggregate and its entities. Upgrade: rebuild.
   Aggregates whose events are all in version 1 keep their states. The others load by replay once, until each stream's next commit: run `RebuildStates<T>()` before the new version takes
   requests to avoid slow first loads. Check first that every version above 1 has its upcasters: a forgotten one was hidden by the stored state, now the load throws. Two versions of an
-  application on one database stay right, only slower; the older one refuses a stream with an event version it doesn't know. Projections, search, the change log and unique keys still keep what they were built from: what
-  to do for each is in [migration/persistence.md](docs/migration/persistence.md) §46.
+  application on one database load the right state, only slower; the older one refuses a stream with an event version it doesn't know. A `[Unique]` key whose value an upcast changes is claimed by
+  the version that committed last: don't let both write, and run `RebuildUniqueClaims<T>()` when the old one is gone. Projections, search, the change log, unique keys and a person's export still keep what they were
+  built from: what to do for each is in [migration/persistence.md](docs/migration/persistence.md) §46.
 * `Tarol.Messaging` (documentation): messages leave in version order per stream **and contract**; those of two contracts of one stream leave in any order, as before
   ([migration/messaging.md](docs/migration/messaging.md) §44).
 

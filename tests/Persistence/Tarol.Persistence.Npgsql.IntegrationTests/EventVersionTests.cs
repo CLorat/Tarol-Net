@@ -168,9 +168,14 @@ public sealed partial class EventVersionTests(Postgres postgres)
         await Commit(before, old, 0, context);
         await Deploy<After.Tariff>(after);
         await Commit(after, After.Tariff.Open(Id<After.Tariff>.New(_time), 700), 0, context);
+        // the state of a person's export (IDataSubjects.Export) is the stored one
+        async Task<int> Exported() => JsonElement.Parse((await after.StateOf(new StreamRef(context.Tenant.GetValueOrThrow().Value, After.Tariff.StreamType, old.Id.Value), old.Id.Value, Ct))!)
+            .GetProperty("price").GetInt32();
+        (await Exported()).ShouldBe(3);
 
         (await after.RebuildStates<After.Tariff>(Ct)).ShouldBe(1);
         (await postgres.Scalar($"SELECT state->>'price' FROM {after.Schema}.streams WHERE id = '{old.Id.Value}'")).ShouldBe("300");
+        (await Exported()).ShouldBe(300);
         (await after.RebuildStates<After.Tariff>(Ct)).ShouldBe(0);
     }
 
@@ -233,6 +238,27 @@ public sealed partial class EventVersionTests(Postgres postgres)
         (await Claim()).ShouldBe("3");
         (await after.RebuildUniqueClaims<After.Tariff>(Ct)).Claims.ShouldBe(1);
         (await Claim()).ShouldBe("300");
+    }
+
+    [Fact]
+    public async Task Side_by_side_a_unique_key_is_claimed_by_the_version_that_committed_last()
+    {
+        var (before, after) = await Applications();
+        var context = NewTenant();
+        var id = Id<Before.Tariff>.New(_time);
+        await Commit(before, Before.Tariff.Open(id, 3), 0, context);
+        await Deploy<After.Tariff>(after);
+        (await after.RebuildUniqueClaims<After.Tariff>(Ct)).Claims.ShouldBe(1);                    // 300
+
+        await Deploy<Before.Tariff>(before);
+        var old = await Load<Before.Tariff>(before, id.Value, context);
+        old.Add(2);                                                                                // not the key, and it is claimed as 3 again
+        await Commit(before, old, 1, context);
+
+        await Deploy<After.Tariff>(after);
+        await Commit(after, After.Tariff.Open(Id<After.Tariff>.New(_time), 300), 0, context);      // so 300 is free, though the first one has it
+        (await Load<After.Tariff>(after, id.Value, context)).Price.ShouldBe(300);
+        (await after.RebuildUniqueClaims<After.Tariff>(Ct)).Duplicates.ShouldHaveSingleItem();     // what to do once the old version is gone
     }
 }
 

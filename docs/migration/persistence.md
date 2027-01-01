@@ -1271,16 +1271,19 @@ An event got a new version whose upcast changes a **value** and no field of the 
 value; the aggregate loaded from its stored state kept the old one, decided by it and stored it again. `RebuildStates` passed it over too. `StateSchema` was a hash of the fields alone.
 
 * **Behaviour** (`Tarol.Primitives`, generator): `StateSchema` also covers every event of the root and its entities whose version is not 1. A state from before is replayed, through the
-  upcasters, and rewritten by the next commit or by `RebuildStates<T>()`. No API changed; the stores are as they were, in memory too.
+  upcasters, and rewritten by the next commit or by `RebuildStates<T>()`. The stores are as they were, in memory too.
 * **Upgrade**: rebuild. An aggregate whose events are all in version 1 keeps its schema, and its states stay. One that already has an event in another version gets a new schema once:
   each of its streams is replayed when it loads (the work of reading and applying its events) until its next commit.
 * **Avoid slow first loads**: call `RebuildStates<T>(ct)` for these aggregates as a maintenance step before the new version takes requests, or right after the start, beside them. It takes
-  streams in pages of 500 and may be run again or broken off. The same goes for every later version of an event.
+  streams in pages of 500 and may be run again or broken off. The same goes for every later version of an event. Loads are right without it, but what reads
+  the stored state itself needs it: a person's export (the table below).
 * **A version without an upcaster** counts as well: upcasters are registered at run time, the generator doesn't see them. If one was forgotten, an aggregate with old events used
   to load from its state; now the load throws "no upcaster moves it", and so does `RebuildStates`, as the feed, the projections and `LoadAt` already did. **Before upgrading, check that each
   version above 1 has its upcasters from every version that was stored.**
-* **Two versions of an application side by side, or a rollback**: each has its own schema, replays the states the other one wrote and writes its own: right, only slower. Run
-  `RebuildStates` once more when the old one is gone. The old one can't read an event in a version it doesn't know: it refuses to load that stream, where it used to take the
+* **Two versions of an application side by side, or a rollback**: each has its own schema, replays the states the other one wrote and writes its own: loaded aggregates are right, only
+  slower. `[Unique]` keys are not: both versions write them to one place, so a stream's claim has the value of the version that committed it last, and an aggregate can take a key that another
+  one has already in the other version's value **[verified]**. If an upcast changes the value of a `[Unique]` key, don't let both versions write at once. When the old one is gone, run
+  `RebuildStates<T>()` once more, and for such a key `RebuildUniqueClaims<T>()`, and read its `Duplicates`. The old one can't read an event in a version it doesn't know: it refuses to load that stream, where it used to take the
   new values from the state as its own. So going back is possible until the first event in the new version is stored, as it was for the feed and the projections.
 * **Not seen**, because the versions stay the same: another result of the code of an existing upcaster or of an `On`; a renamed event whose upcast ends in version 1 of the new alias. Give
   the event a new version (an upcaster that changes nothing is enough), and the states follow.
@@ -1300,8 +1303,9 @@ Only the stored state changed. For the rest, what happens today and what an appl
 | `[Unique]` keys | yes, until the stream's next commit: the new value isn't taken yet, the old one still is **[verified]** | `RebuildUniqueClaims<T>()` |
 | Other lookups (`StoreLookups`) | yes, until the stream's next commit **[verified by reading]** | there is no rebuild; commit, or keep the key out of the upcast |
 | HTTP answers of an aggregate's view | the `ETag` is the stream's version, so a browser with the old copy gets 304 until the next event **[verified by reading]** | nothing for most; a view for its reader and lists have an `ETag` of their content |
+| A person's export (`IDataSubjects.Export`, `StateOf`) | its `states` are the stored ones, until the next commit; its events are upcast **[verified]** for `StateOf`, the export by reading | `RebuildStates<T>()` before an export |
 | Messages | sent ones stay; one sent after the upgrade has the new value **[verified by reading]** | publish a correction if others need it |
 
 * **Tests** **[verified]**: `EventVersionTests` on PostgreSQL (the old state loaded alone, with others and as of a version; `RebuildStates`; two applications in turn; a forgotten upcaster; the
-  unique key): all five fail with the schema of before. `StateSchemaTests` for what counts and that version 1 changes nothing. The table: a program with both applications on one database.
+  unique key, also with both versions writing): all six fail with the schema of before. `StateSchemaTests` for what counts and that version 1 changes nothing. The table: a program with both applications on one database.
 * **Suppressions**: none.

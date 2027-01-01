@@ -106,7 +106,8 @@ erases, for in-memory copies.
 `IDataSubjects.Export(tenant, subject, actor)`, or `GET /tarol/admin/subjects/{id}/export?tenant=<id>`, returns one JSON
 document. It holds every event with the subject's data (in any stream type, the stream, version and time) and the current
 state of the subject's own streams. Everything is opened with **that subject's key only**, so another person's fields in
-the same events read as `null`. The export is audited.
+the same events read as `null`. The export is audited. The states are the stored ones: after a change of the model or a new event
+version run `RebuildStates<T>()` first, or a stream without a commit since shows its old state.
 
 ## Retention
 

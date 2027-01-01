@@ -35,7 +35,7 @@ public interface IIncompleteErasure
 /// <summary>A subject's data: one UTF-8 JSON document (DP-6).</summary>
 /// <param name="Tenant">The tenant.</param>
 /// <param name="Subject">The subject.</param>
-/// <param name="Utf8Json">The document: every event holding the subject's data, opened with that subject's key only, and the state of its own streams.</param>
+/// <param name="Utf8Json">The document: every event holding the subject's data, opened with that subject's key only, and the stored state of its own streams.</param>
 public sealed record SubjectExport(Guid Tenant, Guid Subject, ReadOnlyMemory<byte> Utf8Json);
 
 /// <summary>

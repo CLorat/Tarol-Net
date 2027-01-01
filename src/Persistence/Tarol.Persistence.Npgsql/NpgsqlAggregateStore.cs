@@ -793,6 +793,10 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
     }
 
     /// <summary>The current stored state of a stream, opened with that subject's key only (an export); <see langword="null"/> without one.</summary>
+    /// <remarks>
+    /// As it is stored: from before a change of the model or a new version of an event it is the old one, until the next commit or
+    /// <see cref="RebuildStates{T}"/>.
+    /// </remarks>
     /// <param name="stream">The stream.</param>
     /// <param name="subject">The subject whose fields are opened.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
@@ -1098,8 +1102,8 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
 
     /// <summary>
     /// Rewrites the stored state of every <typeparamref name="T"/> stream whose schema differs from <c>T.StateSchema</c>
-    /// (after a model change: another shape of the state, or a new version of an event), by replaying its events. Optional: loads
-    /// replay such streams anyway. A stream that a commit moved meanwhile is skipped: that commit wrote a current state, or that of
+    /// (after a model change: another shape of the state, or a new version of an event), by replaying its events. Loads
+    /// replay such streams anyway, but what reads the stored states itself needs it: <see cref="StateOf"/>, a person's export. A stream that a commit moved meanwhile is skipped: that commit wrote a current state, or that of
     /// an older version of the application, which a load replays and the next run rewrites.
     /// </summary>
     /// <typeparam name="T">The aggregate type.</typeparam>
