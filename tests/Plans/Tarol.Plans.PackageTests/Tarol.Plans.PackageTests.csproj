@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Consumer of the PACKED Tarol.Plans package (no ProjectReference): proves that it works alone, and that a command with a plan
+    gets its generated check (the generator comes with Tarol.Validations). Not part of Tarol.slnx: run by eng/verify-packages.sh,
+    which passes TarolPackageVersion and an isolated packages folder.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TarolPackageVersion Condition="'$(TarolPackageVersion)' == ''">0.0.0-local</TarolPackageVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Tarol.Plans" VersionOverride="$(TarolPackageVersion)" />
+  </ItemGroup>
+</Project>
