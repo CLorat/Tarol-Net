@@ -1,7 +1,7 @@
 namespace Tarol.Files.Npgsql;
 
-/// <summary>A blob's ciphertext, read one <c>file_chunks</c> row per query (forward only).</summary>
-internal sealed class ChunkStream(NpgsqlBlobStore store, Guid tenant, Guid id, int chunks, long length) : Stream
+/// <summary>A blob's ciphertext, read one chunk row per query (forward only).</summary>
+internal sealed class ChunkStream(NpgsqlBlobStore store, string kind, Guid tenant, Guid id, int chunks, long length) : Stream
 {
     private byte[] _current = [];
     private int _offset;
@@ -66,7 +66,7 @@ internal sealed class ChunkStream(NpgsqlBlobStore store, Guid tenant, Guid id, i
         while (_next < chunks)
         {
             var index = _next++;
-            _current = await store.Chunk(tenant, id, index, cancellationToken).ConfigureAwait(false)
+            _current = await store.Chunk(kind, tenant, id, index, cancellationToken).ConfigureAwait(false)
                 ?? throw new IOException($"The file {id} of tenant {tenant} was deleted while it was read (chunk {index} of {chunks} is missing).");
             _offset = 0;
             if (_current.Length > 0)

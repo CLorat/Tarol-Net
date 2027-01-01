@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 namespace Tarol.Files;
 
 /// <summary>An <see cref="IBlobStore"/> in this process's memory (tests and samples; nothing survives a restart).</summary>
-public sealed class InMemoryBlobStore : IBlobStore
+public sealed partial class InMemoryBlobStore : IBlobStore
 {
     private readonly ConcurrentDictionary<(Guid Tenant, Guid Id), (BlobInfo Info, byte[] Ciphertext)> _blobs = new();
 

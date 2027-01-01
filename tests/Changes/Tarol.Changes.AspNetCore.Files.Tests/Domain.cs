@@ -32,12 +32,17 @@ public partial class Bike : AggregateRoot<Bike>
 
     public Result Tell(string story, FileRef? photo) => Raise(new StoryTold(story, photo));
 
+    public Result Describe(string text, IReadOnlyList<Id<IFile>> pictures) => Raise(new TourDescribed(text, pictures));
+
     public sealed record Registered(string Name, FileRef Photo, FileRef? Manual) : Event;
     public sealed record PhotoSet(FileRef Photo) : Event;
     public sealed record RetiredOn : Event;
     public sealed record StoryTold(string Story, FileRef? Photo) : Event;
 
+    public sealed record TourDescribed(string Text, IReadOnlyList<Id<IFile>> Pictures) : Event;
+
     private void On(Registered e) => (Name, Photo, Manual) = (e.Name, e.Photo, e.Manual);
+    private void On(TourDescribed e) => Story = e.Text;
     private void On(PhotoSet e) => Photo = e.Photo;
     private void On(RetiredOn e) => Retired = true;
     private void On(StoryTold e) => (Story, Photo) = (e.Story, e.Photo ?? Photo);
@@ -79,6 +84,13 @@ public sealed partial record TellPage(Id<Bike> Bike, string Story, [File(Types =
     public Result Execute(Bike bike, ChangeContext context) => bike.Tell(Story, Photo);
 }
 
+/// <summary>A text that shows pictures uploaded before (<c>TourPictures</c>).</summary>
+[Endpoint("PUT /bikes/{bike}/tour")]
+public sealed partial record DescribeTour(Id<Bike> Bike, string Text, IReadOnlyList<Id<IFile>> Pictures) : IChange<Bike>
+{
+    public Result Execute(Bike bike, ChangeContext context) => bike.Describe(Text, Pictures);
+}
+
 [Endpoint("GET /bikes/{bike}/photo")]
 public sealed record BikePhoto : IFileView<Bike, BikePhoto>
 {
@@ -96,5 +108,6 @@ public sealed record BikeManual : IFileView<Bike, BikeManual>
 [JsonSerializable(typeof(RegisterBike)), JsonSerializable(typeof(SetBikePhoto)), JsonSerializable(typeof(RetireBike))]
 [JsonSerializable(typeof(Bike.Registered)), JsonSerializable(typeof(Bike.PhotoSet)), JsonSerializable(typeof(Bike.RetiredOn))]
 [JsonSerializable(typeof(TellStory)), JsonSerializable(typeof(TellPage)), JsonSerializable(typeof(Bike.StoryTold))]
+[JsonSerializable(typeof(DescribeTour)), JsonSerializable(typeof(Bike.TourDescribed)), JsonSerializable(typeof(FileRef))]
 [JsonSerializable(typeof(string))]
 public sealed partial class BikeJson : JsonSerializerContext;

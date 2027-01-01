@@ -61,6 +61,7 @@ public static class NpgsqlTarolBuilderExtensions
                 StateOptions = configured.StateOptions ?? builder.Json,
                 Keys = configured.Keys ?? provider.GetService<IKeyStore>(),   // step 16: UseNpgsqlKeyStore or AddDataProtection
                 InfrastructureTime = configured.InfrastructureTime ?? InfrastructureClock.Of(provider),
+                Parts = [.. configured.Parts, .. provider.GetServices<INpgsqlCommitPart>()],
             }, provider.GetService<ILoggerFactory>()?.CreateLogger<NpgsqlAggregateStore>());
         }, static store => store.Outbox, static store => store.Jobs);
         // S-15: the users directory in the store's schema, unless the application registered one

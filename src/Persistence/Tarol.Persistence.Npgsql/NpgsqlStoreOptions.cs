@@ -70,6 +70,9 @@ public sealed record NpgsqlStoreOptions
     /// </summary>
     public TimeProvider? InfrastructureTime { get; init; }
 
+    /// <summary>What packages write in each commit, in this order (<see cref="INpgsqlCommitPart"/>); <c>UseNpgsqlStore</c> adds the registered ones.</summary>
+    public IReadOnlyList<INpgsqlCommitPart> Parts { get; init; } = [];
+
     /// <summary>The unique lookups; share one instance with the in-memory store of your tests.</summary>
     public StoreLookups Lookups { get; init; } = new();
 

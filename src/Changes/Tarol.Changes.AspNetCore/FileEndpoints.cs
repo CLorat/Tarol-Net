@@ -298,6 +298,25 @@ public sealed partial class ChangeEndpoints
         await WriteContent(http, found, etag, content, cacheSeconds: null).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Answers an application's own GET with a file of a scope (<see cref="IScopedFileStore.Open"/>): its type and length, <c>ETag</c> = the
+    /// content's SHA-256 (304 for a matching <c>If-None-Match</c>), <c>Cache-Control: private, no-cache</c>, <c>Vary: Authorization</c>,
+    /// <c>nosniff</c>, a sandbox, and <c>inline</c> for pictures, else <c>attachment</c>. <c>None</c> is 404 <c>File.NotFound</c>, whatever
+    /// the reason: refuse a caller who may not read the scope the same way.
+    /// </summary>
+    /// <param name="http">The request.</param>
+    /// <param name="file">The opened file; its content is disposed here.</param>
+    /// <returns>The write.</returns>
+    public async Task WriteScopedFile(HttpContext http, Option<ScopedFile> file)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        CacheHeaders.Apply(http);
+        if (file.TryGetValue(out ScopedFile? found))
+            await WriteContent(http, found.File, "\"" + found.File.Sha256 + "\"", found.Content, cacheSeconds: null).ConfigureAwait(false);
+        else
+            await Problem(http, FileErrors.NotFound()).ConfigureAwait(false);
+    }
+
     internal static async Task WriteContent(HttpContext http, FileRef found, string etag, Stream content, long? cacheSeconds)
     {
         await using (content.ConfigureAwait(false))

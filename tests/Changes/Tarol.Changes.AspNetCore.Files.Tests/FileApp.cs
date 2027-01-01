@@ -64,7 +64,7 @@ internal sealed class FileApp : IAsyncDisposable
             .UseInMemoryStore()
             .AddSecurity(roles =>
             {
-                roles.Role("owner").May<RegisterBike>().May<SetBikePhoto>().May<RetireBike>().May<TellStory>().May<TellPage>().May<Read<Bike>>();
+                roles.Role("owner").May<RegisterBike>().May<SetBikePhoto>().May<RetireBike>().May<TellStory>().May<TellPage>().May<DescribeTour>().May<Read<Bike>>();
                 roles.Role("reader").May<Read<Bike>>();
                 roles.Role("mechanic").MayRead<Bike, BikeManual>();
             })
@@ -72,7 +72,7 @@ internal sealed class FileApp : IAsyncDisposable
         if (files)
         {
             builder.Services.AddSingleton<IKeyStore>(p => new InMemoryKeyStore(master, p.GetRequiredService<TimeProvider>()));
-            tarol.AddFiles().UseInMemoryBlobStore();
+            tarol.AddFiles().UseInMemoryBlobStore().AddScopedFiles(TourPictures.Keep);
         }
         builder.Services.AddProblemDetails();
         builder.Services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, HeaderScheme>("test", null);
@@ -85,6 +85,8 @@ internal sealed class FileApp : IAsyncDisposable
         try
         {
             app.MapChanges();
+            if (files)
+                TourPictures.Map(app);
             await app.StartAsync(TestContext.Current.CancellationToken);
         }
         catch

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.Extensions.DependencyInjection;
 using Tarol.Kernel;
 using Tarol.Persistence;
 using Tarol.Results;
@@ -22,6 +23,23 @@ public sealed class SkillExampleTests
 
         result.ShouldBeNull();
         response.ToArray().ShouldBe(Samples.Jpeg());
+    }
+
+    [Fact]
+    public void The_registration_for_the_pictures_of_a_text_runs()
+    {
+        var json = new System.Text.Json.JsonSerializerOptions(MachineJson.Default.Options);
+        var services = new ServiceCollection();
+        services.AddSingleton<IKeyStore>(InMemoryKeyStore.Create(TimeProvider.System));
+        var builder = new TarolBuilder(services, json, new EventCodec(json).Add<Machine>());
+
+        // from the skill
+        builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles(options =>   // in PostgreSQL: both stores of Npgsql
+            options.KeepOn<Machine, Machine.ManualWritten>((machine, e) => [new KeptFiles($"machine/{machine}/manual", e.Pictures)]));
+        // end of the skill
+
+        using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<IScopedFileStore>().ShouldBeOfType<ScopedFileStore>();
     }
 
     private static async Task<Violation?> Example(byte[] masterKey, OperationContext context, Stream upload, Stream response, CancellationToken ct)

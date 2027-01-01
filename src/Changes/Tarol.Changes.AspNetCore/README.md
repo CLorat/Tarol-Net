@@ -54,7 +54,8 @@ app.MapChanges();
   `IFileView<TAggregate, TSelf>` (`static Option<FileRef> From(TAggregate)`) on a GET serves it with its type, `ETag` = its
   SHA-256, `nosniff` and `Content-Security-Policy: sandbox`. Needs `AddFiles()` (startup fails without it); TWEB008 for a
   file member it cannot bind. `?link` on a file view answers a signed link (`FileLinkOptions`: keys, 5-minute lifetime) that
-  serves the content without a token, for `<img src>` (step FI-D). Skill: `skills/tarol-file-endpoints/SKILL.md`.
+  serves the content without a token, for `<img src>` (step FI-D). `WriteScopedFile` answers the application's own GET with a picture of a text
+  (`IScopedFileStore`). Skill: `skills/tarol-file-endpoints/SKILL.md`.
 * **Operations** (Tarol-Language N-47): what neither changes an aggregate nor reads stored data (calling another system, a
   document, a preview) is a class with `[Endpoint("POST …")]` that implements `IOperation<TInput, TResult>` (200 with JSON;
   `FileAnswer` for a file made on the fly, its type in `Produces`) or `IOperation<TInput>` (204). The input binds and validates

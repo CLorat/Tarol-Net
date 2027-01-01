@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     Native-AOT smoke test of Tarol.Files.Npgsql: the DDL always; with TAROL_PG set, a photo through the file store over PostgreSQL
-    (stored in chunks, read back, deleted, a tenant erasure). Publish with
+    (stored in chunks, read back, deleted, a tenant erasure) and a file with a scope, kept by an event. Publish with
       dotnet publish tests/Files/Tarol.Files.Npgsql.AotSmoke -c Release -r linux-x64
     It must report 0 IL2xxx/IL3xxx warnings and exit 0 (eng/aot-smoke.sh does both).
   -->
@@ -11,6 +11,10 @@
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../../src/Files/Tarol.Files.Npgsql/Tarol.Files.Npgsql.csproj" />

@@ -22,6 +22,8 @@ builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Bike>())
 * `.SweepNpgsqlFiles()` deletes, every hour, files older than a day that no aggregate's stored state refers to any more (a
   replaced photo, a cleared file, a deleted stream's files). Opt-in: a file only an event or a projection refers to is deleted
   too. A tenant with a `[LoadByReplay]` stream keeps its files unless the type is listed in `StreamTypesWithoutFiles`.
+* Files with a scope (`AddScopedFiles` of `Tarol.Files`, the pictures of a text) have tables of their own, `<schema>.scoped_files` and
+  `<schema>.scoped_file_chunks`, created with the others; an event keeps its files in its own transaction. The sweep doesn't see them.
 * One blob store per application: swapping to another provider (an S3 store later) copies nothing.
 
 Licence: AGPL-3.0-only, or the owner's commercial licence.

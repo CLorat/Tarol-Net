@@ -158,6 +158,7 @@ public sealed class TarolBuilder
             Lookups = lookups ?? new StoreLookups(),
             Keys = provider.GetService<IKeyStore>(),   // step 16: AddDataProtection with an in-memory key store seals in tests
             InfrastructureTime = InfrastructureClock.Of(provider),
+            Parts = [.. provider.GetServices<IInMemoryCommitPart>()],
         };
 
     private TarolBuilder WithInMemorySignals()

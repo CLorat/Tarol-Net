@@ -1,1 +1,86 @@
 #nullable enable
+Tarol.Files.FileRules.Picture.get -> Tarol.Files.PictureRules?
+Tarol.Files.FileRules.Picture.init -> void
+Tarol.Files.IScopedBlobStore
+Tarol.Files.IScopedBlobStore.CannotKeep(System.IServiceProvider! services) -> string?
+Tarol.Files.IScopedBlobStore.Delete(System.Guid tenant, string! scope, string! uploader, System.Guid id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Files.IScopedBlobStore.DeleteUnkept(System.DateTimeOffset olderThan, int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
+Tarol.Files.IScopedBlobStore.Find(System.Guid tenant, string! scope, string! uploader, System.Collections.Generic.IReadOnlyCollection<System.Guid>! ids, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Files.BlobInfo!>!>
+Tarol.Files.IScopedBlobStore.Open(System.Guid tenant, string! scope, string! uploader, System.Guid id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<(Tarol.Files.StoredBlob! Blob, bool Kept)?>
+Tarol.Files.IScopedBlobStore.Put(Tarol.Files.BlobInfo! info, string! scope, string! uploader, System.IO.Stream! ciphertext, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Tarol.Files.IScopedFileStore
+Tarol.Files.IScopedFileStore.Delete(Tarol.Kernel.OperationContext! context, string! scope, Tarol.StronglyTypedId.Id<Tarol.Files.IFile!> id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Files.IScopedFileStore.Open(Tarol.Kernel.OperationContext! context, string! scope, Tarol.StronglyTypedId.Id<Tarol.Files.IFile!> id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<Tarol.Files.ScopedFile!>>
+Tarol.Files.IScopedFileStore.Put(Tarol.Kernel.OperationContext! context, string! scope, System.IO.Stream! content, string? declaredType, Tarol.Files.FileRules! rules, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Files.FileRef!>>
+Tarol.Files.IScopedFileStore.Usable(Tarol.Kernel.OperationContext! context, string! scope, System.Collections.Generic.IReadOnlyCollection<Tarol.StronglyTypedId.Id<Tarol.Files.IFile!>>! ids, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Files.FileRef!>!>
+Tarol.Files.InMemoryBlobStore.ScopedCount.get -> int
+Tarol.Files.KeptFiles
+Tarol.Files.KeptFiles.<Clone>$() -> Tarol.Files.KeptFiles!
+Tarol.Files.KeptFiles.Deconstruct(out string! Scope, out System.Collections.Generic.IEnumerable<Tarol.StronglyTypedId.Id<Tarol.Files.IFile!>>! Files) -> void
+Tarol.Files.KeptFiles.Equals(Tarol.Files.KeptFiles? other) -> bool
+Tarol.Files.KeptFiles.Files.get -> System.Collections.Generic.IEnumerable<Tarol.StronglyTypedId.Id<Tarol.Files.IFile!>>!
+Tarol.Files.KeptFiles.Files.init -> void
+Tarol.Files.KeptFiles.KeptFiles(string! Scope, System.Collections.Generic.IEnumerable<Tarol.StronglyTypedId.Id<Tarol.Files.IFile!>>! Files) -> void
+Tarol.Files.KeptFiles.Scope.get -> string!
+Tarol.Files.KeptFiles.Scope.init -> void
+Tarol.Files.PictureRules
+Tarol.Files.PictureRules.<Clone>$() -> Tarol.Files.PictureRules!
+Tarol.Files.PictureRules.Equals(Tarol.Files.PictureRules? other) -> bool
+Tarol.Files.PictureRules.MaxPixels.get -> long
+Tarol.Files.PictureRules.MaxPixels.init -> void
+Tarol.Files.PictureRules.PictureRules() -> void
+Tarol.Files.ScopedFile
+Tarol.Files.ScopedFile.<Clone>$() -> Tarol.Files.ScopedFile!
+Tarol.Files.ScopedFile.Content.get -> System.IO.Stream!
+Tarol.Files.ScopedFile.Content.init -> void
+Tarol.Files.ScopedFile.Deconstruct(out Tarol.Files.FileRef! File, out bool Kept, out System.IO.Stream! Content) -> void
+Tarol.Files.ScopedFile.Equals(Tarol.Files.ScopedFile? other) -> bool
+Tarol.Files.ScopedFile.File.get -> Tarol.Files.FileRef!
+Tarol.Files.ScopedFile.File.init -> void
+Tarol.Files.ScopedFile.Kept.get -> bool
+Tarol.Files.ScopedFile.Kept.init -> void
+Tarol.Files.ScopedFile.ScopedFile(Tarol.Files.FileRef! File, bool Kept, System.IO.Stream! Content) -> void
+Tarol.Files.ScopedFileOptions
+Tarol.Files.ScopedFileOptions.Batch.get -> int
+Tarol.Files.ScopedFileOptions.Batch.set -> void
+Tarol.Files.ScopedFileOptions.Expiry.get -> System.TimeSpan
+Tarol.Files.ScopedFileOptions.Expiry.set -> void
+Tarol.Files.ScopedFileOptions.Interval.get -> System.TimeSpan
+Tarol.Files.ScopedFileOptions.Interval.set -> void
+Tarol.Files.ScopedFileOptions.KeepOn<TAggregate, TEvent>(System.Func<Tarol.StronglyTypedId.Id<TAggregate!>, TEvent!, System.Collections.Generic.IEnumerable<Tarol.Files.KeptFiles!>!>! files) -> Tarol.Files.ScopedFileOptions!
+Tarol.Files.ScopedFileOptions.Kept(Tarol.Persistence.StoreCommit! commit) -> System.Collections.Generic.IReadOnlyList<(string! Scope, System.Collections.Generic.IReadOnlyList<System.Guid>! Ids)>!
+Tarol.Files.ScopedFileOptions.ScopedFileOptions() -> void
+Tarol.Files.ScopedFileStore
+Tarol.Files.ScopedFileStore.Delete(Tarol.Kernel.OperationContext! context, string! scope, Tarol.StronglyTypedId.Id<Tarol.Files.IFile!> id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Tarol.Files.ScopedFileStore.Open(Tarol.Kernel.OperationContext! context, string! scope, Tarol.StronglyTypedId.Id<Tarol.Files.IFile!> id, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Options.Option<Tarol.Files.ScopedFile!>>
+Tarol.Files.ScopedFileStore.Put(Tarol.Kernel.OperationContext! context, string! scope, System.IO.Stream! content, string? declaredType, Tarol.Files.FileRules! rules, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Tarol.Results.Result<Tarol.Files.FileRef!>>
+Tarol.Files.ScopedFileStore.ScopedFileStore(Tarol.Files.IScopedBlobStore! blobs, Tarol.Persistence.IKeyStore! keys, System.TimeProvider! time) -> void
+Tarol.Files.ScopedFileStore.Usable(Tarol.Kernel.OperationContext! context, string! scope, System.Collections.Generic.IReadOnlyCollection<Tarol.StronglyTypedId.Id<Tarol.Files.IFile!>>! ids, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Tarol.Files.FileRef!>!>
+const Tarol.Files.FileErrors.NoUploaderCode = "File.NoUploader" -> string!
+const Tarol.Files.FileErrors.NotUsableCode = "File.NotUsable" -> string!
+const Tarol.Files.FileErrors.PictureBrokenCode = "File.PictureBroken" -> string!
+const Tarol.Files.FileErrors.TooManyPixelsCode = "File.TooManyPixels" -> string!
+const Tarol.Files.PictureRules.DefaultMaxPixels = 25000000 -> long
+const Tarol.Files.ScopedFileStore.MaxScopeLength = 400 -> int
+override Tarol.Files.KeptFiles.Equals(object? obj) -> bool
+override Tarol.Files.KeptFiles.GetHashCode() -> int
+override Tarol.Files.KeptFiles.ToString() -> string!
+override Tarol.Files.PictureRules.Equals(object? obj) -> bool
+override Tarol.Files.PictureRules.GetHashCode() -> int
+override Tarol.Files.PictureRules.ToString() -> string!
+override Tarol.Files.ScopedFile.Equals(object? obj) -> bool
+override Tarol.Files.ScopedFile.GetHashCode() -> int
+override Tarol.Files.ScopedFile.ToString() -> string!
+static Tarol.Files.FileErrors.NoUploader() -> Tarol.Results.Error!
+static Tarol.Files.FileErrors.NotUsable() -> Tarol.Results.Error!
+static Tarol.Files.FileErrors.PictureBroken() -> Tarol.Results.Invalid!
+static Tarol.Files.FileErrors.TooManyPixels(long maxPixels) -> Tarol.Results.Invalid!
+static Tarol.Files.FileRules.Pictures.get -> Tarol.Files.FileRules!
+static Tarol.Files.FilesTarolBuilderExtensions.AddScopedFiles(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Files.ScopedFileOptions!>! configure) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Files.KeptFiles.operator !=(Tarol.Files.KeptFiles? left, Tarol.Files.KeptFiles? right) -> bool
+static Tarol.Files.KeptFiles.operator ==(Tarol.Files.KeptFiles? left, Tarol.Files.KeptFiles? right) -> bool
+static Tarol.Files.PictureRules.operator !=(Tarol.Files.PictureRules? left, Tarol.Files.PictureRules? right) -> bool
+static Tarol.Files.PictureRules.operator ==(Tarol.Files.PictureRules? left, Tarol.Files.PictureRules? right) -> bool
+static Tarol.Files.ScopedFile.operator !=(Tarol.Files.ScopedFile? left, Tarol.Files.ScopedFile? right) -> bool
+static Tarol.Files.ScopedFile.operator ==(Tarol.Files.ScopedFile? left, Tarol.Files.ScopedFile? right) -> bool
+static Tarol.Files.ScopedFileStore.UploaderOf(Tarol.Kernel.OperationContext! context) -> string?
