@@ -6,25 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-* `Tarol.Plans`: where something is. `PlanSheets` are the drawings of a thing (a floor plan, the sides of a trailer), `PlaceOnPlan` is a point on one of them and
-  belongs to the record of what stands there; both are members of an event, a command, a state or a view with one JSON whatever the application's settings are. `PlanCheck`
-  checks a new plan against its field's rules, the stored plan and the files, and takes each picture's size from its file; `PlaceCheck` says whether a place counts, and why
-  not; `PlanChanges` what happened between two versions. Guide: [docs/plans](docs/plans/README.md), note: [migration/plans.md](docs/migration/plans.md). Upgrade: none.
-* `Tarol.Kernel`: `[ClientType("Colour", "@shop/colours")]` on a type that a converter of its own writes and that the client has in an npm package. The OpenAPI document
-  names such a type with `x-tarol-type` and, new, `x-tarol-import: {"name", "from"}`. `Tarol.Changes.AspNetCore`'s generator finds the marked types of the application and its
-  references: the fixed list of `Tarol.RichText`'s types is gone. An application without a marked type gets the same document; one with
-  `Tarol.RichText` the same `x-tarol-type` values. Upgrade: none; a `tarol-codegen` that doesn't know `x-tarol-import` ignores it.
-
-### Fixed
-
-* `Tarol.Changes.AspNetCore`: an input's record with a `[JsonConverter]` (or `[ClientType]`) of its own is read by that converter alone. The binder looked in its JSON for the record's C#
-  members, in the application's naming, and refused what the converter reads with `Required`. Upgrade: rebuild. What such a converter refuses, a missing member too, is now `Json`
-  at the input's member; no other input changes.
-* `Tarol.Changes.AspNetCore`: two applications in one process (tests, mostly) each have the JSON names of their own options. The generated code kept the names of the first one, so
-  a second one with another naming refused its own members as missing. Upgrade: rebuild; nothing changes for one application in a process.
-
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
@@ -66,6 +47,29 @@ of your own has something new to do, see below).
 `0.8.0-beta.17` has formatted text with its pictures (`Tarol.RichText`, files with a scope), gives a command its own limit of its request's size, and shows
 the rows of one save in the change log in the order of its events (upgrade: the tables `scoped_files` and `scoped_file_chunks` appear at the first start of
 an application that stores files in PostgreSQL; an earlier version never touches them).
+`0.8.0-beta.18` says where something is: drawings and places on them (`Tarol.Plans`), which the model's types `PlanSheets` and `PlaceOnPlan` and the
+default pages use (upgrade: rebuild).
+
+### In 0.8.0-beta.18
+
+#### Added
+
+* `Tarol.Plans`: where something is. `PlanSheets` are the drawings of a thing (a floor plan, the sides of a trailer), `PlaceOnPlan` is a point on one of them and
+  belongs to the record of what stands there; both are members of an event, a command, a state or a view with one JSON whatever the application's settings are. `PlanCheck`
+  checks a new plan against its field's rules, the stored plan and the files, and takes each picture's size from its file; `PlaceCheck` says whether a place counts, and why
+  not; `PlanChanges` what happened between two versions. Guide: [docs/plans](docs/plans/README.md), note: [migration/plans.md](docs/migration/plans.md). Upgrade: none.
+* `Tarol.Kernel`: `[ClientType("Colour", "@shop/colours")]` on a type that a converter of its own writes and that the client has in an npm package. The OpenAPI document
+  names such a type with `x-tarol-type` and, new, `x-tarol-import: {"name", "from"}`. `Tarol.Changes.AspNetCore`'s generator finds the marked types of the application and its
+  references: the fixed list of `Tarol.RichText`'s types is gone. An application without a marked type gets the same document; one with
+  `Tarol.RichText` the same `x-tarol-type` values. Upgrade: none; a `tarol-codegen` that doesn't know `x-tarol-import` ignores it.
+
+#### Fixed
+
+* `Tarol.Changes.AspNetCore`: an input's record with a `[JsonConverter]` (or `[ClientType]`) of its own is read by that converter alone. The binder looked in its JSON for the record's C#
+  members, in the application's naming, and refused what the converter reads with `Required`. Upgrade: rebuild. What such a converter refuses, a missing member too, is now `Json`
+  at the input's member; no other input changes.
+* `Tarol.Changes.AspNetCore`: two applications in one process (tests, mostly) each have the JSON names of their own options. The generated code kept the names of the first one, so
+  a second one with another naming refused its own members as missing. Upgrade: rebuild; nothing changes for one application in a process.
 
 ### In 0.8.0-beta.17
 
