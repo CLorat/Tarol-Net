@@ -6,37 +6,6 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
-### Added
-
-* `Tarol.RichText`: a formatted text as a member of an event, a command, a state or a view. `FormattedText` is a flat list of parts with stable ids
-  (headings, lists, tables, pictures, links to the application's own things, blocks of its own) in one normal form whatever the application's JSON settings are;
-  `TextCheck` checks a new text against its field's rules and the stored text, `TextComparer` compares two versions by part, row and word, `TextWords` gives plain
-  text, search text and Markdown. The page's half is `@clorat/tarol-richtext`. Guide: [docs/richtext](docs/richtext/README.md), note:
-  [migration/richtext.md](docs/migration/richtext.md). Upgrade: none.
-* `Tarol.Changes.AspNetCore`: the OpenAPI document of an application that references `Tarol.RichText` names `FormattedText`, `TextPart` and `TextRun` with
-  `x-tarol-type`. Others get the same generated code as before.
-* `Tarol.Changes.AspNetCore`: a command, creation or operation can have its own limit of its request's size, `[Endpoint("PUT /…", MaxBody = 512 * 1024)]`,
-  in place of `ChangeEndpointOptions.MaxBody` (64 KiB for all). With files it is the limit of the `input` part. A lower limit of the server is raised for these
-  requests. Every other command stays as it is. Upgrade: none ([migration/rest.md](docs/migration/rest.md) §35).
-* `Tarol.Files`, `Tarol.Files.Npgsql`: files with a scope, for pictures that are uploaded while a text is written. `IScopedFileStore`: the
-  application names the scope and asks who may read it; a file of another scope answers like one that isn't there; until an event keeps a file (in the
-  event's transaction) only its uploader reads and uses it, and it is deleted after 7 days (`Expiry`); a kept one is never deleted by time. Each module says what its
-  events keep, `services.KeepFiles<TAggregate, TEvent>(…)`; the host calls `AddScopedFiles()` once and doesn't start without it. `Put`, `Usable` and `Open` say how large a
-  picture is shown (`PictureSize`), as the server read it from the file. `IFileStore` and
-  the sweep are as before. PostgreSQL gets the tables `scoped_files` and `scoped_file_chunks` at the first start; with `ensureSchema: false` run
-  `Script()` again before `AddScopedFiles`; an application without it needs no run. Nothing deletes a whole scope: read the ids from the events before you delete those.
-* `Tarol.Files`: `FileRules.Pictures` and `FileRules.Picture`: a JPEG, PNG or WebP names at most 25 million pixels (`MaxPixels`), and the camera's data (place, time,
-  maker, comments) is removed before it is stored, without drawing the picture anew; its turning stays. `FileRules.Photos` stores as before.
-* `Tarol.Changes.AspNetCore`: `ChangeEndpoints.WriteScopedFile` answers a GET with such a file: `private, no-cache`, `ETag`, `nosniff`, sandbox.
-* `Tarol.Persistence`, `Tarol.Persistence.Npgsql`: what a package writes in a commit, `IInMemoryCommitPart` and `INpgsqlCommitPart`, with the events or not at all.
-  Notes: [migration/files.md](docs/migration/files.md) step FI-G, [migration/persistence.md](docs/migration/persistence.md) §45. Upgrade: none.
-
-### Changed
-
-* `Tarol.Audit`: the rows of one save come in the order of its events (the log is newest first: the last event on top, an event's fields in the order of its members).
-  They came in any order, because their ids were a hash. Upgrade: none; rows that exist keep their place until `a.Version` is raised
-  ([migration/audit.md](docs/migration/audit.md)).
-
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,
@@ -75,6 +44,42 @@ list, change log or search index answers 503 until older open transactions have 
 `0.8.0-beta.16` searches a list by part of a text, loads several aggregates in one trip, and knows in the change log which item of a list an event is
 about (upgrade: the audit tables get the column `item` at the start, so the database role must own them; an `IAuditStore` or `IReadModelStore<TRow>`
 of your own has something new to do, see below).
+`0.8.0-beta.17` has formatted text with its pictures (`Tarol.RichText`, files with a scope), gives a command its own limit of its request's size, and shows
+the rows of one save in the change log in the order of its events (upgrade: the tables `scoped_files` and `scoped_file_chunks` appear at the first start of
+an application that stores files in PostgreSQL; an earlier version never touches them).
+
+### In 0.8.0-beta.17
+
+#### Added
+
+* `Tarol.RichText`: a formatted text as a member of an event, a command, a state or a view. `FormattedText` is a flat list of parts with stable ids
+  (headings, lists, tables, pictures, links to the application's own things, blocks of its own) in one normal form whatever the application's JSON settings are;
+  `TextCheck` checks a new text against its field's rules and the stored text, `TextComparer` compares two versions by part, row and word, `TextWords` gives plain
+  text, search text and Markdown. The page's half is `@clorat/tarol-richtext`. Guide: [docs/richtext](docs/richtext/README.md), note:
+  [migration/richtext.md](docs/migration/richtext.md). Upgrade: none.
+* `Tarol.Changes.AspNetCore`: the OpenAPI document of an application that references `Tarol.RichText` names `FormattedText`, `TextPart` and `TextRun` with
+  `x-tarol-type`. Others get the same generated code as before.
+* `Tarol.Changes.AspNetCore`: a command, creation or operation can have its own limit of its request's size, `[Endpoint("PUT /…", MaxBody = 512 * 1024)]`,
+  in place of `ChangeEndpointOptions.MaxBody` (64 KiB for all). With files it is the limit of the `input` part. A lower limit of the server is raised for these
+  requests. Every other command stays as it is. Upgrade: none ([migration/rest.md](docs/migration/rest.md) §35).
+* `Tarol.Files`, `Tarol.Files.Npgsql`: files with a scope, for pictures that are uploaded while a text is written. `IScopedFileStore`: the
+  application names the scope and asks who may read it; a file of another scope answers like one that isn't there; until an event keeps a file (in the
+  event's transaction) only its uploader reads and uses it, and it is deleted after 7 days (`Expiry`); a kept one is never deleted by time. Each module says what its
+  events keep, `services.KeepFiles<TAggregate, TEvent>(…)`; the host calls `AddScopedFiles()` once and doesn't start without it. `Put`, `Usable` and `Open` say how large a
+  picture is shown (`PictureSize`), as the server read it from the file. `IFileStore` and
+  the sweep are as before. PostgreSQL gets the tables `scoped_files` and `scoped_file_chunks` at the first start; with `ensureSchema: false` run
+  `Script()` again before `AddScopedFiles`; an application without it needs no run. Nothing deletes a whole scope: read the ids from the events before you delete those.
+* `Tarol.Files`: `FileRules.Pictures` and `FileRules.Picture`: a JPEG, PNG or WebP names at most 25 million pixels (`MaxPixels`), and the camera's data (place, time,
+  maker, comments) is removed before it is stored, without drawing the picture anew; its turning stays. `FileRules.Photos` stores as before.
+* `Tarol.Changes.AspNetCore`: `ChangeEndpoints.WriteScopedFile` answers a GET with such a file: `private, no-cache`, `ETag`, `nosniff`, sandbox.
+* `Tarol.Persistence`, `Tarol.Persistence.Npgsql`: what a package writes in a commit, `IInMemoryCommitPart` and `INpgsqlCommitPart`, with the events or not at all.
+  Notes: [migration/files.md](docs/migration/files.md) step FI-G, [migration/persistence.md](docs/migration/persistence.md) §45. Upgrade: none.
+
+#### Changed
+
+* `Tarol.Audit`: the rows of one save come in the order of its events (the log is newest first: the last event on top, an event's fields in the order of its members).
+  They came in any order, because their ids were a hash. Upgrade: none; rows that exist keep their place until `a.Version` is raised
+  ([migration/audit.md](docs/migration/audit.md)).
 
 ### In 0.8.0-beta.16
 

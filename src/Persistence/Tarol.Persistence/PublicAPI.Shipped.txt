@@ -182,6 +182,8 @@ Tarol.Persistence.IEventUpcaster.Into.get -> Tarol.Primitives.EventType
 Tarol.Persistence.IEventUpcaster.Upcast(System.Text.Json.Nodes.JsonObject! payload) -> void
 Tarol.Persistence.IIdempotencyKeyPurge
 Tarol.Persistence.IIdempotencyKeyPurge.PurgeKeys(System.DateTimeOffset olderThan, int batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
+Tarol.Persistence.IInMemoryCommitPart
+Tarol.Persistence.IInMemoryCommitPart.Join(Tarol.Persistence.StoreCommit! commit) -> Tarol.Results.Violation?
 Tarol.Persistence.IIncompleteErasure
 Tarol.Persistence.IIncompleteErasure.Failed.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Tarol.Persistence.IIncompleteErasure.Subject.get -> System.Guid?
@@ -332,6 +334,8 @@ Tarol.Persistence.InMemoryStoreOptions.Keys.get -> Tarol.Persistence.IKeyStore?
 Tarol.Persistence.InMemoryStoreOptions.Keys.init -> void
 Tarol.Persistence.InMemoryStoreOptions.Lookups.get -> Tarol.Persistence.StoreLookups!
 Tarol.Persistence.InMemoryStoreOptions.Lookups.init -> void
+Tarol.Persistence.InMemoryStoreOptions.Parts.get -> System.Collections.Generic.IReadOnlyList<Tarol.Persistence.IInMemoryCommitPart!>!
+Tarol.Persistence.InMemoryStoreOptions.Parts.init -> void
 Tarol.Persistence.InMemoryStoreOptions.Reactions.get -> Tarol.Persistence.IOutboxReactions?
 Tarol.Persistence.InMemoryStoreOptions.Reactions.init -> void
 Tarol.Persistence.InMemoryStoreOptions.StateOptions.get -> System.Text.Json.JsonSerializerOptions?
@@ -660,6 +664,19 @@ Tarol.Persistence.SignalValue.TagValue.get -> string?
 Tarol.Persistence.SignalValue.TagValue.init -> void
 Tarol.Persistence.SignalValue.Value.get -> double
 Tarol.Persistence.SignalValue.Value.init -> void
+Tarol.Persistence.StoreCommit
+Tarol.Persistence.StoreCommit.<Clone>$() -> Tarol.Persistence.StoreCommit!
+Tarol.Persistence.StoreCommit.Aggregate.get -> System.Type!
+Tarol.Persistence.StoreCommit.Aggregate.init -> void
+Tarol.Persistence.StoreCommit.Context.get -> Tarol.Kernel.OperationContext!
+Tarol.Persistence.StoreCommit.Context.init -> void
+Tarol.Persistence.StoreCommit.Deconstruct(out Tarol.Persistence.StreamRef Stream, out System.Type! Aggregate, out Tarol.Kernel.OperationContext! Context, out System.Collections.Generic.IReadOnlyList<Tarol.Primitives.StreamEvent>! Events) -> void
+Tarol.Persistence.StoreCommit.Equals(Tarol.Persistence.StoreCommit? other) -> bool
+Tarol.Persistence.StoreCommit.Events.get -> System.Collections.Generic.IReadOnlyList<Tarol.Primitives.StreamEvent>!
+Tarol.Persistence.StoreCommit.Events.init -> void
+Tarol.Persistence.StoreCommit.StoreCommit(Tarol.Persistence.StreamRef Stream, System.Type! Aggregate, Tarol.Kernel.OperationContext! Context, System.Collections.Generic.IReadOnlyList<Tarol.Primitives.StreamEvent>! Events) -> void
+Tarol.Persistence.StoreCommit.Stream.get -> Tarol.Persistence.StreamRef
+Tarol.Persistence.StoreCommit.Stream.init -> void
 Tarol.Persistence.StoreErrors
 Tarol.Persistence.StoreLookups
 Tarol.Persistence.StoreLookups.Define<T>(string! name, System.Func<T!, string?>! key) -> Tarol.Persistence.StoreLookups!
@@ -1045,6 +1062,9 @@ override Tarol.Persistence.SignInCode.ToString() -> string!
 ~override Tarol.Persistence.SignalValue.Equals(object obj) -> bool
 override Tarol.Persistence.SignalValue.GetHashCode() -> int
 ~override Tarol.Persistence.SignalValue.ToString() -> string
+override Tarol.Persistence.StoreCommit.Equals(object? obj) -> bool
+override Tarol.Persistence.StoreCommit.GetHashCode() -> int
+override Tarol.Persistence.StoreCommit.ToString() -> string!
 override Tarol.Persistence.StorePreparation.Equals(object? obj) -> bool
 override Tarol.Persistence.StorePreparation.GetHashCode() -> int
 override Tarol.Persistence.StorePreparation.ToString() -> string!
@@ -1175,6 +1195,8 @@ static Tarol.Persistence.SignInCodes.HashCode(string! id, string! code) -> strin
 static Tarol.Persistence.SignInCodes.HashId(string! id) -> string!
 static Tarol.Persistence.SignalValue.operator !=(Tarol.Persistence.SignalValue left, Tarol.Persistence.SignalValue right) -> bool
 static Tarol.Persistence.SignalValue.operator ==(Tarol.Persistence.SignalValue left, Tarol.Persistence.SignalValue right) -> bool
+static Tarol.Persistence.StoreCommit.operator !=(Tarol.Persistence.StoreCommit? left, Tarol.Persistence.StoreCommit? right) -> bool
+static Tarol.Persistence.StoreCommit.operator ==(Tarol.Persistence.StoreCommit? left, Tarol.Persistence.StoreCommit? right) -> bool
 static Tarol.Persistence.StoreErrors.DuplicateKey(Tarol.Persistence.IdempotencyKey key) -> Tarol.Results.Error!
 static Tarol.Persistence.StoreErrors.InvalidText(System.ReadOnlySpan<byte> json, bool state = false) -> Tarol.Results.Invalid?
 static Tarol.Persistence.StoreErrors.IsVersionConflict(Tarol.Results.Result result) -> bool
