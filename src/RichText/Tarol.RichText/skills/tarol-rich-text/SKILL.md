@@ -21,7 +21,8 @@ description: >-
    (its `known`: what is there and this reader may see, as in a save).
 4. **Targets and pictures are looked up before the check.** `TextCheck.NewTargets(text, stored)` says which; load those that are there **and
    that this writer may see**, in one query, and pass them as `known`. More than `TextLimits.MaxNewTargets`: look none up, the check refuses it.
-   A picture is `new TextTarget("image", fileId)`: known only if it belongs to this field, or this writer has just uploaded it.
+   A picture is `new TextTarget("image", fileId)`: known only if it belongs to this field, or this writer has just uploaded it
+   (`IScopedFileStore.Usable`, skill `tarol-files`).
 5. **Refuse a save over somebody else's**: the page sends the `Mark()` of the text it started from; compare it with the stored text's.
 6. **A text never holds a name.** Send the names this reader may see beside it; `TextWords.Plain(text, names)` and `Markdown(text, names)` take
    a `TextNames`, and say `[asset]` where it answers `null`. `TextWords.Search(text)` leaves names out: an index is one for all readers.
@@ -80,7 +81,7 @@ var text = FormattedText.Create([
 | data with a wrong member in a kind of your own | `Text.Data` with the word its `Check` answered; an `Alt` other than `AltOf` says: `Text.Alt` |
 | `With(…)` on a text of a newer version | `InvalidOperationException`; the check says `Text.Version` |
 | `null` in the parts, or `Data` that is no object | `ArgumentException` from `Create`; `JsonException` when it is read |
-| a long text and `AddEndpoints()` as it is | 413 above 64 KiB, before the check runs: raise `ChangeEndpointOptions.MaxBody` |
+| a long text and `AddEndpoints()` as it is | 413 above 64 KiB, before the check runs: `[Endpoint("PUT /…", MaxBody = 512 * 1024)]` on the command with the text |
 
 ## AOT
 

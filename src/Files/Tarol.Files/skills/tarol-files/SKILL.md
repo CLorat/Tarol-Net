@@ -1,9 +1,10 @@
 ---
 name: tarol-files
 description: >-
-  Use when a Tarol application stores, reads or deletes photos or documents (uploads, scans, generated PDFs). Covers
-  IFileStore, FileStore, FileRef, FileRules, FileRules.Photos, FileTypes, FileErrors, IBlobStore, BlobInfo,
-  InMemoryBlobStore, AddFiles and UseInMemoryBlobStore. Do not put file bytes or base64 into events, trust a client's
+  Use when a Tarol application stores, reads or deletes photos or documents (uploads, scans, generated PDFs), or the pictures a
+  text shows. Covers IFileStore, FileStore, FileRef, FileRules, FileRules.Photos, FileTypes, FileErrors, IBlobStore, BlobInfo,
+  InMemoryBlobStore, AddFiles, UseInMemoryBlobStore; pixels and camera data (FileRules.Picture, PictureRules); files with a scope
+  (AddScopedFiles, IScopedFileStore, KeepOn). Do not decode pictures with an image library, put file bytes or base64 into events, trust a client's
   Content-Type, or write to IBlobStore directly.
 ---
 # Tarol.Files: photos and documents
@@ -25,7 +26,10 @@ description: >-
 6. `Open(context, fileRef)` answers `None` for a file of another tenant, a deleted one, one whose header disagrees with the
    `FileRef`, one an earlier provider stored, or a tenant whose keys are erased. Dispose the stream; it throws
    `CryptographicException` on tampered content.
-7. Files are scoped by `OperationContext.Tenant`. There is no read across tenants.
+7. **Pictures from phones and cameras:** `Picture = new()` in the rules (or `FileRules.Pictures`) refuses more than 25 million pixels
+   (`PictureRules.MaxPixels`) and removes place, time, maker and comments before storing; the turning and the colour profile stay. The
+   stored length and hash are the cleaned file's. Not with GIF: `ArgumentException`.
+8. Files belong to `OperationContext.Tenant`. There is no read across tenants.
 
 ## Example
 
@@ -47,6 +51,23 @@ if (opened.TryGetValue(out Stream? content))
 
 In an application use `AddFiles()` and take `IFileStore` from the container.
 
+## Pictures of a text: files with a scope
+
+Uploaded while the text is written, shown by old versions too. Not for a file that is a member of a change.
+
+```csharp
+builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles(options =>   // in PostgreSQL: both stores of Npgsql
+    options.KeepOn<Machine, Machine.ManualWritten>((machine, e) => [new KeptFiles($"machine/{machine}/manual", e.Pictures)]));
+```
+
+* **The scope is yours, and so are the rights**: ask first whether the caller may change (`Put`) or read (`Open`) what it stands for; the store
+  doesn't. A file of another scope is `None`, like one that doesn't exist: answer 404 for both (`web.WriteScopedFile`, skill `tarol-file-endpoints`).
+* Until an event keeps it, only the **uploader** opens and uses a file; after `Expiry` (7 days) it is deleted.
+* `KeepOn` marks the files in the event's transaction. Register **every** event that names files, and name all of them, old ones too.
+* One that can't be used refuses the save: 409 `File.NotUsable`. For an error at the field ask `Usable(context, scope, ids, ct)` before.
+* Time never deletes a kept file. Before you erase what a scope stands for, read the ids from **all** its events (old versions too) and call
+  `Delete` for each: nothing lists or deletes a whole scope, so once the events are gone (`[Retention]` too) the files stay until the tenant is erased.
+
 ## Common mistakes
 
 | Mistake | What happens |
@@ -59,6 +80,9 @@ In an application use `AddFiles()` and take `IFileStore` from the container.
 | content larger than `MaxBytes` | `Invalid` with `File.TooLarge` (reading stops at `MaxBytes + 1`) |
 | a PNG declared as `image/jpeg` | `Invalid` with `File.TypeMismatch` |
 | a put after `IKeyStore.EraseTenant` | `Error` 409 `File.TenantErased` |
+| an event that names files without a `KeepOn` | they are deleted after 7 days: the picture is gone from a saved text |
+| `AddScopedFiles` with events in PostgreSQL and files in memory | the host doesn't start |
+| a broken picture, or one with too many pixels | `Invalid` with `File.PictureBroken` / `File.TooManyPixels` (only with `Picture`) |
 | switching provider and expecting old files | old files open as `None`; nothing is copied |
 
 The refusals carry an empty field path; the endpoint that receives the file sets the member's path. For HTTP, don't call

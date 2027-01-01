@@ -2,7 +2,7 @@
 
 `Tarol.Files` keeps photos and documents next to the event store (design [files.md](../architecture/files.md), step note
 [migration/files.md](../migration/files.md)). This guide covers the core (FI-A), the endpoints that receive a file in a change and
-serve it from a view (FI-B) and PostgreSQL storage (FI-C); signed links (FI-D) follow.
+serve it from a view (FI-B), PostgreSQL storage (FI-C), signed links (FI-D) and the pictures of a text (FI-G).
 
 ## Concepts
 
@@ -70,7 +70,7 @@ public sealed record BikePhoto : IFileView<Bike, BikePhoto>
 
 * The request is `multipart/form-data`: the part `input` with the other members' JSON (none here), and the part `photo`.
 * A refused file is **400** with the code at the member (`errors.photo: ["File.TooLarge"]`), so a form shows it at the field
-  (the owner's decision, 2026-12-19; not 413/415). The `input` part above `MaxBody` is 413, a body that is not multipart 415.
+  (the owner's decision, 2026-12-19; not 413/415). The `input` part above `MaxBody` (the application's, or the entry's own: `[Endpoint(…, MaxBody = …)]`) is 413, a body that is not multipart 415.
 * Files are stored before the change runs and deleted when it doesn't commit them (a refusal, a failed or unauthorized change,
   a replayed `Idempotency-Key`). The key's fingerprint covers the files' hashes: the same key with another photo is 422.
 * The download is authorized like a view, answers the stored type with `ETag` = the SHA-256 (304), `nosniff`,
@@ -81,10 +81,46 @@ public sealed record BikePhoto : IFileView<Bike, BikePhoto>
   expiry; keys in `FileLinkOptions.Keys` (configuration `Tarol:Files:Links:Keys:0`, the first signs, all verify), lifetime
   5 minutes by default. A changed link is 403 `File.LinkInvalid`, an expired one 410 `File.LinkExpired`.
 * Kestrel limits a request to 30 MB by default (`KestrelServerLimits.MaxRequestBodySize`) **[unverified]**;
-  raise it for larger `MaxBytes`.
+  raise it for larger `MaxBytes`. An entry with its own `MaxBody` raises it for its requests, its files included.
+
+## The pictures of a text (step FI-G)
+
+A text shows pictures that are uploaded while it is written, before there is an event to put a `FileRef` into, and old versions of the text go on
+showing theirs. `IScopedFileStore` is for these; `IFileStore` stays the one for a file that is a member of a change.
+
+```csharp
+builder.Services.AddTarol(AppJson.Default, codec => codec.Add<Machine>())
+    .UseNpgsqlStore(connectionString)
+    .UseNpgsqlKeyStore()
+    .UseNpgsqlBlobStore()          // in tests: UseInMemoryStore() with UseInMemoryBlobStore()
+    .AddScopedFiles(o => o.KeepOn<Machine, Machine.ManualWritten>((machine, e) => [new KeptFiles($"machine/{machine}/manual", e.Pictures)]));
+```
+
+1. **Upload.** The application's endpoint asks whether the caller may change what the scope stands for, then calls
+   `Put(context, scope, body, contentType, FileRules.Pictures, ct)`. The answer has the file's id.
+2. **Until it is kept,** only its uploader opens and uses it. After 7 days (`Expiry`) it is deleted.
+3. **Save.** The event names the ids. In its transaction every file is marked as kept; if one isn't there, has another scope, or is somebody
+   else's upload, nothing is saved: 409 `File.NotUsable`. `Usable(context, scope, ids, ct)` tells before that, for an error at the field.
+4. **Afterwards** everybody the application lets into the scope reads it and may use it again, for example to bring back an old version. Time never deletes it.
+5. **Read.** The application asks whether the caller may read, then `Open(context, scope, id, ct)` and `web.WriteScopedFile(http, file)`. A file of another scope is the
+   same 404 as one that never was.
+
+The endpoints, tested, are in the [skill](../../src/Changes/Tarol.Changes.AspNetCore/skills/tarol-file-endpoints/SKILL.md).
+
+* **The store knows no rights.** A scope is a name; whoever passes it has asked before.
+* **The uploader** is the person an actor acts for (`OnBehalfOf`), else the actor. An anonymous caller uploads nothing (403 `File.NoUploader`).
+* **Pictures** (`FileRules.Picture`, also for `IFileStore.Put`): the pixels the file names are limited, 25 million by default, before anybody unpacks it (400
+  `File.TooManyPixels`). Everything that doesn't draw the picture is left out: EXIF, XMP, IPTC, comments, times, small previews, what follows the end. The
+  picture's turning stays, and so do the colour profile, the density and the frames of an animation. The compressed picture is copied byte for byte. A cut or damaged file is 400
+  `File.PictureBroken`. Length and hash are those of the stored file, not of the upload.
+* **Erasing:** a tenant's erasure deletes its files. What belongs to one aggregate is the application's to delete when it erases it: the store doesn't
+  know which scope belongs to which stream. `Delete` needs every file's id, and only the events name the pictures of old versions, so read the ids from all
+  events before the stream is deleted. Nothing lists or deletes a whole scope: pictures that a retention leaves behind stay until the tenant is erased.
+* **Same database:** the mark is set in the append's transaction, so the blob store uses the event store's database; with an event store of another kind
+  the host doesn't start.
 
 ## Limits
 
 * `Put` holds the content and its ciphertext in memory, up to `MaxBytes` (default 10 MiB) each.
-* No subject per file, no export, no expiry. Replaced photos stay stored unless the application turns on
+* No subject per file, no export; an expiry only for files with a scope. Replaced photos stay stored unless the application turns on
   `SweepNpgsqlFiles()` (current state only, the owner's choice of 2026-12-19; [step note](../migration/files.md#files-step-fi-f-sweep)).

@@ -2,8 +2,8 @@
 name: tarol-files-npgsql
 description: >-
   Use when Tarol files (Tarol.Files) are stored in PostgreSQL. Covers UseNpgsqlBlobStore, NpgsqlBlobStore, its tables, Script
-  for migration tools, ForgetTenant, the erasure participant and SweepNpgsqlFiles (deleting unreferenced files). Do not create the file tables by hand, read them with SQL or
-  put file bytes into events or your own bytea columns.
+  for migration tools, ForgetTenant, the erasure participant, SweepNpgsqlFiles (deleting unreferenced files) and the tables of
+  files with a scope (AddScopedFiles). Do not create the file tables by hand, read them with SQL or put file bytes into events or your own bytea columns.
 ---
 # Tarol files in PostgreSQL
 
@@ -22,6 +22,10 @@ description: >-
   than a day (`Grace`) that no stored state (`streams.state`) refers to. A file only an event or a projection refers to is
   deleted too, so keep the `FileRef` that a view serves in the aggregate's state. A tenant with a `[LoadByReplay]` stream keeps
   all its files unless that stream type is listed in `StreamTypesWithoutFiles` (the sweep logs a warning naming it).
+* Files with a scope (`AddScopedFiles`, skill `tarol-files`) are in `<schema>.scoped_files` and `scoped_file_chunks`. `kept_at` is set in the append's
+  transaction, so the files must be in the event store's **database** (another schema is fine). The sweep never touches them, their own expiry deletes only
+  what no event kept. An application from before gets the tables at its next start; with `ensureSchema: false` run
+  `Script()` again before `AddScopedFiles` (without it nothing needs them).
 * Swapping providers copies nothing: a `FileRef` whose blob the new provider lacks opens as `None`.
 
 ## Example
@@ -44,6 +48,7 @@ Result<FileRef> put = await files.Put(context, upload, "image/jpeg", FileRules.P
 | a schema with capitals or quotes | `ArgumentException`: a lowercase identifier |
 | `ensureSchema: false` without running `Script()` | `PostgresException` 42P01 (relation does not exist) on the first file |
 | `SweepNpgsqlFiles()` while a `FileRef` lives only in events or a projection | the file is deleted after the grace; the view answers 404 |
+| files with a scope in another database than the events | `InvalidOperationException` at the first save that names one |
 | `SweepNpgsqlFiles()` without `UseNpgsqlStore` | `InvalidOperationException` when the host starts |
 | deleting rows of `file_chunks` by hand | the download throws (`IOException` for a missing chunk, `CryptographicException` for a changed one) |
 

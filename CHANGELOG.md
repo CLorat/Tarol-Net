@@ -15,6 +15,25 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
   [migration/richtext.md](docs/migration/richtext.md). Upgrade: none.
 * `Tarol.Changes.AspNetCore`: the OpenAPI document of an application that references `Tarol.RichText` names `FormattedText`, `TextPart` and `TextRun` with
   `x-tarol-type`. Others get the same generated code as before.
+* `Tarol.Changes.AspNetCore`: a command, creation or operation can have its own limit of its request's size, `[Endpoint("PUT /…", MaxBody = 512 * 1024)]`,
+  in place of `ChangeEndpointOptions.MaxBody` (64 KiB for all). With files it is the limit of the `input` part. A lower limit of the server is raised for these
+  requests. Every other command stays as it is. Upgrade: none ([migration/rest.md](docs/migration/rest.md) §35).
+* `Tarol.Files`, `Tarol.Files.Npgsql`: files with a scope, for pictures that are uploaded while a text is written. `AddScopedFiles` and `IScopedFileStore`: the
+  application names the scope and asks who may read it; a file of another scope answers like one that isn't there; until an event keeps a file (`KeepOn`, in the
+  event's transaction) only its uploader reads and uses it, and it is deleted after 7 days (`Expiry`); a kept one is never deleted by time. `IFileStore` and
+  the sweep are as before. PostgreSQL gets the tables `scoped_files` and `scoped_file_chunks` at the first start; with `ensureSchema: false` run
+  `Script()` again before `AddScopedFiles`; an application without it needs no run. Nothing deletes a whole scope: read the ids from the events before you delete those.
+* `Tarol.Files`: `FileRules.Pictures` and `FileRules.Picture`: a JPEG, PNG or WebP names at most 25 million pixels (`MaxPixels`), and the camera's data (place, time,
+  maker, comments) is removed before it is stored, without drawing the picture anew; its turning stays. `FileRules.Photos` stores as before.
+* `Tarol.Changes.AspNetCore`: `ChangeEndpoints.WriteScopedFile` answers a GET with such a file: `private, no-cache`, `ETag`, `nosniff`, sandbox.
+* `Tarol.Persistence`, `Tarol.Persistence.Npgsql`: what a package writes in a commit, `IInMemoryCommitPart` and `INpgsqlCommitPart`, with the events or not at all.
+  Notes: [migration/files.md](docs/migration/files.md) step FI-G, [migration/persistence.md](docs/migration/persistence.md) §45. Upgrade: none.
+
+### Changed
+
+* `Tarol.Audit`: the rows of one save come in the order of its events (the log is newest first: the last event on top, an event's fields in the order of its members).
+  They came in any order, because their ids were a hash. Upgrade: none; rows that exist keep their place until `a.Version` is raised
+  ([migration/audit.md](docs/migration/audit.md)).
 
 ## [0.8.0]
 

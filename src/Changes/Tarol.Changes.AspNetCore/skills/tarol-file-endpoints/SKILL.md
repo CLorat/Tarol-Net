@@ -3,8 +3,9 @@ name: tarol-file-endpoints
 description: >-
   Use when an HTTP change must take a photo or document upload, or a GET must serve a stored file (Tarol.Changes.AspNetCore
   with Tarol.Files). Covers [File(Types, MaxBytes)] FileRef members, the multipart/form-data request (input part plus one part
-  per file), IFileView<TAggregate, TSelf>, AddFiles, the 400 refusals, TWEB008 and x-tarol-files. Do not write a separate
-  upload endpoint, read a FileRef from JSON, store bytes or base64 in events, or hand-write a download endpoint.
+  per file), IFileView<TAggregate, TSelf>, AddFiles, the 400 refusals, TWEB008, x-tarol-files, and the pictures of a text
+  (IScopedFileStore, WriteScopedFile). Do not write a separate upload endpoint for a FileRef member, read a FileRef from JSON,
+  store bytes or base64 in events, or write the headers of a download yourself.
 ---
 # Files over HTTP (Tarol.Changes.AspNetCore + Tarol.Files)
 
@@ -61,13 +62,67 @@ builder.Services.AddTarol(BikeJson.Default, codec => codec.Add<Bike>())
 `POST /bikes` with parts `input` = `{"name":"Bolt"}` and `photo` (a JPEG) answers 201 `{id, version}`;
 `GET /bikes/{id}/photo` answers the decrypted bytes.
 
+## The pictures of a text
+
+Uploaded while the text is written, before anything is saved: files with a **scope** (`AddScopedFiles`, skill `tarol-files`). The two
+endpoints are yours, because the rights are. The command that saves the text names the ids (`IReadOnlyList<Id<IFile>>`), its event keeps
+them; one the caller may not use is 409 `File.NotUsable`.
+
+```csharp
+app.MapPost("/bikes/{bike}/tour/pictures", (RequestDelegate)(async http =>
+{
+    var web = ChangeEndpoints.Of(http);
+    if (await TourScope(http, web, upload: true) is not { } scope)
+        return;
+    var stored = await http.RequestServices.GetRequiredService<IScopedFileStore>()
+        .Put(web.Edge(http).Context, scope, http.Request.Body, http.Request.ContentType, FileRules.Pictures, http.RequestAborted);
+    if (stored.TryGetValue(out Violation? refused))
+        await web.Problem(http, refused);
+    else
+        await http.Response.WriteAsJsonAsync(stored.GetValueOrThrow(), BikeJson.Default.FileRef);
+})).RequireAuthorization();
+
+app.MapGet("/bikes/{bike}/tour/pictures/{picture}", (RequestDelegate)(async http =>
+{
+    var web = ChangeEndpoints.Of(http);
+    if (!Id<IFile>.TryParse(http.Request.RouteValues["picture"] as string, null, out var picture))
+        await web.Problem(http, FileErrors.NotFound());
+    else if (await TourScope(http, web, upload: false) is { } scope)
+        await web.WriteScopedFile(http, await http.RequestServices.GetRequiredService<IScopedFileStore>()
+            .Open(web.Edge(http).Context, scope, picture, http.RequestAborted));
+})).RequireAuthorization();
+
+// the rights are the application's: who may read the bike reads its pictures, who may save the text uploads them
+static async ValueTask<string?> TourScope(HttpContext http, ChangeEndpoints web, bool upload)
+{
+    if (!Id<Bike>.TryParse(http.Request.RouteValues["bike"] as string, null, out var id))
+    {
+        await web.Problem(http, FileErrors.NotFound());
+        return null;
+    }
+
+    if (await web.Load(http, id) is not { } bike)                      // it answered already
+        return null;
+    if (upload && (await http.RequestServices.GetRequiredService<IChangeAuthorization>().Check(new DescribeTour(id, "", []), bike,
+        new ChangeContext(web.Edge(http).Context, TimeProvider.System.GetUtcNow()), http.User, http.RequestAborted)).TryGetValue(out Violation? denied))
+    {
+        await web.Problem(http, denied);
+        return null;
+    }
+
+    return $"bike/{id}/tour";
+}
+```
+
+No signed links for them: a link outlives the right. The page fetches the picture with its token and shows it as a blob.
+
 ## Answers
 
 | Request | Answer |
 |---|---|
 | a file too large, of a type not allowed, empty, or declared as another type than its content | 400, `File.TooLarge` / `File.TypeNotAllowed` / `File.Empty` / `File.TypeMismatch` at the member's path (`errors.photo`) |
 | a required file missing, an unknown or repeated part | 400 `Required` / `Unknown` / `Multiple` (no part is read after 100 errors) |
-| not `multipart/form-data`; the `input` part above `MaxBody` | 415; 413 |
+| not `multipart/form-data`; the `input` part above `MaxBody` (64 KiB, or the entry's own `[Endpoint(…, MaxBody = …)]`) | 415; 413 |
 | the tenant's keys erased | 409 `File.TenantErased` on upload, 404 `File.NotFound` on download |
 | a signed link | 200 content until `expiresAt`; a changed or foreign link 403 `File.LinkInvalid`, an expired one 410 `File.LinkExpired`, a deleted file 404 |
 | a file view | 200 with the stored type, `ETag` = the SHA-256 (304 for `If-None-Match`), `nosniff`, `Content-Security-Policy: sandbox`, `inline` for images and `attachment` otherwise; `None` is 404 `File.NotFound` |
@@ -81,7 +136,7 @@ builder.Services.AddTarol(BikeJson.Default, codec => codec.Add<Bike>())
 * `?link` without `FileLinkOptions.Keys` (or a key under 32 bytes): `InvalidOperationException` naming `Tarol:Files:Links:Keys`.
 * Different keys per instance: a link from one instance is 403 on another. Every instance needs the same keys.
 * Uploads above Kestrel's request limit (30 MB by default) are cut off before Tarol sees them; raise the server's
-  `MaxRequestBodySize` when `MaxBytes` needs more.
+  `MaxRequestBodySize` when `MaxBytes` needs more. An entry with its own `MaxBody` raises it by itself, for its files too.
 * The OpenAPI document describes the body as `multipart/form-data` with `x-tarol-files` (name, types, `maxBytes`,
   `optional`) and the download as binary (`x-tarol-kind: file`); the input's JSON schema leaves the files out.
 

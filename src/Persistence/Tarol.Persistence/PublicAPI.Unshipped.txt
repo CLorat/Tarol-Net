@@ -1,1 +1,23 @@
 #nullable enable
+Tarol.Persistence.IInMemoryCommitPart
+Tarol.Persistence.IInMemoryCommitPart.Join(Tarol.Persistence.StoreCommit! commit) -> Tarol.Results.Violation?
+Tarol.Persistence.InMemoryStoreOptions.Parts.get -> System.Collections.Generic.IReadOnlyList<Tarol.Persistence.IInMemoryCommitPart!>!
+Tarol.Persistence.InMemoryStoreOptions.Parts.init -> void
+Tarol.Persistence.StoreCommit
+Tarol.Persistence.StoreCommit.<Clone>$() -> Tarol.Persistence.StoreCommit!
+Tarol.Persistence.StoreCommit.Aggregate.get -> System.Type!
+Tarol.Persistence.StoreCommit.Aggregate.init -> void
+Tarol.Persistence.StoreCommit.Context.get -> Tarol.Kernel.OperationContext!
+Tarol.Persistence.StoreCommit.Context.init -> void
+Tarol.Persistence.StoreCommit.Deconstruct(out Tarol.Persistence.StreamRef Stream, out System.Type! Aggregate, out Tarol.Kernel.OperationContext! Context, out System.Collections.Generic.IReadOnlyList<Tarol.Primitives.StreamEvent>! Events) -> void
+Tarol.Persistence.StoreCommit.Equals(Tarol.Persistence.StoreCommit? other) -> bool
+Tarol.Persistence.StoreCommit.Events.get -> System.Collections.Generic.IReadOnlyList<Tarol.Primitives.StreamEvent>!
+Tarol.Persistence.StoreCommit.Events.init -> void
+Tarol.Persistence.StoreCommit.StoreCommit(Tarol.Persistence.StreamRef Stream, System.Type! Aggregate, Tarol.Kernel.OperationContext! Context, System.Collections.Generic.IReadOnlyList<Tarol.Primitives.StreamEvent>! Events) -> void
+Tarol.Persistence.StoreCommit.Stream.get -> Tarol.Persistence.StreamRef
+Tarol.Persistence.StoreCommit.Stream.init -> void
+override Tarol.Persistence.StoreCommit.Equals(object? obj) -> bool
+override Tarol.Persistence.StoreCommit.GetHashCode() -> int
+override Tarol.Persistence.StoreCommit.ToString() -> string!
+static Tarol.Persistence.StoreCommit.operator !=(Tarol.Persistence.StoreCommit? left, Tarol.Persistence.StoreCommit? right) -> bool
+static Tarol.Persistence.StoreCommit.operator ==(Tarol.Persistence.StoreCommit? left, Tarol.Persistence.StoreCommit? right) -> bool

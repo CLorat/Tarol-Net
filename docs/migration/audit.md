@@ -37,7 +37,8 @@ the audit, which reads the feed (design §5); it is not built.
   in `Event` (since 2026-12-31; before, only an event without an audited member did).
 * String values are written without escaping non-ASCII letters (`"Bären"`, not `"Bären"`): a person reads the log.
 * Reads and denials carry the aggregate's CLR name in `StreamType` (`Child`), feed rows the stream type (`child`).
-* Row ids are UUIDv8 derived from the event id and the field (`Id<T>.Derive`): a replayed batch or a rebuild writes the same rows.
+* Row ids are UUIDv8 derived from the event and the field: a replayed batch or a rebuild writes the same rows. Since 2027-01-01 they start with the event's
+  position, see [below](#the-rows-of-one-commit-in-the-order-of-its-events-2027-01-01).
 
 ## Changes after the first release
 
@@ -191,6 +192,18 @@ fails without its change **[verified]**: `NpgsqlAuditTests.Hosts_that_create_the
 * **Tests** **[verified]** (each fails without its change): `ItemContract` in memory (`ItemTests`) and in PostgreSQL (`NpgsqlItemTests`): two fields and the first changed, equal labels, repeated
   values, a key used again, a removed object, a removal as the first event, paging, a rebuild in one batch; `ChangeLogTests` (two tests said "no row" before;
   `Two_runs_of_one_host_at_the_same_time_handle_an_event_once`), `NpgsqlAuditTests` (the columns), `EndpointTests.The_rows_of_one_item_are_asked_by_its_key`, `OpenApiAuditTests`, `AuditCatalogTests`, `PersonalDataDiagnosticTests.TPRM038_*`.
+* **Suppressions:** none.
+
+### The rows of one commit in the order of its events (2027-01-01)
+
+* **Before**: the log is read by time, then id. All events of a commit have one time, and the id was a hash, so the rows of one save came in any order.
+* **Now** the id of a row begins with the event's position in the store (48 bits) and the field's place in the event, counted down (12 bits); the last 62 bits are the hash as before. The
+  list stays newest first: the last event of a save on top, the fields of one event in the order of its members. Read backwards, the events come as they were raised.
+* **No change** of the schema, the API or the cursor; both stores sort by the same two columns as before, and an `IAuditStore` of your own needs no change.
+* **Rows that exist keep their ids** and their order until `a.Version` is raised; then the log is built anew with the new ids, the same at every later rebuild. Don't keep a row's id elsewhere across this
+  one rebuild. Rows of reads and denials have a random id of their time, as before.
+* **Limit**: more than 4,096 members of one event, or a store with more than 2^48 events: the order among these is any again, the ids stay unique.
+* **Tests** **[verified]**: `ItemContract.The_rows_of_one_commit_come_in_the_order_of_its_events` in memory and in PostgreSQL (five events, several fields each, pages of one row, a rebuild); it fails without the change.
 * **Suppressions:** none.
 
 ## Tests and verification

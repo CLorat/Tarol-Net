@@ -76,8 +76,9 @@ package gets the same generated code as before (its snapshots didn't change **[v
 
 ## 6. Not in RT-A
 
-* A limit of the request's size for one command: `ChangeEndpointOptions.MaxBody` is one number for all (64 KiB). A text at the limit needs more.
-* Pictures: which file belongs to a field, a preview, the clean-up of the files of old versions (`Tarol.Files`). The check only asks `known`.
+* A limit of the request's size for one command. Since then: `[Endpoint(…, MaxBody = …)]` ([rest.md](rest.md) §35).
+* Pictures: which file belongs to a field, a preview, the clean-up of the files of old versions. The check only asks `known`. Since then: files with a scope
+  ([files.md](files.md) step FI-G); a preview isn't there.
 * Where an application keeps its rules and styles. `TextRules` and `TextStyle` are plain records; as a command's input they aren't `IValidatable`, so
   such a command needs its own check of them (keys, colours).
 * Reading Markdown: an assistant writes parts (`FormattedText.Create`), which go through the same check.

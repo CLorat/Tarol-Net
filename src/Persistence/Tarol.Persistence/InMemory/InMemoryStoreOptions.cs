@@ -36,6 +36,9 @@ public sealed record InMemoryStoreOptions
     /// </summary>
     public TimeProvider? InfrastructureTime { get; init; }
 
+    /// <summary>What packages write in each commit, in this order (<see cref="IInMemoryCommitPart"/>); the builder passes the registered ones.</summary>
+    public IReadOnlyList<IInMemoryCommitPart> Parts { get; init; } = [];
+
     /// <summary>The unique lookups; share one instance with the production store.</summary>
     public StoreLookups Lookups { get; init; } = new();
 }

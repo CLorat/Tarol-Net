@@ -93,6 +93,9 @@ public interface IFileStore                               // the port
 }
 ```
 
+**FI-G (2027-01-01), the other entry, (i) of section 3,** was built for the pictures of a text, which exist before the change: files with a scope, an uploader and a mark set by the event
+([migration note](../migration/files.md#files-step-fi-g-pictures-of-a-text-2027-01-01)).
+
 ## 5. Not part of this
 
 * Image processing (resizing, thumbnails, EXIF stripping): the browser resizes; stripping EXIF is a later option (question 4).

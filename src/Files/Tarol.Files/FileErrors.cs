@@ -20,6 +20,18 @@ public static class FileErrors
     /// <summary>The code of a declared type that disagrees with the sniffed one.</summary>
     public const string TypeMismatchCode = "File.TypeMismatch";
 
+    /// <summary>The code of a picture whose file is cut, damaged or not built as its kind (<see cref="FileRules.Picture"/>).</summary>
+    public const string PictureBrokenCode = "File.PictureBroken";
+
+    /// <summary>The code of a picture with more than <see cref="PictureRules.MaxPixels"/>.</summary>
+    public const string TooManyPixelsCode = "File.TooManyPixels";
+
+    /// <summary>The code of <see cref="NotUsable"/>.</summary>
+    public const string NotUsableCode = "File.NotUsable";
+
+    /// <summary>The code of <see cref="NoUploader"/>.</summary>
+    public const string NoUploaderCode = "File.NoUploader";
+
     /// <summary>The code of <see cref="TenantErased"/>.</summary>
     public const string TenantErasedCode = "File.TenantErased";
 
@@ -47,6 +59,26 @@ public static class FileErrors
     /// <param name="sniffed">The sniffed type.</param>
     /// <returns>The violation.</returns>
     public static Invalid TypeMismatch(string declared, string sniffed) => One(TypeMismatchCode, $"the file is declared {declared} but is {sniffed}");
+
+    /// <summary>The picture's file can't be read as its kind.</summary>
+    /// <returns>The violation.</returns>
+    public static Invalid PictureBroken() => One(PictureBrokenCode, "the picture's file is cut or damaged");
+
+    /// <summary>The picture names more pixels than allowed.</summary>
+    /// <param name="maxPixels">The limit.</param>
+    /// <returns>The violation.</returns>
+    public static Invalid TooManyPixels(long maxPixels) => One(TooManyPixelsCode, $"the picture has more than {maxPixels} pixels");
+
+    /// <summary>
+    /// A commit names a file of a scope (<see cref="ScopedFileOptions.KeepOn{TAggregate, TEvent}"/>) that isn't there, has expired, is of another
+    /// scope, or is somebody else's upload that was never kept (409): one answer for all of them.
+    /// </summary>
+    /// <returns>The error.</returns>
+    public static Error NotUsable() => Error.Conflict(NotUsableCode, "a file is not there any more or can't be used here");
+
+    /// <summary>A file with a scope needs an uploader: an anonymous caller is none (403).</summary>
+    /// <returns>The error.</returns>
+    public static Error NoUploader() => Error.Forbidden(NoUploaderCode, "only a known caller uploads a file");
 
     /// <summary>The tenant's keys are erased: no new file is stored for it (409).</summary>
     /// <returns>The error.</returns>

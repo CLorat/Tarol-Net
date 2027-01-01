@@ -20,6 +20,8 @@ public partial class Bike : AggregateRoot<Bike>
         return bike;
     }
 
+    public static Bike Of(Id<Bike> id) => new(id);
+
     public Result SetPhoto(FileRef? photo) => Raise(new PhotoSet(photo));
 
     public Result Keep(FileRef photo) => Raise(new Kept(photo));

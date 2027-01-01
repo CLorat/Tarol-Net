@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Diagnostics.Metrics;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -170,7 +171,7 @@ public sealed class AuditHost : ProjectionHost
 
         if (entry.Audit is { Removed: true })
         {
-            entries.Add(row with { Id = RowId(recorded.EventId, ""), Kind = AuditKind.Removed });
+            entries.Add(row with { Id = RowId(positioned, "", 0), Kind = AuditKind.Removed });
             batch.Forget(scope);
             if (scope != whole)
                 batch.Touch(whole);
@@ -186,8 +187,10 @@ public sealed class AuditHost : ProjectionHost
             && device.ValueKind == JsonValueKind.String && device.TryGetDateTimeOffset(out var at))
             row = row with { CapturedAt = at };
         var before = entries.Count;
+        var place = -1;
         foreach (var property in plainDocument.RootElement.EnumerateObject())
         {
+            place++;
             if (skip.Contains(property.Name))
                 continue;
             var plainAfter = Text(property.Value);
@@ -204,7 +207,7 @@ public sealed class AuditHost : ProjectionHost
             batch.Set(key, after);
             entries.Add(row with
             {
-                Id = RowId(recorded.EventId, property.Name),
+                Id = RowId(positioned, property.Name, place),
                 Kind = isNew ? AuditKind.Created : AuditKind.Changed,
                 Field = property.Name,
                 Before = had ? last : null,
@@ -213,7 +216,7 @@ public sealed class AuditHost : ProjectionHost
         }
         // an event that changed no field (a lifecycle step such as Retired, or the same value again) is a fact of its own: one row with its alias
         if (entries.Count == before)
-            entries.Add(row with { Id = RowId(recorded.EventId, ""), Kind = isNew ? AuditKind.Created : AuditKind.Changed });
+            entries.Add(row with { Id = RowId(positioned, "", 0), Kind = isNew ? AuditKind.Created : AuditKind.Changed });
     }
 
     // a value as the log keeps it: JSON, a string without escaping of non-ASCII letters (a person reads the log), null as null
@@ -284,7 +287,16 @@ public sealed class AuditHost : ProjectionHost
 
     private string JsonName(AuditMember member) => member.JsonName ?? _codec.Options.PropertyNamingPolicy?.ConvertName(member.Name) ?? member.Name;
 
-    private static Guid RowId(Guid eventId, string field) => Id<AuditEntry>.Derive(RowScope, eventId, field).Value;
+    // The log is read by (at, id), newest first, and the events of one commit have one time. So the id starts with the event's place in the
+    // store (48 bits) and, counted down, the field's place in the event (12 bits): a later event comes first, its fields in their order.
+    // The rest stays the hash, so a rebuild writes the same id.
+    private static Guid RowId(PositionedEvent e, string field, int place)
+    {
+        Span<byte> id = stackalloc byte[16];
+        Id<AuditEntry>.Derive(RowScope, e.Event.EventId, field).Value.TryWriteBytes(id, bigEndian: true, out _);
+        BinaryPrimitives.WriteUInt64BigEndian(id, ((ulong)e.Position.Position << 16) | 0x8000 | (uint)(0xFFF - Math.Min(place, 0xFFF)));
+        return new Guid(id, bigEndian: true);
+    }
 
     internal static Guid TenantOf(OperationContext context) => context.Tenant.TryGetValue(out Id<ITenant> tenant) ? tenant.Value : Guid.Empty;
 

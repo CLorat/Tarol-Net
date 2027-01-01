@@ -27,7 +27,7 @@ public enum AuditKind
 /// One row of the change log: who changed which field of which object when, from what to what (TN-64). <see cref="Before"/> and
 /// <see cref="After"/> are JSON values; a <c>[PersonalData]</c> value reads as <c>null</c> once its subject is erased.
 /// </summary>
-/// <param name="Id">The row's id: derived from the event and the field, so a rebuild writes the same rows.</param>
+/// <param name="Id">The row's id: derived from the event and the field, so a rebuild writes the same rows; among rows of one time a later event's is greater.</param>
 /// <param name="Tenant">The tenant (<see cref="Guid.Empty"/> for none).</param>
 /// <param name="At">When the store recorded it.</param>
 /// <param name="Kind">What it records.</param>

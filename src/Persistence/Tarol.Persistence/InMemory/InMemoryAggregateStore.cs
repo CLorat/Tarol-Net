@@ -30,6 +30,7 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
     private readonly StoreLookups _lookupDefinitions;
     private readonly InMemoryOutbox? _outbox;
     private readonly IOutbox _outboxPort;
+    private readonly IInMemoryCommitPart[] _parts;
     private readonly Lock _gate = new();
     private readonly Dictionary<StreamKey, Stream> _streams = [];
     private readonly Dictionary<(Option<Id<ITenant>> Tenant, string Scope, string Key), StoredOutcome> _keys = [];
@@ -61,6 +62,7 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
             throw new ArgumentException("A key store needs a codec: sealing happens in the event codec.", nameof(options));
         _stateOptions = options.StateOptions ?? options.Codec?.Options;
         _lookupDefinitions = options.Lookups ?? new StoreLookups();
+        _parts = [.. options.Parts];
         var infrastructure = options.InfrastructureTime ?? time;
         _outbox = options.Reactions is { } reactions ? new InMemoryOutbox(time, infrastructure, reactions) : null;
         _outboxPort = _outbox ?? new InMemoryOutbox(time, infrastructure, OutboxReactions.From(static _ => ReadOnlySpan<string>.Empty));
@@ -450,6 +452,14 @@ public sealed class InMemoryAggregateStore : IAggregateStore, IAggregateHistory,
                 if (newKey is not null && newKey != stream?.Lookups.GetValueOrDefault(lookup)
                     && _lookups.TryGetValue((tenant, type, lookup, newKey), out var owner) && owner != aggregate.Id.Value)
                     return StoreLookups.Taken<T>(lookup, newKey);
+            }
+
+            if (_parts.Length > 0)
+            {
+                var joining = new StoreCommit(new StreamRef(tenant, type, aggregate.Id.Value), typeof(T), context, changes);
+                foreach (var part in _parts)
+                    if (part.Join(joining) is { } refused)
+                        return refused;
             }
 
             // everything checked: commit atomically

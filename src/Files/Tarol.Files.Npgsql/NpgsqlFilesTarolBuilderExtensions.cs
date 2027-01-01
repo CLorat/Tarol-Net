@@ -31,6 +31,8 @@ public static class NpgsqlFilesTarolBuilderExtensions
         builder.Services.AddSingleton(provider => new NpgsqlBlobStore(dataSource(provider),
             schema ?? provider.GetService<NpgsqlAggregateStore>()?.Schema ?? NpgsqlSchema.DefaultSchema, ensureSchema));
         builder.Services.AddSingleton<IBlobStore>(static provider => provider.GetRequiredService<NpgsqlBlobStore>());
+        builder.Services.AddSingleton<IScopedBlobStore>(static provider => provider.GetRequiredService<NpgsqlBlobStore>());
+        builder.Services.AddSingleton<INpgsqlCommitPart>(static provider => new NpgsqlKeptFiles(provider));
         builder.Services.AddSingleton<ErasureParticipant>(static provider => new FilesEraser(provider.GetRequiredService<NpgsqlBlobStore>()));
         if (ensureSchema)
             builder.Services.AddSingleton(new StorePreparation("files", static (provider, cancellationToken)

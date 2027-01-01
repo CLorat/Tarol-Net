@@ -38,12 +38,18 @@ Tell a writer the same for a target that isn't there and one they may not see: `
 for `ToDos` as well: with everything that is there as `known`, the list would tell which hidden thing still exists. A report for somebody who may see
 everything is another list, and is shown to nobody else.
 **A picture** is known only when its file belongs to this field already, or when this writer has uploaded it and nobody else's field has it.
-Otherwise somebody could show a picture of a closed field in an open one.
+Otherwise somebody could show a picture of a closed field in an open one. [Files with a scope](../files/README.md#the-pictures-of-a-text-step-fi-g) answer
+exactly that: `Usable(context, scope, ids, ct)` names the known ones.
 
 ### The request's size
 
-A text at the limit has 200,000 bytes, and an endpoint reads 64 KiB by default (413 above). `AddEndpoints(o => o.MaxBody = 512 * 1024)` raises it. That is
-one number for all commands of the application; a limit for one command isn't there yet.
+A text at the limit has 200,000 bytes, and an endpoint reads 64 KiB by default (413 above). Give the command that takes the text a limit of its own; every
+other command keeps the 64 KiB:
+
+```csharp
+[Endpoint("PUT /machines/{machine}/manual", MaxBody = 512 * 1024)]
+public sealed partial record WriteManual(Id<Machine> Machine, FormattedText Text) : IChange<Machine> { … }
+```
 
 ## Showing two versions
 

@@ -245,6 +245,24 @@ public sealed class GeneratorTests
 
         Incrementality.RegeneratedOutputs(driver.RunGenerators(next, TestContext.Current.CancellationToken)).ShouldBeEmpty();
     }
+
+    [Fact]
+    public void Editing_only_MaxBody_regenerates_the_limit()
+    {
+        const string entry = """
+            using Tarol.Changes; using Tarol.Changes.AspNetCore; using Tarol.Results; using Tarol.StronglyTypedId;
+            namespace Shop;
+            [Endpoint("PUT /orders/{order}/text", MaxBody = 524_288)] public sealed partial record Write(Id<Order> Order, string Text) : IChange<Order> { public Result Execute(Order o, ChangeContext c) => o.Add(1); }
+            """;
+        var compilation = GeneratorTestHost.Compile(false, GeneratorTestHost.Domain, entry);
+        var driver = GeneratorTestHost.Run(compilation);
+        var next = compilation.ReplaceSyntaxTree(compilation.SyntaxTrees.Single(t => t.FilePath == "Source1.cs"),
+            CSharpSyntaxTree.ParseText(entry.Replace("524_288", "100_000", StringComparison.Ordinal), GeneratorTestHost.Parse, "Source1.cs", cancellationToken: TestContext.Current.CancellationToken));
+
+        string.Join("\n", driver.GetRunResult().GeneratedTrees.Select(static t => t.ToString())).ShouldContain("web.ReadJson(http, 524288);");
+        string.Join("\n", driver.RunGenerators(next, TestContext.Current.CancellationToken).GetRunResult().GeneratedTrees.Select(static t => t.ToString()))
+            .ShouldContain("web.ReadJson(http, 100000);");
+    }
 }
 
 public sealed class DiagnosticTests
@@ -284,6 +302,33 @@ public sealed class DiagnosticTests
             }
             """, "TWEB002").ShouldContain("a view declares one factory");
     }
+
+    [Fact]
+    public void MaxBody_is_the_limit_of_that_entry_s_body_only()
+    {
+        var compilation = GeneratorTestHost.Compile(false, GeneratorTestHost.Domain, GeneratorTestHost.Usings + """
+            namespace Shop;
+            [Endpoint("PUT /orders/{order}/text", MaxBody = 512 * 1024)] public sealed partial record Long(Id<Order> Order, string Text) : IChange<Order> { public Result Execute(Order o, ChangeContext c) => o.Add(1); }
+            [Endpoint("PUT /orders/{order}/note")] public sealed partial record Short(Id<Order> Order, string Text) : IChange<Order> { public Result Execute(Order o, ChangeContext c) => o.Add(1); }
+            [Endpoint("PUT /orders/{order}/page", MaxBody = 300_000)] public sealed partial record Page(Id<Order> Order, string Text, [Tarol.Files.File(Types = [Tarol.Files.FileTypes.Jpeg])] Tarol.Files.FileRef Photo) : IChange<Order> { public Result Execute(Order o, ChangeContext c) => o.Add(1); }
+            public sealed record Draft(string Text);
+            [Endpoint("POST /drafts", MaxBody = 400_000)] public sealed class Drafting : IOperation<Draft> { public System.Threading.Tasks.Task<Result> Run(Draft i, ChangeContext c, System.Threading.CancellationToken t) => System.Threading.Tasks.Task.FromResult(Result.Success); }
+            """);
+
+        var code = string.Join("\n", GeneratorTestHost.Run(compilation).GetRunResult().GeneratedTrees.Select(static t => t.ToString()));
+
+        code.ShouldContain("web.ReadJson(http, 524288);");
+        code.ShouldContain("web.ReadJson(http);");
+        code.ShouldContain("web.ReadJson(http, 400000);");
+        code.ShouldContain("(web), 300000);");
+    }
+
+    [Theory]
+    [InlineData("""[Endpoint("PUT /orders/{order}/text", MaxBody = 0)] public sealed partial record C(Id<Order> Order, string Text)""" + Close, "at least 1")]
+    [InlineData("""[Endpoint("POST /orders/{order}/close", MaxBody = 1000)] public sealed partial record C(Id<Order> Order)""" + Close, "reads none")]
+    [InlineData("""[Endpoint("GET /orders/{order}", MaxBody = 1000)] public sealed record V(Guid Id) : IView<Order, V> { public static V From(Order o) => new(o.Id.Value); }""", "reads none")]
+    [InlineData("""[Endpoint("GET /orders", MaxBody = 1000)] public sealed record Q(OrderState? State) : IQuery<OrderRow>;""", "reads none")]
+    public void TWEB002_MaxBody_needs_a_body_and_a_size(string body, string message) => Message(body, "TWEB002").ShouldContain(message);
 
     [Fact]
     public void A_capability_link_is_a_change_without_a_policy_with_the_tenant_and_the_token_in_its_route()

@@ -86,6 +86,9 @@ internal sealed record EntryModel(string Name, string FullName, EntryKind Kind, 
     /// <summary>A capability link (<c>Capability = true</c>, TN-50): anonymous, tenant and token from the route, ICapabilityCheck.</summary>
     public bool Capability { get; init; }
 
+    /// <summary>The entry's own limit of its body (<c>MaxBody</c>); null: the application's.</summary>
+    public int? MaxBody { get; init; }
+
     /// <summary>What an operation adds; null for every other kind.</summary>
     public OperationModel? Operation { get; init; }
 
@@ -97,7 +100,7 @@ internal sealed record EntryModel(string Name, string FullName, EntryKind Kind, 
     // equality without the location, so a moved declaration regenerates nothing
     public bool Equals(EntryModel? other) => other is not null && Name == other.Name && FullName == other.FullName && Kind == other.Kind
         && Aggregate == other.Aggregate && Verb == other.Verb && Pattern == other.Pattern && Policy == other.Policy && Anonymous == other.Anonymous
-        && Members.Equals(other.Members) && Equals(Query, other.Query) && Errors.Equals(other.Errors) && MayCreate == other.MayCreate && Startable == other.Startable && Contextual == other.Contextual && Asking == other.Asking && Restricted == other.Restricted && Sensitive == other.Sensitive && Capability == other.Capability && Equals(Operation, other.Operation);
+        && Members.Equals(other.Members) && Equals(Query, other.Query) && Errors.Equals(other.Errors) && MayCreate == other.MayCreate && Startable == other.Startable && Contextual == other.Contextual && Asking == other.Asking && Restricted == other.Restricted && Sensitive == other.Sensitive && Capability == other.Capability && MaxBody == other.MaxBody && Equals(Operation, other.Operation);
 
     public override int GetHashCode() => (FullName, Verb, Pattern).GetHashCode();
 }

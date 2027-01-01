@@ -104,6 +104,7 @@ version is current, a weak `ETag` answers 304. A hit's `snippet` is plain text; 
 | an empty or short webhook secret | `OptionsValidationException` at startup |
 | `MapChanges()` without `AddSecurity` | `InvalidOperationException` at startup (fail closed) |
 | a second `MapChanges()` without `names:` | "Duplicate endpoint name" at the first request |
+| a long text (a formatted one) in a command: 413 above 64 KiB | that command's own limit, `[Endpoint("PUT /…", MaxBody = 512 * 1024)]`; `ChangeEndpointOptions.MaxBody` raises it for all. On an entry without a body: TWEB002 |
 | the input not in the JSON context | `NotSupportedException` for its member types at the first request |
 | a role claim the identity does not use (`IsInRole` false) | 403 `Auth.Forbidden`: set `RoleClaimType` or map claims |
 | `Option<T> X = default` on an input or view member | TWEB007 (the OpenAPI document would throw): drop the default, a left-out member is none without it |

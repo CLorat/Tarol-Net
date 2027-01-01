@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -28,7 +29,8 @@ internal sealed class FileApp : IAsyncDisposable
 
     private readonly ConfiguredKeyEncryptionKey _master;
 
-    private FileApp(WebApplication app, ConfiguredKeyEncryptionKey master) => (App, Client, _master) = (app, app.GetTestClient(), master);
+    private FileApp(WebApplication app, ConfiguredKeyEncryptionKey master) => (App, Client, _master) =
+        (app, app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>() is TestServer ? app.GetTestClient() : new HttpClient { BaseAddress = new Uri(app.Urls.First()) }, master);
 
     public WebApplication App { get; }
     public HttpClient Client { get; }
@@ -37,12 +39,20 @@ internal sealed class FileApp : IAsyncDisposable
 
     public const string LinkKey = "a-test-key-of-at-least-thirty-two-bytes";
 
-    public static async Task<FileApp> Start(bool files = true, TimeProvider? time = null, params string[] linkKeys)
+    public static Task<FileApp> Start(bool files = true, TimeProvider? time = null, params string[] linkKeys) => Start(files, time, null, linkKeys);
+
+    /// <summary>On Kestrel, whose own limit of a request is <paramref name="serverLimit"/> bytes.</summary>
+    public static Task<FileApp> StartOnKestrel(long serverLimit) => Start(true, null, serverLimit, []);
+
+    private static async Task<FileApp> Start(bool files, TimeProvider? time, long? serverLimit, string[] linkKeys)
     {
         var master = new ConfiguredKeyEncryptionKey("k1", RandomNumberGenerator.GetBytes(32));
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.UseTestServer();
+        if (serverLimit is null)
+            builder.WebHost.UseTestServer();
+        else
+            builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = serverLimit).UseUrls("http://127.0.0.1:0");
         if (time is not null)
             builder.Services.AddSingleton(time);
         builder.Services.Configure<FileLinkOptions>(o =>
@@ -54,7 +64,7 @@ internal sealed class FileApp : IAsyncDisposable
             .UseInMemoryStore()
             .AddSecurity(roles =>
             {
-                roles.Role("owner").May<RegisterBike>().May<SetBikePhoto>().May<RetireBike>().May<Read<Bike>>();
+                roles.Role("owner").May<RegisterBike>().May<SetBikePhoto>().May<RetireBike>().May<TellStory>().May<TellPage>().May<DescribeTour>().May<Read<Bike>>();
                 roles.Role("reader").May<Read<Bike>>();
                 roles.Role("mechanic").MayRead<Bike, BikeManual>();
             })
@@ -62,7 +72,7 @@ internal sealed class FileApp : IAsyncDisposable
         if (files)
         {
             builder.Services.AddSingleton<IKeyStore>(p => new InMemoryKeyStore(master, p.GetRequiredService<TimeProvider>()));
-            tarol.AddFiles().UseInMemoryBlobStore();
+            tarol.AddFiles().UseInMemoryBlobStore().AddScopedFiles(TourPictures.Keep);
         }
         builder.Services.AddProblemDetails();
         builder.Services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, HeaderScheme>("test", null);
@@ -75,6 +85,8 @@ internal sealed class FileApp : IAsyncDisposable
         try
         {
             app.MapChanges();
+            if (files)
+                TourPictures.Map(app);
             await app.StartAsync(TestContext.Current.CancellationToken);
         }
         catch

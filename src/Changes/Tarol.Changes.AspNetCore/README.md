@@ -30,7 +30,7 @@ app.MapChanges();
 | refused by the change's authorization (Tarol.Security) | 403 with the rule's `code` |
 | missing, or another tenant's | 404 |
 | a guard or lifecycle step | 409 with the guard's `code` |
-| not JSON (also a body without `Content-Type`) / too large | 415 / 413 |
+| not JSON (also a body without `Content-Type`) / above 64 KiB (`ChangeEndpointOptions.MaxBody`, or the entry's own `[Endpoint(…, MaxBody = …)]`) | 415 / 413 |
 
 * **Binding**: route values bind the members of the same name (`Id<T>`, `Guid`, `string`, `int`, `long`); body members are
   read one by one through the app's JSON context (value objects included), `[JsonPropertyName]` and defaults honoured.
@@ -54,7 +54,8 @@ app.MapChanges();
   `IFileView<TAggregate, TSelf>` (`static Option<FileRef> From(TAggregate)`) on a GET serves it with its type, `ETag` = its
   SHA-256, `nosniff` and `Content-Security-Policy: sandbox`. Needs `AddFiles()` (startup fails without it); TWEB008 for a
   file member it cannot bind. `?link` on a file view answers a signed link (`FileLinkOptions`: keys, 5-minute lifetime) that
-  serves the content without a token, for `<img src>` (step FI-D). Skill: `skills/tarol-file-endpoints/SKILL.md`.
+  serves the content without a token, for `<img src>` (step FI-D). `WriteScopedFile` answers the application's own GET with a picture of a text
+  (`IScopedFileStore`). Skill: `skills/tarol-file-endpoints/SKILL.md`.
 * **Operations** (Tarol-Language N-47): what neither changes an aggregate nor reads stored data (calling another system, a
   document, a preview) is a class with `[Endpoint("POST …")]` that implements `IOperation<TInput, TResult>` (200 with JSON;
   `FileAnswer` for a file made on the fly, its type in `Produces`) or `IOperation<TInput>` (204). The input binds and validates

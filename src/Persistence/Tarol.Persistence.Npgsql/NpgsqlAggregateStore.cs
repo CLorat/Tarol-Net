@@ -49,6 +49,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
     private readonly TimeProvider _time;
     private readonly JsonSerializerOptions _stateOptions;
     private readonly StoreLookups _lookups;
+    private readonly INpgsqlCommitPart[] _parts;
     private readonly IOutboxReactions? _reactions;
     private readonly bool _notify;
     private readonly bool _notifyFeed;
@@ -83,6 +84,7 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
         _schemaMode = options.SchemaMode;
         _schemaLockTimeout = options.SchemaLockTimeout;
         _keys = options.Keys;
+        _parts = [.. options.Parts];
         FeedChannel = options.Schema + "_feed";
         Outbox = new NpgsqlOutbox(dataSource, codec, time, options.InfrastructureTime ?? time, options.Schema, options.Reactions, options.Notify, options.Keys);
         Jobs = new NpgsqlJobRows(dataSource, time, options.InfrastructureTime ?? time, options.Schema);
@@ -627,6 +629,13 @@ public sealed class NpgsqlAggregateStore : IAggregateStore, IAggregateHistory, I
                         : lookupCommands.FirstOrDefault(static l => l.Command.RecordsAffected != 1) is { Command: not null } taken
                             ? StoreLookups.Taken<T>(taken.Lookup, taken.Key)
                         : null;
+                    if (refused is null && _parts.Length > 0)
+                    {
+                        var commit = new StoreCommit(new StreamRef(tenant, type, id), typeof(T), context, changes);
+                        for (var i = 0; i < _parts.Length && refused is null; i++)
+                            refused = await _parts[i].Join(commit, transaction, cancellationToken).ConfigureAwait(false);
+                    }
+
                     if (refused is not null)
                     {
                         await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);

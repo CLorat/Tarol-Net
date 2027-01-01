@@ -1237,3 +1237,34 @@ send every optional member, and a new one refused every client that did not know
 |---|---|---|
 | an input with an optional note | `Option<Title> Note`; clients may leave it out | `Option<Title> Note = default` (TWEB007); a check for "missing" in the change |
 | refuse a request without a list | `IReadOnlyList<Line> Lines`, `Required` by itself | expecting an empty list for a missing one |
+
+## 35. An entry's own limit of its request (Tarol-Language N-60, 2027-01-01)
+
+`ChangeEndpointOptions.MaxBody` was one number for every command (64 KiB). A formatted text has up to 400,000 bytes, so an application with one
+raised the limit of every command, also of those an anonymous caller reaches.
+
+* **API**: `EndpointAttribute.MaxBody` (`int`, bytes): `[Endpoint("PUT /machines/{machine}/manual", MaxBody = 512 * 1024)]`, on a change, a creation or an
+  operation. A constant on the attribute, because that is where a person looks for what an entry accepts and the one line a generator writes anyway;
+  no options by type name, no second attribute. For generated code: `ChangeEndpoints.ReadJson(http, maxBody)` and `Receive(http, fields, maxBody)`.
+* **Behaviour**: the entry's limit replaces the application's, up or down; above it 413, with and without `Content-Length`. In a request with files it is the
+  limit of the `input` part, each file keeps its `[File(MaxBytes = …)]`. Entries without `MaxBody`, webhooks and the code generated for them are as before.
+* **The server's limit** (`KestrelServerLimits.MaxRequestBodySize`, 30 MB by default) is raised for such a request when it is lower than twice what the
+  entry allows plus 64 KiB; the server also counts the frames of a chunked body and the heads of the parts. It is never lowered, and not touched for an entry
+  without `MaxBody`. Once something has read the body (a middleware that buffers it) it can't be raised any more, and the server's answer stands. A limit
+  in front of the server (a proxy, IIS request filtering) is the operator's.
+* **Diagnostics**: TWEB002 when `MaxBody` is below 1, or the entry reads no body (a view, a list, a command with route members only).
+* **Who may send so much**: the caller's grant is checked before the body is read (§22, WS-26). A capability link has no caller yet: its body is read before
+  its token is checked, so give one a large limit only if it needs it.
+* **Not in the OpenAPI document**: no client asks for it yet.
+* **Rebuild**: the limit is in generated code.
+* **Suppressions**: none.
+* **Tests** **[verified]**: `MaxBodyTests` (the limit to the byte, without a length, the `input` part beside a file, a server limit of 32 kB on Kestrel for
+  a length and for chunks, every other command as before); `GeneratorTests.MaxBody_is_the_limit_of_that_entry_s_body_only`,
+  `Editing_only_MaxBody_regenerates_the_limit` and `TWEB002_MaxBody_needs_a_body_and_a_size`. Broken on purpose: the server's limit left alone (one test
+  fails), the limit not in the generated code (four fail), a changed limit not seen by the generator (one fails).
+* **Skill**: `tarol-endpoints`, `tarol-file-endpoints`, `tarol-rich-text`. Evaluation:
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| a command that takes a text of 200 kB | `MaxBody = 512 * 1024` on its `[Endpoint]` | raising `ChangeEndpointOptions.MaxBody` for all; `RequestSizeLimit` or `ConfigureKestrel` beside it |
+| the same with a picture in the request | `MaxBody` for the `input` part, `[File(MaxBytes = …)]` for the picture | one number for both |

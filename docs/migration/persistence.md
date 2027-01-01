@@ -1249,3 +1249,18 @@ No change of code. README and skill of `Tarol.Persistence.Npgsql` now say:
   `NpgsqlStoreTests.Fifty_aggregates_are_one_statement_and_the_stale_ones_one_more` and `One_replayed_aggregate_is_found_by_its_id_alone`;
   `DataProtectionTests.Several_Sealed_Aggregates_Ask_For_Their_Keys_Once_And_Only_The_Erased_One_Is_Marked`. With the default alone it was 50 statements and 4 calls for keys.
 * **Suppressions**: none.
+
+## 45. What a package writes in a commit (2027-01-01)
+
+`Tarol.Files` marks the files an event names as kept, in the event's transaction ([files.md](files.md) step FI-G). Nothing let a package do that: a decorator of `IAggregateStore` is
+outside the transaction, and the outbox comes after it.
+
+* **API**: `StoreCommit(Stream, Aggregate, Context, Events)`; `IInMemoryCommitPart.Join(commit)` with `InMemoryStoreOptions.Parts`;
+  `INpgsqlCommitPart.Join(commit, transaction, ct)` with `NpgsqlStoreOptions.Parts`. `UseInMemoryStore` and `UseNpgsqlStore` pass every part registered as a singleton.
+* **Behaviour**: asked once per commit, after the version, the idempotency key and the unique keys are found good and the events are written, before `COMMIT`. A returned
+  violation is the append's result and rolls everything back. Without parts nothing is made or sent; a part with nothing to do costs one small object.
+* **For packages, not for an application's rules**: those belong into the aggregate. A part holds the stream's row lock while it runs.
+* **In memory** there is no rollback: a refusal stores nothing of the commit, but what an earlier part wrote stays. Tarol has one part.
+* **Suppressions**: none.
+* **Tests** **[verified]**: `CommitPartTests` in both stores' test projects (what a part sees, nothing after a version conflict, a refusal leaves no event, no row of the part and no
+  idempotency key). Broken on purpose: parts not asked; a refusal that commits.

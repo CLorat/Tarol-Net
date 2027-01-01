@@ -1,1 +1,6 @@
 #nullable enable
+Tarol.Changes.AspNetCore.ChangeEndpoints.ReadJson(Microsoft.AspNetCore.Http.HttpContext! http, int? maxBody) -> System.Threading.Tasks.ValueTask<(byte[]? Bytes, int Status)>
+Tarol.Changes.AspNetCore.ChangeEndpoints.Receive(Microsoft.AspNetCore.Http.HttpContext! http, System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.FileField!>! fields, int? maxBody) -> System.Threading.Tasks.Task<Tarol.Changes.AspNetCore.FileUpload?>!
+Tarol.Changes.AspNetCore.ChangeEndpoints.WriteScopedFile(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Options.Option<Tarol.Files.ScopedFile!> file) -> System.Threading.Tasks.Task!
+Tarol.Changes.AspNetCore.EndpointAttribute.MaxBody.get -> int
+Tarol.Changes.AspNetCore.EndpointAttribute.MaxBody.init -> void

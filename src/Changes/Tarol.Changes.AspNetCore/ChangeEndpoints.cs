@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -297,22 +298,33 @@ public sealed partial class ChangeEndpoints
     /// <summary>The body as bytes, at most <see cref="ChangeEndpointOptions.MaxBody"/> (else status 413).</summary>
     /// <param name="http">The request.</param>
     /// <returns>The bytes, or <see langword="null"/> and the status to answer.</returns>
-    public async ValueTask<(byte[]? Bytes, int Status)> ReadBytes(HttpContext http)
+    public ValueTask<(byte[]? Bytes, int Status)> ReadBytes(HttpContext http) => Read(http, Options.MaxBody);
+
+    private static async ValueTask<(byte[]? Bytes, int Status)> Read(HttpContext http, int maxBody)
     {
         ArgumentNullException.ThrowIfNull(http);
-        if (http.Request.ContentLength > Options.MaxBody)
+        if (http.Request.ContentLength > maxBody)
             return (null, StatusCodes.Status413PayloadTooLarge);
-        var buffer = new ArrayBufferWriter<byte>(Math.Min(4096, Options.MaxBody + 1));
+        var buffer = new ArrayBufferWriter<byte>(4096);
         while (true)
         {
             var read = await http.Request.Body.ReadAsync(buffer.GetMemory(4096), http.RequestAborted).ConfigureAwait(false);
             if (read == 0)
                 break;
             buffer.Advance(read);
-            if (buffer.WrittenCount > Options.MaxBody)
+            if (buffer.WrittenCount > maxBody)
                 return (null, StatusCodes.Status413PayloadTooLarge);
         }
         return (buffer.WrittenSpan.ToArray(), 0);
+    }
+
+    // An entry with its own limit says what its requests may have; the server's limit is for those that say nothing. It is raised and
+    // never lowered, and has room for what the server counts too: the frames of a chunked body and the heads of the parts.
+    private static void AllowBody(HttpContext http, long bytes)
+    {
+        if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false, MaxRequestBodySize: { } limit } server
+            && 2 * bytes + 64 * 1024 is var needed && limit < needed)
+            server.MaxRequestBodySize = needed;
     }
 
     /// <summary>
@@ -322,10 +334,19 @@ public sealed partial class ChangeEndpoints
     /// </summary>
     /// <param name="http">The request.</param>
     /// <returns>The bytes, or <see langword="null"/> and the status to answer (413, 415).</returns>
-    public async ValueTask<(byte[]? Bytes, int Status)> ReadJson(HttpContext http)
+    public ValueTask<(byte[]? Bytes, int Status)> ReadJson(HttpContext http) => ReadJson(http, null);
+
+    /// <summary><see cref="ReadJson(HttpContext)"/> for an entry with its own limit (<see cref="EndpointAttribute.MaxBody"/>); called by generated code.</summary>
+    /// <param name="http">The request.</param>
+    /// <param name="maxBody">The entry's limit in bytes; <see langword="null"/>: <see cref="ChangeEndpointOptions.MaxBody"/>.</param>
+    /// <returns>The bytes, or <see langword="null"/> and the status to answer (413, 415).</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public async ValueTask<(byte[]? Bytes, int Status)> ReadJson(HttpContext http, int? maxBody)
     {
         ArgumentNullException.ThrowIfNull(http);
-        var (bytes, status) = await ReadBytes(http).ConfigureAwait(false);
+        if (maxBody is { } own)
+            AllowBody(http, own);
+        var (bytes, status) = await Read(http, maxBody ?? Options.MaxBody).ConfigureAwait(false);
         if (bytes is null)
             return (null, status);
         return bytes.Length == 0 || IsJson(http.Request.ContentType) ? (bytes, 0) : (null, StatusCodes.Status415UnsupportedMediaType);

@@ -35,6 +35,7 @@ description: >-
    personal data.
    `client` is the application the change came through (the token's client id; absent for older changes, reads and denials): give
    the ids names in your app, and show the actor with it.
+   Newest first also inside one save: its last event on top, an event's fields in the order of its members. Don't sort by `id` or `at` again.
 9. Raise `a.Version` after changing marks to rebuild from the feed; the rows keep their ids. Retention: `Tarol:Audit:RetentionDays`.
 
 ## Example

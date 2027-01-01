@@ -480,3 +480,109 @@ Checks proven by a deliberate break, each failing a test and restored **[verifie
 * **Upgrade**: an input that is now reported (TWEB008, error) makes the file a direct `[File]` member of the change, or marks the
   property `[JsonIgnore]` when only code sets it.
 * **Tests**: `GeneratorTests.TWEB008_a_nested_file_reference_…` (8 shapes) and `TWEB008_is_silent_where_…` (3).
+
+# Files: step FI-G (pictures of a text, 2027-01-01)
+
+A text shows pictures that are uploaded before it is saved and that its old versions go on showing. `FileRef` members (FI-B) can't do that: the file
+arrives with the change, and the sweep (FI-F) looks only at the current state.
+
+## G1. Scope
+
+Built: files with a scope and an uploader, the mark "kept" in the event's transaction, the expiry, the check and cleaning of pictures, and the answer to a GET.
+Not built: endpoints (the rights are the application's), a check of the text itself (Tarol.RichText asks `known`), reading a GIF, making small versions.
+
+The owner's answer 4 of FI-A (the EXIF is the client's) still holds for `FileRules.Photos`; the server removes it where the rules have `Picture`.
+
+What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `UseInMemoryKeyStore()`), and the headers of a file's answer too
+(`WriteContent`, `CacheHeaders`), but only for a file view, which knows nothing but the aggregate's id. So no new key store, and one method for the answer.
+
+## G2. Design decisions
+
+* **Two tables of their own,** `scoped_files` and `scoped_file_chunks`, not new columns in `files`. An instance of the earlier version that still runs, or comes back,
+  sweeps `files` only and would delete a kept picture after a day; it never sees these. `IFileStore` answers for none of them either.
+* **The scope is a text the application makes** (1 to 400 characters), compared as it is written. The store never asks who may: it has one rule of its own, *kept, or
+  yours*, in one SQL condition that reading, using and deleting share.
+* **The mark belongs to the commit.** `KeepOn<TAggregate, TEvent>` says which files an event names. The stores got a small hook for it ([persistence.md](persistence.md) §45).
+  A projection or a reaction would mark later, and the expiry could win in between; a call by the application beside the save could be forgotten or outlive
+  a refused save.
+* **A name that can't be used refuses the commit** (409 `File.NotUsable`), one answer for not there, expired, another scope and somebody else's: an event never names a
+  file that is gone, and a guessed id tells nothing.
+* **Order of locks:** the files of a commit are locked by scope and id, kept ones too. Two saves never wait for each other in a circle, and no file is deleted under
+  a save. The expiry skips what is locked.
+* **Expiry on by default** (unlike the sweep): it deletes only what no event ever named. At the start and every hour; the age is counted on the application's clock, the
+  wait on the infrastructure's. At least one `KeepOn` is required, or everything would go.
+* **Wrong registration stops the start:** in-memory files with events in PostgreSQL, or the other way round, would never be kept. Two different databases can't be told
+  apart at the start; the first save fails with a message that says so.
+* **Pictures are read, not decoded.** One pass over the file, a few headers by hand, no image library. What is kept is a list of known pieces; everything unknown goes,
+  so the next maker's segment goes too. An unknown piece that the format calls necessary is a broken file.
+* **The turning** is written as an EXIF block with one entry. Without it, pictures of a phone would lie on their side.
+* **The colour profile stays:** without it the colours change. It describes the camera's or the screen's colours, never the photo.
+
+## G3. API (public additions, all in `PublicAPI.Unshipped.txt`)
+
+| Type | Members |
+|---|---|
+| `IScopedFileStore`, `ScopedFileStore` | `Put`, `Open` → `Option<ScopedFile>`, `Usable` → `FileRef`s, `Delete`; `MaxScopeLength`, `UploaderOf(context)` |
+| `ScopedFile`, `KeptFiles` | `(FileRef File, bool Kept, Stream Content)`, `(string Scope, IEnumerable<Id<IFile>> Files)` |
+| `ScopedFileOptions` | `Expiry` (7 days), `Interval` (1 hour), `Batch` (1000), `KeepOn<TAggregate, TEvent>`, `Kept(commit)` for providers |
+| `IScopedBlobStore` | the provider's port; `InMemoryBlobStore` and `NpgsqlBlobStore` implement it |
+| `FilesTarolBuilderExtensions` | `AddScopedFiles(configure)` |
+| `FileRules`, `PictureRules` | `FileRules.Pictures`, `FileRules.Picture`; `MaxPixels`, `DefaultMaxPixels` |
+| `FileErrors` | `PictureBroken`, `TooManyPixels`, `NotUsable`, `NoUploader` and their codes |
+| `InMemoryBlobStore` | `ScopedCount` |
+| `ChangeEndpoints` | `WriteScopedFile(http, file)` |
+
+## G4. Behaviour
+
+* **Nothing changes without `AddScopedFiles` or `FileRules.Picture`**, except that the two tables are created, empty, with the others. `Script()` has them; with
+  `ensureSchema: false` run it again before `AddScopedFiles`. An application that never adds it needs no run: nothing asks for the tables, and a tenant's
+  erasure leaves them out where they don't exist. The script only adds. Instances that start together upgrade one after the other: the script changes `file_chunks`
+  first, and that lock is held to its end.
+* `ForgetTenant` deletes and counts a tenant's files of both kinds.
+* A file is read whole into memory, as before, and a picture's cleaned copy beside it: at most three times `MaxBytes` with the ciphertext, cleared afterwards.
+* Kept: JPEG tables, frame, scans, JFIF without its small picture, Adobe's colour mark, ICC; PNG `IHDR PLTE IDAT IEND tRNS cHRM gAMA iCCP sBIT sRGB cICP mDCV cLLI bKGD
+  pHYs acTL fcTL fdAT`; WebP `VP8 VP8L VP8X ALPH ANIM ANMF ICCP`. Further pictures behind a JPEG's end (HDR maps, portrait depth) go.
+* Refused as broken: cut files, a JPEG without an end mark, wrong PNG checksums, two frames, a WebP whose picture isn't the size of its canvas. In an
+  animation the frames' pixels together are limited as well.
+
+## G5. Limits
+
+* **A scope's files are not deleted with a stream that a retention deletes, and there is no call that lists or deletes a whole scope.** `Delete` needs each file's
+  id, and the ids of pictures that only old versions show are in the events alone. So read them from all events of the stream *before* it goes, and delete
+  them one by one. After a retention (`[Retention]`) only an application that holds the ids itself can name them; else the files stay, kept, until the tenant is
+  erased. A `DeleteScope(context, scope)` would close this; it is a new API and the owner's decision.
+* An event that names a deleted file again is refused.
+* The uploader's id stays in the row after the file is kept, like the actor's in the events.
+* `KeepOn` gets the aggregate's id, not that of an entity inside it; an entity's event names it itself if the scope needs it.
+* How much one person uploads within the 7 days isn't limited here: limit the endpoint's rate.
+* In the in-memory store a part's refusal doesn't take back what an earlier part wrote ([persistence.md](persistence.md) §45).
+
+## G6. Suppressions
+
+* `CA1031` around the expiry's catch-all: a failed run must not stop the host (as FI-F).
+* `CA1822` on an empty `On` handler of a test aggregate.
+
+## G7. Skill evaluation checklist
+
+| Skill | Task | Expected | Mistakes to avoid |
+|---|---|---|---|
+| `tarol-files` | pictures in a formatted text | `AddScopedFiles` with `KeepOn`, `FileRules.Pictures` | `IFileStore` and the sweep (old versions lose their pictures); marking in a reaction |
+| `tarol-files` | limit a photo's pixels, remove its place | `Picture = new()` in the rules | an image library; drawing it anew |
+| `tarol-file-endpoints` | the endpoints for them | the application's right first, then `Put` / `Open`, `WriteScopedFile` | 403 for another scope; headers by hand; signed links |
+| `tarol-files-npgsql` | "why is my picture gone after a week?" | no event named it: `KeepOn` for every event that does | a longer `Expiry` as the remedy |
+
+## G8. Verification (SDK 11.0.x, 2027-01-01)
+
+* **[verified]** `Tarol.Files.Tests` (128): `PictureCleanerTests` over eight real pictures (JPEG, progressive JPEG, PNG, animated PNG, WebP, lossless, animated and simple WebP): the pieces left, no word
+  of the camera's data, the compressed bytes unchanged, every turning 1 to 9 in both byte orders, cut at every length, 20,000 damaged versions of each (never an
+  exception, what is accepted reads again and comes out the same), 10 MiB of nothing in one pass with under 64 KiB allocated; `ScopedFileTests` on the in-memory store.
+* **[verified]** `Tarol.Files.Npgsql.IntegrationTests` (47, PostgreSQL 17 in Testcontainers): the mark and the event have the same transaction id; a save beside the expiry and beside a deletion;
+  40 saves of the same files at once; the sweep of FI-F leaves them; another tenant with the same scope and user id; the tables of 0.8.0 with a file in them,
+  upgraded by the start and, with `ensureSchema: false`, as they are.
+* **[verified]** `Tarol.Changes.AspNetCore.Files.Tests`: the skill's endpoints, verbatim. Both smoke apps published with Native AOT, 0 IL warnings.
+* **[verified]** by hand, not in the tests: 15 pictures (up to 4000 × 3000, CMYK, grey, 16 bit, palette) decoded with Pillow before and after: the same pixels, the same turning, the same
+  profile, no other EXIF entry. Cleaning the 4 MB JPEG took 2 ms.
+* **[verified]** broken on purpose, each found by a test and restored: PostgreSQL: the expiry ignores the mark, the uploader or the scope isn't asked, no `SKIP LOCKED`, no order of locks, the
+  commit's parts not asked, a refusal that commits, the tenant's erasure without the new table. In memory: the same four, the check at the start, the expiry at the start.
+  Pictures: the turning lost, every segment kept, no pixel limit, frames not counted, no checksum, a missing check of a length, a frame with a larger picture in it, `Put` without cleaning.
+  Also: the tenant not asked, the erasure on the tables of 0.8.0, a failed run of the expiry that stops the host, an answer without its cache headers.

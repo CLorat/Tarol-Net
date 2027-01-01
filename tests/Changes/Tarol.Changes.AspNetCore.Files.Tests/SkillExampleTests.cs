@@ -11,7 +11,7 @@ namespace Tarol.Changes.AspNetCore.Files.Tests;
 public sealed class SkillExampleTests
 {
     // artifacts/bin/<project>/<configuration>/: CI maps source paths to /_/ (deterministic builds), so not [CallerFilePath]
-    private static readonly string Root = Path.Combine(AppContext.BaseDirectory, "../../../..");
+    internal static readonly string Root = Path.Combine(AppContext.BaseDirectory, "../../../..");
 
     [Fact]
     public void The_skill_records_Should_be_the_tested_ones_verbatim()
