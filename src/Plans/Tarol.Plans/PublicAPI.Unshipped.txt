@@ -1,0 +1,202 @@
+#nullable enable
+Tarol.Plans.CheckedPlan
+Tarol.Plans.CheckedPlan.<Clone>$() -> Tarol.Plans.CheckedPlan!
+Tarol.Plans.CheckedPlan.CheckedPlan(Tarol.Plans.PlanSheets! Plan, System.Collections.Generic.IReadOnlyList<Tarol.Plans.PlanError!>! Errors) -> void
+Tarol.Plans.CheckedPlan.Deconstruct(out Tarol.Plans.PlanSheets! Plan, out System.Collections.Generic.IReadOnlyList<Tarol.Plans.PlanError!>! Errors) -> void
+Tarol.Plans.CheckedPlan.Equals(Tarol.Plans.CheckedPlan? other) -> bool
+Tarol.Plans.CheckedPlan.Errors.get -> System.Collections.Generic.IReadOnlyList<Tarol.Plans.PlanError!>!
+Tarol.Plans.CheckedPlan.Errors.init -> void
+Tarol.Plans.CheckedPlan.Plan.get -> Tarol.Plans.PlanSheets!
+Tarol.Plans.CheckedPlan.Plan.init -> void
+Tarol.Plans.PlaceCheck
+Tarol.Plans.PlaceOnPlan
+Tarol.Plans.PlaceOnPlan.<Clone>$() -> Tarol.Plans.PlaceOnPlan!
+Tarol.Plans.PlaceOnPlan.Deconstruct(out System.Guid Of, out Tarol.StronglyTypedId.Id<Tarol.Plans.PlanSheet!> Sheet, out int X, out int Y, out string? Kind) -> void
+Tarol.Plans.PlaceOnPlan.Equals(Tarol.Plans.PlaceOnPlan? other) -> bool
+Tarol.Plans.PlaceOnPlan.Kind.get -> string?
+Tarol.Plans.PlaceOnPlan.Kind.init -> void
+Tarol.Plans.PlaceOnPlan.Of.get -> System.Guid
+Tarol.Plans.PlaceOnPlan.Of.init -> void
+Tarol.Plans.PlaceOnPlan.PlaceOnPlan(System.Guid Of, Tarol.StronglyTypedId.Id<Tarol.Plans.PlanSheet!> Sheet, int X, int Y, string? Kind = null) -> void
+Tarol.Plans.PlaceOnPlan.Sheet.get -> Tarol.StronglyTypedId.Id<Tarol.Plans.PlanSheet!>
+Tarol.Plans.PlaceOnPlan.Sheet.init -> void
+Tarol.Plans.PlaceOnPlan.ToJson() -> string!
+Tarol.Plans.PlaceOnPlan.Validate(ref Tarol.Validations.ValidationErrors errors) -> void
+Tarol.Plans.PlaceOnPlan.X.get -> int
+Tarol.Plans.PlaceOnPlan.X.init -> void
+Tarol.Plans.PlaceOnPlan.Y.get -> int
+Tarol.Plans.PlaceOnPlan.Y.init -> void
+Tarol.Plans.PlaceOnPlanJsonConverter
+Tarol.Plans.PlaceOnPlanJsonConverter.PlaceOnPlanJsonConverter() -> void
+Tarol.Plans.PlanChange
+Tarol.Plans.PlanChange.<Clone>$() -> Tarol.Plans.PlanChange!
+Tarol.Plans.PlanChange.Equals(Tarol.Plans.PlanChange? other) -> bool
+Tarol.Plans.PlanChange.Name.get -> string?
+Tarol.Plans.PlanChange.Name.init -> void
+Tarol.Plans.PlanChange.Picture.get -> System.Guid?
+Tarol.Plans.PlanChange.Picture.init -> void
+Tarol.Plans.PlanChange.PictureWas.get -> System.Guid?
+Tarol.Plans.PlanChange.PictureWas.init -> void
+Tarol.Plans.PlanChange.PlanChange() -> void
+Tarol.Plans.PlanChange.Sheet.get -> System.Guid?
+Tarol.Plans.PlanChange.Sheet.init -> void
+Tarol.Plans.PlanChange.Was.get -> string?
+Tarol.Plans.PlanChange.Was.init -> void
+Tarol.Plans.PlanChange.What.get -> Tarol.Plans.PlanChangeKind
+Tarol.Plans.PlanChange.What.init -> void
+Tarol.Plans.PlanChangeKind
+Tarol.Plans.PlanChangeKind.Added = 0 -> Tarol.Plans.PlanChangeKind
+Tarol.Plans.PlanChangeKind.Drawing = 3 -> Tarol.Plans.PlanChangeKind
+Tarol.Plans.PlanChangeKind.Order = 5 -> Tarol.Plans.PlanChangeKind
+Tarol.Plans.PlanChangeKind.Removed = 1 -> Tarol.Plans.PlanChangeKind
+Tarol.Plans.PlanChangeKind.Renamed = 2 -> Tarol.Plans.PlanChangeKind
+Tarol.Plans.PlanChangeKind.Small = 4 -> Tarol.Plans.PlanChangeKind
+Tarol.Plans.PlanChanges
+Tarol.Plans.PlanCheck
+Tarol.Plans.PlanError
+Tarol.Plans.PlanError.<Clone>$() -> Tarol.Plans.PlanError!
+Tarol.Plans.PlanError.Code.get -> string!
+Tarol.Plans.PlanError.Code.init -> void
+Tarol.Plans.PlanError.Deconstruct(out string! Path, out string! Code, out string? Detail) -> void
+Tarol.Plans.PlanError.Detail.get -> string?
+Tarol.Plans.PlanError.Detail.init -> void
+Tarol.Plans.PlanError.Equals(Tarol.Plans.PlanError? other) -> bool
+Tarol.Plans.PlanError.Path.get -> string!
+Tarol.Plans.PlanError.Path.init -> void
+Tarol.Plans.PlanError.PlanError(string! Path, string! Code, string? Detail = null) -> void
+Tarol.Plans.PlanErrors
+Tarol.Plans.PlanLimits
+Tarol.Plans.PlanOf
+Tarol.Plans.PlanOf.Deconstruct(out System.Guid Of, out Tarol.Plans.PlanSheets? Plan, out string? Kind) -> void
+Tarol.Plans.PlanOf.Equals(Tarol.Plans.PlanOf other) -> bool
+Tarol.Plans.PlanOf.Kind.get -> string?
+Tarol.Plans.PlanOf.Kind.init -> void
+Tarol.Plans.PlanOf.Of.get -> System.Guid
+Tarol.Plans.PlanOf.Of.init -> void
+Tarol.Plans.PlanOf.Plan.get -> Tarol.Plans.PlanSheets?
+Tarol.Plans.PlanOf.Plan.init -> void
+Tarol.Plans.PlanOf.PlanOf() -> void
+Tarol.Plans.PlanOf.PlanOf(System.Guid Of, Tarol.Plans.PlanSheets? Plan, string? Kind = null) -> void
+Tarol.Plans.PlanPicture
+Tarol.Plans.PlanPicture.<Clone>$() -> Tarol.Plans.PlanPicture!
+Tarol.Plans.PlanPicture.Depth.get -> int
+Tarol.Plans.PlanPicture.Equals(Tarol.Plans.PlanPicture? other) -> bool
+Tarol.Plans.PlanPicture.Height.get -> int
+Tarol.Plans.PlanPicture.Height.init -> void
+Tarol.Plans.PlanPicture.Id.get -> Tarol.StronglyTypedId.Id<Tarol.Files.IFile!>
+Tarol.Plans.PlanPicture.Id.init -> void
+Tarol.Plans.PlanPicture.PlanPicture() -> void
+Tarol.Plans.PlanPicture.Small.get -> Tarol.StronglyTypedId.Id<Tarol.Files.IFile!>?
+Tarol.Plans.PlanPicture.Small.init -> void
+Tarol.Plans.PlanPicture.Width.get -> int
+Tarol.Plans.PlanPicture.Width.init -> void
+Tarol.Plans.PlanRules
+Tarol.Plans.PlanRules.<Clone>$() -> Tarol.Plans.PlanRules!
+Tarol.Plans.PlanRules.Equals(Tarol.Plans.PlanRules? other) -> bool
+Tarol.Plans.PlanRules.Max.get -> int?
+Tarol.Plans.PlanRules.Max.init -> void
+Tarol.Plans.PlanRules.PlanRules() -> void
+Tarol.Plans.PlanSheet
+Tarol.Plans.PlanSheet.<Clone>$() -> Tarol.Plans.PlanSheet!
+Tarol.Plans.PlanSheet.Equals(Tarol.Plans.PlanSheet? other) -> bool
+Tarol.Plans.PlanSheet.Id.get -> Tarol.StronglyTypedId.Id<Tarol.Plans.PlanSheet!>
+Tarol.Plans.PlanSheet.Id.init -> void
+Tarol.Plans.PlanSheet.Name.get -> string!
+Tarol.Plans.PlanSheet.Name.init -> void
+Tarol.Plans.PlanSheet.Picture.get -> Tarol.Plans.PlanPicture!
+Tarol.Plans.PlanSheet.Picture.init -> void
+Tarol.Plans.PlanSheet.PlanSheet() -> void
+Tarol.Plans.PlanSheets
+Tarol.Plans.PlanSheets.Equals(Tarol.Plans.PlanSheets? other) -> bool
+Tarol.Plans.PlanSheets.Files.get -> System.Collections.Generic.IReadOnlyList<Tarol.StronglyTypedId.Id<Tarol.Files.IFile!>>!
+Tarol.Plans.PlanSheets.Find(Tarol.StronglyTypedId.Id<Tarol.Plans.PlanSheet!> id) -> Tarol.Plans.PlanSheet?
+Tarol.Plans.PlanSheets.Sheets.get -> System.Collections.Generic.IReadOnlyList<Tarol.Plans.PlanSheet!>!
+Tarol.Plans.PlanSheets.ToJson() -> string!
+Tarol.Plans.PlanSheets.Validate(ref Tarol.Validations.ValidationErrors errors) -> void
+Tarol.Plans.PlanSheetsJsonConverter
+Tarol.Plans.PlanSheetsJsonConverter.PlanSheetsJsonConverter() -> void
+const Tarol.Plans.PlanErrors.CharacterCode = "Plan.Character" -> string!
+const Tarol.Plans.PlanErrors.NameEmptyCode = "Plan.NameEmpty" -> string!
+const Tarol.Plans.PlanErrors.NameTooLongCode = "Plan.NameTooLong" -> string!
+const Tarol.Plans.PlanErrors.NameTwiceCode = "Plan.NameTwice" -> string!
+const Tarol.Plans.PlanErrors.NoPictureCode = "Plan.NoPicture" -> string!
+const Tarol.Plans.PlanErrors.NotHereCode = "Place.NotHere" -> string!
+const Tarol.Plans.PlanErrors.OffSheetCode = "Place.OffSheet" -> string!
+const Tarol.Plans.PlanErrors.PictureTooLargeCode = "Plan.PictureTooLarge" -> string!
+const Tarol.Plans.PlanErrors.PictureUnknownCode = "Plan.PictureUnknown" -> string!
+const Tarol.Plans.PlanErrors.PlaceUnknownMemberCode = "Place.UnknownMember" -> string!
+const Tarol.Plans.PlanErrors.ProportionsCode = "Plan.Proportions" -> string!
+const Tarol.Plans.PlanErrors.SheetGoneCode = "Place.SheetGone" -> string!
+const Tarol.Plans.PlanErrors.SheetTwiceCode = "Plan.SheetTwice" -> string!
+const Tarol.Plans.PlanErrors.SmallOtherCode = "Plan.SmallOther" -> string!
+const Tarol.Plans.PlanErrors.SmallTooLargeCode = "Plan.SmallTooLarge" -> string!
+const Tarol.Plans.PlanErrors.TooManySheetsCode = "Plan.TooManySheets" -> string!
+const Tarol.Plans.PlanErrors.UnknownMemberCode = "Plan.UnknownMember" -> string!
+const Tarol.Plans.PlanLimits.MaxErrors = 20 -> int
+const Tarol.Plans.PlanLimits.MaxName = 80 -> int
+const Tarol.Plans.PlanLimits.MaxSheets = 50 -> int
+const Tarol.Plans.PlanLimits.MaxSmallSide = 1600 -> int
+const Tarol.Plans.PlanLimits.Unit = 10000 -> int
+override Tarol.Plans.CheckedPlan.Equals(object? obj) -> bool
+override Tarol.Plans.CheckedPlan.GetHashCode() -> int
+override Tarol.Plans.CheckedPlan.ToString() -> string!
+override Tarol.Plans.PlaceOnPlan.Equals(object? obj) -> bool
+override Tarol.Plans.PlaceOnPlan.GetHashCode() -> int
+override Tarol.Plans.PlaceOnPlan.ToString() -> string!
+override Tarol.Plans.PlaceOnPlanJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Tarol.Plans.PlaceOnPlan!
+override Tarol.Plans.PlaceOnPlanJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, Tarol.Plans.PlaceOnPlan! value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Tarol.Plans.PlanChange.Equals(object? obj) -> bool
+override Tarol.Plans.PlanChange.GetHashCode() -> int
+override Tarol.Plans.PlanChange.ToString() -> string!
+override Tarol.Plans.PlanError.Equals(object? obj) -> bool
+override Tarol.Plans.PlanError.GetHashCode() -> int
+override Tarol.Plans.PlanError.ToString() -> string!
+~override Tarol.Plans.PlanOf.Equals(object obj) -> bool
+override Tarol.Plans.PlanOf.GetHashCode() -> int
+~override Tarol.Plans.PlanOf.ToString() -> string
+override Tarol.Plans.PlanPicture.Equals(object? obj) -> bool
+override Tarol.Plans.PlanPicture.GetHashCode() -> int
+override Tarol.Plans.PlanPicture.ToString() -> string!
+override Tarol.Plans.PlanRules.Equals(object? obj) -> bool
+override Tarol.Plans.PlanRules.GetHashCode() -> int
+override Tarol.Plans.PlanRules.ToString() -> string!
+override Tarol.Plans.PlanSheet.Equals(object? obj) -> bool
+override Tarol.Plans.PlanSheet.GetHashCode() -> int
+override Tarol.Plans.PlanSheet.ToString() -> string!
+override Tarol.Plans.PlanSheets.Equals(object? obj) -> bool
+override Tarol.Plans.PlanSheets.GetHashCode() -> int
+override Tarol.Plans.PlanSheets.ToString() -> string!
+override Tarol.Plans.PlanSheetsJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Tarol.Plans.PlanSheets!
+override Tarol.Plans.PlanSheetsJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, Tarol.Plans.PlanSheets! value, System.Text.Json.JsonSerializerOptions! options) -> void
+static Tarol.Plans.CheckedPlan.operator !=(Tarol.Plans.CheckedPlan? left, Tarol.Plans.CheckedPlan? right) -> bool
+static Tarol.Plans.CheckedPlan.operator ==(Tarol.Plans.CheckedPlan? left, Tarol.Plans.CheckedPlan? right) -> bool
+static Tarol.Plans.PlaceCheck.Check(Tarol.Plans.PlaceOnPlan? place, Tarol.Plans.PlaceOnPlan? stored, params System.ReadOnlySpan<Tarol.Plans.PlanOf> plans) -> Tarol.Plans.PlanError?
+static Tarol.Plans.PlaceCheck.ToDo(Tarol.Plans.PlaceOnPlan! place, params System.ReadOnlySpan<Tarol.Plans.PlanOf> plans) -> Tarol.Plans.PlanError?
+static Tarol.Plans.PlaceOnPlan.Parse(string! json) -> Tarol.Plans.PlaceOnPlan!
+static Tarol.Plans.PlaceOnPlan.operator !=(Tarol.Plans.PlaceOnPlan? left, Tarol.Plans.PlaceOnPlan? right) -> bool
+static Tarol.Plans.PlaceOnPlan.operator ==(Tarol.Plans.PlaceOnPlan? left, Tarol.Plans.PlaceOnPlan? right) -> bool
+static Tarol.Plans.PlanChange.operator !=(Tarol.Plans.PlanChange? left, Tarol.Plans.PlanChange? right) -> bool
+static Tarol.Plans.PlanChange.operator ==(Tarol.Plans.PlanChange? left, Tarol.Plans.PlanChange? right) -> bool
+static Tarol.Plans.PlanChanges.Between(Tarol.Plans.PlanSheets? before, Tarol.Plans.PlanSheets? after) -> System.Collections.Generic.IReadOnlyList<Tarol.Plans.PlanChange!>!
+static Tarol.Plans.PlanCheck.Check(Tarol.Plans.PlanRules! rules, Tarol.Plans.PlanSheets! plan, Tarol.Plans.PlanSheets? stored, System.Collections.Generic.IReadOnlyCollection<Tarol.Files.StoredFile!>! files) -> Tarol.Plans.CheckedPlan!
+static Tarol.Plans.PlanCheck.NewFiles(Tarol.Plans.PlanSheets! plan, Tarol.Plans.PlanSheets? stored) -> System.Collections.Generic.IReadOnlyList<Tarol.StronglyTypedId.Id<Tarol.Files.IFile!>>!
+static Tarol.Plans.PlanError.operator !=(Tarol.Plans.PlanError? left, Tarol.Plans.PlanError? right) -> bool
+static Tarol.Plans.PlanError.operator ==(Tarol.Plans.PlanError? left, Tarol.Plans.PlanError? right) -> bool
+static Tarol.Plans.PlanErrors.ToInvalid(this System.Collections.Generic.IReadOnlyList<Tarol.Plans.PlanError!>! errors, string! member) -> Tarol.Results.Invalid?
+static Tarol.Plans.PlanErrors.ToInvalid(this Tarol.Plans.PlanError? error, string! member) -> Tarol.Results.Invalid?
+static Tarol.Plans.PlanLimits.Picture.get -> Tarol.Files.FileRules!
+static Tarol.Plans.PlanLimits.Small.get -> Tarol.Files.FileRules!
+static Tarol.Plans.PlanOf.operator !=(Tarol.Plans.PlanOf left, Tarol.Plans.PlanOf right) -> bool
+static Tarol.Plans.PlanOf.operator ==(Tarol.Plans.PlanOf left, Tarol.Plans.PlanOf right) -> bool
+static Tarol.Plans.PlanPicture.operator !=(Tarol.Plans.PlanPicture? left, Tarol.Plans.PlanPicture? right) -> bool
+static Tarol.Plans.PlanPicture.operator ==(Tarol.Plans.PlanPicture? left, Tarol.Plans.PlanPicture? right) -> bool
+static Tarol.Plans.PlanRules.operator !=(Tarol.Plans.PlanRules? left, Tarol.Plans.PlanRules? right) -> bool
+static Tarol.Plans.PlanRules.operator ==(Tarol.Plans.PlanRules? left, Tarol.Plans.PlanRules? right) -> bool
+static Tarol.Plans.PlanSheet.operator !=(Tarol.Plans.PlanSheet? left, Tarol.Plans.PlanSheet? right) -> bool
+static Tarol.Plans.PlanSheet.operator ==(Tarol.Plans.PlanSheet? left, Tarol.Plans.PlanSheet? right) -> bool
+static Tarol.Plans.PlanSheets.Create(System.Collections.Generic.IEnumerable<Tarol.Plans.PlanSheet!>! sheets) -> Tarol.Plans.PlanSheets!
+static Tarol.Plans.PlanSheets.Empty.get -> Tarol.Plans.PlanSheets!
+static Tarol.Plans.PlanSheets.Parse(string! json) -> Tarol.Plans.PlanSheets!
+static Tarol.Plans.PlanSheets.TryParse(string? json, out Tarol.Plans.PlanSheets? plan) -> bool
+static Tarol.Plans.PlanSheets.operator !=(Tarol.Plans.PlanSheets? left, Tarol.Plans.PlanSheets? right) -> bool
+static Tarol.Plans.PlanSheets.operator ==(Tarol.Plans.PlanSheets? left, Tarol.Plans.PlanSheets? right) -> bool
