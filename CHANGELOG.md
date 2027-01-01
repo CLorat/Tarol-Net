@@ -6,6 +6,17 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Added
+
+* `Tarol.Plans`: where something is. `PlanSheets` are the drawings of a thing (a floor plan, the sides of a trailer), `PlaceOnPlan` is a point on one of them and
+  belongs to the record of what stands there; both are members of an event, a command, a state or a view with one JSON whatever the application's settings are. `PlanCheck`
+  checks a new plan against its field's rules, the stored plan and the files, and takes each picture's size from its file; `PlaceCheck` says whether a place counts, and why
+  not; `PlanChanges` what happened between two versions. Guide: [docs/plans](docs/plans/README.md), note: [migration/plans.md](docs/migration/plans.md). Upgrade: none.
+* `Tarol.Kernel`: `[ClientType("Colour", "@shop/colours")]` on a type that a converter of its own writes and that the client has in an npm package. The OpenAPI document
+  names such a type with `x-tarol-type` and, new, `x-tarol-import: {"name", "from"}`. `Tarol.Changes.AspNetCore`'s generator finds the marked types of the application and its
+  references: the fixed list of `Tarol.RichText`'s types is gone. An application without a marked type gets the same generated code and the same document; one with
+  `Tarol.RichText` the same `x-tarol-type` values. Upgrade: none; a `tarol-codegen` that doesn't know `x-tarol-import` ignores it.
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

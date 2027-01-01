@@ -36,6 +36,7 @@ var test = new OperationContext(Actor.User("alice"), Option.None, Id<ICorrelatio
 | `Actor` | `Kind` (`Anonymous`, `User`, `Service`, `System`), `Id` (the identity provider's subject, a client id or a component name), `OnBehalfOf` (only for `System`). No personal data: events are immutable. |
 | `OperationContext` | `Actor`, `Tenant` (`Option<Id<ITenant>>`, `None` = single-tenant or host-level), `CorrelationId` (`Id<ICorrelation>`), `CausationId` (`Option<Id<ICausation>>`), `Client` (the application the caller used, the client id of the token; `null` if unknown); `Start`, `CausedBy`, `AsSystem` |
 | `ITenant`, `ICorrelation`, `ICausation` | phantom types for `Id<T>` (interfaces, so they never clash with your own `Tenant` aggregate) |
+| `ClientTypeAttribute` | on a type a converter of its own writes, which the client has in an npm package: `[ClientType("Colour", "@shop/colours")]`; the OpenAPI document says so (`x-tarol-import`), and no generator needs a list of such types |
 | `KernelJsonContext` | source-generated metadata to serialize the Kernel types on their own |
 
 ## Time: inject `TimeProvider`
