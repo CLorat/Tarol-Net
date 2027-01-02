@@ -196,10 +196,11 @@ sheet of the second was `Place.SheetGone`: something to do that nobody could do.
 No public API changed (`eng/public-api.py update` has nothing to change), no code is new, nothing stored is another. Who passes each thing once sees no difference. An application that put the
 sheets of both plans into one `PlanOf` can pass two now; it doesn't have to.
 
-The page's `placeToDo` (Tarol-Svelte) changes with it: the six new samples in `corpus/place.json` are in both repositories. Three of them failed on the code before **[verified]**. Two of
-these and one more fail when the order of the answers is turned round **[verified]**; the one with the sheet in neither plan says what was said before.
+The page's `placeToDo` (Tarol-Svelte) changes with it: the seven new samples in `corpus/place.json` are in both repositories. Three of them failed on the code before **[verified]**. Two of
+these and one more fail when the order of the answers is turned round **[verified]**; the one with the sheet in neither plan says what was said before, and the one with a point
+beside the pictures of both plans fails when the last of them answers instead of the first **[verified]**.
 
-`Tarol.Plans.Tests` (139), `Tarol.Plans.Changes.Tests` (19) and the native smoke app, which asks all 28 samples, pass **[verified]**; the packages and a database were not run for this step.
+`Tarol.Plans.Tests` (140), `Tarol.Plans.Changes.Tests` (19) and the native smoke app, which asks all 29 samples, pass **[verified]**; the packages and a database were not run for this step.
 
 For the skill: "The building has a plan of its rooms and one of its network; where is the switch?" → `new PlanOf(building, rooms), new PlanOf(building, network)`. Mistakes to avoid: one `PlanSheets` made of both; asking
 twice and taking the better answer.

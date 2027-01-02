@@ -11,7 +11,7 @@ public sealed class PlaceCheckTests
     public static TheoryData<string> Names => [.. Samples.Keys];
 
     [Fact]
-    public void Every_sample_Should_be_there() => Samples.Count.ShouldBe(28);
+    public void Every_sample_Should_be_there() => Samples.Count.ShouldBe(29);
 
     private static string? Text(JsonElement sample, string member) => sample.TryGetProperty(member, out var value) ? value.ToString() : null;
 
