@@ -19,7 +19,7 @@ description: >-
 5. **Say which event keeps the files**: `services.KeepFiles<…>(… [new KeptFiles(scope, e.Plan.Files)])` and, once in the host, `AddScopedFiles()`. An event
    that isn't named loses its pictures after 7 days.
 6. **Load the things a place may be on from the stored record**, never from the request: the damage's trailer, the camera's room and that room's building.
-   Give all of them, each with the plan that counts there (`PlanOf(trailer, model.Drawings)`), and leave out a plan this writer may not read.
+   Give all of them, each with the plan that counts there (`PlanOf(trailer, model.Drawings)`), a thing with two plans twice, and leave out a plan this writer may not read.
    Commands that Tarol-Language generates don't ask that: a check of a place tells only whether a sheet is there, of things that the record names anyway.
    `Kind` only when they are of several kinds.
 7. **A stored place that no longer counts is something to do, never a refusal**: `PlaceCheck.ToDo(place, plans)`. Draw nothing there. Here give it all things and plans,

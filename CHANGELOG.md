@@ -6,6 +6,12 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ## [Unreleased]
 
+### Changed
+
+* `Tarol.Plans`: `PlaceCheck.ToDo` and `PlaceCheck.Check` look at all the plans of a thing that is passed several times, e.g. a building with a drawing of its rooms and one of its network. The first one decided, so a place on a
+  sheet of the second was `Place.SheetGone`. If none has the place, the answer is the most that can be said: beside the picture, then the sheet is gone, then another kind. Upgrade: none; who passes each thing once sees no change, and an application
+  that put the sheets of both plans into one `PlanOf` can pass two ([migration/plans.md](docs/migration/plans.md#11-several-plans-of-one-thing)).
+
 ## [0.8.0]
 
 Tarol is in beta: 0.8 says that the event store, changes, lists, access, files and the generators are used by real applications,

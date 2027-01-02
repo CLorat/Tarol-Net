@@ -58,8 +58,9 @@ PlaceCheck.Check(place, Place, new PlanOf(room.Id.Value, room.Plan), new PlanOf(
 
 A stored place counts when the record still stands in the thing, its plan has the sheet and the point is on the picture. Otherwise it isn't drawn, and
 `PlaceCheck.ToDo(place, plans)` says why: something to do, never a refusal. Somebody removed the sheet, or the camera moved to another room.
+A thing that has several plans (the rooms of a building, and its network) is passed once for each: its place counts if one of them has it, in `Check` and in `ToDo`.
 
-Here pass **all** things with their plans, whoever asks. `ToDo` can't tell a plan that was left out because this reader may not read it from a camera that moved: both are
+In `ToDo` pass **all** things with their plans, whoever asks. `ToDo` can't tell a plan that was left out because this reader may not read it from a camera that moved: both are
 `Place.NotHere`. Show its answer only to who may read the plan. Anybody else sees the thing's name, without a sheet, a point or something to do.
 
 ## Sheets of a type

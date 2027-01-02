@@ -1,6 +1,7 @@
 namespace Tarol.Plans;
 
 /// <summary>A thing something may be placed on, with the plan that counts there: its own, or the one its type gives.</summary>
+/// <remarks>A thing with several plans, e.g. one for its building work and one for its network, is there once for each.</remarks>
 /// <param name="Of">The thing.</param>
 /// <param name="Plan">Its plan; <see langword="null"/>: none.</param>
 /// <param name="Kind">What it is, where a place may be on the plans of several kinds of things; else <see langword="null"/>.</param>
@@ -27,12 +28,12 @@ public static class PlaceCheck
     /// <summary>Why a stored place doesn't count, e.g. because its sheet is gone or the camera has another room now: something to do, never a refusal. Nothing is drawn there.</summary>
     /// <param name="place">The place.</param>
     /// <param name="plans">All things this record may be on, with their plans, <b>whoever asks</b>: a plan left out looks like a camera that moved. Who may not read the plan isn't
-    /// told the answer: there is nothing they could do.</param>
-    /// <returns><see langword="null"/> when it counts.</returns>
+    /// told the answer: there is nothing they could do. A thing that is there with several plans has the place if one of them has it.</param>
+    /// <returns><see langword="null"/> when it counts. Else the most that can be said of all the thing's plans: the point is beside the picture, before the sheet is gone, before it is no thing for this.</returns>
     public static PlanError? ToDo(PlaceOnPlan place, params ReadOnlySpan<PlanOf> plans)
     {
         ArgumentNullException.ThrowIfNull(place);
-        PlanError? kind = null;
+        PlanError? kind = null, gone = null, off = null;
         foreach (var on in plans)
         {
             if (on.Of != place.Of || on.Plan is not { } plan)
@@ -43,11 +44,15 @@ public static class PlaceCheck
                 continue;
             }
 
+            // a thing can have several plans, e.g. one of its own and one of its type: the sheet may be in the next one
             if (plan.Find(place.Sheet) is not { Picture: var picture })
-                return new("", PlanErrors.SheetGoneCode);
-            return place.X is >= 0 and <= PlanLimits.Unit && place.Y >= 0 && place.Y <= picture.Depth ? null : new("", PlanErrors.OffSheetCode, $"{PlanLimits.Unit}x{picture.Depth}");
+                gone ??= new("", PlanErrors.SheetGoneCode);
+            else if (place.X is >= 0 and <= PlanLimits.Unit && place.Y >= 0 && place.Y <= picture.Depth)
+                return null;
+            else
+                off ??= new("", PlanErrors.OffSheetCode, $"{PlanLimits.Unit}x{picture.Depth}");
         }
 
-        return kind ?? new("", PlanErrors.NotHereCode);
+        return off ?? gone ?? kind ?? new("", PlanErrors.NotHereCode);
     }
 }
