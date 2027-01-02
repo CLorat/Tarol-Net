@@ -45,7 +45,7 @@ tarol.AddProjections(p => p.Add<AuctionRow>(o => o.Poll = TimeSpan.FromMilliseco
 tarol.AddSearch(s => { s.Add<Auction>(); s.Projection.Poll = TimeSpan.FromMilliseconds(20); }).UseInMemorySearch();   // step 18D
 tarol.AddSecurity(roles =>
     {
-        roles.Role("seller").May<CreateAuction>().May<CloseAuction>().May<AppraiseLot>().May<AuctionReport>().May<SuggestReserves>();
+        roles.Role("seller").May<WriteCatalogue>().May<CreateAuction>().May<CloseAuction>().May<AppraiseLot>().May<AuctionReport>().May<SuggestReserves>();
         roles.Role("bidder").May<PlaceBid>().May<Read<Auction>>();
         roles.FreshSignIn<AuctionReport>(TimeSpan.FromMinutes(5), "mfa", "email");
     })
@@ -118,6 +118,9 @@ var reused = await Send(HttpMethod.Post, "/auctions", auction.Replace("Sunflower
 Check("key replay 200, reuse with another body 422", replay.Status == HttpStatusCode.OK && replay.Body == created.Body && reused.Status == HttpStatusCode.UnprocessableEntity, $"{replay.Status}/{reused.Status}");
 var missing = await Send(HttpMethod.Post, "/auctions", """{"title":"x"}""", "alice");
 Check("binder: every field, JSON-cased (Length, Required)", missing.Status == HttpStatusCode.BadRequest && missing.Body.Contains("\"reserve\":[\"Required\"]") && missing.Body.Contains("\"endsAt\":[\"Required\"]"), missing.Body);
+var misspelt = await Send(HttpMethod.Put, $"/auctions/{id}/catalogue", """{"entry":{"number":1},"spots":[{"x":1,"y":2,"z":3}],"section":{"name":"a","mark":{"name":"b"},"sections":[{"name":"c","nme":1}]}}""", "alice");
+Check("unknown members of nested records natively: 400 at their paths", misspelt.Status == HttpStatusCode.BadRequest && misspelt.Body.Contains("\"spots[0].z\":[\"Unknown\"]", StringComparison.Ordinal)
+    && misspelt.Body.Contains("\"section.sections[0].nme\":[\"Unknown\"]", StringComparison.Ordinal) && !misspelt.Body.Contains("mark", StringComparison.Ordinal), misspelt.Body);
 Check("errorDetails through IProblemDetailsService natively (BC-5)", missing.Body.Contains("\"errorDetails\":{", StringComparison.Ordinal)
     && missing.Body.Contains("{\"code\":\"Required\"", StringComparison.Ordinal), missing.Body);
 var bid = await Send(HttpMethod.Post, $"/auctions/{id}/bids", """{"amount":150}""", "bob");
