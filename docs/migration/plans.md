@@ -182,3 +182,24 @@ A review by somebody else tried other things. What it found, each with a test th
 | `eng/public-api.py update` | nothing to change |
 | Plans in PostgreSQL | by hand only, in the review: saved, read, replaced and put back over HTTP; no test does it |
 | A browser | not run: the page is Tarol-Svelte's step |
+
+## 11. Several plans of one thing
+
+A thing can have more than one plan: a building with the drawing of its rooms and the one of its network. Passed as two `PlanOf` with one `Of`, the first decided, and a place on a
+sheet of the second was `Place.SheetGone`: something to do that nobody could do.
+
+| Changed | Before | Now |
+|---|---|---|
+| `PlaceCheck.ToDo`, and `PlaceCheck.Check`, which asks it | the first plan of the thing decides | the place counts if **one** of the thing's plans (of the place's kind) has the sheet and the point on its picture |
+| what is said if none has it | what the first says | the most that can be said of all: `Place.OffSheet` (of the first plan that has the sheet), then `Place.SheetGone`, then `Place.NotHere` with `kind`, then `Place.NotHere` |
+
+No public API changed (`eng/public-api.py update` has nothing to change), no code is new, nothing stored is another. Who passes each thing once sees no difference. An application that put the
+sheets of both plans into one `PlanOf` can pass two now; it doesn't have to.
+
+The page's `placeToDo` (Tarol-Svelte) changes with it: the six new samples in `corpus/place.json` are in both repositories. Three of them failed on the code before **[verified]**. Two of
+these and one more fail when the order of the answers is turned round **[verified]**; the one with the sheet in neither plan says what was said before.
+
+`Tarol.Plans.Tests` (139), `Tarol.Plans.Changes.Tests` (19) and the native smoke app, which asks all 28 samples, pass **[verified]**; the packages and a database were not run for this step.
+
+For the skill: "The building has a plan of its rooms and one of its network; where is the switch?" → `new PlanOf(building, rooms), new PlanOf(building, network)`. Mistakes to avoid: one `PlanSheets` made of both; asking
+twice and taking the better answer.

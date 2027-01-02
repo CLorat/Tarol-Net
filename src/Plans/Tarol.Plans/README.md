@@ -47,7 +47,7 @@ PlaceCheck.Check(place, Place, new PlanOf(buildingId, buildingPlan))            
 | `PlanSheets`, `PlanSheet`, `PlanPicture` | always in **normal form**: one plan, one JSON, whatever the application's JSON settings are. `Parse`, `Create`, `ToJson`, `Find`, `Files` (what the event keeps), `==` |
 | `PlaceOnPlan` | the place; a record |
 | `PlanCheck` | `NewFiles` (what to ask `IScopedFileStore.Usable`), `Check` (a new plan against rules, stored plan and files) |
-| `PlaceCheck` | `Check` (a new place), `ToDo` (why a stored one no longer counts) |
+| `PlaceCheck` | `Check` (a new place), `ToDo` (why a stored one no longer counts); a thing with several plans is given once for each |
 | `PlanErrors` | the 17 codes, and `ToInvalid` |
 | `PlanChanges` | what happened between two versions: "Ground floor: new drawing" |
 | `PlanRules`, `PlanLimits` | the most sheets of a field; 50 sheets, names of 80 characters, pictures of 10 MiB and 25 million pixels, small ones of 1 MiB and 1,600 pixels |
