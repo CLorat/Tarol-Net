@@ -1,2 +1,1 @@
 #nullable enable
-Tarol.Persistence.EventCodec.StateSchemas.get -> System.Collections.Generic.IReadOnlyDictionary<string!, int>!

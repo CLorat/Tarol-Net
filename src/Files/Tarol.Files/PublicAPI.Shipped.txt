@@ -155,6 +155,21 @@ Tarol.Files.StoredFile.File.init -> void
 Tarol.Files.StoredFile.Size.get -> Tarol.Files.PictureSize?
 Tarol.Files.StoredFile.Size.init -> void
 Tarol.Files.StoredFile.StoredFile(Tarol.Files.FileRef! File, Tarol.Files.PictureSize? Size) -> void
+Tarol.Files.UploadOptions
+Tarol.Files.UploadOptions.Directory.get -> string?
+Tarol.Files.UploadOptions.Directory.set -> void
+Tarol.Files.UploadOptions.MaxCleaning.get -> int
+Tarol.Files.UploadOptions.MaxCleaning.set -> void
+Tarol.Files.UploadOptions.MaxReceiving.get -> int
+Tarol.Files.UploadOptions.MaxReceiving.set -> void
+Tarol.Files.UploadOptions.MaxReceivingPerCaller.get -> int
+Tarol.Files.UploadOptions.MaxReceivingPerCaller.set -> void
+Tarol.Files.UploadOptions.MaxWait.get -> System.TimeSpan
+Tarol.Files.UploadOptions.MaxWait.set -> void
+Tarol.Files.UploadOptions.MaxWaiting.get -> int
+Tarol.Files.UploadOptions.MaxWaiting.set -> void
+Tarol.Files.UploadOptions.UploadOptions() -> void
+const Tarol.Files.FileErrors.BusyCode = "File.Busy" -> string!
 const Tarol.Files.FileErrors.EmptyCode = "File.Empty" -> string!
 const Tarol.Files.FileErrors.NoUploaderCode = "File.NoUploader" -> string!
 const Tarol.Files.FileErrors.NotFoundCode = "File.NotFound" -> string!
@@ -203,6 +218,7 @@ override Tarol.Files.StoredFile.GetHashCode() -> int
 override Tarol.Files.StoredFile.ToString() -> string!
 static Tarol.Files.BlobInfo.operator !=(Tarol.Files.BlobInfo? left, Tarol.Files.BlobInfo? right) -> bool
 static Tarol.Files.BlobInfo.operator ==(Tarol.Files.BlobInfo? left, Tarol.Files.BlobInfo? right) -> bool
+static Tarol.Files.FileErrors.Busy() -> Tarol.Results.Error!
 static Tarol.Files.FileErrors.Empty() -> Tarol.Results.Invalid!
 static Tarol.Files.FileErrors.NoUploader() -> Tarol.Results.Error!
 static Tarol.Files.FileErrors.NotFound(string? detail = null) -> Tarol.Results.Error!
@@ -226,6 +242,7 @@ static Tarol.Files.FileTypes.Sniff(System.ReadOnlySpan<byte> head) -> string?
 static Tarol.Files.FilesServiceCollectionExtensions.KeepFiles<TAggregate, TEvent>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<Tarol.StronglyTypedId.Id<TAggregate!>, TEvent!, System.Collections.Generic.IEnumerable<Tarol.Files.KeptFiles!>!>! files) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Tarol.Files.FilesTarolBuilderExtensions.AddFiles(this Tarol.Persistence.TarolBuilder! builder) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Files.FilesTarolBuilderExtensions.AddScopedFiles(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Files.ScopedFileOptions!>? configure = null) -> Tarol.Persistence.TarolBuilder!
+static Tarol.Files.FilesTarolBuilderExtensions.LimitUploads(this Tarol.Persistence.TarolBuilder! builder, System.Action<Tarol.Files.UploadOptions!>! configure) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Files.FilesTarolBuilderExtensions.UseInMemoryBlobStore(this Tarol.Persistence.TarolBuilder! builder) -> Tarol.Persistence.TarolBuilder!
 static Tarol.Files.KeptFiles.operator !=(Tarol.Files.KeptFiles? left, Tarol.Files.KeptFiles? right) -> bool
 static Tarol.Files.KeptFiles.operator ==(Tarol.Files.KeptFiles? left, Tarol.Files.KeptFiles? right) -> bool

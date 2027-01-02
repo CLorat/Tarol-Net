@@ -14,7 +14,9 @@ description: >-
    on the `partial record`. Route values bind the members of the same name (`Id<T>`, `Guid`, `string`, `int`, `long`, an enum by its name, case-insensitive); the
    others come from the JSON body, every missing (`Required`) or mistyped (`Json`) member reported at once (at most 100 errors). A left-out
    `Option<T>`, `T?` or member with a default is none, null or the default, in nested records too; a missing list or date is `Required`. In a record with a
-   `[JsonConverter]` of its own only the converter knows the names: what it refuses is `Json` at the member. List the record in the app's `JsonSerializerContext`.
+   `[JsonConverter]` of its own only the converter knows the names: what it refuses is `Json` at the member. A member that a **nested**
+   record doesn't have (or has with `[JsonIgnore]`) is 400 `Unknown` at its path (`frame.widht`); a computed one is left out; beside the command's own members it is left out (`ChangeEndpointOptions.UnknownMembers`:
+   `Refused` there too, `Ignored` everywhere). A record that takes any says `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]` or `[JsonExtensionData]`. List the record in the app's `JsonSerializerContext`.
 2. **Register once, map once**: `AddTarol(…).UseNpgsqlStore(…).AddSecurity(roles => …).AddEndpoints()`, then
    `app.MapChanges()` (a route group: `app.MapGroup("/v1").MapChanges(names: "V1")`). `AddSecurity` is required.
 3. **Two checks**: the endpoint `Policy` (or the default policy: authenticated) and the change's authorization (skill
@@ -108,6 +110,7 @@ version is current, a weak `ETag` answers 304. A hit's `snippet` is plain text; 
 | the input not in the JSON context | `NotSupportedException` for its member types at the first request |
 | a role claim the identity does not use (`IsInRole` false) | 403 `Auth.Forbidden`: set `RoleClaimType` or map claims |
 | `Option<T> X = default` on an input or view member | TWEB007 (the OpenAPI document would throw): drop the default, a left-out member is none without it |
+| a nested record sent back with members only the view has | 400 `Unknown`: send what the command takes |
 | `If-Match: W/"2"` | 400 `If-Match: Format` (strong ETags only) |
 | decoding the IdP's JWT in the UI to find the roles or the tenant | `app.MapTarolMe()` answers `GET /me` with `subject`, `actor`, `tenant`, `roles` as Tarol sees them |
 | showing user ids (`qa-specialist-2`) where a person's name belongs | `app.MapTarolUsers()` answers `GET /users?id=…` with names (skill `tarol-user-names`) |

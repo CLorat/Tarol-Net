@@ -12,8 +12,9 @@ namespace Tarol.Files;
 /// header and ciphertext through the <see cref="IBlobStore"/> (files.md FI-1 … FI-3, migration note §4).
 /// </summary>
 /// <remarks>
-/// <see cref="Put"/> holds the content and its ciphertext in memory (at most <see cref="FileRules.MaxBytes"/> each). Erasing the
-/// tenant (<see cref="IKeyStore.EraseTenant"/>) makes every file of it unreadable at once.
+/// <see cref="Put"/> receives the content into an encrypted temporary file, so a slow sender costs no memory; only a picture that is cleaned (<see cref="FileRules.Picture"/>)
+/// is in memory whole, twice, one at a time (<see cref="UploadOptions"/>). Stores an application makes itself have the default options each for itself; the container's share
+/// theirs. Erasing the tenant (<see cref="IKeyStore.EraseTenant"/>) makes every file of it unreadable at once.
 /// </remarks>
 public sealed class FileStore : IFileStore
 {
@@ -31,12 +32,17 @@ public sealed class FileStore : IFileStore
     /// <param name="keys">The key store that holds the tenants' files keys.</param>
     /// <param name="time">The clock for file ids and <see cref="BlobInfo.CreatedAt"/>.</param>
     public FileStore(IBlobStore blobs, IKeyStore keys, TimeProvider time)
+        : this(blobs, keys, time, new UploadGate(new UploadOptions(), null))
+    {
+    }
+
+    internal FileStore(IBlobStore blobs, IKeyStore keys, TimeProvider time, UploadGate gate)
     {
         ArgumentNullException.ThrowIfNull(blobs);
         ArgumentNullException.ThrowIfNull(keys);
         ArgumentNullException.ThrowIfNull(time);
         _blobs = blobs;
-        _sealer = new FileSealer(keys, time);
+        _sealer = new FileSealer(keys, time, gate);
     }
 
     /// <inheritdoc />
@@ -45,13 +51,9 @@ public sealed class FileStore : IFileStore
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(rules);
-        var sealing = await _sealer.Seal(TenantOf(context), content, declaredType, rules, measured: false, cancellationToken).ConfigureAwait(false);
-        if (sealing.TryGetValue(out Violation? refused))
-            return refused;
-        var (info, ciphertext, _) = sealing.GetValueOrThrow();
-        using (var stream = new MemoryStream(ciphertext, writable: false))
-            await _blobs.Put(info, stream, cancellationToken).ConfigureAwait(false);
-        return FileSealer.Ref(info);
+        var sealing = await _sealer.Seal(context, content, declaredType, rules, measured: false,
+            (info, _, ciphertext, ct) => _blobs.Put(info, ciphertext, ct), cancellationToken).ConfigureAwait(false);
+        return sealing.TryGetValue(out Violation? refused) ? refused : sealing.GetValueOrThrow().File;
     }
 
     /// <inheritdoc />

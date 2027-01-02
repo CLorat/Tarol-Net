@@ -16,9 +16,7 @@ public sealed partial class InMemoryBlobStore : IBlobStore
     {
         ArgumentNullException.ThrowIfNull(info);
         ArgumentNullException.ThrowIfNull(ciphertext);
-        using var copy = new MemoryStream();
-        await ciphertext.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
-        if (!_blobs.TryAdd((info.Tenant, info.Id), (info, copy.ToArray())))
+        if (!_blobs.TryAdd((info.Tenant, info.Id), (info, await Bytes(ciphertext, cancellationToken).ConfigureAwait(false))))
             throw new InvalidOperationException($"Tenant {info.Tenant} already holds the file {info.Id}.");
     }
 
@@ -36,5 +34,19 @@ public sealed partial class InMemoryBlobStore : IBlobStore
     {
         cancellationToken.ThrowIfCancellationRequested();
         return ValueTask.FromResult(_blobs.TryRemove((tenant, id), out _));
+    }
+
+    private static async ValueTask<byte[]> Bytes(Stream ciphertext, CancellationToken cancellationToken)
+    {
+        if (ciphertext.CanSeek)                                                // what the file stores hand over: one array as long as it
+        {
+            var bytes = new byte[ciphertext.Length - ciphertext.Position];
+            await ciphertext.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+            return bytes;
+        }
+
+        using var copy = new MemoryStream();
+        await ciphertext.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
+        return copy.ToArray();
     }
 }

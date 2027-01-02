@@ -42,9 +42,14 @@ internal sealed class FileApp : IAsyncDisposable
     public static Task<FileApp> Start(bool files = true, TimeProvider? time = null, params string[] linkKeys) => Start(files, time, null, linkKeys);
 
     /// <summary>On Kestrel, whose own limit of a request is <paramref name="serverLimit"/> bytes.</summary>
-    public static Task<FileApp> StartOnKestrel(long serverLimit) => Start(true, null, serverLimit, []);
+    public static Task<FileApp> StartOnKestrel(long serverLimit, Action<WebApplication>? map = null) => Start(true, null, serverLimit, [], map: map);
 
-    private static async Task<FileApp> Start(bool files, TimeProvider? time, long? serverLimit, string[] linkKeys)
+    /// <summary>With limits of uploads, and endpoints of the test's own.</summary>
+    public static Task<FileApp> StartWith(Action<UploadOptions>? uploads = null, Action<WebApplication>? map = null, Action<IServiceCollection>? services = null)
+        => Start(true, null, null, [], uploads, map, services);
+
+    private static async Task<FileApp> Start(bool files, TimeProvider? time, long? serverLimit, string[] linkKeys,
+        Action<UploadOptions>? uploads = null, Action<WebApplication>? map = null, Action<IServiceCollection>? services = null)
     {
         var master = new ConfiguredKeyEncryptionKey("k1", RandomNumberGenerator.GetBytes(32));
         var builder = WebApplication.CreateSlimBuilder();
@@ -74,11 +79,14 @@ internal sealed class FileApp : IAsyncDisposable
             builder.Services.AddSingleton<IKeyStore>(p => new InMemoryKeyStore(master, p.GetRequiredService<TimeProvider>()));
             TourPictures.Keep(builder.Services);
             tarol.AddFiles().UseInMemoryBlobStore().AddScopedFiles();
+            if (uploads is not null)
+                tarol.LimitUploads(uploads);
         }
         builder.Services.AddProblemDetails();
         builder.Services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, HeaderScheme>("test", null);
         builder.Services.AddAuthorization();
         builder.Services.AddOpenApi(o => o.AddTarolEndpoints());
+        services?.Invoke(builder.Services);
         var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -88,6 +96,7 @@ internal sealed class FileApp : IAsyncDisposable
             app.MapChanges();
             if (files)
                 TourPictures.Map(app);
+            map?.Invoke(app);
             await app.StartAsync(TestContext.Current.CancellationToken);
         }
         catch

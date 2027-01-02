@@ -131,7 +131,7 @@ The generator writes a member binder per input: route members parsed from route 
 `string`; a bad one → `errors.<member>: Format`), body members read one by one with `Utf8JsonReader`, each through the
 app's JSON context (value objects through `ValueObjectJson.Resolver`), every error collected (`Json` = not valid for the
 member type, `Required` = absent and not optional; `Option<T>`, `T?` and a member with a default are optional), then the record's constructor. Route members are not read from the
-body. The body is buffered with a limit (64 KiB default, 413; one entry can have its own, `[Endpoint(…, MaxBody = …)]`, [migration/rest.md](../migration/rest.md) §35). The generator must follow the app's naming policy, case
+body. The body is buffered with a limit (64 KiB default, 413; one entry can have its own, `[Endpoint(…, MaxBody = …)]`, [migration/rest.md](../migration/rest.md) §35). A member that a record inside the body doesn't have is 400 `Unknown` at its path; beside the input's own it is left out ([migration/rest.md](../migration/rest.md) §36). The generator must follow the app's naming policy, case
 sensitivity and `[JsonPropertyName]` on the parameters. Comparison with B1 (whole record through STJ): B1 reports one error
 per request for JSON-shape problems and lets missing members default (`{"title":"Sunflowers"}` → only `reserve: Range`); B2
 reports `reserve: Required, endsAt: Required`.

@@ -37,8 +37,8 @@ public sealed class PictureCleanerTests
         using var output = new PictureBuffer(file.Length);
         var type = FileTypes.Sniff(file[..Math.Min(file.Length, FileTypes.SniffLength)])!;
         PictureCleaner.Clean(type, file, new PictureRules(), output).ShouldBeNull();
-        PictureCleaner.Measure(type, file).ShouldBe(output.Size);
-        PictureCleaner.Measure(type, output.Memory.Span).ShouldBe(output.Size);
+        Measure(type, file).ShouldBe(output.Size);
+        Measure(type, output.Memory.Span).ShouldBe(output.Size);
         return output.Size.ShouldNotBeNull();
     }
 
@@ -186,9 +186,9 @@ public sealed class PictureCleanerTests
         var jpeg = Pictures.Jpeg.ToArray();
         var frame = jpeg.AsSpan().IndexOf((ReadOnlySpan<byte>)[0xFF, 0xC0]);
         ((ReadOnlySpan<byte>)[0xFF, 0xFF, 0xFF, 0xFE]).CopyTo(jpeg.AsSpan(frame + 5));
-        PictureCleaner.Measure(FileTypes.Jpeg, jpeg).ShouldBe(new PictureSize(65_535, 65_534));
-        PictureCleaner.Measure(FileTypes.Jpeg, jpeg.AsSpan(0, 500)).ShouldBeNull();
-        PictureCleaner.Measure(FileTypes.Pdf, Tests.Samples.Pdf()).ShouldBeNull();
+        Measure(FileTypes.Jpeg, jpeg).ShouldBe(new PictureSize(65_535, 65_534));
+        Measure(FileTypes.Jpeg, jpeg.AsSpan(0, 500)).ShouldBeNull();
+        Measure(FileTypes.Pdf, Tests.Samples.Pdf()).ShouldBeNull();
     }
 
     [Theory]
@@ -443,5 +443,11 @@ public sealed class PictureCleanerTests
         Should.Throw<ArgumentOutOfRangeException>(() => new PictureRules { MaxPixels = 0 });
         FileRules.Photos.Picture.ShouldBeNull();
         FileRules.Pictures.Picture!.MaxPixels.ShouldBe(25_000_000);
+    }
+
+    private static PictureSize? Measure(string type, ReadOnlySpan<byte> file)
+    {
+        using var unused = new PictureBuffer(file.Length);
+        return PictureCleaner.Measure(type, file, unused);
     }
 }

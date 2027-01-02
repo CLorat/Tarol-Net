@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Tarol.Files;
 using Tarol.Kernel;
 using Tarol.Options;
 using Tarol.Persistence;
@@ -320,7 +321,7 @@ public sealed partial class ChangeEndpoints
 
     // An entry with its own limit says what its requests may have; the server's limit is for those that say nothing. It is raised and
     // never lowered, and has room for what the server counts too: the frames of a chunked body and the heads of the parts.
-    private static void AllowBody(HttpContext http, long bytes)
+    internal static void AllowBody(HttpContext http, long bytes)
     {
         if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false, MaxRequestBodySize: { } limit } server
             && 2 * bytes + 64 * 1024 is var needed && limit < needed)
@@ -565,6 +566,8 @@ public sealed partial class ChangeEndpoints
                 http.Response.Headers.WWWAuthenticate = challenge;               // TM-3, RFC 9470: sign in again, a refresh does not help
             return;
         }
+        if (violation is Error { Code: FileErrors.BusyCode })
+            http.Response.Headers.RetryAfter = "5";                             // the places for uploads change hands within seconds
         var naming = Json.PropertyNamingPolicy ?? JsonNamingPolicy.CamelCase;
         if (Options.UseProblemDetailsService && http.RequestServices.GetService<IProblemDetailsService>() is { } service)
         {

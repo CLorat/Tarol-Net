@@ -4,7 +4,7 @@ description: >-
   Use when an HTTP change must take a photo or document upload, or a GET must serve a stored file (Tarol.Changes.AspNetCore
   with Tarol.Files). Covers [File(Types, MaxBytes)] FileRef members, the multipart/form-data request (input part plus one part
   per file), IFileView<TAggregate, TSelf>, AddFiles, the 400 refusals, TWEB008, x-tarol-files, and the pictures of a text
-  (IScopedFileStore, WriteScopedFile). Do not write a separate upload endpoint for a FileRef member, read a FileRef from JSON,
+  (IScopedFileStore, MapTarolScopedFiles, WriteScopedFile). Do not write a separate upload endpoint for a FileRef member, read a FileRef from JSON,
   store bytes or base64 in events, or write the headers of a download yourself.
 ---
 # Files over HTTP (Tarol.Changes.AspNetCore + Tarol.Files)
@@ -64,9 +64,21 @@ builder.Services.AddTarol(BikeJson.Default, codec => codec.Add<Bike>())
 
 ## The pictures of a text
 
-Uploaded while the text is written, before anything is saved: files with a **scope** (`KeepFiles`, `AddScopedFiles`, skill `tarol-files`). The two
-endpoints are yours, because the rights are. The command that saves the text names the ids (`IReadOnlyList<Id<IFile>>`), its event keeps
+Uploaded while the text is written, before anything is saved: files with a **scope** (`KeepFiles`, `AddScopedFiles`, skill `tarol-files`). The command that saves the text names the ids (`IReadOnlyList<Id<IFile>>`), its event keeps
 them; one the caller may not use is 409 `File.NotUsable`.
+
+When your own code knows the rights, map both routes; your question is asked before anything is read or stored, and not allowed, unknown and another
+scope's file are one 404. Don't answer the request in it. It returns the endpoints' builder (`RequireRateLimiting`, a policy); other rules are the last argument.
+
+```csharp
+app.MapTarolScopedFiles("/records/{record}/pictures", async (http, access, ct) =>
+{
+    var record = http.Request.RouteValues["record"] as string;
+    return await Rights.May(http.User, record, access, ct) ? $"record/{record}" : null;    // null: 404, like a file that isn't there
+});
+```
+
+`POST` takes the file as the body, `GET …/{file}` answers it. When an aggregate's grants are the rights, write them yourself: `web.Load` answers by itself.
 
 ```csharp
 app.MapPost("/bikes/{bike}/tour/pictures", (RequestDelegate)(async http =>
@@ -124,6 +136,7 @@ No signed links for them: a link outlives the right. The page fetches the pictur
 | a file too large, of a type not allowed, empty, or declared as another type than its content | 400, `File.TooLarge` / `File.TypeNotAllowed` / `File.Empty` / `File.TypeMismatch` at the member's path (`errors.photo`) |
 | a required file missing, an unknown or repeated part | 400 `Required` / `Unknown` / `Multiple` (no part is read after 100 errors) |
 | not `multipart/form-data`; the `input` part above `MaxBody` (64 KiB, or the entry's own `[Endpoint(…, MaxBody = …)]`) | 415; 413 |
+| more uploads at once than the host takes (`LimitUploads`, skill `tarol-files`) | 503 `File.Busy` with `Retry-After`: send the same request again |
 | the tenant's keys erased | 409 `File.TenantErased` on upload, 404 `File.NotFound` on download |
 | a signed link | 200 content until `expiresAt`; a changed or foreign link 403 `File.LinkInvalid`, an expired one 410 `File.LinkExpired`, a deleted file 404 |
 | a file view | 200 with the stored type, `ETag` = the SHA-256 (304 for `If-None-Match`), `nosniff`, `Content-Security-Policy: sandbox`, `inline` for images and `attachment` otherwise; `None` is 404 `File.NotFound` |

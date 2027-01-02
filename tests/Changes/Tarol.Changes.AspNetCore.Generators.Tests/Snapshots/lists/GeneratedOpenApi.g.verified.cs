@@ -724,7 +724,15 @@ public static class GeneratedOpenApi
             };
         }
         if (metadata.Files.Count > 0)
+        {
             operation.Responses["413"] = new global::Microsoft.OpenApi.OpenApiResponse { Description = "The input part is larger than the endpoint options allow" };
+            operation.Responses["503"] = new global::Microsoft.OpenApi.OpenApiResponse
+            {
+                Description = "Too many files are being received (File.Busy); Retry-After says when to send it again",
+                Headers = new global::System.Collections.Generic.Dictionary<string, global::Microsoft.OpenApi.IOpenApiHeader> { ["Retry-After"] = Header("Seconds") },
+                Content = ProblemContent(),
+            };
+        }
         if (metadata.Policy is not null)
             operation.Description = (operation.Description is { Length: > 0 } d ? d + "\n\n" : "") + "Policy: " + metadata.Policy;
         if (metadata.Scoped)

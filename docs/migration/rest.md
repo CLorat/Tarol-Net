@@ -1268,3 +1268,42 @@ raised the limit of every command, also of those an anonymous caller reaches.
 |---|---|---|
 | a command that takes a text of 200 kB | `MaxBody = 512 * 1024` on its `[Endpoint]` | raising `ChangeEndpointOptions.MaxBody` for all; `RequestSizeLimit` or `ConfigureKestrel` beside it |
 | the same with a picture in the request | `MaxBody` for the `input` part, `[File(MaxBytes = …)]` for the picture | one number for both |
+
+## 36. A member a record doesn't have is refused (2027-01-01)
+
+`{"frame":{"colour":"gold","widht":20}}` was answered with 204, and the width was gone: the JSON reader leaves out what a record doesn't have, and nobody said so. An
+application whose fields are defined at run time sends deep records, and its people can't see that a name is wrong.
+
+* **Found**: an unknown member *of the command itself* was left out too, and on purpose: generated code passes over it because clients send what the route says already, and a page that is
+  newer than the server goes on working (`EndpointTests.Unknown_members_and_route_members_in_the_body_are_ignored`). "The same one level down" would therefore have changed nothing.
+* **Decided**: inside a record it is refused; beside the command's own members it stays left out, unless the application says otherwise. A list's query string has refused unknown keys from the start, and the part
+  names of a multipart body too; both say `Unknown`, and so does this.
+* **API**: `ChangeEndpointOptions.UnknownMembers` with the enum `UnknownMembers`: `Ignored` (everything as before), `RefusedInRecords` (the default), `Refused` (the command's own level too; the names of the route's members may still stand
+  there). For generated code: `ChangeEndpoints.TryValue<T>(ref reader, field, ref errors, out value)` and `Unknown(ref reader, ref errors, route…)`. The old `TryValue` stays.
+* **Behaviour change**: 400 with `errors: {"frame.widht": ["Unknown"]}` and the detail "not a member this request can have", together with every other error of the request (at most 100; of a longer name the first 100 characters are sent back). In any depth, in lists
+  (`lines[2].skuu`), dictionaries (`sizes[small].widht`), `T?` and `Option<T>`. For changes, creations and operations, also those with files and those of a capability link.
+* **How**: the value is read as before; then the same JSON is walked once more beside the metadata of the application's `JsonSerializerContext` (`JsonTypeInfo.Properties`, names and case as the options say). No reflection; only members that
+  hold an object or a list are walked. A computed member (without a setter) is known, because the view writes it and a page
+  sends the record back as it came: its value is left out, as before. A member with `[JsonIgnore]` is never written and never read, so it is refused like a misspelt one.
+* **Not looked into**: a type or a member with a converter of its own (a formatted text, an id, a value object), a polymorphic type, a record with `[JsonExtensionData]` or `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]`, and everything
+  when the options have a `ReferenceHandler`. `[JsonUnmappedMemberHandling(Disallow)]` still refuses by itself: `Json` at the member. Webhooks (the sender's contract grows), stored events and seeds are untouched.
+* **What an application does**: rebuild, since the call is in generated code; without a rebuild it is as before. Then look for pages that send a nested record with members only the view has, and send what the command takes.
+* **During an update**:
+
+| Who is older | What happens |
+|---|---|
+| the page; the new server dropped or renamed a nested member | 400 `Unknown` at the old name, where the value was lost with 204 before. Keep the old member one release, or reload the pages |
+| one of the servers (a rolling update); the new page sends a new nested member | the old server refuses it with 400, where it lost the value before; the same request passes on a new one. Let the servers finish before the page uses the member, or update with `Ignored` |
+| a server from before this version | as before: left out |
+| the page; the new server has a new optional member | nothing: a missing member is no unknown one |
+
+* **Suppressions**: none.
+* **Tests** **[verified]**: `UnknownMemberTests` (every way a record is held, five levels deep, the errors at once and at most 100, names by the application's policy and case, the three values of the option and one that is none, `$id` with a `ReferenceHandler`, `[JsonIgnore]`); generator snapshots.
+  Broken on purpose, each found: nothing refused (13 tests fail), a member's own converter, `Skip`, extension data and polymorphism not respected, the route's names refused,
+  the `ReferenceHandler` not respected, a value that is none accepted, `[JsonIgnore]` known.
+* **Skill**: `tarol-endpoints`. Evaluation:
+
+| Task | Expected | Mistakes to avoid |
+|---|---|---|
+| a page sends a view's record back with one value changed and gets 400 `Unknown` | send the members of the command's record | `UnknownMembers.Ignored` for the whole application |
+| a nested record that takes whatever an import has | `[JsonExtensionData]` on that record | a converter of its own; switching the check off |

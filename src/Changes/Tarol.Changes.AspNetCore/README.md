@@ -24,6 +24,8 @@ app.MapChanges();
 | a creation committed | 201, `Location`, `{"id":…,"version":…}`, `ETag` |
 | the same `Idempotency-Key` again | the first outcome (200 for a creation), `Idempotent-Replayed: true`; another body → 422 |
 | invalid input (binder or value rules) | 400 problem details, `errors` keyed by JSON paths (codes), every field at once, at most 100 errors (`ChangeEndpoints.MaxErrors`); `errorDetails` the same paths with `{code, detail}` (the rule's detail, e.g. `3..60`) |
+| a member that a record inside the input doesn't have, in any depth | 400 with the code `Unknown` at its path (`lines[2].skuu`); beside the input's own members it is left out, and so is a computed one that the view writes. `ChangeEndpointOptions.UnknownMembers` changes both |
+| more uploads at once than the host takes (`LimitUploads` of `Tarol.Files`) | 503 `File.Busy` with `Retry-After` |
 | `If-Match` stale | 409 `Stream.VersionConflict` |
 | not authenticated / endpoint policy | 401 / 403 |
 | a signed-in caller without a tenant / without `sub` and `client_id` | 403 `Auth.Tenant` / `Auth.Subject` |
@@ -55,7 +57,7 @@ app.MapChanges();
   SHA-256, `nosniff` and `Content-Security-Policy: sandbox`. Needs `AddFiles()` (startup fails without it); TWEB008 for a
   file member it cannot bind. `?link` on a file view answers a signed link (`FileLinkOptions`: keys, 5-minute lifetime) that
   serves the content without a token, for `<img src>` (step FI-D). `WriteScopedFile` answers the application's own GET with a picture of a text
-  (`IScopedFileStore`). Skill: `skills/tarol-file-endpoints/SKILL.md`.
+  (`IScopedFileStore`); `MapTarolScopedFiles(pattern, scope)` maps the routes to upload and read such files, with the application's question of rights asked before the store is. Skill: `skills/tarol-file-endpoints/SKILL.md`.
 * **Operations** (Tarol-Language N-47): what neither changes an aggregate nor reads stored data (calling another system, a
   document, a preview) is a class with `[Endpoint("POST …")]` that implements `IOperation<TInput, TResult>` (200 with JSON;
   `FileAnswer` for a file made on the fly, its type in `Produces`) or `IOperation<TInput>` (204). The input binds and validates

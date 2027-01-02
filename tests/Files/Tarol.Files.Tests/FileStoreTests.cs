@@ -29,6 +29,7 @@ public sealed class FileStoreTests : IDisposable
     [Theory]
     [InlineData(1_000)]
     [InlineData(FileCipher.ChunkSize)]          // exactly one chunk
+    [InlineData(FileCipher.ChunkSize + 1)]      // the byte that says there is a second one
     [InlineData((3 * FileCipher.ChunkSize) + 7)] // several chunks and a short last one
     public async Task Put_and_Open_Should_round_trip_the_content(int length)
     {

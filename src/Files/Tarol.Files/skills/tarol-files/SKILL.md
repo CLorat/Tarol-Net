@@ -3,7 +3,7 @@ name: tarol-files
 description: >-
   Use when a Tarol application stores, reads or deletes photos or documents (uploads, scans, generated PDFs), or the pictures a
   text shows. Covers IFileStore, FileStore, FileRef, FileRules, FileRules.Photos, FileTypes, FileErrors, IBlobStore, BlobInfo,
-  InMemoryBlobStore, AddFiles, UseInMemoryBlobStore; pixels and camera data (FileRules.Picture, PictureRules); files with a scope
+  InMemoryBlobStore, AddFiles, UseInMemoryBlobStore, LimitUploads; pixels and camera data (FileRules.Picture, PictureRules); files with a scope
   (KeepFiles, AddScopedFiles, IScopedFileStore) and how large a picture is shown (StoredFile, PictureSize). Do not decode pictures with an image library, put file bytes or base64 into events, trust a client's
   Content-Type, or write to IBlobStore directly.
 ---
@@ -29,7 +29,9 @@ description: >-
 7. **Pictures from phones and cameras:** `Picture = new()` in the rules (or `FileRules.Pictures`) refuses more than 25 million pixels
    (`PictureRules.MaxPixels`) and removes place, time, maker and comments before storing; the turning and the colour profile stay. The
    stored length and hash are the cleaned file's. Not with GIF: `ArgumentException`.
-8. Files belong to `OperationContext.Tenant`. There is no read across tenants.
+8. **Don't limit or buffer uploads around `Put`.** It receives into an encrypted temporary file (up to 32 at once) and cleans one picture at a time, so memory stays small; one caller has at most 16 of the places. Other numbers:
+   `AddFiles().LimitUploads(o => { o.MaxCleaning = 2; o.Directory = "/uploads"; })`, once; each `MaxCleaning` needs twice `MaxBytes` of memory, `MaxReceiving × MaxBytes` is the disk. With a read-only root file system mount a directory and name it, else only a few are received at once, in memory. Too many: `File.Busy` (503), send it again.
+9. Files belong to `OperationContext.Tenant`. There is no read across tenants.
 
 ## Example
 
@@ -89,6 +91,8 @@ builder.UseInMemoryStore().UseInMemoryBlobStore().AddScopedFiles();
 | `KeepFiles` without `AddScopedFiles`, or the other way round | the host doesn't start; a program that starts none gets the error from `TarolStore.Prepare` or `SeedIfEmpty`: call one before it saves, else it keeps nothing and says nothing |
 | `AddScopedFiles` a second time, e.g. in a module | `InvalidOperationException`: the host calls it once |
 | `AddScopedFiles` with events in PostgreSQL and files in memory | the host doesn't start |
+| a `SemaphoreSlim` or a `MemoryStream` around `Put` | the slot is held for the sender's network time, the memory twice: leave both out |
+| `LimitUploads` twice, or a `Directory` the process can't write to | `InvalidOperationException`, the second when the host starts |
 | a broken picture, or one with too many pixels | `Invalid` with `File.PictureBroken` / `File.TooManyPixels` (only with `Picture`) |
 | switching provider and expecting old files | old files open as `None`; nothing is copied |
 

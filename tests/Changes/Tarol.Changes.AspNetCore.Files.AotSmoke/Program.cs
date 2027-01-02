@@ -31,7 +31,10 @@ builder.Services.AddTarol(BikeJson.Default, codec => codec.Add<Bike>())
     .AddSecurity(roles => roles.Role("owner").May<RegisterBike>().May<SetBikePhoto>().May<RetireBike>().May<Read<Bike>>())
     .AddEndpoints()
     .AddFiles()
-    .UseInMemoryBlobStore();
+    .UseInMemoryBlobStore()
+    .AddScopedFiles()
+    .LimitUploads(o => o.MaxReceiving = 2);
+builder.Services.KeepFiles<Bike, Bike.TourDescribed>(static (bike, e) => [new KeptFiles($"bike/{bike}/tour", e.Pictures)]);
 builder.Services.Configure<FileLinkOptions>(o => o.Keys.Add("an-aot-smoke-key-of-at-least-32-bytes"));
 builder.Services.AddProblemDetails();
 builder.Services.AddAuthentication("smoke").AddScheme<AuthenticationSchemeOptions, SmokeScheme>("smoke", null);
@@ -43,6 +46,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapOpenApi();
 app.MapChanges();
+app.MapTarolScopedFiles("/records/{record}/pictures", static (http, access, _) => ValueTask.FromResult(http.Request.RouteValues["record"] is "a" ? "record/a" : null));
 await app.StartAsync();
 
 using var http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
@@ -95,6 +99,15 @@ var refused = await http.PostAsync("/bikes", Form("""{"name":"Bolt"}""", "photo"
 var problem = await refused.Content.ReadAsStringAsync();
 Check("a too large photo: 400 File.TooLarge at photo", refused.StatusCode == HttpStatusCode.BadRequest && problem.Contains("File.TooLarge", StringComparison.Ordinal), problem);
 Check("nothing left behind", app.Services.GetRequiredService<InMemoryBlobStore>().Count == 1);
+
+using var pixel = new ByteArrayContent([0xFF, 0xD8, 0xFF, .. Convert.FromHexString("FFC0000B080001000101011100FFDA0008010100003F00D2FFD9")]);
+pixel.Headers.ContentType = MediaTypeHeaderValue.Parse("image/jpeg");
+var uploaded = await http.PostAsync("/records/a/pictures", pixel);
+var stored = await uploaded.Content.ReadAsStringAsync();
+Check("a scope's picture: uploaded, with its size", uploaded.StatusCode == HttpStatusCode.OK && stored.Contains("\"size\":{\"width\":1,\"height\":1}", StringComparison.Ordinal), stored);
+var picture = JsonElement.Parse(stored).GetProperty("file").GetProperty("id").GetString();
+Check("read where the caller may, 404 in another scope", (await http.GetAsync($"/records/a/pictures/{picture}")).StatusCode == HttpStatusCode.OK
+    && (await http.GetAsync($"/records/b/pictures/{picture}")).StatusCode == HttpStatusCode.NotFound);
 
 var document = await http.GetStringAsync("/openapi/v1.json");
 Check("the document describes the upload and the download",

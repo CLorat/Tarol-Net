@@ -23,10 +23,9 @@ public sealed partial class InMemoryBlobStore : IScopedBlobStore
     {
         ArgumentNullException.ThrowIfNull(info);
         ArgumentNullException.ThrowIfNull(ciphertext);
-        using var copy = new MemoryStream();
-        await ciphertext.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
+        var bytes = await Bytes(ciphertext, cancellationToken).ConfigureAwait(false);
         lock (_gate)
-            if (!_scoped.TryAdd((info.Tenant, info.Id), new Scoped(info, size, scope, uploader, copy.ToArray())))
+            if (!_scoped.TryAdd((info.Tenant, info.Id), new Scoped(info, size, scope, uploader, bytes)))
                 throw new InvalidOperationException($"Tenant {info.Tenant} already holds the file {info.Id}.");
     }
 

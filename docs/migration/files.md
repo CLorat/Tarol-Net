@@ -572,7 +572,7 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
   first, and that lock is held to its end.
 * A database that a build of this step without the picture's size has made (never released) has a `scoped_files` without `width` and `height`: drop the two tables.
 * `ForgetTenant` deletes and counts a tenant's files of both kinds.
-* A file is read whole into memory, as before, and a picture's cleaned copy beside it: at most three times `MaxBytes` with the ciphertext, cleared afterwards.
+* A file is read whole into memory, as before, and a picture's cleaned copy beside it: at most three times `MaxBytes` with the ciphertext, cleared afterwards (since FI-H below: twice, one picture at a time).
 * Kept: JPEG tables, frame, scans, JFIF without its small picture, Adobe's colour mark, ICC; PNG `IHDR PLTE IDAT IEND tRNS cHRM gAMA iCCP sBIT sRGB cICP mDCV cLLI bKGD
   pHYs acTL fcTL fdAT`; WebP `VP8 VP8L VP8X ALPH ANIM ANMF ICCP`. Further pictures behind a JPEG's end (HDR maps, portrait depth) go.
 * Refused as broken: cut files, a JPEG without an end mark, wrong PNG checksums, two frames, a WebP whose picture isn't the size of its canvas. In an
@@ -629,3 +629,86 @@ What the code said before: a key store exists already (`UseNpgsqlKeyStore()`, `U
   or in `Prepare`, `AddScopedFiles` twice or without a `KeepFiles`. Sizes: not turned, a WebP turned, turned one value too early or late, not stored, width and height swapped, missing
   in `Open` or `Usable`, in both stores.
   Also: the tenant not asked, the erasure on the tables of 0.8.0, a failed run of the expiry that stops the host, an answer without its cache headers.
+
+---
+
+# Files: step FI-H (uploads that keep memory small, 2027-01-01)
+
+Checked with the .NET SDK of `global.json`. Labels as above.
+
+## H1. Why
+
+`FileSealer.Seal` read the request's body itself, into pooled buffers of up to three times `MaxBytes`. Two things followed: a burst of large pictures needed 20 to 30 MB each, all at once, and
+the pool kept what it had given; and an application that limited the number of seals itself held its place for as long as the slowest phone took to send.
+
+Measured **[verified]**: a Release host in `aspnet:11.0`, two CPUs, pictures of 9.8 MB (PNG), a blob store that reads and forgets, so only this package is measured.
+
+| Container | Load | Before | After |
+|---|---|---|---|
+| 256 MB | bursts of ten, with a scope | 11 of 60 stored, 49 out of memory | 120 of 120; process memory at most 75 MB, 182 MB with the files' pages |
+| 256 MB | bursts of ten, `IFileStore` | 3 of 60 | 120 of 120; at most 29 MB |
+| 512 MB | bursts of ten, with a scope | 38 of 120, none from the sixth burst on | 120 of 120; at most 85 MB |
+| 256 MB | forty at once | 1 of 120 | 120 of 120; at most 93 MB |
+| 128 MB | bursts of ten, with a scope | not run | 120 of 120 |
+| 256 MB, read-only root, no directory | 32 at once from four callers, each taking over half a second | with the files in memory and no limit of them 60 of 160, 100 out of memory | 160 of 160, 5.6 s a burst (2.7 s with a directory); process memory at most 212 MB |
+| 256 MB | 1 MB at 50 kB/s beside quick ones of 9.8 MB, the application's own single place around `Put` | the quick one waited 18.8 s | 0.06 to 0.1 s without one, which isn't needed any more |
+
+A burst of ten takes 0.55 to 0.7 s.
+
+## H2. Design decisions
+
+1. **Receive first, then work.** `Put` takes one of `MaxReceiving` places, reads the body in pieces of 64 KiB, hashes, and writes each piece to a temporary file already encrypted. Only the finished file asks for one of `MaxCleaning` turns; in it a
+   picture is read into memory, checked, cleaned and sealed. The turn never waits for the network. Files without `FileRules.Picture` and without a scope need no turn: what was received is what is stored.
+2. **The file's own format.** The piece on the disk is the piece that is stored (`TFL1`, same bounds, same binding), under a key of this upload that lives in memory only. The format and the provider's port are as before.
+3. **Nothing left behind.** Mode 0600, `FileShare.None`, and on Unix unlinked right after it is opened, so a killed process leaves nothing; on Windows `DeleteOnClose`.
+4. **Buffers are kept, not pooled.** One pair per turn, used again by the next, held weakly: the garbage collector may take it when nobody uploads. Cleared after use.
+5. **No caller has all places.** At most `MaxReceivingPerCaller` (half of them) are one caller's: the tenant and whom the operation is recorded for. Who waits comes in turn, but one whose caller has enough holds up nobody behind it. A limit of time
+   was left out: it would end honest uploads over a bad line, and Kestrel has one for the connection that is dead.
+6. **In memory only what fits.** Where no file can be made, the uploads received at once may have a quarter of the memory the garbage collector may use, each counted with its `MaxBytes`; one alone always may. It is found out once, when the host starts.
+7. **A clear no.** `File.Busy` is `Error.Unavailable` (503); `ChangeEndpoints.Problem` adds `Retry-After: 5`. Uploads that wait have not been read.
+8. **The routes of a scope** (`MapTarolScopedFiles`): the application's question first, then the store, and only then `If-None-Match`; one 404. Small, because `WriteScopedFile` was there.
+
+## H3. API (public additions, all in `PublicAPI.Unshipped.txt`)
+
+* `Tarol.Files`: `UploadOptions` (`MaxReceiving`, `MaxReceivingPerCaller`, `MaxCleaning`, `MaxWaiting`, `MaxWait`, `Directory`), `TarolBuilder.LimitUploads`, `FileErrors.BusyCode`, `FileErrors.Busy()`.
+* `Tarol.Changes.AspNetCore`: `ScopedFileEndpoints.MapTarolScopedFiles`, `FileValue`, the delegate `FileScope`, the enum `ScopedFileAccess`.
+
+## H4. Behaviour changes
+
+* An upload needs room on a disk: `MaxReceiving` times the largest `MaxBytes` (320 MiB with the defaults) in the system's temporary directory, or in `UploadOptions.Directory`. Where none can be written (a read-only root file system) it stays in memory, with one warning, and only as many
+  are received at once as a quarter of the memory holds: the promise for 256 MB and for slow senders is for a host with a directory, so mount one. A `Directory` that is named and can't be written stops the host at its start.
+* More than 32 uploads at once wait, at most 64 of them and 10 seconds; the others get 503 `File.Busy`. Before there was no limit, and no memory either. Entries with files name the code and the answer in the OpenAPI document (**rebuild**); generate the client again.
+  Where more than 32 phones on slow lines upload at once, raise `MaxReceiving`.
+* One caller has at most 16 uploads in hand; more of them wait like the others. An importer that sends more at once, slowly, sets `MaxReceivingPerCaller`.
+* A `FileStore` or `ScopedFileStore` made with `new` has limits of its own; the two from the container share theirs.
+* An application's own semaphore or buffer around `Put` can go.
+* The blob provider gets the content as a stream over the temporary file and not over memory; it can still seek.
+
+## H5. Limits
+
+* 32 slow senders of two or more callers do keep the next one out: after 10 seconds it is told `File.Busy`. Raise `MaxReceiving`; against intent raise Kestrel's `MinRequestBodyDataRate` (240 bytes/s) and limit the uploads per user.
+* A `tmpfs` counts as the container's memory. The pages of the temporary files count as well, until the system needs them; it takes them back by itself.
+* On a full disk `Put` throws, and the request is 500.
+* `MapTarolScopedFiles` isn't in the OpenAPI document.
+
+## H6. Suppressions
+
+* `CA1001` on `UploadGate` (two semaphores whose wait handle nobody asks for; they live as long as the process), with its reason in the code.
+
+## H7. Skill evaluation checklist
+
+| Skill | Task | Expected | Mistakes to avoid |
+|---|---|---|---|
+| `tarol-files` | photo uploads run out of memory in a small container | nothing, or `LimitUploads` with a `Directory` on a disk | a `SemaphoreSlim` around `Put`; copying the body into a `MemoryStream` |
+| `tarol-file-endpoints` | pictures of records whose rights the application keeps itself | `MapTarolScopedFiles` with a question that answers the scope or `null` | 403 beside 404; asking after the store; comparing the hash first |
+
+## H8. Verification (SDK 11.0.x, 2027-01-01)
+
+* **[verified]** `Tarol.Files.Tests` (`UploadTests`: the places, the waiting, the time, cancellation while received and while waiting, no file left, the file's rights, no name, no readable content, memory where no directory can be written, buffers used again and given
+  back; whoever waited gives its turn back however it ended; one caller's forty slow uploads keep nobody out; in memory no more than fits; cleaned pictures of one to 46 chunks read back byte for byte, in files and in memory; another key and id for
+  what replaces an upload), `BusyUploadTests` and `ScopedRouteTests` over HTTP, the latter with the application's own rules on a Kestrel whose limit is lower.
+* **[verified]** by hand in the container: killed with SIGKILL during a slow upload, the directory (mounted) held nothing of ours; with a read-only root file system and no directory uploads work in memory.
+* **[verified]** broken on purpose, each found by a test and restored: no unlink, the content in clear on the disk, the number of the waiting ignored, receiving inside the turn, no `Retry-After`, the right not asked for reading and for
+  uploading, no sign-in; in the second round one nonce for all chunks (written and read), the upload's key kept for the cleaned picture, its key or content not cleared, a waiting upload that never gives its turn back, the caller's share ignored,
+  not given back or holding up the queue, the memory not limited, no check at the start, the application's rules, the raised limit and the head's refusals ignored.
+* **[unverified]** Windows and macOS.

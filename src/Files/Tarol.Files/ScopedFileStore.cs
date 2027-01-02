@@ -20,12 +20,17 @@ public sealed class ScopedFileStore : IScopedFileStore
     /// <param name="keys">The key store that holds the tenants' files keys.</param>
     /// <param name="time">The clock for file ids and the expiry.</param>
     public ScopedFileStore(IScopedBlobStore blobs, IKeyStore keys, TimeProvider time)
+        : this(blobs, keys, time, new UploadGate(new UploadOptions(), null))
+    {
+    }
+
+    internal ScopedFileStore(IScopedBlobStore blobs, IKeyStore keys, TimeProvider time, UploadGate gate)
     {
         ArgumentNullException.ThrowIfNull(blobs);
         ArgumentNullException.ThrowIfNull(keys);
         ArgumentNullException.ThrowIfNull(time);
         _blobs = blobs;
-        _sealer = new FileSealer(keys, time);
+        _sealer = new FileSealer(keys, time, gate);
     }
 
     /// <inheritdoc />
@@ -38,13 +43,8 @@ public sealed class ScopedFileStore : IScopedFileStore
         CheckScope(scope);
         if (UploaderOf(context) is not { } uploader)
             return FileErrors.NoUploader();
-        var sealing = await _sealer.Seal(FileStore.TenantOf(context), content, declaredType, rules, measured: true, cancellationToken).ConfigureAwait(false);
-        if (sealing.TryGetValue(out Violation? refused))
-            return refused;
-        var (info, ciphertext, size) = sealing.GetValueOrThrow();
-        using (var stream = new MemoryStream(ciphertext, writable: false))
-            await _blobs.Put(info, size, scope, uploader, stream, cancellationToken).ConfigureAwait(false);
-        return new StoredFile(FileSealer.Ref(info), size);
+        return await _sealer.Seal(context, content, declaredType, rules, measured: true,
+            (info, size, ciphertext, ct) => _blobs.Put(info, size, scope, uploader, ciphertext, ct), cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
