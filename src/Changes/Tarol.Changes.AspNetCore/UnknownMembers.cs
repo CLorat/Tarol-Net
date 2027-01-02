@@ -106,7 +106,8 @@ public sealed partial class ChangeEndpoints
             JsonPropertyInfo? member = null;
             foreach (var property in type.Properties)
             {
-                if (!string.Equals(property.Name, name, Json.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                if (!string.Equals(property.Name, name, Json.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+                    || property is { Get: null, Set: null })                    // [JsonIgnore]: never written, so nobody sends it back, and never read
                     continue;
                 member = property;
                 break;

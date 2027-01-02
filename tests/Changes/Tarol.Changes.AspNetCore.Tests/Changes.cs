@@ -111,6 +111,9 @@ public sealed record CatalogueEntry(int Number, string? Artist = null, [property
     public CatalogueMark? Stamp { get; init; }
 
     public string Label => $"{Number} {Subtitle}";
+
+    [JsonIgnore]
+    public string? Secret { get; init; }
 }
 
 /// <summary>A record that holds itself: as deep as somebody writes it.</summary>

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using static Tarol.Changes.AspNetCore.Tests.TestApp;
 
 namespace Tarol.Changes.AspNetCore.Tests;
@@ -37,6 +38,7 @@ public sealed class UnknownMemberTests
     [InlineData("""{"entry":{"number":1},"section":{"name":"a","mark":{"name":"b","nme":"c"}}}""", "section.mark.nme")]
     [InlineData("""{"entry":{"number":1,"extra":{"number":1,"deep":[{"artst":1}]}}}""", "entry.extra")]
     [InlineData("""{"entry":{"number":1,"subtitle":"x"}}""", "entry.subtitle")]                   // its JSON name is another
+    [InlineData("""{"entry":{"number":1,"secret":"x"}}""", "entry.secret")]                       // [JsonIgnore]: nobody gets it, and nobody reads it
     [InlineData("""{"entry":{"number":1},"notes":{"first":"x","entry":{"number":1,"artst":"Ada"}}}""", "notes.entry.artst")]
     public async Task A_member_a_record_doesn_t_have_Should_be_refused_at_its_path(string body, string path)
     {
@@ -116,6 +118,23 @@ public sealed class UnknownMemberTests
 
         app.Store.Recorded[^1].Event.Event.ShouldBe(new Auction.Watched("no artist"));
     }
+
+    /// <summary>With one, <c>$id</c> and <c>$ref</c> stand between the members, so nothing is refused there.</summary>
+    [Fact]
+    public async Task What_a_reference_handler_writes_Should_pass()
+    {
+        var (app, url) = await Start(more: static o => o.Json = new JsonSerializerOptions(o.Json) { ReferenceHandler = ReferenceHandler.Preserve });
+        await using var _ = app;
+
+        var answer = await app.Send(HttpMethod.Put, url, """{"entry":{"$id":"1","number":1,"artist":"Ada"}}""", Alice);
+
+        answer.Status.ShouldBe(HttpStatusCode.NoContent, answer.Body);
+        app.Store.Recorded[^1].Event.Event.ShouldBe(new Auction.Watched("Ada"));
+    }
+
+    [Fact]
+    public async Task A_value_that_is_none_Should_stop_the_start()
+        => (await Should.ThrowAsync<InvalidOperationException>(() => TestApp.Start(endpoints: static o => o.UnknownMembers = (UnknownMembers)9))).Message.ShouldContain("UnknownMembers");
 
     [Fact]
     public async Task Names_Should_be_those_of_the_application()
