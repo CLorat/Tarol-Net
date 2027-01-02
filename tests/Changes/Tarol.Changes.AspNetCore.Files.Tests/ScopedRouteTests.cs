@@ -17,7 +17,7 @@ namespace Tarol.Changes.AspNetCore.Files.Tests;
 /// <summary>MapTarolScopedFiles: the two routes of a scope's pictures, for records whose rights only the application knows.</summary>
 public sealed class ScopedRouteTests
 {
-    private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, .. Convert.FromHexString("FFC0000B080001000101011100FFDA0008010100003F00D2FFD9")];
+    internal static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, .. Convert.FromHexString("FFC0000B080001000101011100FFDA0008010100003F00D2FFD9")];
 
     private static ByteArrayContent Picture(string type = "image/jpeg") => new(Jpeg) { Headers = { ContentType = new MediaTypeHeaderValue(type) } };
 
@@ -123,6 +123,56 @@ public sealed class ScopedRouteTests
         refused.Status.ShouldBe(HttpStatusCode.BadRequest);
         refused.Text.ShouldContain("File.TypeNotAllowed");
         app.Blobs.ScopedCount.ShouldBe(0);
+    }
+
+    /// <summary>On Kestrel, whose own limit is lower than the file.</summary>
+    [Fact]
+    public async Task The_application_s_own_rules_Should_hold_and_raise_the_server_s_limit()
+    {
+        var rules = new FileRules { Types = [FileTypes.Pdf], MaxBytes = 200_000 };
+        await using var app = await StartOnKestrel(serverLimit: 32_000, app => app.MapTarolScopedFiles("/records/{record}/papers", static (_, _, _) => ValueTask.FromResult<string?>("papers"), rules));
+        Task<Answer> Upload(byte[] bytes) => app.Send(HttpMethod.Post, "/records/a/papers", Ann, null, new ByteArrayContent(bytes));
+
+        var paper = await Upload(Samples.Pdf(200_000));
+        var longer = await Upload(Samples.Pdf(200_001));
+        var picture = await Upload(Jpeg);
+
+        paper.Status.ShouldBe(HttpStatusCode.OK, paper.Text);
+        JsonElement.Parse(paper.Text).GetProperty("size").ValueKind.ShouldBe(JsonValueKind.Null);
+        longer.Status.ShouldBe(HttpStatusCode.BadRequest, longer.Text);
+        longer.Text.ShouldContain("File.TooLarge");
+        picture.Status.ShouldBe(HttpStatusCode.BadRequest, picture.Text);
+        picture.Text.ShouldContain("File.TypeNotAllowed");
+        app.Blobs.ScopedCount.ShouldBe(1);
+    }
+
+    /// <summary>What every endpoint refuses by the request's head, both routes refuse too, before the application is asked.</summary>
+    [Fact]
+    public async Task A_caller_without_a_tenant_and_a_wrong_head_Should_be_refused_before_the_right_is_asked()
+    {
+        var asked = 0;
+        await using var app = await StartWith(map: app => app.MapTarolScopedFiles("/records/{record}/pictures", (_, _, _) =>
+        {
+            asked++;
+            return ValueTask.FromResult<string?>("record/a");
+        }));
+        var picture = await Uploaded(app);
+        asked = 0;
+        var homeless = Ann with { Tenant = Guid.Empty };
+
+        foreach (var (method, path) in new[] { (HttpMethod.Post, "/records/a/pictures"), (HttpMethod.Get, $"/records/a/pictures/{picture}") })
+        {
+            HttpContent? Body() => method == HttpMethod.Post ? Picture() : null;
+            var tenantless = await app.Send(method, path, homeless, null, Body());
+            var key = await app.Send(method, path, Ann, static h => h.Add("Idempotency-Key", new string('k', 300)), Body());
+
+            tenantless.Status.ShouldBe(HttpStatusCode.Forbidden, tenantless.Text);
+            key.Status.ShouldBe(HttpStatusCode.BadRequest, key.Text);
+            key.Text.ShouldContain("Idempotency-Key");
+        }
+
+        asked.ShouldBe(0);
+        app.Blobs.ScopedCount.ShouldBe(1);
     }
 
     [Fact]

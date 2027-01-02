@@ -42,7 +42,7 @@ internal sealed class FileApp : IAsyncDisposable
     public static Task<FileApp> Start(bool files = true, TimeProvider? time = null, params string[] linkKeys) => Start(files, time, null, linkKeys);
 
     /// <summary>On Kestrel, whose own limit of a request is <paramref name="serverLimit"/> bytes.</summary>
-    public static Task<FileApp> StartOnKestrel(long serverLimit) => Start(true, null, serverLimit, []);
+    public static Task<FileApp> StartOnKestrel(long serverLimit, Action<WebApplication>? map = null) => Start(true, null, serverLimit, [], map: map);
 
     /// <summary>With limits of uploads, and endpoints of the test's own.</summary>
     public static Task<FileApp> StartWith(Action<UploadOptions>? uploads = null, Action<WebApplication>? map = null, Action<IServiceCollection>? services = null)

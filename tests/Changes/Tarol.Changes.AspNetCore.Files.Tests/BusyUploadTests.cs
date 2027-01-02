@@ -31,21 +31,47 @@ public sealed class BusyUploadTests
         protected override bool TryComputeLength(out long length) => (length = 0) != 0;
     }
 
+    /// <summary>A request's body that says when somebody reads it: a scope's upload is read by the store only, which has its place by then.</summary>
+    private sealed class Watched(Stream body, TaskCompletionSource read) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            read.TrySetResult();
+            return body.ReadAsync(buffer, cancellationToken);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     [Fact]
     public async Task One_too_many_Should_be_503_with_Retry_After_for_a_change_and_for_a_scope()
     {
-        await using var app = await StartWith(One);
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var app = await StartWith(One, map: app => app.Use(next => http =>
+        {
+            if (http.Request.Headers.ContainsKey("X-Slow"))
+                http.Request.Body = new Watched(http.Request.Body, read);
+            return next(http);
+        }));
         var id = await app.Register(Ann);
-        using var slow = new Slow(Samples.Jpeg(4000));
+        var pictures = $"/bikes/{id}/tour/pictures";
+        using var slow = new Slow(ScopedRouteTests.Jpeg);
         slow.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-        using var form = new MultipartFormDataContent { { new StringContent("""{"name":"Slow"}""", new MediaTypeHeaderValue("application/json")), "input" }, { slow, "photo", "photo.jpg" } };
-        var first = app.Send(HttpMethod.Post, "/bikes", Ann, null, form);
+        var first = app.Send(HttpMethod.Post, pictures, Ann, static h => h.Add("X-Slow", "1"), slow);
+        await read.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
 
-        Answer change;
-        do                                                                      // until the first one's head is there
-            change = await app.Put($"/bikes/{id}/photo", Ann, new Part("photo", Samples.Jpeg(), "image/jpeg"));
-        while (change.Status == HttpStatusCode.NoContent);
-        var scoped = await app.Send(HttpMethod.Post, $"/bikes/{id}/tour/pictures", Ann, null, new ByteArrayContent(Samples.Jpeg()) { Headers = { ContentType = new("image/jpeg") } });
+        var change = await app.Put($"/bikes/{id}/photo", Ann, new Part("photo", Samples.Jpeg(), "image/jpeg"));
+        var scoped = await app.Send(HttpMethod.Post, pictures, Ann, null, new ByteArrayContent(ScopedRouteTests.Jpeg) { Headers = { ContentType = new("image/jpeg") } });
 
         foreach (var answer in new[] { change, scoped })
         {
@@ -55,7 +81,7 @@ public sealed class BusyUploadTests
         }
 
         slow.Go();
-        (await first).Status.ShouldBe(HttpStatusCode.Created);
+        (await first.WaitAsync(TimeSpan.FromSeconds(30), Ct)).Status.ShouldBe(HttpStatusCode.OK);
         (await app.Put($"/bikes/{id}/photo", Ann, new Part("photo", Samples.Jpeg(), "image/jpeg"))).Status.ShouldBe(HttpStatusCode.NoContent);
     }
 
