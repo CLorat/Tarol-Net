@@ -1,8 +1,11 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Tarol.Kernel;
 using Tarol.Persistence;
 using Tarol.Results;
 
@@ -87,6 +90,74 @@ public sealed class UploadTests : IDisposable
         slow.Finish();
         CodeOf(await first).ShouldBe("stored");
         gate.InHand.ShouldBe(0);
+    }
+
+    /// <summary>A place among the waiting that isn't given back would answer 503 for ever, once as many have waited as may.</summary>
+    [Fact]
+    public async Task Whoever_waited_Should_give_its_turn_back_however_it_ended()
+    {
+        var options = new UploadOptions { MaxReceiving = 1, MaxWaiting = 1, MaxWait = TimeSpan.FromMinutes(1) };
+        var (files, _) = Store(options);
+        using var first = new SlowStream(Samples.Jpeg());
+        using var second = new SlowStream(Samples.Jpeg());
+        using var gone = new CancellationTokenSource();
+        var receiving = Put(files, first);
+        await first.Asked.WaitAsync(Ct);
+
+        var waited = Put(files, second);                                        // one waits and gets its place
+        first.Finish();
+        CodeOf(await receiving).ShouldBe("stored");
+        await second.Asked.WaitAsync(Ct);
+        options.MaxWait = TimeSpan.FromMilliseconds(20);                        // one waits too long
+        CodeOf(await Put(files, new MemoryStream(Samples.Jpeg())).WaitAsync(TimeSpan.FromSeconds(30), Ct)).ShouldBe(FileErrors.BusyCode);
+        options.MaxWait = TimeSpan.FromMinutes(1);                              // one goes away
+        var left = Put(files, new MemoryStream(Samples.Jpeg()), cancellation: gone.Token);
+        await gone.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(left);
+
+        var next = Put(files, new MemoryStream(Samples.Jpeg()));
+        next.IsCompleted.ShouldBeFalse();                                       // waits again, and alone
+        CodeOf(await Put(files, new MemoryStream(Samples.Jpeg())).WaitAsync(TimeSpan.FromSeconds(30), Ct)).ShouldBe(FileErrors.BusyCode);
+        second.Finish();
+        CodeOf(await waited).ShouldBe("stored");
+        CodeOf(await next).ShouldBe("stored");
+    }
+
+    [Fact]
+    public async Task One_caller_s_slow_uploads_Should_keep_nobody_else_out()
+    {
+        var (files, gate) = Store();                                            // the defaults
+        var slow = Enumerable.Range(0, 40).Select(static _ => new SlowStream(Samples.Jpeg())).ToArray();
+        var ada = slow.Select(stream => Put(files, stream)).ToArray();
+        gate.InHand.ShouldBe(16);
+
+        foreach (var other in new[] { _lab.TenantB, _lab.TenantA with { Actor = Actor.User("carl") } })                  // of another tenant, and a colleague
+            CodeOf(await files.Put(other, new MemoryStream(Samples.Jpeg()), null, FileRules.Photos, Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct)).ShouldBe("stored");
+
+        foreach (var stream in slow)
+            stream.Finish();
+        (await Task.WhenAll(ada)).ShouldAllBe(static r => CodeOf(r) == "stored");
+        gate.InHand.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Who_waits_Should_come_in_turn_and_pass_one_whose_caller_has_enough()
+    {
+        var (_, gate) = Store(new UploadOptions { MaxReceiving = 3, MaxReceivingPerCaller = 2, MaxWait = TimeSpan.FromMinutes(1) });
+        var (ada, bob, carl) = (new UploadGate.Caller(Guid.Empty, "ada"), new UploadGate.Caller(Guid.Empty, "bob"), new UploadGate.Caller(Guid.Empty, "carl"));
+        var first = (await gate.Enter(ada, 1, Ct)).ShouldNotBeNull();
+        (await gate.Enter(ada, 1, Ct)).ShouldNotBeNull();
+        var third = (await gate.Enter(bob, 1, Ct)).ShouldNotBeNull();
+        var (more, other, last) = (gate.Enter(ada, 1, Ct).AsTask(), gate.Enter(carl, 1, Ct).AsTask(), gate.Enter(bob, 1, Ct).AsTask());
+
+        third.Dispose();
+        third.Dispose();                                                        // gives back one place, not two
+        (await other.WaitAsync(TimeSpan.FromSeconds(30), Ct)).ShouldNotBeNull();
+        (more.IsCompleted, last.IsCompleted, gate.InHand).ShouldBe((false, false, 3));
+
+        first.Dispose();
+        (await more.WaitAsync(TimeSpan.FromSeconds(30), Ct)).ShouldNotBeNull();
+        (last.IsCompleted, gate.InHand).ShouldBe((false, 3));
     }
 
     [Fact]
@@ -199,14 +270,89 @@ public sealed class UploadTests : IDisposable
         _lab.Blobs.Count.ShouldBe(2);
     }
 
+    /// <summary>In memory the disk's room is the memory: only as many as it holds.</summary>
     [Fact]
-    public async Task A_cleaned_picture_Should_be_stored_under_another_key_than_its_upload()
+    public async Task Held_in_memory_Should_be_no_more_than_fits_and_one_at_least()
     {
-        var (files, _) = Store();
-        var file = (await Put(files, new MemoryStream(Pictures.Jpeg), FileRules.Pictures)).GetValueOrThrow();
-        var opened = await Samples.ReadAll((await files.Open(_lab.TenantA, file, Ct)).GetValueOrThrow());
-        opened.Length.ShouldBeLessThan(Pictures.Jpeg.Length);
-        file.Sha256.ShouldBe(Convert.ToHexStringLower(SHA256.HashData(opened)));
+        const int megabyte = 1024 * 1024;
+        var gate = new UploadGate(new UploadOptions { MaxWait = TimeSpan.FromMinutes(1) }, null, Path.Combine(_directory, "nowhere"), 25 * megabyte);
+        var files = new FileStore(_lab.Blobs, _lab.Keys, _lab.Time, gate);
+        var slow = Enumerable.Range(0, 3).Select(static _ => new SlowStream(Samples.Jpeg())).ToArray();
+        var photos = slow.Select(stream => Put(files, stream)).ToArray();      // each may have 10 MiB
+        await Task.WhenAll(slow[0].Asked, slow[1].Asked).WaitAsync(Ct);
+        gate.InHand.ShouldBe(2);
+
+        var large = files.Put(_lab.TenantB, new MemoryStream(Samples.Jpeg()), null, FileRules.Photos with { MaxBytes = 100 * megabyte }, Ct).AsTask();
+        foreach (var stream in slow)
+            stream.Finish();
+
+        (await Task.WhenAll(photos)).ShouldAllBe(static r => CodeOf(r) == "stored");
+        CodeOf(await large).ShouldBe("stored");                                 // larger than all the room: alone
+        gate.InHand.ShouldBe(0);
+    }
+
+    /// <summary>One chunk tells nothing of the next: what is cleaned is read from the temporary file and written to it chunk by chunk.</summary>
+    [Theory]
+    [InlineData(FileCipher.ChunkSize - 1)]
+    [InlineData(FileCipher.ChunkSize)]
+    [InlineData(FileCipher.ChunkSize + 1)]
+    [InlineData(2 * FileCipher.ChunkSize)]
+    [InlineData(3_000_000)]
+    public async Task A_cleaned_picture_of_any_length_Should_be_read_back_as_it_was(int length)
+    {
+        var cleaned = Pictures.PngOf(length);
+        var inMemory = new FileStore(_lab.Blobs, _lab.Keys, _lab.Time, new UploadGate(new UploadOptions(), null, Path.Combine(_directory, "nowhere")));
+        foreach (var files in new[] { Store().Files, inMemory })
+        {
+            var file = (await Put(files, new MemoryStream(Pictures.PngOf(length, "tEXtAuthor\0SecretMaker")), FileRules.Pictures)).GetValueOrThrow();
+
+            file.Length.ShouldBe(length);
+            (await Samples.ReadAll((await files.Open(_lab.TenantA, file, Ct)).GetValueOrThrow())).AsSpan().SequenceEqual(cleaned).ShouldBeTrue();
+            file.Sha256.ShouldBe(Convert.ToHexStringLower(SHA256.HashData(cleaned)));
+        }
+    }
+
+    /// <summary>The nonce is the chunk's index, so one key for two contents would give both away.</summary>
+    [Fact]
+    public async Task What_replaces_an_upload_Should_have_another_key_and_id()
+    {
+        var content = Samples.Jpeg(FileCipher.ChunkSize + 100);
+        using var upload = new SealedUpload(UploadFile.InMemory(), Guid.Empty, _lab.Time);
+        await upload.Receive(new MemoryStream(content), content.Length, Ct);
+        var (key, id, stored) = (upload.Key.ToArray(), upload.Id, await Samples.ReadAll(upload.Stored()));
+
+        upload.Replace(content);                                                // the same content, so only the key can make a difference
+
+        upload.Key.SequenceEqual(key).ShouldBeFalse();
+        upload.Id.ShouldNotBe(id);
+        var again = await Samples.ReadAll(upload.Stored());
+        again.Length.ShouldBe(stored.Length);
+        again.AsSpan(FileCipher.Magic.Length, 64).SequenceEqual(stored.AsSpan(FileCipher.Magic.Length, 64)).ShouldBeFalse();
+        var opened = new byte[content.Length];
+        upload.Open(opened);
+        opened.ShouldBe(content);
+    }
+
+    [Fact]
+    public async Task An_upload_s_key_and_content_Should_not_stay_in_memory_that_others_get()
+    {
+        const int most = FileCipher.ChunkSize + 1;
+        var content = Samples.Jpeg(most + 1000);
+        var upload = new SealedUpload(UploadFile.InMemory(), Guid.Empty, _lab.Time);
+#pragma warning disable xUnit1051, CA2016                                       // it ends on this thread, whose arrays the pool gives out again first
+        await upload.Receive(new MemoryStream(content), content.Length, default);
+#pragma warning restore xUnit1051, CA2016
+        var arrays = Enumerable.Range(0, 8).Select(static _ => ArrayPool<byte>.Shared.Rent(most)).ToArray();
+
+        foreach (var array in arrays)
+        {
+            array.AsSpan().IndexOf(content.AsSpan(2000, 32)).ShouldBe(-1);
+            ArrayPool<byte>.Shared.Return(array);
+        }
+
+        upload.Key.IndexOfAnyExcept((byte)0).ShouldBeGreaterThan(-1);
+        upload.Dispose();
+        upload.Key.IndexOfAnyExcept((byte)0).ShouldBe(-1);
     }
 
     [Fact]
@@ -233,17 +379,42 @@ public sealed class UploadTests : IDisposable
     }
 
     [Theory]
-    [InlineData(0, 1, 0, 0)]
-    [InlineData(1, 0, 0, 0)]
-    [InlineData(1, 1, -1, 0)]
-    [InlineData(1, 1, 0, -1)]
-    public void Limits_out_of_range_Should_be_refused(int receiving, int cleaning, int waiting, int seconds)
+    [InlineData(0, 1, 1, 0, 0)]
+    [InlineData(1, 0, 1, 0, 0)]
+    [InlineData(1, 1, 0, 0, 0)]
+    [InlineData(1, 1, 1, -1, 0)]
+    [InlineData(1, 1, 1, 0, -1)]
+    public void Limits_out_of_range_Should_be_refused(int receiving, int caller, int cleaning, int waiting, int seconds)
         => Should.Throw<InvalidOperationException>(() => Builder(new ServiceCollection()).LimitUploads(o =>
-            (o.MaxReceiving, o.MaxCleaning, o.MaxWaiting, o.MaxWait) = (receiving, cleaning, waiting, TimeSpan.FromSeconds(seconds)))).Message.ShouldContain("UploadOptions");
+            (o.MaxReceiving, o.MaxReceivingPerCaller, o.MaxCleaning, o.MaxWaiting, o.MaxWait) = (receiving, caller, cleaning, waiting, TimeSpan.FromSeconds(seconds)))).Message.ShouldContain("UploadOptions");
+
+    /// <summary>A volume that is missing, or owned by another user, is told when the host starts; what only builds the host needs none.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("/proc")]                                                       // it is there, and nobody makes a file in it
+    public async Task A_directory_that_can_t_be_written_Should_stop_the_host_at_its_start(string? directory)
+    {
+        directory ??= Path.Combine(_directory, "nowhere");
+        var services = new ServiceCollection();
+        Builder(services).AddFiles().LimitUploads(o => o.Directory = directory);
+        await using var provider = services.BuildServiceProvider();
+
+        var hosted = provider.GetServices<IHostedService>().ShouldHaveSingleItem();
+
+        (await Should.ThrowAsync<InvalidOperationException>(() => hosted.StartAsync(Ct))).Message.ShouldContain(directory);
+    }
 
     [Fact]
-    public void A_directory_that_is_named_Should_be_there()
-        => Should.Throw<InvalidOperationException>(() => Builder(new ServiceCollection()).LimitUploads(o => o.Directory = Path.Combine(_directory, "nowhere"))).Message.ShouldContain("nowhere");
+    public async Task A_directory_that_can_be_written_Should_be_left_empty_by_the_start()
+    {
+        var services = new ServiceCollection();
+        Builder(services).AddFiles().LimitUploads(o => o.Directory = _directory);
+        await using var provider = services.BuildServiceProvider();
+
+        await provider.GetServices<IHostedService>().ShouldHaveSingleItem().StartAsync(Ct);
+
+        Directory.GetFileSystemEntries(_directory).ShouldBeEmpty();
+    }
 
     private static TarolBuilder Builder(IServiceCollection services)
     {

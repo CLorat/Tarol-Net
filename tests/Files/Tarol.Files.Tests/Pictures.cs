@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Text;
+
 namespace Tarol.Files.Tests;
 
 /// <summary>
@@ -81,4 +84,31 @@ internal static class Pictures
     public static readonly byte[] SimpleWebP = Convert.FromBase64String(
         "UklGRoQAAABXRUJQVlA4IHgAAADQAwCdASoYABAAPrVMnkmnJKKhMAgA4BaJbACdMoRwN4ABLgXBsYAA/v6/dRjYmccbCxkWhMDy3jpi9n47WLFMIWdiN0fQb9+fc678pf/aX84rvRUR" +
         "3+7tIrz1Cci2xxe9rwe361skHI6bX9eGv9Q6XqmtLx4SQAA=");
+
+    /// <summary>A PNG that is <paramref name="length"/> bytes long once it is cleaned, of bytes that tell one place from another; with an extra chunk (type and content) that must go.</summary>
+    public static byte[] PngOf(int length, string? extra = null)
+    {
+        const int around = 8 + 25 + 12 + 12;                                    // signature, IHDR, and what is around IDAT's and IEND's content
+        var pixels = new byte[length - around];
+        new Random(length).NextBytes(pixels);
+        return [0x89, .. "PNG\r\n\x1a\n"u8, .. Chunk([.. "IHDR"u8, 0, 0, 0, 24, 0, 0, 0, 16, 8, 2, 0, 0, 0]), .. extra is null ? [] : Chunk(Encoding.ASCII.GetBytes(extra)),
+            .. Chunk([.. "IDAT"u8, .. pixels]), .. Chunk("IEND"u8)];
+
+        static byte[] Chunk(ReadOnlySpan<byte> content)
+        {
+            var chunk = new byte[content.Length + 8];
+            BinaryPrimitives.WriteInt32BigEndian(chunk, content.Length - 4);
+            content.CopyTo(chunk.AsSpan(4));
+            var crc = uint.MaxValue;
+            foreach (var b in content)
+            {
+                crc ^= b;
+                for (var bit = 0; bit < 8; bit++)
+                    crc = (crc & 1) != 0 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1;
+            }
+
+            BinaryPrimitives.WriteUInt32BigEndian(chunk.AsSpan(chunk.Length - 4), ~crc);
+            return chunk;
+        }
+    }
 }

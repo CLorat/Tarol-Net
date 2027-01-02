@@ -43,7 +43,7 @@ public sealed class ScopedFileStore : IScopedFileStore
         CheckScope(scope);
         if (UploaderOf(context) is not { } uploader)
             return FileErrors.NoUploader();
-        return await _sealer.Seal(FileStore.TenantOf(context), content, declaredType, rules, measured: true,
+        return await _sealer.Seal(context, content, declaredType, rules, measured: true,
             (info, size, ciphertext, ct) => _blobs.Put(info, size, scope, uploader, ciphertext, ct), cancellationToken).ConfigureAwait(false);
     }
 

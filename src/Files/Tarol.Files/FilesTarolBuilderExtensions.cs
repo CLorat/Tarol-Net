@@ -38,7 +38,7 @@ public static class FilesTarolBuilderExtensions
     /// <param name="builder">The builder.</param>
     /// <param name="configure">Sets the options.</param>
     /// <returns>The builder.</returns>
-    /// <exception cref="InvalidOperationException">An option is out of range or names no directory, or it was called before.</exception>
+    /// <exception cref="InvalidOperationException">An option is out of range, or it was called before. A directory this process can't write to stops the host when it starts.</exception>
     public static TarolBuilder LimitUploads(this TarolBuilder builder, Action<UploadOptions> configure)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -54,6 +54,7 @@ public static class FilesTarolBuilderExtensions
 
     private static TarolBuilder Uploads(TarolBuilder builder)
     {
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, UploadCheck>());
         builder.Services.TryAddSingleton(static provider => new UploadGate(provider.GetService<UploadOptions>() ?? new UploadOptions(), provider.GetService<ILogger<FileStore>>()));
         return builder;
     }
@@ -114,5 +115,17 @@ public static class FilesTarolBuilderExtensions
         builder.Services.AddSingleton<IScopedBlobStore>(static provider => provider.GetRequiredService<InMemoryBlobStore>());
         builder.Services.AddSingleton<IInMemoryCommitPart>(static provider => new InMemoryKeptFiles(provider));
         return builder;
+    }
+
+    /// <summary>Makes the gate when the host starts, so a directory that can't be written is told then and not by every upload.</summary>
+    private sealed class UploadCheck(IServiceProvider provider) : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken)
+        {
+            Gate(provider);
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

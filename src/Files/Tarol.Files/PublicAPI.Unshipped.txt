@@ -6,6 +6,8 @@ Tarol.Files.UploadOptions.MaxCleaning.get -> int
 Tarol.Files.UploadOptions.MaxCleaning.set -> void
 Tarol.Files.UploadOptions.MaxReceiving.get -> int
 Tarol.Files.UploadOptions.MaxReceiving.set -> void
+Tarol.Files.UploadOptions.MaxReceivingPerCaller.get -> int
+Tarol.Files.UploadOptions.MaxReceivingPerCaller.set -> void
 Tarol.Files.UploadOptions.MaxWait.get -> System.TimeSpan
 Tarol.Files.UploadOptions.MaxWait.set -> void
 Tarol.Files.UploadOptions.MaxWaiting.get -> int

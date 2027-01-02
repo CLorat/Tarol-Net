@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
+using Tarol.Kernel;
 using Tarol.Persistence;
 using Tarol.Results;
 using Tarol.StronglyTypedId;
@@ -18,10 +19,11 @@ internal sealed class FileSealer(IKeyStore keys, TimeProvider time, UploadGate g
     /// Receives a content into a temporary file, checks it, cleans a picture and hands the encrypted file to <paramref name="store"/>. With <paramref name="measured"/> a
     /// picture the rules don't read gets its size too. Nothing of it is left afterwards, however it ends.
     /// </summary>
-    public async ValueTask<Result<StoredFile>> Seal(Guid tenant, Stream content, string? declaredType, FileRules rules, bool measured,
+    public async ValueTask<Result<StoredFile>> Seal(OperationContext context, Stream content, string? declaredType, FileRules rules, bool measured,
         Func<BlobInfo, PictureSize?, Stream, CancellationToken, ValueTask> store, CancellationToken cancellationToken)
     {
-        using var place = await gate.Enter(cancellationToken).ConfigureAwait(false);
+        var tenant = FileStore.TenantOf(context);
+        using var place = await gate.Enter(new UploadGate.Caller(tenant, ScopedFileStore.UploaderOf(context)), rules.MaxBytes, cancellationToken).ConfigureAwait(false);
         if (place is null)
             return FileErrors.Busy();
         using var upload = new SealedUpload(gate.Create(), tenant, time);
