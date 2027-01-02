@@ -118,6 +118,7 @@ Tarol.Persistence.EventCodec.Seal<T>(Tarol.Primitives.EventType type, System.Rea
 Tarol.Persistence.EventCodec.SealState<T>(System.ReadOnlySpan<byte> state, System.Guid stream, Tarol.Persistence.KeyRing! keys, System.Buffers.IBufferWriter<byte>! sealedState) -> bool
 Tarol.Persistence.EventCodec.SealStored(string! streamType, Tarol.Primitives.EventType type, System.ReadOnlySpan<byte> payload, System.Guid stream, Tarol.Persistence.KeyRing! keys, System.Buffers.IBufferWriter<byte>! sealedPayload) -> bool
 Tarol.Persistence.EventCodec.SealStored<T>(Tarol.Primitives.EventType type, System.ReadOnlySpan<byte> payload, System.Guid stream, Tarol.Persistence.KeyRing! keys, System.Buffers.IBufferWriter<byte>! sealedPayload) -> bool
+Tarol.Persistence.EventCodec.StateSchemas.get -> System.Collections.Generic.IReadOnlyDictionary<string!, int>!
 Tarol.Persistence.EventCodec.StateSubjectsOf<T>(System.ReadOnlySpan<byte> state, System.Guid stream, System.Collections.Generic.ICollection<System.Guid>! subjects) -> void
 Tarol.Persistence.EventCodec.StreamTypeOf<T>() -> string!
 Tarol.Persistence.EventCodec.StreamTypes.get -> System.Collections.Generic.IReadOnlyCollection<string!>!

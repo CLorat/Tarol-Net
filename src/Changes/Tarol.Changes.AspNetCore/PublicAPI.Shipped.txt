@@ -1,4 +1,6 @@
 #nullable enable
+const Tarol.Changes.AspNetCore.ScopedFileEndpoints.FileValue = "file" -> string!
+static Tarol.Changes.AspNetCore.ScopedFileEndpoints.MapTarolScopedFiles(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern, Tarol.Changes.AspNetCore.FileScope! scope, Tarol.Files.FileRules? rules = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
 Tarol.Changes.AspNetCore.CacheHeaders
 Tarol.Changes.AspNetCore.CapabilityGrant
 Tarol.Changes.AspNetCore.CapabilityGrant.Actor.get -> Tarol.Kernel.Actor!
@@ -41,6 +43,8 @@ Tarol.Changes.AspNetCore.ChangeEndpointOptions.Tenant.get -> System.Func<string!
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.Tenant.set -> void
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.TenantClaim.get -> string!
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.TenantClaim.set -> void
+Tarol.Changes.AspNetCore.ChangeEndpointOptions.UnknownMembers.get -> Tarol.Changes.AspNetCore.UnknownMembers
+Tarol.Changes.AspNetCore.ChangeEndpointOptions.UnknownMembers.set -> void
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.UseProblemDetailsService.get -> bool
 Tarol.Changes.AspNetCore.ChangeEndpointOptions.UseProblemDetailsService.set -> void
 Tarol.Changes.AspNetCore.ChangeEndpoints
@@ -82,6 +86,8 @@ Tarol.Changes.AspNetCore.ChangeEndpoints.Receive(Microsoft.AspNetCore.Http.HttpC
 Tarol.Changes.AspNetCore.ChangeEndpoints.Row<TQuery, TAggregate, TRow>(Microsoft.AspNetCore.Http.HttpContext! http, System.Guid? id, Tarol.Changes.ReadScope read, bool requiresScope) -> System.Threading.Tasks.Task!
 Tarol.Changes.AspNetCore.ChangeEndpoints.Scope<TQuery>(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Queries.ListQuery! query, bool required = false) -> System.Threading.Tasks.ValueTask<Tarol.Queries.ListQuery!>
 Tarol.Changes.AspNetCore.ChangeEndpoints.TryValue<TMember>(ref System.Text.Json.Utf8JsonReader reader, out TMember? value) -> bool
+Tarol.Changes.AspNetCore.ChangeEndpoints.TryValue<TMember>(ref System.Text.Json.Utf8JsonReader reader, string! field, ref System.Collections.Generic.List<Tarol.Results.FieldError!>? errors, out TMember? value) -> bool
+Tarol.Changes.AspNetCore.ChangeEndpoints.Unknown(ref System.Text.Json.Utf8JsonReader reader, ref System.Collections.Generic.List<Tarol.Results.FieldError!>? errors, params System.ReadOnlySpan<string!> route) -> void
 Tarol.Changes.AspNetCore.ChangeEndpoints.Write(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Results.Result<Tarol.Changes.ChangeOutcome> result, bool created = false) -> System.Threading.Tasks.Task!
 Tarol.Changes.AspNetCore.ChangeEndpoints.WriteContextView<TView>(Microsoft.AspNetCore.Http.HttpContext! http, TView view) -> System.Threading.Tasks.Task!
 Tarol.Changes.AspNetCore.ChangeEndpoints.WriteFile(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Options.Option<Tarol.Files.FileRef!> file) -> System.Threading.Tasks.Task!
@@ -163,6 +169,7 @@ Tarol.Changes.AspNetCore.FileLinkOptions.FileLinkOptions() -> void
 Tarol.Changes.AspNetCore.FileLinkOptions.Keys.get -> System.Collections.Generic.IList<string!>!
 Tarol.Changes.AspNetCore.FileLinkOptions.Lifetime.get -> System.TimeSpan
 Tarol.Changes.AspNetCore.FileLinkOptions.Lifetime.set -> void
+Tarol.Changes.AspNetCore.FileScope
 Tarol.Changes.AspNetCore.FileUpload
 Tarol.Changes.AspNetCore.FileUpload.Context.get -> Tarol.Kernel.OperationContext!
 Tarol.Changes.AspNetCore.FileUpload.Discard() -> System.Threading.Tasks.ValueTask
@@ -299,6 +306,10 @@ Tarol.Changes.AspNetCore.RouteValue.Property.init -> void
 Tarol.Changes.AspNetCore.RouteValue.RouteValue(string! Name, string! Kind, string! Property) -> void
 Tarol.Changes.AspNetCore.RouteValue.Values.get -> System.Collections.Generic.IReadOnlyList<string!>?
 Tarol.Changes.AspNetCore.RouteValue.Values.init -> void
+Tarol.Changes.AspNetCore.ScopedFileAccess
+Tarol.Changes.AspNetCore.ScopedFileAccess.Read = 0 -> Tarol.Changes.AspNetCore.ScopedFileAccess
+Tarol.Changes.AspNetCore.ScopedFileAccess.Upload = 1 -> Tarol.Changes.AspNetCore.ScopedFileAccess
+Tarol.Changes.AspNetCore.ScopedFileEndpoints
 Tarol.Changes.AspNetCore.SearchEndpoints
 Tarol.Changes.AspNetCore.SignInCodeOptions
 Tarol.Changes.AspNetCore.SignInCodeOptions.Address.get -> System.Func<System.Security.Claims.ClaimsPrincipal!, string?>?
@@ -378,6 +389,10 @@ Tarol.Changes.AspNetCore.TarolEndpointMetadata.Scoped.get -> bool
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.Scoped.init -> void
 Tarol.Changes.AspNetCore.TarolEndpointMetadata.TarolEndpointMetadata(string! Kind, System.Type! Input, System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.RouteValue!>! RouteValues, System.Collections.Generic.IReadOnlyList<string!>! BodyMembers, string? Policy, System.Collections.Generic.IReadOnlyList<Tarol.Changes.AspNetCore.QueryParameter!>? Query = null) -> void
 Tarol.Changes.AspNetCore.TarolHeaders
+Tarol.Changes.AspNetCore.UnknownMembers
+Tarol.Changes.AspNetCore.UnknownMembers.Ignored = 0 -> Tarol.Changes.AspNetCore.UnknownMembers
+Tarol.Changes.AspNetCore.UnknownMembers.Refused = 2 -> Tarol.Changes.AspNetCore.UnknownMembers
+Tarol.Changes.AspNetCore.UnknownMembers.RefusedInRecords = 1 -> Tarol.Changes.AspNetCore.UnknownMembers
 Tarol.Changes.AspNetCore.UserNameOptions
 Tarol.Changes.AspNetCore.UserNameOptions.EmailClaims.get -> System.Collections.Generic.IList<string!>!
 Tarol.Changes.AspNetCore.UserNameOptions.FirstNameClaims.get -> System.Collections.Generic.IList<string!>!
@@ -516,6 +531,7 @@ override Tarol.Changes.AspNetCore.SignInCodeText.ToString() -> string!
 override Tarol.Changes.AspNetCore.TarolEndpointMetadata.Equals(object? obj) -> bool
 override Tarol.Changes.AspNetCore.TarolEndpointMetadata.GetHashCode() -> int
 override Tarol.Changes.AspNetCore.TarolEndpointMetadata.ToString() -> string!
+virtual Tarol.Changes.AspNetCore.FileScope.Invoke(Microsoft.AspNetCore.Http.HttpContext! http, Tarol.Changes.AspNetCore.ScopedFileAccess access, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
 ~override Tarol.Changes.AspNetCore.ViewContext.Equals(object obj) -> bool
 override Tarol.Changes.AspNetCore.ViewContext.GetHashCode() -> int
 ~override Tarol.Changes.AspNetCore.ViewContext.ToString() -> string
