@@ -1283,7 +1283,8 @@ application whose fields are defined at run time sends deep records, and its peo
 * **Behaviour change**: 400 with `errors: {"frame.widht": ["Unknown"]}` and the detail "not a member this request can have", together with every other error of the request (at most 100; of a longer name the first 100 characters are sent back). In any depth, in lists
   (`lines[2].skuu`), dictionaries (`sizes[small].widht`), `T?` and `Option<T>`. For changes, creations and operations, also those with files and those of a capability link.
 * **How**: the value is read as before; then the same JSON is walked once more beside the metadata of the application's `JsonSerializerContext` (`JsonTypeInfo.Properties`, names and case as the options say). No reflection; only members that
-  hold an object or a list are walked. A computed member that the record writes is known, so a record can be sent back as it came.
+  hold an object or a list are walked. A computed member (without a setter) is known, because the view writes it and a page
+  sends the record back as it came: its value is left out, as before. A member with `[JsonIgnore]` is never written and never read, so it is refused like a misspelt one.
 * **Not looked into**: a type or a member with a converter of its own (a formatted text, an id, a value object), a polymorphic type, a record with `[JsonExtensionData]` or `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]`, and everything
   when the options have a `ReferenceHandler`. `[JsonUnmappedMemberHandling(Disallow)]` still refuses by itself: `Json` at the member. Webhooks (the sender's contract grows), stored events and seeds are untouched.
 * **What an application does**: rebuild, since the call is in generated code; without a rebuild it is as before. Then look for pages that send a nested record with members only the view has, and send what the command takes.
@@ -1297,8 +1298,9 @@ application whose fields are defined at run time sends deep records, and its peo
 | the page; the new server has a new optional member | nothing: a missing member is no unknown one |
 
 * **Suppressions**: none.
-* **Tests** **[verified]**: `UnknownMemberTests` (every way a record is held, five levels deep, the errors at once and at most 100, names by the application's policy and case, the three values of the option); generator snapshots.
-  Broken on purpose, each found: nothing refused (13 tests fail), a member's own converter, `Skip`, extension data and polymorphism not respected, the route's names refused.
+* **Tests** **[verified]**: `UnknownMemberTests` (every way a record is held, five levels deep, the errors at once and at most 100, names by the application's policy and case, the three values of the option and one that is none, `$id` with a `ReferenceHandler`, `[JsonIgnore]`); generator snapshots.
+  Broken on purpose, each found: nothing refused (13 tests fail), a member's own converter, `Skip`, extension data and polymorphism not respected, the route's names refused,
+  the `ReferenceHandler` not respected, a value that is none accepted, `[JsonIgnore]` known.
 * **Skill**: `tarol-endpoints`. Evaluation:
 
 | Task | Expected | Mistakes to avoid |

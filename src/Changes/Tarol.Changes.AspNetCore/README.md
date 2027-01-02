@@ -24,7 +24,7 @@ app.MapChanges();
 | a creation committed | 201, `Location`, `{"id":…,"version":…}`, `ETag` |
 | the same `Idempotency-Key` again | the first outcome (200 for a creation), `Idempotent-Replayed: true`; another body → 422 |
 | invalid input (binder or value rules) | 400 problem details, `errors` keyed by JSON paths (codes), every field at once, at most 100 errors (`ChangeEndpoints.MaxErrors`); `errorDetails` the same paths with `{code, detail}` (the rule's detail, e.g. `3..60`) |
-| a member that a record inside the input doesn't have, in any depth | 400 with the code `Unknown` at its path (`lines[2].skuu`); beside the input's own members it is left out. `ChangeEndpointOptions.UnknownMembers` changes both |
+| a member that a record inside the input doesn't have, in any depth | 400 with the code `Unknown` at its path (`lines[2].skuu`); beside the input's own members it is left out, and so is a computed one that the view writes. `ChangeEndpointOptions.UnknownMembers` changes both |
 | more uploads at once than the host takes (`LimitUploads` of `Tarol.Files`) | 503 `File.Busy` with `Retry-After` |
 | `If-Match` stale | 409 `Stream.VersionConflict` |
 | not authenticated / endpoint policy | 401 / 403 |

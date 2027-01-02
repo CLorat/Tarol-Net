@@ -8,9 +8,10 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 
 ### Added
 
-* `Tarol.Files`: uploads keep memory small and hold nobody up. `Put` receives the body into a temporary file (encrypted, without a name, gone also when the process is killed) and only then checks, cleans and seals one picture at a time in buffers that are
-  used again. In a container of 256 MB, bursts of ten pictures of 10 MB stored 11 of 60 before and all of them now; beside a phone at 50 kB/s a quick upload takes 0.1 s. `LimitUploads(o => …)` sets the numbers (`UploadOptions`).
-  **Upgrade**: give the temporary directory room for 32 uploads at once (320 MiB with files of 10 MiB), or set `MaxReceiving` or `Directory`; a `tmpfs` counts as memory; an application's own semaphore around `Put` can go. More than 32 at once and 64 waiting
+* `Tarol.Files`: uploads keep memory small, and a slow sender holds up nobody who uploads beside it. `Put` receives the body into a temporary file (encrypted, without a name, gone also when the process is killed) and only then checks, cleans and seals one picture at a time in buffers that are
+  used again. In a container of 256 MB, bursts of ten pictures of 10 MB stored 11 of 60 before and all of them now; beside a phone at 50 kB/s a quick upload takes 0.1 s. `LimitUploads(o => …)` sets the numbers (`UploadOptions`). One caller has at most 16 of the
+  32 places (`MaxReceivingPerCaller`), so it can't keep the others out; 32 slow senders of several callers can, for as long as they send.
+  **Upgrade**: give the temporary directory room for 32 uploads at once (320 MiB with files of 10 MiB), or set `MaxReceiving` or `Directory`; a `tmpfs` counts as memory. With a read-only root and no directory the uploads stay in memory, and only about four of 10 MiB at once in 256 MB. Expect more than 32 slow phones at once: raise `MaxReceiving`. An application's own semaphore around `Put` can go. More than 32 at once wait, 64 of them and 10 seconds at most; the others
   get 503 `File.Busy` with `Retry-After`; rebuild, and generate the client again, which then knows the code ([migration/files.md](docs/migration/files.md#files-step-fi-h-uploads-that-keep-memory-small-2027-01-01)).
 * `Tarol.Changes.AspNetCore`: `MapTarolScopedFiles(pattern, scope)` maps the routes to upload and read the files of a scope. The application's question of rights is asked before the store and before `If-None-Match`; not allowed, unknown and another
   scope's are one 404.
@@ -18,7 +19,7 @@ Generator diagnostics are tracked per generator in `AnalyzerReleases.Shipped.md`
 ### Changed
 
 * `Tarol.Changes.AspNetCore`: **a member that a record inside an input doesn't have is 400 `Unknown` at its path** (`frame.widht`), in any depth, in lists and dictionaries. It was left out without a word: a misspelt one answered 204 and stored nothing. Beside the command's own
-  members it is still left out. Records with a converter of their own are theirs to judge; `[JsonExtensionData]` or `[JsonUnmappedMemberHandling(Skip)]` takes any. **Upgrade**: rebuild, and check the pages that send a nested record back with members only the view
+  members it is still left out. Records with a converter of their own are theirs to judge; `[JsonExtensionData]` or `[JsonUnmappedMemberHandling(Skip)]` takes any. A member with `[JsonIgnore]` is refused too; one that is only read (computed) is still left out. **Upgrade**: rebuild, and check the pages that send a nested record back with members only the view
   has. During an update a page that sends a nested member one of the servers doesn't know gets 400 from it instead of losing the value. `ChangeEndpointOptions.UnknownMembers = UnknownMembers.Ignored` brings the old behaviour back, `Refused` is strict for the
   command's own members too ([migration/rest.md](docs/migration/rest.md) §36).
 

@@ -139,6 +139,7 @@ one of another scope get the same 404. Endpoints written by hand, tested, are in
   | `UploadOptions` | Default | What it is |
   |---|---|---|
   | `MaxReceiving` | 32 | uploads received at once; the disk needs this times the largest `MaxBytes` (320 MiB) |
+  | `MaxReceivingPerCaller` | 16 | of them, those of one caller (an anonymous one: of one tenant); its next ones wait and hold up nobody behind them |
   | `MaxCleaning` | 1 | pictures checked and cleaned at once; each needs twice `MaxBytes` of memory |
   | `MaxWaiting` | 64 | uploads that wait for a place to be received |
   | `MaxWait` | 10 s | how long one of them waits |
@@ -147,8 +148,11 @@ one of another scope get the same 404. Endpoints written by hand, tested, are in
   One more than may wait, or one that waited too long, is **503 `File.Busy`**; over HTTP with `Retry-After: 5`. Nothing is stored, so the same request is right again.
 * **The temporary files.** Each is readable by the host's user only, encrypted under a key that is nowhere but in the memory of this upload, and on Linux and macOS without a name from the moment it is open: it is gone when the upload ends,
   is cancelled, or the process is killed. On Windows the system deletes it when it is closed. A full disk fails the upload (an exception, 500). In a container `/tmp` is the container's own disk unless it is mounted in memory
-  (`tmpfs`), which counts as the container's memory: name a `Directory` on a disk then. A root file system that can't be written keeps uploads in memory instead and logs a warning once; a `Directory` that is named and
-  missing stops the host at the start.
-* **Somebody who sends slowly on purpose** holds one of the `MaxReceiving` places. Kestrel ends requests below 240 bytes/s (`MinRequestBodyDataRate`); raise it, and limit the uploads per user with ASP.NET Core's rate limiter.
+  (`tmpfs`), which counts as the container's memory: name a `Directory` on a disk then. A root file system that can't be written keeps uploads in memory instead and logs a warning once. **Mount a directory then**: in memory only as many are received
+  at once as a quarter of the memory holds, each counted with its `MaxBytes` (four of 10 MiB in a container of 256 MB), and slow senders do hold the others up. A `Directory` that is named and missing, or that
+  the process's user can't write to, stops the host when it starts; building the host (a tool that only reads the OpenAPI document) needs none.
+* **Many slow senders.** One caller never has more than `MaxReceivingPerCaller` places, so one alone can't keep the others out. 32 slow phones of several people can: a picture of 10 MiB at 50 kB/s holds its place for over three minutes. Where more
+  than that are usual, raise `MaxReceiving`: a place costs about 250 KiB of memory and `MaxBytes` on the disk. Against people who do it on purpose raise Kestrel's `MinRequestBodyDataRate` (it ends requests below 240 bytes/s) and
+  limit the uploads per user with ASP.NET Core's rate limiter.
 * No subject per file, no export; an expiry only for files with a scope. Replaced photos stay stored unless the application turns on
   `SweepNpgsqlFiles()` (current state only, the owner's choice of 2026-12-19; [step note](../migration/files.md#files-step-fi-f-sweep)).

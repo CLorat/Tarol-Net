@@ -35,7 +35,7 @@ Option<Stream> content = await files.Open(context, photo, ct);
 
 | Piece | Behaviour |
 |---|---|
-| `LimitUploads()`, `UploadOptions` | an upload is received into a temporary file, encrypted and without a name, and only then checked, cleaned and sealed, one at a time by default: a 256 MB container takes bursts of large pictures, and a slow sender holds nobody up. More than `MaxReceiving` (32) and `MaxWaiting` (64): `File.Busy` (503) |
+| `LimitUploads()`, `UploadOptions` | an upload is received into a temporary file, encrypted and without a name, and only then checked, cleaned and sealed, one at a time by default: a 256 MB container takes bursts of large pictures, and a slow sender never holds the turn. One caller has at most `MaxReceivingPerCaller` (16) of `MaxReceiving` (32) places. More than those and `MaxWaiting` (64): `File.Busy` (503). Needs a directory to write to: with a read-only root mount one, else a quarter of the memory is the limit |
 | `IFileStore`, `FileStore` | `Put` reads at most `MaxBytes + 1` bytes, refuses an empty or too large content, sniffs the type from the first bytes and compares it with the rules and the declared type, hashes, encrypts and writes; `Open` checks the stored header against the `FileRef` and decrypts while the stream is read; `Delete` |
 | `FileRules`, `FileRules.Photos` | `MaxBytes` (default 10 MiB) and `Types`; only types `FileTypes` can sniff are allowed. `Photos`: JPEG, PNG, WebP |
 | `FileRules.Pictures`, `PictureRules` | pictures are read without unpacking them: at most 25 million pixels (`MaxPixels`), and the camera's data (place, time, maker) is removed while the picture, its turning and its colour profile stay; no image library |
